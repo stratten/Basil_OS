@@ -134,7 +134,7 @@ describe('ExpressSetup loading and review', () => {
     })
 
     expect(heading()).toBe("Here is what I'll do on this Mac.")
-    expect(container.querySelector('details')!.open).toBe(false)
+    expect(container.querySelector('.express-items .basil-disclosure-section__summary')!.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('asks for the plan for the comfort level it was given', async () => {

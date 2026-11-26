@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type AnimationEvent, type ReactNode } from 'react';
 import NewItemsPill from '../../../../shared/status/NewItemsPill';
 import { useStickToBottom } from '../../../../shared/motion/useStickToBottom';
+import { prefersReducedMotion } from '../../../../shared/motion/reducedMotion';
 import type { CompanionStreamEntry } from '../state/companionStreamSelectors';
 import { STREAM_SEQ_ATTRIBUTE, useStreamSeen } from '../hooks/useStreamSeen';
 
@@ -38,10 +39,6 @@ interface CompanionStreamProps {
   /** The live "working" row, shown last. */
   working: ReactNode;
   footer?: ReactNode;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function highestSeq(entries: CompanionStreamEntry[]): number {

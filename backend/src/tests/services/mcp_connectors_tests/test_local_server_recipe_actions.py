@@ -358,3 +358,45 @@ def test_a_long_basil_written_card_reaches_the_user_whole_while_an_agent_written
 
     assert basil["purpose"].endswith("the-last-address")
     assert len(agent["purpose"]) == 1000
+
+
+@pytest.mark.asyncio
+async def test_the_catalog_tool_dispatches_the_restart_action_and_the_schema_teaches_it(monkeypatch):
+    seen: Dict[str, Any] = {}
+
+    async def fake(connection_id):
+        seen["connection_id"] = connection_id
+        return {"ok": True, "result": {"restarted": True}}
+
+    monkeypatch.setattr(external_catalog_tool, "_restart_local_server", fake)
+    raw = await external_catalog_tool._external_catalog_impl(action="restart_local_server", connection_id="abc")
+
+    assert json.loads(raw)["result"]["restarted"] is True and seen == {"connection_id": "abc"}
+    properties = external_catalog_tool.ExternalCatalogInput.model_json_schema()["properties"]
+    assert "restart_local_server" in properties["action"]["enum"] and "restart_local_server" in properties["action"]["description"]
+
+
+@pytest.mark.asyncio
+async def test_restarting_a_local_server_gives_it_a_fresh_run_and_reports_its_status(approvals, stored_preferences, supervisor):
+    registered = await register({"command": sys.executable, "args": [FIXTURE], "companion": {"command": sys.executable, "args": ["-c", "import time; time.sleep(60)"]}}, "Plain")
+    connection_id = registered["result"]["connection_id"]
+    await supervisor.start(connection_id)
+    first_pid = supervisor._runtimes[connection_id].pid
+
+    report = await actions.restart_local_server_action(connection_id)
+
+    assert report["ok"] is True and report["result"]["restarted"] is True
+    assert report["result"]["program"]["status"] == "running"
+    assert supervisor._runtimes[connection_id].pid != first_pid
+    assert "advice" in report["result"] and "restart_local_server" in report["result"]["advice"]
+    await supervisor.stop_all()
+
+
+@pytest.mark.asyncio
+async def test_restarting_refuses_a_missing_id_an_unknown_server_and_a_server_with_no_background_program(approvals, stored_preferences, supervisor):
+    plain = await register({"command": sys.executable, "args": [FIXTURE]}, "Plain")
+
+    for connection_id in (None, "", "no-such-connection", plain["result"]["connection_id"]):
+        result = await actions.restart_local_server_action(connection_id)
+
+        assert result["ok"] is False and result["error"]["kind"] == "invalid_arguments", connection_id

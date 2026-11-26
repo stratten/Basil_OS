@@ -9,6 +9,8 @@ import signal
 from dataclasses import dataclass
 from typing import Any, List, Optional, Sequence
 
+from api.core.runtime import safe_spawn
+
 _STDERR_TAIL_BYTES = 4_096
 _TERMINATE_GRACE_SECONDS = 1.0
 _DRAIN_AFTER_KILL_SECONDS = 0.5
@@ -54,7 +56,7 @@ async def run_bounded_search_process(
 
     The child runs in its own session, so a timeout or cancellation kills the whole process group instead of orphaning it; stdin is closed so the command can never block waiting for input.
     """
-    process = await asyncio.create_subprocess_exec(
+    process = await safe_spawn.create_subprocess_exec(
         *argv,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,

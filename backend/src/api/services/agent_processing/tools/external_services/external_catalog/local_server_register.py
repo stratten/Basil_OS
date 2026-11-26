@@ -31,6 +31,8 @@ from api.services.mcp_connectors.stdio_transport import StdioSpecError
 
 from api.services.mcp_connectors.local_server_prepare import artifacts_ready, get_local_server_preparer
 
+from api.services.agent_processing.tools.safety.denial_guidance import append_denial_guidance
+
 from .envelopes import make_external_catalog_invalid_arguments, make_external_catalog_permission_denied
 from .local_server_recipe_actions import RECIPE_SCHEMA, ask_user_approval, recipe_card_lines, recipe_card_sentences, start_preparation
 
@@ -390,7 +392,10 @@ async def register_external_catalog_local_server(
         return _already_registered(existing)
 
     if not await request_local_server_approval(name, spec, replacing):
-        return make_external_catalog_permission_denied("register_local_server", "the user did not approve adding this local server")
+        return make_external_catalog_permission_denied(
+            "register_local_server",
+            append_denial_guidance("the user did not approve adding this local server"),
+        )
 
     if replacing is not None:
         await _stop_before_replacing(replacing.id)

@@ -8,6 +8,8 @@ export type BackendLivenessState = 'connecting' | 'live' | 'stale' | 'disconnect
 
 export const BACKEND_HEARTBEAT_EVENT_TYPE = 'backend_heartbeat';
 const SUBSCRIBE_HEARTBEAT_MESSAGE = { type: 'subscribe_backend_heartbeat' };
+/** A restarted backend usually answers again within fifteen to twenty seconds, so a longer wait between attempts only adds dead time after it is back. */
+export const DEFAULT_MAX_RECONNECT_DELAY_MS = 10_000;
 
 export interface ReconnectingWebSocketOptions {
   initialReconnectDelayMs?: number;
@@ -48,7 +50,7 @@ export class ReconnectingWebSocket<TEvent extends { event_type?: string }> {
 
   constructor(options: ReconnectingWebSocketOptions = {}) {
     this.initialReconnectDelayMs = options.initialReconnectDelayMs ?? 1000;
-    this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? 30000;
+    this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;
     this.logLabel = options.logLabel ?? '[WS]';
     this.reconnectDelay = this.initialReconnectDelayMs;
     this.staleAfterMs = options.staleAfterMs ?? 10_000;

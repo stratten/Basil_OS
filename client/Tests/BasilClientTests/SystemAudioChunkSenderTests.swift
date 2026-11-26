@@ -118,6 +118,8 @@ final class SystemAudioChunkSenderTests: XCTestCase {
                 $0.isStreamTimingReady = true
                 $0.transport = transport
             }
+            // A freshly connected socket replays what the backend has not confirmed and only then goes live; chunks are never sent before that.
+            _ = sender.replayRetainedAudio(currentElapsed: 0, timing: { _ in }, transport: transport)
         }
         return Harness(sender: sender, transport: transport, events: events, uptime: uptime, clockTime: clockTime, clock: clock)
     }
@@ -253,5 +255,51 @@ final class SystemAudioChunkSenderTests: XCTestCase {
             .success,
             "The chunk must reach the socket while the main thread is blocked"
         )
+    }
+
+    // MARK: - Retention and replay
+
+    func testAudioCapturedWhileTheSocketIsDownIsNotSentAndIsReplayedInOrderOnReconnect() {
+        let harness = makeHarness()
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+        harness.sender.retention.acknowledge(connectionBytes: 3200)
+        XCTAssertEqual(harness.sender.retention.retainedByteCount, 0)
+
+        harness.sender.updateGate { $0.transport = nil; $0.isReconnectInFlight = true; $0.isStreamTimingReady = false }
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 5000))
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+        XCTAssertEqual(harness.sender.retention.retainedByteCount, 10_000 + 3_200)
+        XCTAssertEqual(chunkSizes(harness.transport.calls), [3200], "Nothing is sent while the socket is down")
+
+        let replacement = FakeTransport()
+        harness.sender.updateGate { $0.transport = replacement; $0.isReconnectInFlight = false }
+        var timingOffsets: [TimeInterval] = []
+        let result = harness.sender.replayRetainedAudio(currentElapsed: 99, timing: { timingOffsets.append($0) }, transport: replacement)
+        XCTAssertEqual(timingOffsets.count, 1)
+        XCTAssertEqual(result.replayedBytes, 13_200)
+        XCTAssertEqual(chunkSizes(replacement.calls), [3200, 3200, 3200, 400, 3200])
+        XCTAssertTrue(harness.sender.currentGate().isStreamTimingReady, "The replay opens the gate for live chunks")
+
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+        XCTAssertEqual(chunkSizes(replacement.calls), [3200, 3200, 3200, 400, 3200, 3200], "Live audio follows the replay")
+    }
+
+    func testPausedAudioIsNotRetained() {
+        let harness = makeHarness()
+        harness.sender.updateGate { $0.isCapturePaused = true }
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 5000))
+        harness.sender.waitUntilIdle()
+        XCTAssertEqual(harness.sender.retention.retainedByteCount, 0)
+    }
+
+    func testFailedSendsAreStillRetainedUntilTheBackendConfirmsThem() {
+        let harness = makeHarness()
+        harness.transport.chunkError = TestSendError()
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+        XCTAssertEqual(harness.sender.retention.retainedByteCount, 3_200, "A completion error does not mean the audio was lost or delivered; only a confirmation releases it")
     }
 }

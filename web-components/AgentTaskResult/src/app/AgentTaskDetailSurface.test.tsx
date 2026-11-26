@@ -51,6 +51,8 @@ vi.mock('../services/bridge', () => ({
     clearInlineNativePreview: vi.fn(),
   },
   registerFilesPickedHandler: vi.fn(() => () => {}),
+  registerPastedImagesFailedHandler: vi.fn(() => () => {}),
+  savePastedImages: vi.fn(),
   registerFilePreviewUpdateHandler: vi.fn(() => () => {}),
   pickFiles: vi.fn(),
 }));

@@ -850,3 +850,13 @@
     animation: none !important;
   }
 }
+
+/* The details tray shows values people copy into a report or a terminal: the title, each metadata value and the raw JSON. */
+.detail-tray-title,
+.detail-tray-timestamp,
+.detail-tray-metadata-key,
+.detail-tray-metadata-value,
+.detail-tray-raw-json {
+  -webkit-user-select: text;
+  user-select: text;
+}

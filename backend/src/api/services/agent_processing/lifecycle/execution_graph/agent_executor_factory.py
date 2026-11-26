@@ -25,6 +25,7 @@ from api.core.models.models_registry import (
     get_omitted_request_parameters,
     requires_responses_api,
     get_reasoning_effort_default,
+    get_reasoning_summary_default,
     get_thinking_request_config,
 )
 from langchain_core.tools import StructuredTool
@@ -343,6 +344,10 @@ def create_langchain_llm_from_model(
             effort = get_reasoning_effort_default(model_name)
             if effort and effort != "none":
                 openai_kwargs["reasoning"] = {"effort": effort}
+                # Ask for reasoning summaries only for models the registry has opted in, so the reasoning pill shows progress while the model thinks.
+                summary = get_reasoning_summary_default(model_name)
+                if summary:
+                    openai_kwargs["reasoning"]["summary"] = summary
             logger.info(
                 f"🤖 Using OpenAI model (direct API, Responses API): {model_name} "
                 f"(reasoning_effort={openai_kwargs.get('reasoning', {}).get('effort')})"

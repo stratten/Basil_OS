@@ -13,6 +13,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   pickHomeFiles: vi.fn(),
+  savePastedImages: vi.fn(),
   startHomeVoiceCapture: vi.fn(),
   stopHomeVoiceCapture: vi.fn(),
   cancelHomeVoiceCapture: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('../services/bridge', async (importOriginal) => {
   return {
     ...actual,
     pickHomeFiles: mocks.pickHomeFiles,
+    savePastedImages: mocks.savePastedImages,
     startHomeVoiceCapture: mocks.startHomeVoiceCapture,
     stopHomeVoiceCapture: mocks.stopHomeVoiceCapture,
     cancelHomeVoiceCapture: mocks.cancelHomeVoiceCapture,
@@ -109,6 +111,35 @@ describe('HomeComposer', () => {
     fireEvent.input(editor);
     fireEvent.keyDown(editor, { key: 'Enter', shiftKey: true });
     expect(view.getByRole('button', { name: 'Send' })).toBeTruthy();
+  });
+
+  it('saves a pasted image as a Home attachment and shows a native failure for Home only', async () => {
+    const { container } = renderComposer();
+    const editor = getEditor(container);
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files: [new File([new Uint8Array(4)], 'shot.png', { type: 'image/png' })], getData: () => '' },
+    });
+
+    act(() => {
+      editor.dispatchEvent(event);
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => expect(mocks.savePastedImages).toHaveBeenCalledTimes(1));
+    expect(mocks.savePastedImages.mock.calls[0][0]).toBe('home');
+    expect(mocks.savePastedImages.mock.calls[0][1][0]).toMatch(/^data:image\/png;base64,/);
+    expect(editor.querySelector('img')).toBeNull();
+
+    act(() => {
+      window.basilBoardBridge?.onPastedImagesFailed?.({ target: 'todoWorkspace', message: 'Not for Home.' });
+    });
+    expect(container.textContent).not.toContain('Not for Home.');
+
+    act(() => {
+      window.basilBoardBridge?.onPastedImagesFailed?.({ target: 'home', message: 'The pasted image data is invalid.' });
+    });
+    expect(within(container).getByRole('alert').textContent).toBe('The pasted image data is invalid.');
   });
 
   it('deduplicates picker-delivered paths and allows removal', async () => {

@@ -1,5 +1,2 @@
-export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+/** The one shared check for the reduced-motion preference lives in shared/motion; this re-export keeps this package's existing imports working. */
+export { prefersReducedMotion } from '@shared/motion/reducedMotion';

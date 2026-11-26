@@ -80,24 +80,3 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* Compact: just the switch. The label stays in the DOM, hidden from sight, as the switch's accessible name. */
-.task-auto-approve-toggle--compact,
-.task-auto-approve-toggle--compact.is-on {
-  padding: 0;
-  border-color: transparent;
-  background: none;
-}
-
-.task-auto-approve-toggle--compact.has-error {
-  border-color: var(--error-text, #b42318);
-}
-
-.task-auto-approve-toggle--compact .task-auto-approve-toggle__label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}

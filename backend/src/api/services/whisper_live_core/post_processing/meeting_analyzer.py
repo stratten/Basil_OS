@@ -614,14 +614,29 @@ class MeetingAnalyzer:
             ).get_designated_local_fallback_model({ModelCapability.REASONING})
             if fallback_model is None:
                 return False
+            fallback_label = self._model_display_id(fallback_model)
             logger.warning(
                 f"Reasoning model unreachable ({first_error}); retrying meeting analysis "
-                f"once with local fallback model {fallback_model.model_name}"
+                f"once with local fallback model {fallback_label}"
             )
             self.model = fallback_model
-            self.fallback_model_used = fallback_model.model_name
+            self.fallback_model_used = fallback_label
             self._active_call_limiter().set_limit(LOCAL_MODEL_CONCURRENCY)
             return True
+
+    @staticmethod
+    def _model_display_id(model: Any) -> str:
+        """The model's identity for logs and the result: its ``model_name`` when it has one, otherwise the runtime profile's id, and the class name as the last resort, so reading it can never crash the fallback."""
+        name = getattr(model, "model_name", None)
+        if isinstance(name, str) and name.strip():
+            return name
+        try:
+            profile_id = resolve_runtime_model_profile(model).model_id
+        except Exception:
+            profile_id = None
+        if isinstance(profile_id, str) and profile_id.strip():
+            return profile_id
+        return type(model).__name__
 
     def _build_meeting_metadata(self) -> Dict[str, Any]:
         """Build the shared prompt metadata for every analysis mode."""
@@ -641,10 +656,25 @@ class MeetingAnalyzer:
         return build_action_proposals(drafts, meeting_id=self.meeting_id)
     
     @staticmethod
+    def _error_chain(error: BaseException) -> List[BaseException]:
+        """The error and everything it was raised from or while handling, nearest first. ``__context__`` matters as much as ``__cause__``: a failure inside an ``except`` block (a fallback that itself crashes) carries the original only as its context."""
+        seen: set[int] = set()
+        pending: List[BaseException | None] = [error]
+        chain: List[BaseException] = []
+        while pending:
+            current = pending.pop(0)
+            if current is None or id(current) in seen:
+                continue
+            seen.add(id(current))
+            chain.append(current)
+            pending.extend([current.__cause__, current.__context__])
+        return chain
+
+    @staticmethod
     def _build_mode_failure(mode: AnalysisMode, error: Exception) -> AnalysisModeFailure:
-        """Convert nested execution errors into a client-safe durable outcome."""
-        current: BaseException | None = error
-        while current is not None:
+        """Convert nested execution errors into a client-safe durable outcome that names the real cause."""
+        chain = MeetingAnalyzer._error_chain(error)
+        for current in chain:
             if isinstance(current, StructuredModelOutputError):
                 return AnalysisModeFailure(
                     mode=mode.value,
@@ -654,11 +684,13 @@ class MeetingAnalyzer:
                     refusal_category=current.refusal_category,
                     refusal_explanation=current.refusal_explanation,
                 )
-            current = current.__cause__
+        # Nothing the model layer classified. The outermost error is usually the generic "refusing to save an incomplete analysis" wrapper, which says nothing about why, so report the deepest error instead.
+        root = chain[-1]
+        message = str(error) if root is error else f"{type(root).__name__}: {root}"
         return AnalysisModeFailure(
             mode=mode.value,
             category="internal",
-            message=str(error),
+            message=message[:500],
             retryable=False,
         )
 

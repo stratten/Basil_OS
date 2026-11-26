@@ -18,7 +18,8 @@ SLIM_DESCRIPTION = (
     "An item is an outcome (a reply sent, a decision made, a problem resolved), never your own action such as reading or drafting. "
     "Add outcomes the request states or implies and those your findings reveal, set status (pending, in_progress, waiting_external, waiting_user, done, dropped) as they move, and mark done only when the outcome has really happened; a proposal or draft leaves the item open, and waiting_user is only for a decision or information you have asked the user for. "
     "Actions: list, add, update (item = id from the checklist), find (by external_id). "
-    "Attach refs (ref_kind, external_id, label) for the email thread, request, or deployment an item concerns. When you review or act on a set of records (for example several emails), add one item per record for the outcome it needs as soon as you have the set (one batch item only if more than about 10), all in one call with items, and keep each item open until its outcome happens, using waiting_user only for an item where you have asked the user to decide or supply something."
+    "Attach refs (ref_kind, external_id, label) for the email thread, request, or deployment an item concerns. When you review or act on a set of records (for example several emails), add one item per record for the outcome it needs as soon as you have the set (one batch item only if more than about 10), all in one call with items, and keep each item open until its outcome happens, using waiting_user only for an item where you have asked the user to decide or supply something. "
+    "When an item needs the user's decision (send this reply, archive this thread, pick an option), attach a proposal (prompt, input_type yes_no, selection, choice or text, options, allow_multiple, suggested, details_markdown holding the exact draft or evidence) on add or update instead of asking in chat; the user answers it from the task's Decisions view and you receive the answers as a message, so do not stop to wait for it and keep working on other items."
 )
 
 _FULL_DESCRIPTION = """Manage this task's checklist: a durable, user-visible list of what still needs to happen as a result of the request and of what you or the user find along the way. It survives follow-up turns and scheduled runs. It is not a log of your own steps: an item is an outcome that still has to occur (a reply sent, a decision made, a problem resolved), never an action of yours such as reading, searching, drafting, or proposing.
@@ -36,6 +37,8 @@ Actions:
 - add: create an item. title is required; required=true makes the item block a clean finish. To add several at once, pass items (a list of entries, each with title and optionally detail, status, waiting_on, required, refs) instead of title; one call adds up to 25.
 - update: change an item named by item (the short id shown in the checklist). Pass any of title, detail, status, required, note, waiting_on, recheck_at, plus event_text, a short reason that is kept in the item's step log.
 - find: look up items by external_id (with optional ref_kind) or by a title query.
+
+Proposals: when an item needs the user's decision, pass proposal on add (also inside items entries) or on update. A proposal is an object with prompt (the question, required), input_type (yes_no, selection or choice to pick from options, or text), options (2 to 12 short labels, for selection and choice), allow_multiple (true lets the user pick several options), suggested (your recommended answer: {"selected": ["Yes"]} or {"text": "..."}), and details_markdown (up to 8000 characters: put the exact draft reply, the evidence, or the diff here so the user can decide without opening anything else). The item becomes waiting_user and the user answers from the task's Decisions view, either at once or together with other decisions. Their answers reach you as a message that names each item, so do not stop to wait for them and carry on with other items. When the answers arrive, check that the situation they refer to still holds before acting, then do what they decided and update the item. A new proposal on the same item replaces the old one, which is how you correct a proposal that went stale. Use proposals for decisions about a specific item; use request_user_input for a question that blocks the whole task, and do not attach a proposal to an item that is done or dropped.
 """
 
 
@@ -53,8 +56,9 @@ class ChecklistInput(BaseModel):
     recheck_at: Optional[str] = Field(default=None, description="ISO time when an external wait should be checked again.")
     event_text: Optional[str] = Field(default=None, description="Short reason for this change, kept in the item's step log.")
     refs: Optional[List[Dict[str, Any]]] = Field(default=None, description="References for add: ref_kind, external_id, source_system, source_scope, label, open_url, role.")
-    items: Optional[List[Dict[str, Any]]] = Field(default=None, description="For add, several items in one call instead of title: each entry has title (required) and optionally detail, status, required, note, waiting_on, recheck_at, and refs. At most 25 per call.")
+    items: Optional[List[Dict[str, Any]]] = Field(default=None, description="For add, several items in one call instead of title: each entry has title (required) and optionally detail, status, required, note, waiting_on, recheck_at, refs, and proposal. At most 25 per call.")
     ref: Optional[Dict[str, Any]] = Field(default=None, description="One reference to attach to the item on update.")
+    proposal: Optional[Dict[str, Any]] = Field(default=None, description="Optional decision for the user on add or update: prompt (required), input_type (yes_no, selection, choice, text), options, allow_multiple, suggested, details_markdown. Items entries in a batch add accept it too.")
     external_id: Optional[str] = Field(default=None, description="External id to look up with find.")
     ref_kind: Optional[str] = Field(default=None, description="Reference kind filter for find.")
     query: Optional[str] = Field(default=None, description="Title text to look up with find.")
@@ -83,6 +87,7 @@ async def _checklist_impl(
     ref_kind: Optional[str] = None,
     query: Optional[str] = None,
     include_closed: Optional[bool] = False,
+    proposal: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Dispatch a checklist action and return compact JSON. Corrections are returned as errors the model can act on."""
     from api.dependencies import get_sqlite_knowledge_service
@@ -108,12 +113,12 @@ async def _checklist_impl(
             payload = await service.model_add_many(context, items)
         elif normalized == "add":
             fields = {key: given[key] for key in _ADD_FIELDS if given[key] is not None}
-            payload = await service.model_add(context, title=title or "", refs=refs or [], **fields)
+            payload = await service.model_add(context, title=title or "", refs=refs or [], proposal=proposal, **fields)
         elif normalized == "update":
             changes = {key: given[key] for key in _UPDATE_FIELDS if given[key] is not None}
-            if not changes and not ref:
-                raise ChecklistError("update needs at least one field to change or a ref to attach")
-            payload = await service.model_update(context, item=item or "", changes=changes, ref=ref, event_text=event_text or "")
+            if not changes and not ref and proposal is None:
+                raise ChecklistError("update needs at least one field to change, a ref to attach, or a proposal")
+            payload = await service.model_update(context, item=item or "", changes=changes, ref=ref, event_text=event_text or "", proposal=proposal)
         elif normalized == "find":
             if not (external_id or query):
                 raise ChecklistError("find needs external_id or query")

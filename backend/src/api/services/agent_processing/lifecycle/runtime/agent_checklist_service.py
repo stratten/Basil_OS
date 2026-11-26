@@ -5,6 +5,11 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import (
+    CLOSED_ITEM_STATUSES,
+    normalize_proposal,
+    proposal_state,
+)
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_records import (
     MAX_NOTES_CHARS,
 )
@@ -24,7 +29,7 @@ logger = logging.getLogger(__name__)
 CHECKLIST_UPDATED_EVENT = "agent_checklist_updated"
 MODEL_LIST_LIMIT = 40
 MODEL_ADD_BATCH_LIMIT = 25
-_BATCH_ENTRY_FIELDS = frozenset({"title", "detail", "status", "required", "note", "waiting_on", "recheck_at", "refs"})
+_BATCH_ENTRY_FIELDS = frozenset({"title", "detail", "status", "required", "note", "waiting_on", "recheck_at", "refs", "proposal"})
 MIN_ITEM_PREFIX_CHARS = 6
 NOTES_NEAR_LIMIT_SHARE = 0.8
 MAX_REQUIRED_SCAN = 500
@@ -47,6 +52,10 @@ def item_for_model(item: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("detail", "note", "waiting_on", "recheck_at", "done_basis"):
         if item.get(key):
             view[key] = item[key]
+    state = proposal_state(item)
+    if state:
+        view["proposal_state"] = state
+        view["proposal_prompt"] = item["proposal"].get("prompt", "")
     if item.get("refs"):
         view["refs"] = [
             {key: ref[key] for key in ("role", "ref_kind", "source_system", "external_id", "label") if ref.get(key)}
@@ -192,7 +201,20 @@ class AgentChecklistService:
             payload["truncated"] = f"Showing the first {MODEL_LIST_LIMIT}. Narrow with status or use find."
         return payload
 
-    async def model_add(self, context: Optional[Dict[str, Any]], **fields: Any) -> Dict[str, Any]:
+    @staticmethod
+    def _check_proposal(proposal: Any, status: Any = None) -> None:
+        """Reject a bad proposal before anything is written, so a failed add never leaves a half-made item."""
+        if status in CLOSED_ITEM_STATUSES:
+            raise ChecklistError("A proposal needs an open item; do not combine it with status done or dropped.")
+        normalize_proposal(proposal)
+
+    async def _attach_proposal(self, session_id: str, ids: Dict[str, Any], item: Dict[str, Any], proposal: Any) -> Dict[str, Any]:
+        updated = await self._items.set_proposal(session_id=session_id, item_id=item["id"], proposal=proposal, agent_task_id=ids["agent_task_id"])
+        return updated or item
+
+    async def model_add(self, context: Optional[Dict[str, Any]], *, proposal: Any = None, **fields: Any) -> Dict[str, Any]:
+        if proposal is not None:
+            self._check_proposal(proposal, fields.get("status"))
         session = await self._write_session(context)
         ids = self._ids(context)
         result = await self._items.add_item(
@@ -201,9 +223,17 @@ class AgentChecklistService:
         if result.get("rejected"):
             return {"success": False, "error": result["rejected"]}
         if result.get("duplicate"):
-            return {"success": True, "created": False, "message": "An item with that reference already exists; update it instead.", "item": item_for_model(result["item"])}
+            existing = result["item"]
+            if proposal is not None and existing["status"] not in CLOSED_ITEM_STATUSES:
+                existing = await self._attach_proposal(session["id"], ids, existing, proposal)
+                await self.publish(session["id"], ids)
+                return {"success": True, "created": False, "message": "An item with that reference already exists; the proposal was attached to it.", "item": item_for_model(existing)}
+            return {"success": True, "created": False, "message": "An item with that reference already exists; update it instead.", "item": item_for_model(existing)}
+        created = result["item"]
+        if proposal is not None:
+            created = await self._attach_proposal(session["id"], ids, created, proposal)
         await self.publish(session["id"], ids)
-        return {"success": True, "created": True, "item": item_for_model(result["item"])}
+        return {"success": True, "created": True, "item": item_for_model(created)}
 
     async def model_add_many(self, context: Optional[Dict[str, Any]], entries: List[Any]) -> Dict[str, Any]:
         """Add several items in one call. A bad entry is reported and the rest are still added; the live update is published once."""
@@ -216,13 +246,17 @@ class AgentChecklistService:
         created: List[Dict[str, Any]] = []
         already_tracked: List[Dict[str, Any]] = []
         errors: List[str] = []
+        touched = False
         for position, entry in enumerate(entries, start=1):
             if not isinstance(entry, dict):
                 errors.append(f"items[{position}] is not an object with a title")
                 continue
             fields = {key: value for key, value in entry.items() if key in _BATCH_ENTRY_FIELDS and value is not None}
             title = fields.pop("title", "")
+            proposal = fields.pop("proposal", None)
             try:
+                if proposal is not None:
+                    self._check_proposal(proposal, fields.get("status"))
                 result = await self._items.add_item(
                     session_id=session["id"], title=title, origin="agent", actor=_CHECKLIST_WRITE_ACTOR,
                     agent_task_id=ids["agent_task_id"], **fields,
@@ -233,11 +267,19 @@ class AgentChecklistService:
             if result.get("rejected"):
                 errors.append(f"items[{position}] and after were not added: {result['rejected']}")
                 break
-            if result.get("duplicate"):
-                already_tracked.append(item_for_model(result["item"]))
+            item_view = result["item"]
+            if proposal is not None and (not result.get("duplicate") or item_view["status"] not in CLOSED_ITEM_STATUSES):
+                item_view = await self._attach_proposal(session["id"], ids, item_view, proposal)
+                attached = True
             else:
-                created.append(item_for_model(result["item"]))
-        if created:
+                attached = False
+            if result.get("duplicate"):
+                already_tracked.append(item_for_model(item_view))
+            else:
+                created.append(item_for_model(item_view))
+            if attached:
+                touched = True
+        if created or touched:
             await self.publish(session["id"], ids)
         payload: Dict[str, Any] = {"success": bool(created or already_tracked), "created": len(created), "items": created}
         if already_tracked:
@@ -254,7 +296,10 @@ class AgentChecklistService:
         changes: Dict[str, Any],
         ref: Optional[Dict[str, Any]] = None,
         event_text: str = "",
+        proposal: Any = None,
     ) -> Dict[str, Any]:
+        if proposal is not None:
+            self._check_proposal(proposal, (changes or {}).get("status"))
         session = await self._write_session(context)
         ids = self._ids(context)
         target = await self.resolve_item(session["id"], item)
@@ -269,6 +314,8 @@ class AgentChecklistService:
             updated = await self._items.add_ref(
                 session_id=session["id"], item_id=target["id"], ref=ref, added_by=_CHECKLIST_WRITE_ACTOR, agent_task_id=ids["agent_task_id"],
             ) or updated
+        if proposal is not None:
+            updated = await self._attach_proposal(session["id"], ids, updated, proposal)
         await self.publish(session["id"], ids)
         return {"success": True, "item": item_for_model(updated)}
 

@@ -15,6 +15,8 @@ interface FollowUpWaitingNoticeProps {
   reason?: string;
   /** Stops the scheduled checks. Offered only for a scheduled follow-up, never for a wait inside the running task. */
   onStopChecking?: () => Promise<void>;
+  /** Asks the next scheduled check to run now. Offered only for a scheduled follow-up that is not already due, never for a wait inside the running task. */
+  onCheckNow?: () => Promise<void>;
 }
 
 function dueAtMs(dueAt: string | undefined): number | null {
@@ -24,8 +26,9 @@ function dueAtMs(dueAt: string | undefined): number | null {
 }
 
 /** Tells the user this task is not finished and shows how long until Basil checks again. */
-export function FollowUpWaitingNotice({ dueAt, resumeAtMs, reason, onStopChecking }: FollowUpWaitingNoticeProps) {
+export function FollowUpWaitingNotice({ dueAt, resumeAtMs, reason, onStopChecking, onCheckNow }: FollowUpWaitingNoticeProps) {
   const [stopState, setStopState] = useState<'idle' | 'stopping' | 'failed'>('idle');
+  const [checkState, setCheckState] = useState<'idle' | 'starting' | 'failed'>('idle');
   const inRun = typeof resumeAtMs === 'number' && Number.isFinite(resumeAtMs);
   const targetMs = inRun ? resumeAtMs : dueAtMs(dueAt);
   const remaining = useCountdown(targetMs);
@@ -39,15 +42,31 @@ export function FollowUpWaitingNotice({ dueAt, resumeAtMs, reason, onStopCheckin
     : 'Waiting to check again';
   const detail = showCountdown ? (reason?.trim() || null) : (due?.sentence ?? null);
   const canStop = !inRun && typeof onStopChecking === 'function';
+  // A check that is already due is about to run, so asking again would do nothing.
+  const canCheckNow = !inRun && typeof onCheckNow === 'function' && remaining > 0;
+  const busy = stopState === 'stopping' || checkState === 'starting';
 
   async function stopChecking() {
-    if (!onStopChecking || stopState === 'stopping') return;
+    if (!onStopChecking || busy) return;
+    setCheckState('idle');
     setStopState('stopping');
     try {
       await onStopChecking();
       setStopState('idle');
     } catch {
       setStopState('failed');
+    }
+  }
+
+  async function checkNow() {
+    if (!onCheckNow || busy) return;
+    setStopState('idle');
+    setCheckState('starting');
+    try {
+      await onCheckNow();
+      setCheckState('idle');
+    } catch {
+      setCheckState('failed');
     }
   }
 
@@ -66,17 +85,35 @@ export function FollowUpWaitingNotice({ dueAt, resumeAtMs, reason, onStopCheckin
         {stopState === 'failed' && (
           <span className="follow-up-waiting-notice__error" role="alert">Could not stop the scheduled check. Try again.</span>
         )}
+        {checkState === 'failed' && (
+          <span className="follow-up-waiting-notice__error" role="alert">Could not start the check. Try again.</span>
+        )}
       </span>
-      {canStop && (
-        <button
-          type="button"
-          className="follow-up-waiting-notice__stop"
-          data-testid="follow-up-stop-checking"
-          disabled={stopState === 'stopping'}
-          onClick={() => void stopChecking()}
-        >
-          {stopState === 'stopping' ? 'Stopping…' : 'Stop checking'}
-        </button>
+      {(canCheckNow || canStop) && (
+        <span className="follow-up-waiting-notice__actions">
+          {canCheckNow && (
+            <button
+              type="button"
+              className="follow-up-waiting-notice__check"
+              data-testid="follow-up-check-now"
+              disabled={busy}
+              onClick={() => void checkNow()}
+            >
+              {checkState === 'starting' ? 'Starting…' : 'Check now'}
+            </button>
+          )}
+          {canStop && (
+            <button
+              type="button"
+              className="follow-up-waiting-notice__stop"
+              data-testid="follow-up-stop-checking"
+              disabled={busy}
+              onClick={() => void stopChecking()}
+            >
+              {stopState === 'stopping' ? 'Stopping…' : 'Stop checking'}
+            </button>
+          )}
+        </span>
       )}
     </div>
   );

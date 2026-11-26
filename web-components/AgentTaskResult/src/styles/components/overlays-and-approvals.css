@@ -46,6 +46,8 @@
   box-shadow: var(--shadow-dark);
   color: var(--text-primary);
   pointer-events: auto;
+  /* The whole bar brings the approval back, so it reads as one control. Stop and Review now keep their own buttons. */
+  cursor: pointer;
 }
 
 .approval-dock__text {
@@ -74,17 +76,69 @@
   flex-wrap: nowrap;
 }
 
+/* The window turns text selection off for its chrome, so the text of a decision turns it back on for itself: the command, the script, the reason and the notices are what a person copies to check or run elsewhere. Buttons stay unselectable. A drag that selects text does not bring a docked approval back, because the dock's click ignores the end of a selection. */
+.overlay-card.approval-card,
+.approval-dock__text {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.overlay-card.approval-card button {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* The card for a stack of several approvals is a frame that never scrolls: the title and the shared button row stay put, and only the list of approvals between them scrolls. The row used to be sticky inside a scrolling card, which stopped it at the card's content edge and left the card's padding below it showing the list scrolling past. */
 .overlay-card.approval-set-frame {
   display: flex;
   flex-direction: column;
-  max-width: clamp(360px, 60vw, 640px);
   max-height: 82vh;
   overflow: hidden;
 }
 
+/* Every approval is the same width whatever it holds, so a shell command, an AppleScript and a stack of several line up from one approval to the next. The width is a share of the pane the card sits in rather than of the whole window, so it follows the sidebar and the window, up to a cap, and the window grows to the width the card asks for in its data-preferred-content-width. */
+.overlay-card.approval-card,
+.overlay-card.approval-set-frame {
+  box-sizing: border-box;
+  width: min(720px, calc(100% - 2 * var(--padding-l)));
+  max-width: none;
+}
+
+/* A card inside a stack fills the frame, so every card in the stack is the frame's width. It also takes its full height: the 90% cap and the scrolling that .overlay-card gives a card standing alone would resolve against the stretched grid row it sits in, which cut every card to 90% of its own height and hid its button row inside a scroll of its own. The stack's scroller is the only thing that scrolls. */
+.approval-set-card .overlay-card.approval-card {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+}
+
 .approval-set-frame > .overlay-title {
   flex: 0 0 auto;
+}
+
+/* Approvals embedded in the task, at the end of its scrolling body after the latest turn, are ordinary cards in the page. They take the width of the column instead of the popup's width, grow with their content so the page scroll is the only scroll, carry no shadow because nothing floats over them, and are outlined in amber because they are waiting on the reader, as the decisions are. This comes after the popup width rule above on purpose, so the same specificity lets it win. */
+.overlay-card.approval-card--inline,
+.overlay-card.approval-inline-set {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  border-color: var(--warning-base);
+  box-shadow: none;
+}
+
+.approval-inline-set__list {
+  display: grid;
+  gap: var(--padding-m);
+}
+
+/* The region an embedded prompt eases open and closed in, the same as the decisions dock's. Its clip is `clip` and not `hidden` so it does not become a scroll container. The gap above the prompt is padding inside the region, so it opens and closes with the prompt. */
+.inline-prompt-dock-region.basil-collapsible-region {
+  overflow: clip;
+}
+
+.inline-prompt-dock-region > .basil-collapsible-region__content {
+  padding-top: var(--padding-l);
 }
 
 .approval-set-scroller {
@@ -273,3 +327,10 @@
   }
 }
 
+
+/* The title and body of a question or connection card, such as the command waiting for input and the host a token is for, are things to read back and copy. The fields and buttons keep their own behavior. */
+.overlay-card .overlay-title,
+.overlay-card .overlay-body {
+  -webkit-user-select: text;
+  user-select: text;
+}

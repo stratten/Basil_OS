@@ -2,6 +2,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { BASIL_TEAM } from '../../copy/teamIdentity';
 
+// The real bubble draws into a canvas, so the mock exposes the colors and mode the header asks it for as attributes the markup can be searched for.
+vi.mock('../../../../shared/bubble/AnimatedBubble', () => ({
+  default: (props: { mode: string; baseColor: string; accentColor: string }) => (
+    <canvas data-bubble-mode={props.mode} data-bubble-base={props.baseColor} data-bubble-accent={props.accentColor} />
+  ),
+}));
+
 let Header: typeof import('./Header').default;
 
 beforeAll(async () => {
@@ -274,5 +281,37 @@ describe('Header move handle', () => {
 
   it('omits the grip from the embedded toolbar, which is not a movable window', () => {
     expect(renderHeader({ embedded: true })).not.toContain('window-move-handle');
+  });
+});
+
+describe('Header bubble for a paused task', () => {
+  const bubble = (overrides: Partial<Parameters<typeof Header>[0]>) => renderHeader({ isProcessing: false, ...overrides });
+
+  it('draws a paused task in neutral gray, not the amber that means your turn', () => {
+    const markup = bubble({ isPaused: true });
+
+    expect(markup).toContain('data-bubble-base="var(--text-tertiary)"');
+    expect(markup).not.toContain('var(--warning-base)');
+    expect(markup).toContain('data-bubble-mode="ambient"');
+  });
+
+  it('keeps amber for a real request for input, even while paused', () => {
+    const markup = bubble({ isAwaitingInput: true, isPaused: true });
+
+    expect(markup).toContain('data-bubble-base="var(--warning-base)"');
+    expect(markup).toContain('data-bubble-mode="processing"');
+  });
+
+  it('still shows work in progress, such as another task working, over the paused gray', () => {
+    const markup = bubble({ isProcessing: true, isPaused: true });
+
+    expect(markup).toContain('data-bubble-base="var(--processing-base)"');
+    expect(markup).not.toContain('var(--text-tertiary)"');
+  });
+
+  it('keeps the resting green when the task is neither paused nor busy', () => {
+    const markup = bubble({});
+
+    expect(markup).toContain('data-bubble-base="var(--ready-base)"');
   });
 });

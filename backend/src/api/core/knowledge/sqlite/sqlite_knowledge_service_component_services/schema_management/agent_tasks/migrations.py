@@ -226,6 +226,7 @@ def migrate_agent_tasks_table(conn: sqlite3.Connection) -> None:
         "origin_type": "ALTER TABLE agent_tasks ADD COLUMN origin_type TEXT",
         "origin_id": "ALTER TABLE agent_tasks ADD COLUMN origin_id TEXT",
         "archived_at": "ALTER TABLE agent_tasks ADD COLUMN archived_at TIMESTAMP",
+        "composer_drafts": "ALTER TABLE agent_tasks ADD COLUMN composer_drafts TEXT",
     }
     for column_name, alter_sql in provenance_columns.items():
         if column_name not in vc_columns:

@@ -7,7 +7,9 @@ import './styles/agent-task-result-surface-finish.css';
 import { installBlueprintReveal } from '@shared/blueprint/blueprintController';
 import { enableBackdropSurfaceFinish } from '@shared/theme/surfaceFinish';
 import { installBasilTooltips } from '@shared/tooltip/basilTooltip';
+import { startComposerDraftPersistence } from './store/composerDraftBackend';
 
+startComposerDraftPersistence();
 enableBackdropSurfaceFinish();
 installBlueprintReveal();
 installBasilTooltips();

@@ -1,3 +1,4 @@
+import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import {
   comfortTitle,
   downloadSizeLabel,
@@ -104,8 +105,7 @@ export function ExpressReview({
 
       {hotkeys && <ExpressHotkeys hotkeys={hotkeys} isIncluded={ids.includes(HOTKEYS_ITEM_ID)} />}
 
-      <details className="express-items">
-        <summary>What this turns on ({ids.length} of {selectable})</summary>
+      <DisclosureSection className="express-items" summary={`What this turns on (${ids.length} of ${selectable})`}>
         {groupItems(items).map(entry => (
           <div key={entry.group} className="express-group">
             <h3>{GROUP_LABELS[entry.group]}</h3>
@@ -121,7 +121,7 @@ export function ExpressReview({
             </ul>
           </div>
         ))}
-      </details>
+      </DisclosureSection>
 
       {permissions && <p className="express-note">{permissions}</p>}
       {applyError && <p className="express-error" role="alert">{applyError}</p>}

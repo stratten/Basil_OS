@@ -893,6 +893,9 @@ class ClaudeModel(BaseReasoningModel):
             api_logger.info(f"🔍 [DEBUG] File-aware response length: {len(response_text)}")
             return response_text.strip()
             
+        except ValueError:
+            # A caller-input problem (for example, none of the file paths could be loaded) stays a ValueError instead of being reported as an API failure.
+            raise
         except Exception as e:
             api_logger.error(f"❌ Error generating response with files from Claude: {str(e)}")
             # DO NOT fall back to text-only - this misleads users into thinking files aren't attached
@@ -1027,6 +1030,9 @@ class ClaudeModel(BaseReasoningModel):
             
             api_logger.info("✅ Claude file streaming completed")
                 
+        except ValueError:
+            # Same contract as the non-streaming method: caller-input problems stay ValueError.
+            raise
         except Exception as e:
             api_logger.error(f"❌ Error streaming response with files from Claude: {str(e)}")
             # DO NOT fall back to text-only - this misleads users into thinking files aren't attached

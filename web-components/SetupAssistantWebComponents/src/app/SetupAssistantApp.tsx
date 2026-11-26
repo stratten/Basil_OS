@@ -8,7 +8,11 @@ import { OrientationInterstitial } from '@/components/discovery/OrientationInter
 import { ExpressSetup } from '@/components/express/ExpressSetup'
 import { applyNativeExpressItems, nativeHandledItemIds } from '@/components/express/expressNativeHotkeys'
 import type { ComfortLevel } from '@/components/express/expressTypes'
+import { GuidedSetup } from '@/components/guided/GuidedSetup'
+import { GUIDED_TOTAL_STEP_COUNT } from '@/components/guided/guidedCatalog'
+import { emptyGuidedAnswers, guidedProfileBasics, guidedProfileContext, type GuidedProfileAnswers } from '@/components/guided/guidedAnswers'
 import { IntroAndPrivacy } from '@/components/intro/IntroAndPrivacy'
+import { SetupFlavorChooser, type SetupFlavor } from '@/components/intro/SetupFlavorChooser'
 import { WelcomeIntro } from '@/components/intro/WelcomeIntro'
 import { ResumeChoice } from '@/components/resume/ResumeChoice'
 import { LocalModelFailureBanner } from '@/components/layout/LocalModelFailureBanner'
@@ -18,6 +22,7 @@ import { StarterDownloadsStatus } from '@/components/layout/StarterDownloadsStat
 import { StageTransition } from '@/components/transitions/StageTransition'
 import { SetupWrapUpPanel } from '@/components/wrapup/SetupWrapUpPanel'
 import { wrapUpProblemFrom } from '@/components/wrapup/WrapUpProblemNotice'
+import { saveGuidedProfileBasics } from '@/services/api'
 import { closeSetupAssistant, notifySetupAssistantReady, reportProblem, showDiagnosticLogs } from '@/services/bridge'
 import {
   type SetupAgendaConfirmationResolution,
@@ -37,6 +42,9 @@ import {
   EMAIL_METADATA_CONTEXT_PROMPT,
   SETUP_CONVERSATION_START_PROMPT,
 } from './setupAssistantPrompts'
+
+// Both setup styles open with only the two steps that need the person's decision before a conversation can start. Learning preferences, hotkeys, and working style are asked inside the conversation, as agenda items.
+const SHORT_INTRO_STEPS = ['downloads', 'model'] as const
 
 // Top-level orchestrator for the setup assistant experience. Owns the
 // composition of five behavioral hooks (stream, observations, discovery,
@@ -78,6 +86,11 @@ export function SetupAssistantApp() {
   const [introStartStep, setIntroStartStep] = useState<'downloads' | 'model'>('downloads')
   // YOLO is the All-in plan with its own heading, so the comfort level alone cannot tell the two paths apart.
   const [isYoloPath, setIsYoloPath] = useState(false)
+  // Which of the two setup styles the person picked on the very first screen. Null until they pick. Temporary, while the two styles are compared.
+  const [flavor, setFlavor] = useState<SetupFlavor | null>(null)
+  const [guidedAnswers, setGuidedAnswers] = useState<GuidedProfileAnswers>(emptyGuidedAnswers)
+  // True when the person stepped back from the model screens, so the questions reopen on the last one with their answers intact.
+  const [reopenGuidedAtEnd, setReopenGuidedAtEnd] = useState(false)
   const receiptActionRef = useRef(handleReceiptAction)
   const approveAllRef = useRef(handleApproveAll)
   const agendaConfirmationResolutionRef = useRef(handleAgendaConfirmationResolved)
@@ -155,7 +168,36 @@ export function SetupAssistantApp() {
 
   // The first screen stays reachable after a path is chosen, so someone partway through step by step can still switch to the quick route.
   const backToPathChooser = () => {
+    if (flavor === 'guided_questions') {
+      setReopenGuidedAtEnd(true)
+      store.setStage('guided')
+      return
+    }
     store.setStage('welcome')
+  }
+
+  const chooseFlavor = (chosen: SetupFlavor) => {
+    setFlavor(chosen)
+    if (chosen === 'guided_questions') {
+      setReopenGuidedAtEnd(false)
+      store.setStage('guided')
+    }
+  }
+
+  // Lets the person try the other style. Their answers are kept, so nothing typed is lost.
+  const switchSetupStyle = () => {
+    setFlavor(null)
+    store.setStage('welcome')
+  }
+
+  const finishGuidedQuestions = (answers: GuidedProfileAnswers) => {
+    store.setGuidedProfile(guidedProfileContext(answers))
+    const basics = guidedProfileBasics(answers)
+    if (basics.preferred_name || basics.job_title) {
+      // Saving the name and role is a convenience. A failure must not stop the person from finishing setup, and the agent still receives the answers.
+      void saveGuidedProfileBasics(basics).catch(error => console.warn('Could not save the name and role from the questions.', error))
+    }
+    openManualSetup('downloads')
   }
 
   const startExpressSetup = (comfort: ComfortLevel, isYolo = false) => {
@@ -236,9 +278,26 @@ export function SetupAssistantApp() {
       return <ResumeChoice session={offeredSession} onResume={resumeSavedSession} onStartOver={startOverFromTheTop} />
     }
 
+    if (store.state.setupStage === 'welcome' && flavor === null) {
+      return <SetupFlavorChooser onChoose={chooseFlavor} />
+    }
+
+    if (store.state.setupStage === 'guided') {
+      return (
+        <GuidedSetup
+          answers={guidedAnswers}
+          onAnswersChange={setGuidedAnswers}
+          startAtLastQuestion={reopenGuidedAtEnd}
+          onFinished={finishGuidedQuestions}
+          onSwitchStyle={switchSetupStyle}
+        />
+      )
+    }
+
     if (store.state.setupStage === 'welcome') {
       return (
         <WelcomeIntro
+          onSwitchStyle={switchSetupStyle}
           onChooseManual={() => openManualSetup('downloads')}
           onChooseSelf={comfort => startExpressSetup(comfort)}
           onChooseYolo={() => startExpressSetup('all_in', true)}
@@ -268,6 +327,8 @@ export function SetupAssistantApp() {
           onSelectModelAccess={store.setModelAccess}
           onContinue={handleIntroContinue}
           initialStep={introStartStep}
+          steps={SHORT_INTRO_STEPS}
+          stepNumbering={flavor === 'guided_questions' ? { offset: GUIDED_TOTAL_STEP_COUNT - SHORT_INTRO_STEPS.length, total: GUIDED_TOTAL_STEP_COUNT } : undefined}
           onBackToStart={backToPathChooser}
           onContextImported={store.mergeImportedContext}
           onContextImportUndone={store.clearImportedProfile}

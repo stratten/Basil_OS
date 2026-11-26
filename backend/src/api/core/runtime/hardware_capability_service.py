@@ -12,6 +12,7 @@ import importlib.util
 import logging
 import platform
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -63,7 +64,13 @@ class HardwareCapabilityProfile:
 
 
 class HardwareCapabilityService:
-    """Detect and cache local hardware/runtime capabilities."""
+    """Detect and cache local hardware/runtime capabilities.
+
+    Detection runs `sysctl`, imports torch to ask about MPS and CUDA, and probes ONNX providers, which takes long enough to stall an event loop that does it. Code all over the backend builds its own default instance and asks for the profile, so default instances (no injected probes) share one profile per process: it is detected once, and the backend warms it on a worker thread at startup so no caller on the loop is the first to ask.
+    """
+
+    _process_profile: Optional[HardwareCapabilityProfile] = None
+    _process_profile_lock = threading.Lock()
 
     def __init__(
         self,
@@ -75,13 +82,31 @@ class HardwareCapabilityService:
         self._module_available = module_available or self._default_module_available
         self._subprocess_run = subprocess_run
         self._profile: Optional[HardwareCapabilityProfile] = None
+        # An instance given its own probes (as the tests do) detects for itself and never touches the shared profile.
+        self._shares_process_profile = (
+            gpu_manager_factory is GPUManager and module_available is None and subprocess_run is safe_spawn.run
+        )
 
     def get_profile(self, refresh: bool = False) -> HardwareCapabilityProfile:
         """Return the cached hardware profile, optionally forcing refresh."""
 
-        if self._profile is None or refresh:
+        if self._profile is not None and not refresh:
+            return self._profile
+        if not self._shares_process_profile:
             self._profile = self._detect_profile()
+            return self._profile
+        with HardwareCapabilityService._process_profile_lock:
+            if refresh or HardwareCapabilityService._process_profile is None:
+                HardwareCapabilityService._process_profile = self._detect_profile()
+            self._profile = HardwareCapabilityService._process_profile
         return self._profile
+
+    @classmethod
+    def reset_process_profile_for_tests(cls) -> None:
+        """Forget the shared profile so the next default instance detects again."""
+
+        with cls._process_profile_lock:
+            cls._process_profile = None
 
     def get_legacy_system_info(self, refresh: bool = False) -> Dict[str, Any]:
         """Compatibility wrapper for existing system-info consumers."""

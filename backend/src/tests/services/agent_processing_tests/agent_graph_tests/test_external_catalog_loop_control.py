@@ -232,7 +232,7 @@ async def test_tools_outside_the_opt_in_list_may_repeat_identical_results():
 def recorded_dispatch(monkeypatch):
     seen: dict[str, Any] = {}
 
-    async def fake_call_tool(connection_id, tool_name, arguments, purpose=None):
+    async def fake_call_tool(connection_id, tool_name, arguments, purpose=None, details=None):
         seen["call"] = (connection_id, tool_name, arguments)
         return {"ok": True, "result": {}}
 

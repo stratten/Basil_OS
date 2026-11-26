@@ -73,7 +73,28 @@
   opacity: 0.78;
 }
 
+@keyframes basil-tick-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Applied by TickingValue to the element it replaces when its value changes. */
+.basil-ticked {
+  animation: basil-tick-in var(--motion-quick, 150ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .basil-ticked {
+    animation: none;
+  }
+
   .basil-presence,
   .basil-presence--modal,
   .basil-presence--modal > *,

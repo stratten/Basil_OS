@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExclusionWindow, ScheduledAgentTask, ScheduledAgentTaskRun } from '../../types';
 import * as api from '../../services/api';
 import { startScheduledRunNow } from '../../services/scheduledRunNow';
+import NativeSymbolIcon from '../../../../shared/icons/NativeSymbolIcon';
 import AttachedFilesDisplay from './AttachedFilesDisplay';
 import AttachedFilesEditor from './AttachedFilesEditor';
 import ScheduleControls from './ScheduleControls';
@@ -103,7 +104,7 @@ export default function ScheduledAgentTaskDetail({
   // Whether each run is its own task or continues one conversation, and the limits that start a new one. Sent whole on create when chained, and on edit only when it changed.
   const [chainForm, setChainForm] = useState<ChainFormState>({ ...DEFAULT_CHAIN_FORM });
   const [busy, setBusy] = useState(false);
-  // Result of the last Run Now press: shown under the buttons, because the backend reports a run that could not start in the response rather than as an error.
+  // Result of the last Run Now press: shown under the header, because the backend reports a run that could not start in the response rather than as an error.
   const [runNow, setRunNow] = useState<{ starting: boolean; failure: string | null }>({ starting: false, failure: null });
 
   // Absolute filesystem paths the user has attached as context for this
@@ -529,21 +530,76 @@ export default function ScheduledAgentTaskDetail({
     );
   }
 
+  const runNowFromHeader = async () => {
+    setRunNow({ starting: true, failure: null });
+    const outcome = await startScheduledRunNow(item.id);
+    setRunNow({ starting: false, failure: outcome.ok ? null : (outcome.message ?? null) });
+    await refreshRuns();
+  };
+
+  const toggleActive = async () => {
+    const updated = await api.updateScheduledAgentTask(item.id, { is_active: !item.is_active });
+    setItem(updated);
+    // The sidebar row's dot shows is_active, so tell the parent to reload the list now instead of when the view is next switched.
+    onUpdated?.(updated.id);
+    // Deactivate cancels pending runs; activate re-enqueues.
+    // Keep the run list in sync without requiring a view reload.
+    await refreshRuns();
+  };
+
   return (
     <div className="main-content">
       <div className="result-container">
         <div className="result-header scheduled-detail__header">
           <span className="result-label">{plainMarkdownText(item.title)}</span>
-          {/* The schedule's state, pinned to the header's top-right: a solid green dot (--success-base) when it is active and a hollow ring in the text color when it is inactive, matching the sidebar row, with the word beside it. */}
-          <span className="scheduled-detail__state">
-            <span
-              className={`agent-task-row__schedule-dot scheduled-detail__active-dot ${item.is_active ? 'is-active' : 'is-inactive'}`}
-              aria-label={item.is_active ? 'Active' : 'Inactive'}
-              title={item.is_active ? 'Active' : 'Inactive'}
-            />
-            <span aria-hidden="true">{item.is_active ? 'Active' : 'Inactive'}</span>
-          </span>
+          <div className="scheduled-detail__header-end">
+            {/* The schedule's actions, to the left of its state. They give way to Save and Cancel while the edit form is open. */}
+            {!editing && (
+              <div className="scheduled-detail__actions">
+                <button
+                  type="button"
+                  className="action-btn primary scheduled-icon-btn"
+                  aria-label="Run Now"
+                  title="Run Now"
+                  disabled={runNow.starting}
+                  onClick={runNowFromHeader}
+                >
+                  <NativeSymbolIcon name="play" />
+                </button>
+                <button
+                  type="button"
+                  className="action-btn action-btn--neutral scheduled-icon-btn"
+                  aria-label="Edit"
+                  title="Edit"
+                  onClick={() => setEditing(true)}
+                >
+                  <NativeSymbolIcon name="edit" />
+                </button>
+                <button
+                  type="button"
+                  className="action-btn action-btn--neutral"
+                  onClick={toggleActive}
+                >
+                  {item.is_active ? 'Deactivate' : 'Activate'}
+                </button>
+              </div>
+            )}
+            {/* The schedule's state, pinned to the header's top-right: a solid green dot (--success-base) when it is active and a hollow ring in the text color when it is inactive, matching the sidebar row, with the word beside it. */}
+            <span className="scheduled-detail__state">
+              <span
+                className={`agent-task-row__schedule-dot scheduled-detail__active-dot ${item.is_active ? 'is-active' : 'is-inactive'}`}
+                aria-label={item.is_active ? 'Active' : 'Inactive'}
+                title={item.is_active ? 'Active' : 'Inactive'}
+              />
+              <span aria-hidden="true">{item.is_active ? 'Active' : 'Inactive'}</span>
+            </span>
+          </div>
         </div>
+        {!editing && runNow.failure && (
+          <p role="alert" className="scheduled-notice">
+            {runNow.failure}
+          </p>
+        )}
         {editing ? (
           // ---------------------------------------------------------------
           // Inline edit panel. Reuses the same form-state slots as the
@@ -582,45 +638,6 @@ export default function ScheduledAgentTaskDetail({
             </div>
             <ScheduledMeta item={item} models={models} connections={connections} connectionsLoaded={connectionsLoaded} />
             <AttachedFilesDisplay paths={item.reference_paths ?? []} />
-            <div className="scheduled-actions">
-              <button
-                className="action-btn primary"
-                disabled={runNow.starting}
-                onClick={async () => {
-                  setRunNow({ starting: true, failure: null });
-                  const outcome = await startScheduledRunNow(item.id);
-                  setRunNow({ starting: false, failure: outcome.ok ? null : (outcome.message ?? null) });
-                  await refreshRuns();
-                }}
-              >
-                Run Now
-              </button>
-              <button
-                className="action-btn action-btn--neutral"
-                onClick={() => setEditing(true)}
-              >
-                Edit
-              </button>
-              <button
-                className="action-btn action-btn--neutral"
-                onClick={async () => {
-                  const updated = await api.updateScheduledAgentTask(item.id, { is_active: !item.is_active });
-                  setItem(updated);
-                  // The sidebar row's dot shows is_active, so tell the parent to reload the list now instead of when the view is next switched.
-                  onUpdated?.(updated.id);
-                  // Deactivate cancels pending runs; activate re-enqueues.
-                  // Keep the run list in sync without requiring a view reload.
-                  await refreshRuns();
-                }}
-              >
-                {item.is_active ? 'Deactivate' : 'Activate'}
-              </button>
-            </div>
-            {runNow.failure && (
-              <p role="alert" className="scheduled-notice">
-                {runNow.failure}
-              </p>
-            )}
           </>
         )}
         <ScheduledRunHistoryList runs={runs} onViewAgentTask={onViewAgentTask} />

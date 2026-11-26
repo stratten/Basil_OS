@@ -188,6 +188,8 @@ def route_module_loggers_to_handlers(source_logger: logging.Logger, parent_name:
         if handler not in parent.handlers:
             parent.addHandler(handler)
     parent.setLevel(source_logger.level)
+    # The parent now has the real handlers, so its records must not also reach the root logger's default handler, which printed every backend line a second time in a different format.
+    parent.propagate = False
     return parent
 
 
@@ -224,19 +226,22 @@ frame_safety_filter = WebSocketFrameSafetyFilter()
 
 
 class QuietPollingAccessLogFilter(logging.Filter):
-    """Drop successful access-log lines for endpoints the client polls continuously.
+    """Drop successful access-log lines for endpoints the client polls or posts diagnostics to continuously.
 
     Failures (status >= 400) and every other path stay visible, so a broken poll still shows up.
     """
 
     QUIET_GET_PATHS = frozenset({"/models/download/active"})
+    # The client forwards its debug-build log lines here, one request per line; each line is already logged from the route.
+    QUIET_POST_PATHS = frozenset({"/settings/dev/log"})
 
     def filter(self, record):
         args = record.args
         if not isinstance(args, tuple) or len(args) < 5:
             return True
         method, path, status = args[1], args[2], args[4]
-        if method != "GET" or str(path).split("?", 1)[0] not in self.QUIET_GET_PATHS:
+        quiet_paths = {"GET": self.QUIET_GET_PATHS, "POST": self.QUIET_POST_PATHS}.get(method)
+        if quiet_paths is None or str(path).split("?", 1)[0] not in quiet_paths:
             return True
         try:
             return int(status) >= 400

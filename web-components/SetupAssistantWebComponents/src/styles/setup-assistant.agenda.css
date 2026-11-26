@@ -424,7 +424,7 @@
   padding: 8px 10px;
 }
 
-.setup-agenda-legend > summary {
+.setup-agenda-legend > .basil-disclosure-section__summary {
   color: var(--primary-text);
   cursor: pointer;
   font-family: var(--font-family-medium);

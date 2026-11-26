@@ -31,6 +31,8 @@ vi.mock('../../store/taskAutoApproveStore', () => ({
 vi.mock('../../services/bridge', () => ({
   pickFiles: vi.fn(),
   registerFilesPickedHandler: () => () => undefined,
+  registerPastedImagesFailedHandler: () => () => undefined,
+  savePastedImages: () => undefined,
 }));
 
 let RunControlComposer: typeof import('./RunControlComposer').default;

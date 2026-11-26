@@ -22,6 +22,16 @@ export function ContinueCircleIcon() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M5.3 8h5.4M8.6 5.9 10.7 8l-2.1 2.1" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
+/** The arrow circle pointing left, the reverse of the continue circle, for going back to the one before. */
+export function BackCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M10.7 8H5.3M7.4 5.9 5.3 8l2.1 2.1" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+/** The single-card circle, one rounded card inside the ring, for showing one item at a time. The lines circle is its partner for showing everything as a list. */
+export function OneAtATimeCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><rect x="5.7" y="5.7" width="4.6" height="4.6" rx="1" strokeLinejoin="round" /></svg>;
+}
+
 /** The skip circle, a right-pointing triangle against a vertical bar, for setting a question aside without answering it. The triangle is filled so it reads differently from the outlined arrow of the continue circle. */
 export function SkipCircleIcon() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M5.9 5.7v4.6l3.1-2.3z" fill="currentColor" strokeLinejoin="round" /><path d="M10.5 5.8v4.4" strokeLinecap="round" /></svg>;
@@ -47,7 +57,22 @@ export function ReportCircleIcon() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M8 5.3v3.2" strokeLinecap="round" /><circle cx="8" cy="10.6" r=".6" fill="currentColor" stroke="none" /></svg>;
 }
 
+/** The diagonal arrow circle, pointing up and to the right, for moving something out of the page into a window of its own. */
+export function PopOutCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M6.2 9.8 9.8 6.2M7.3 6.2h2.5v2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+/** The diagonal arrow circle, pointing down and to the left, the reverse of the pop-out circle, for bringing a window's content back into the page. */
+export function DockCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M9.8 6.2 6.2 9.8M6.2 7.3v2.5h2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 /** The cross circle for refusing one approval or answering no. */
 export function DenyCircleIcon() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="m5.9 5.9 4.2 4.2M10.1 5.9 5.9 10.1" strokeLinecap="round" /></svg>;
+}
+
+/** The slashed circle for dismissing something without answering it, so it leaves the list for good. It differs from the cross circle, which refuses one request or removes one answer, and from the skip circle, which only sets a question aside. */
+export function DismissCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M4.2 11.8 11.8 4.2" strokeLinecap="round" /></svg>;
 }

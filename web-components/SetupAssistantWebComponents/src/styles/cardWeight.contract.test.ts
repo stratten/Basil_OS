@@ -14,6 +14,7 @@ const PLAN_STYLESHEETS = [
   './setup-assistant.local-model-failure.css',
   './setup-assistant.starter-downloads.css',
   './setup-assistant.express.css',
+  './setup-assistant.guided.css',
   './setup-assistant.hotkeys.css',
   './setup-assistant.model-choice.css',
   '../../../shared/contextImport/context-import-panel.css',
@@ -122,7 +123,7 @@ describe('plan components use classes, not inline styles', () => {
     const guide = read('./setup-assistant.answer-guide.css')
     const trustNote = guide.slice(guide.indexOf('.intro-trust-note {'))
     expect(trustNote).not.toMatch(/font-weight:\s*[67]00/)
-    expect(guide.slice(guide.indexOf('.intro-context-import > summary'), guide.indexOf('/* The hotkeys step. */'))).not.toMatch(/font-weight:\s*[67]00/)
+    expect(guide.slice(guide.indexOf('.intro-context-import > .basil-disclosure-section__summary'), guide.indexOf('/* The hotkeys step. */'))).not.toMatch(/font-weight:\s*[67]00/)
     const intro = read('./setup-assistant.intro.css')
     const toggleTitle = intro.slice(intro.indexOf('.intro-capture-toggle-body strong {'))
     expect(toggleTitle.slice(0, toggleTitle.indexOf('}'))).toContain('font-weight: normal;')
@@ -135,10 +136,10 @@ describe('plan components use classes, not inline styles', () => {
     expect(title.slice(0, title.indexOf('}'))).toMatch(/margin: 0;/)
   })
 
-  it('gives the opened import section its own spacing, because a details element is not a grid item of the step', () => {
+  it('gives the opened import section its own spacing, because the disclosure body is not a grid item of the step', () => {
     const guide = read('./setup-assistant.answer-guide.css')
-    expect(guide).toMatch(/\.intro-context-import > \.intro-step-lede \{\s*margin-top: var\(--padding-s\);/)
-    expect(guide).toMatch(/\.intro-context-import > \.context-import \{\s*margin-top: var\(--padding-m\);/)
+    expect(guide).toMatch(/\.intro-context-import \.basil-disclosure-section__body > \.intro-step-lede \{\s*margin-top: var\(--padding-s\);/)
+    expect(guide).toMatch(/\.intro-context-import \.basil-disclosure-section__body > \.context-import \{\s*margin-top: var\(--padding-m\);/)
     const trustNote = guide.slice(guide.indexOf('.intro-trust-note {'))
     expect(trustNote.slice(0, trustNote.indexOf('}'))).toContain('margin: 0;')
   })
@@ -212,7 +213,7 @@ describe('plan components use classes, not inline styles', () => {
       return css.slice(start, css.indexOf('}', start))
     }
     expect(block('./setup-assistant.intro.css', '.intro-step-body h3')).toContain('font-weight: normal;')
-    expect(block('./setup-assistant.express.css', '.express-hotkeys > summary')).toContain('font-weight: normal;')
+    expect(block('./setup-assistant.express.css', '.express-hotkeys > .basil-disclosure-section__summary')).toContain('font-weight: normal;')
     expect(block('./setup-assistant.starter-downloads.css', '.local-model-chooser__label')).toContain('font-weight: normal;')
     const clash = block('./setup-assistant.hotkeys.css', '.intro-hotkey-conflict strong')
     expect(clash).toContain('font-family: var(--font-family-light);')

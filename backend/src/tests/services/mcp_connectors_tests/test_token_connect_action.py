@@ -6,6 +6,7 @@ import pytest
 
 from api.services.agent_processing.tools.external_services import external_catalog_tool
 from api.services.agent_processing.tools.external_services.external_catalog import connect, token_connect
+from api.services.agent_processing.tools.safety.denial_guidance import remember_denial_guidance
 from api.services.mcp_connectors import connection_setup_plan
 
 
@@ -153,3 +154,33 @@ async def test_connect_server_points_a_needs_manual_token_result_at_the_new_acti
     assert result["result"]["status"] == "needs_manual_token"
     assert "connect_with_token" in result["result"]["message"]
     assert "Settings" not in result["result"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_connect_server_denial_carries_what_the_user_wrote(monkeypatch):
+    use_registered(monkeypatch)
+
+    async def deny(_plan):
+        remember_denial_guidance("Use the token option instead.")
+        return False
+
+    monkeypatch.setattr(connect, "request_connection_setup_approval", deny)
+
+    result = await connect.connect_external_catalog_server("https://mcp.example.com/mcp", "Example")
+
+    assert result["error"]["kind"] == "permission_denied"
+    assert "did not approve connecting this service. The user added this guidance with the denial: Use the token option instead." in result["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_connect_server_denial_without_a_note_reads_as_before(monkeypatch):
+    use_registered(monkeypatch)
+
+    async def deny(_plan):
+        return False
+
+    monkeypatch.setattr(connect, "request_connection_setup_approval", deny)
+
+    result = await connect.connect_external_catalog_server("https://mcp.example.com/mcp", "Example")
+
+    assert result["error"]["message"].endswith("the user did not approve connecting this service")

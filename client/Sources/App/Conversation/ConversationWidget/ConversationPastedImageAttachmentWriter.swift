@@ -2,9 +2,19 @@ import AppKit
 import Foundation
 
 enum ConversationPastedImageAttachmentWriter {
+    /// The filename prefix the conversation uses. Other surfaces that attach pasted images pass their own so the files can be told apart.
+    static let defaultFilenamePrefix = "conversation_paste"
+
+    /// The most images one paste may attach.
+    static let maximumImageCount = 10
+    /// The largest single pasted image, in bytes.
+    static let maximumImageBytes = 20 * 1024 * 1024
+
     enum PasteImageError: LocalizedError {
         case noWritableRepresentation
         case invalidImageData
+        case tooManyImages
+        case imageTooLarge
 
         var errorDescription: String? {
             switch self {
@@ -12,15 +22,49 @@ enum ConversationPastedImageAttachmentWriter {
                 return "The pasted image could not be converted to PNG data."
             case .invalidImageData:
                 return "The pasted image data is invalid."
+            case .tooManyImages:
+                return "Paste at most \(ConversationPastedImageAttachmentWriter.maximumImageCount) images at once."
+            case .imageTooLarge:
+                return "Each pasted image must be 20 MiB or smaller."
             }
         }
+    }
+
+    /// Saves images that a web view sent as base64 data URLs, such as `data:image/png;base64,...`, and returns the files. Throws before writing anything when there are too many images, one is too large, or one cannot be decoded.
+    static func writePastedImageDataURLs(
+        _ dataUrls: [String],
+        filenamePrefix: String,
+        fileManager: FileManager = .default,
+        date: Date = Date(),
+        directory: URL? = nil
+    ) throws -> [URL] {
+        guard !dataUrls.isEmpty else { return [] }
+        guard dataUrls.count <= maximumImageCount else { throw PasteImageError.tooManyImages }
+        let imageData = try dataUrls.map { dataUrl -> Data in
+            guard let commaIndex = dataUrl.firstIndex(of: ","),
+                  dataUrl[..<commaIndex].contains(";base64"),
+                  let decoded = Data(base64Encoded: String(dataUrl[dataUrl.index(after: commaIndex)...])),
+                  !decoded.isEmpty else {
+                throw PasteImageError.invalidImageData
+            }
+            guard decoded.count <= maximumImageBytes else { throw PasteImageError.imageTooLarge }
+            return decoded
+        }
+        return try writePastedImageData(
+            imageData,
+            fileManager: fileManager,
+            date: date,
+            directory: directory,
+            filenamePrefix: filenamePrefix
+        )
     }
 
     static func writePastedImageData(
         _ imageData: [Data],
         fileManager: FileManager = .default,
         date: Date = Date(),
-        directory: URL? = nil
+        directory: URL? = nil,
+        filenamePrefix: String = defaultFilenamePrefix
     ) throws -> [URL] {
         let images = try imageData.map { data in
             guard let image = NSImage(data: data) else {
@@ -32,7 +76,8 @@ enum ConversationPastedImageAttachmentWriter {
             images,
             fileManager: fileManager,
             date: date,
-            directory: directory
+            directory: directory,
+            filenamePrefix: filenamePrefix
         )
     }
 
@@ -40,7 +85,8 @@ enum ConversationPastedImageAttachmentWriter {
         _ images: [NSImage],
         fileManager: FileManager = .default,
         date: Date = Date(),
-        directory: URL? = nil
+        directory: URL? = nil,
+        filenamePrefix: String = defaultFilenamePrefix
     ) throws -> [URL] {
         guard !images.isEmpty else { return [] }
 
@@ -54,7 +100,7 @@ enum ConversationPastedImageAttachmentWriter {
         return try images.enumerated().map { index, image in
             let data = try pngData(for: image)
             let url = outputDirectory.appendingPathComponent(
-                "conversation_paste_\(timestamp)_\(index + 1).png"
+                "\(filenamePrefix)_\(timestamp)_\(index + 1).png"
             )
             try data.write(to: url, options: .atomic)
             return url

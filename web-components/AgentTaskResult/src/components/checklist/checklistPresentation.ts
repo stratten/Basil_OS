@@ -52,12 +52,14 @@ export function checklistCounterText(counts: Pick<ChecklistLiveCounts, 'done' | 
 
 export function checklistCounterLabel(counts: ChecklistLiveCounts): string {
   const base = `Checklist, ${counts.done} of ${counts.total} done`;
-  if (counts.waitingUser > 0) return `${base}, ${counts.waitingUser} need${counts.waitingUser === 1 ? 's' : ''} your input`;
+  const decisions = counts.decisionsOpen > 0 ? `, ${counts.decisionsOpen} decision${counts.decisionsOpen === 1 ? '' : 's'} to make` : '';
+  if (counts.waitingUser > 0) return `${base}, ${counts.waitingUser} need${counts.waitingUser === 1 ? 's' : ''} your input${decisions}`;
+  if (decisions) return `${base}${decisions}`;
   return counts.closed ? `${base}, tracking stopped` : base;
 }
 
 export function checklistPillTone(counts: ChecklistLiveCounts): ChecklistPillTone {
-  if (counts.waitingUser > 0) return 'attention';
+  if (counts.waitingUser > 0 || counts.decisionsOpen > 0) return 'attention';
   if (counts.total > 0 && counts.done === counts.total) return 'complete';
   return 'neutral';
 }
@@ -99,6 +101,12 @@ const EVENT_VERB: Record<string, string> = {
   carried: 'Carried over',
   todo_offered: 'Offered as a To-Do',
   ref_added: 'Linked',
+  proposal: 'Basil proposed a decision',
+  replaced: 'Basil replaced its proposal',
+  staged: 'You staged an answer',
+  unstaged: 'You removed a staged answer',
+  submitted: 'You sent your decision',
+  reverted: 'Your decision went back to staged',
 };
 
 const STATUS_WORD = /\b(pending|in_progress|waiting_external|waiting_user|done|dropped)\b/g;

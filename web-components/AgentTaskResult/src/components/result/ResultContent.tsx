@@ -1,6 +1,6 @@
 import type { DisplayableAgentTask, StepDetailEntry } from '../../types';
 import MarkdownRenderer from '../MarkdownRenderer';
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { CopyButtonGroup } from './CopyButtons';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import { ProgressStepsSection } from './ExecutionTimeline';
@@ -20,7 +20,7 @@ import {
 } from './resultContentUtils';
 import { RunDetailsDisclosure } from './RunDetailsDisclosure';
 import RequestDisplay from '../request/RequestDisplay';
-import { cancelPendingFollowUps, saveAgentTaskAsSkill, submitAgentTaskFeedback } from '../../services/api';
+import { cancelPendingFollowUps, checkFollowUpNow, saveAgentTaskAsSkill, submitAgentTaskFeedback } from '../../services/api';
 import { DelegatedProviderReportCards } from '../artifacts/DelegatedProviderReportCards';
 import PresenceRegion from '@shared/motion/PresenceRegion';
 import { usePacedLiveText } from '@shared/motion/usePacedLiveText';
@@ -59,6 +59,8 @@ interface Props {
   suppressOpenAtLatest?: boolean;
   /** The words and turns of a sidebar search result, painted as highlights inside the matching open turns. */
   searchFocus?: SearchFocus | null;
+  /** Content that belongs to the request itself but is not part of any turn, such as the decisions Basil is waiting on. It sits at the end of the scrolling body, after the latest turn, so it is read and answered as part of the request. */
+  afterResult?: ReactNode;
 }
 
 type ResultActionMessage = {
@@ -79,6 +81,7 @@ export default function ResultContent({
   onLocationChange,
   suppressOpenAtLatest = false,
   searchFocus = null,
+  afterResult,
 }: Props) {
   const hasTurnChain = agentTask.agentTaskHistory.length > 0;
   const currentRunId = agentTask.currentTurnTaskId || agentTask.agentTaskId;
@@ -96,6 +99,8 @@ export default function ResultContent({
   const [feedbackMessage, setFeedbackMessage] = useState<ResultActionMessage | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const userIsReadingEarlierRef = useRef(false);
+  // True from the moment a task is opened until the reader touches the scroll area: the view stays on the end of the task however its content settles.
+  const landingPinnedRef = useRef(false);
   const lastScrollTopRef = useRef(0);
   const [hasUnreadLiveContent, setHasUnreadLiveContent] = useState(false);
   const isProcessing =
@@ -146,7 +151,10 @@ export default function ResultContent({
   ]);
 
   // What the effect above reaches is only what has been laid out by then. A card that animates open or a turn still loading keeps growing, and this follows it to the end while the reader has not scrolled away.
-  const shouldFollowLiveContent = useCallback(() => isLiveRef.current && !userIsReadingEarlierRef.current, []);
+  const shouldFollowLiveContent = useCallback(
+    () => (isLiveRef.current || landingPinnedRef.current) && !userIsReadingEarlierRef.current,
+    [],
+  );
   const recordPinnedScrollTop = useCallback((scrollTop: number) => {
     lastScrollTopRef.current = scrollTop;
   }, []);
@@ -193,6 +201,10 @@ export default function ResultContent({
     await cancelPendingFollowUps(followUpRootId);
     await refreshPendingFollowUps();
   }, [followUpRootId]);
+  const onCheckScheduledNow = useCallback(async () => {
+    await checkFollowUpNow(followUpRootId);
+    await refreshPendingFollowUps();
+  }, [followUpRootId]);
   const agentWait = useAgentWait(phase.kind === 'working' || phase.kind === 'awaiting' ? agentTask.agentTaskId : undefined);
   const onJumpToLatestContent = useCallback(() => {
     const el = scrollRef.current;
@@ -225,22 +237,30 @@ export default function ResultContent({
     onJumpToLatestContent,
   });
 
-  // A finished task opens at the very end of its history, like a conversation, and not at the top of its latest request. A live one (working, or waiting on the reader) is taken to the end and kept there by the live follow above instead.
+  // Any task opened from another one, live or finished, lands on the very end of its history, like a conversation, and not at the top of its latest request or result. Its content is still settling when it opens (turns load, cards animate open, text renders), and a scroll event caused by that settling, such as a card above collapsing, must not be mistaken for the reader scrolling away. So the view stays pinned to the end through the growth, until the reader scrolls, touches or types in the area. A search result that opens its own turn is not pinned.
   const openedAtLatestForRef = useRef<string>();
   const chainKey = agentTask.rootTaskId || agentTask.agentTaskId;
   useEffect(() => {
     if (openedAtLatestForRef.current === chainKey) return;
     openedAtLatestForRef.current = chainKey;
     const container = scrollRef.current;
-    if (isLive || suppressOpenAtLatest || !container) return;
+    landingPinnedRef.current = false;
+    if (suppressOpenAtLatest || !container) return;
+    landingPinnedRef.current = true;
     container.scrollTop = container.scrollHeight;
-  }, [chainKey, isLive, suppressOpenAtLatest]);
+    lastScrollTopRef.current = container.scrollTop;
+  }, [chainKey, suppressOpenAtLatest]);
+
+  const releaseLanding = useCallback(() => {
+    landingPinnedRef.current = false;
+    releaseProgrammaticScroll();
+  }, [releaseProgrammaticScroll]);
 
   const handleMainContentScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     const atBottom = isAtBottom(el);
-    if (!isProgrammaticScrollActive()) {
+    if (!isProgrammaticScrollActive() && !landingPinnedRef.current) {
       userIsReadingEarlierRef.current = readingEarlierAfterScroll({
         wasReadingEarlier: userIsReadingEarlierRef.current,
         previousScrollTop: lastScrollTopRef.current,
@@ -307,10 +327,10 @@ export default function ResultContent({
         className="main-content"
         ref={scrollRef}
         onScroll={handleMainContentScroll}
-        onWheel={releaseProgrammaticScroll}
-        onTouchMove={releaseProgrammaticScroll}
-        onPointerDown={releaseProgrammaticScroll}
-        onKeyDown={releaseProgrammaticScroll}
+        onWheel={releaseLanding}
+        onTouchMove={releaseLanding}
+        onPointerDown={releaseLanding}
+        onKeyDown={releaseLanding}
       >
       <TurnExpansionControls
         mode={expansionMode}
@@ -384,7 +404,7 @@ export default function ResultContent({
             <ThinkingSection
               thinking={agentTask.thinking}
               isLive={isProcessing && !agentTask.thinkingComplete}
-              defaultExpanded={false}
+              defaultExpanded={isProcessing && !agentTask.thinkingComplete}
               collapseForResponse={responseIsStreaming}
             />
           </>
@@ -528,6 +548,7 @@ export default function ResultContent({
         </div>
       </PresenceRegion>
 
+      {afterResult}
       </div>
 
       {showStatusCard && (
@@ -547,7 +568,7 @@ export default function ResultContent({
 
       {agentWait
         ? <FollowUpWaitingNotice resumeAtMs={agentWait.resumeAtMs} reason={agentWait.reason} />
-        : nextFollowUpAt && <FollowUpWaitingNotice dueAt={nextFollowUpAt} onStopChecking={onStopScheduledChecks} />}
+        : nextFollowUpAt && <FollowUpWaitingNotice dueAt={nextFollowUpAt} onStopChecking={onStopScheduledChecks} onCheckNow={onCheckScheduledNow} />}
     </div>
   );
 }

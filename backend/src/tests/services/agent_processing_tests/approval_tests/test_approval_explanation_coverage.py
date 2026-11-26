@@ -166,6 +166,21 @@ async def test_the_agents_explanation_reaches_the_connected_tool_card_and_the_ex
 
 
 @pytest.mark.asyncio
+async def test_what_the_agent_wants_read_reaches_the_card_context_and_is_optional(recording_service) -> None:
+    await external_catalog_approval.request_external_catalog_user_approval(
+        _record(), "send_draft", {"draftId": "r-1", "recipients": ["dana@example.com"], "subject": "Proposal"}, purpose="Sends the draft.", details="Hi Dana, the proposal is attached."
+    )
+    await external_catalog_approval.request_external_catalog_user_approval(_record(), "send_draft", {"draftId": "r-1"}, purpose="Sends the draft.")
+
+    with_details, without = (entry["context"] for entry in recording_service.seen)
+    assert with_details["details"] == "Hi Dana, the proposal is attached."
+    assert without["details"] is None
+    assert without["purpose_required"] is True and "details_required" not in without
+    fields = approval_presentation_fields("mcp:Gmail:send_draft({})", "mcp", with_details)
+    assert [(entry["label"], entry.get("source")) for entry in fields["content_preview"]] == [("To", None), ("Subject", None), ("From the agent", "agent")]
+
+
+@pytest.mark.asyncio
 async def test_a_connected_tool_approval_carries_the_one_tool_scope_that_remember_would_change(recording_service) -> None:
     await external_catalog_approval.request_external_catalog_user_approval(_record(), "speakeasy_delete_request", {"id": "1"}, purpose="Deletes it.")
     await external_catalog_approval.request_external_catalog_user_approval(_record(), "speakeasy_create_request", {"organizationId": "org-1"}, purpose="Creates it.")
@@ -231,8 +246,8 @@ def _install_dispatch(monkeypatch: pytest.MonkeyPatch, approval) -> Dict[str, Li
     prefs = SimpleNamespace(connections=SimpleNamespace(mcp_connections=[record]))
     seen: Dict[str, List[Any]] = {"approval": [], "remote": [], "audit": []}
 
-    async def fake_approval(record_arg, tool_name, arguments, purpose=None):
-        seen["approval"].append({"tool_name": tool_name, "arguments": dict(arguments), "purpose": purpose})
+    async def fake_approval(record_arg, tool_name, arguments, purpose=None, details=None):
+        seen["approval"].append({"tool_name": tool_name, "arguments": dict(arguments), "purpose": purpose, "details": details})
         return await approval(purpose)
 
     async def fake_audit(**kwargs):
@@ -299,6 +314,40 @@ async def test_the_explanation_is_given_to_the_card_and_never_sent_to_the_remote
 
 
 @pytest.mark.asyncio
+async def test_the_agents_details_are_given_to_the_card_and_never_sent_to_the_remote_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def approves(purpose):
+        return True
+
+    seen = _install_dispatch(monkeypatch, approves)
+
+    envelope = await external_catalog_actions.call_external_catalog_tool(
+        "speakeasy", "speakeasy_create_request", {"organizationId": "org-1"}, purpose="Creates it.", details="The request will say: hello."
+    )
+    await external_catalog_actions.call_external_catalog_tool("speakeasy", "speakeasy_create_request", {"organizationId": "org-1"}, purpose="Creates it.")
+
+    assert envelope["ok"] is True
+    assert [entry["details"] for entry in seen["approval"]] == ["The request will say: hello.", None]
+    assert seen["remote"] == [("speakeasy_create_request", {"organizationId": "org-1"})] * 2
+
+
+@pytest.mark.asyncio
+async def test_the_catalog_tool_forwards_details_beside_the_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: Dict[str, Any] = {}
+
+    async def fake_call(connection_id, tool_name, arguments, purpose=None, details=None):
+        captured.update({"arguments": arguments, "purpose": purpose, "details": details})
+        return {"ok": True, "result": {}}
+
+    monkeypatch.setattr(external_catalog_tool, "_call_tool", fake_call)
+
+    await external_catalog_tool._external_catalog_impl(action="call_tool", connection_id="c", tool_name="send_draft", arguments={"draftId": "1"}, purpose="Sends it.", details="Full text.")
+
+    assert captured == {"arguments": {"draftId": "1"}, "purpose": "Sends it.", "details": "Full text."}
+    schema = external_catalog_tool.ExternalCatalogInput.model_json_schema()["properties"]["details"]["description"]
+    assert "send_draft" in schema and "never inside" in schema
+
+
+@pytest.mark.asyncio
 async def test_a_denied_call_is_still_refused_and_audited(monkeypatch: pytest.MonkeyPatch) -> None:
     async def denies(purpose):
         return False
@@ -343,7 +392,7 @@ def test_the_tool_accepts_purpose_beside_arguments_and_not_inside_them() -> None
 async def test_the_purpose_is_handed_to_the_dispatcher_and_is_not_added_to_the_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: List[Dict[str, Any]] = []
 
-    async def fake_call_tool(connection_id, tool_name, arguments, purpose=None):
+    async def fake_call_tool(connection_id, tool_name, arguments, purpose=None, details=None):
         calls.append({"connection_id": connection_id, "tool_name": tool_name, "arguments": dict(arguments), "purpose": purpose})
         return {"ok": True}
 
@@ -372,7 +421,7 @@ async def test_the_purpose_is_handed_to_the_dispatcher_and_is_not_added_to_the_a
 async def test_a_remote_tool_with_its_own_purpose_parameter_keeps_it(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: List[Dict[str, Any]] = []
 
-    async def fake_call_tool(connection_id, tool_name, arguments, purpose=None):
+    async def fake_call_tool(connection_id, tool_name, arguments, purpose=None, details=None):
         calls.append({"arguments": dict(arguments), "purpose": purpose})
         return {"ok": True}
 

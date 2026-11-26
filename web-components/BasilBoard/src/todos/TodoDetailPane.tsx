@@ -9,6 +9,8 @@ import {
   setBoardFileDropTarget,
 } from '../services/bridge';
 import AttachmentArea from '../../../shared/attachments/AttachmentArea';
+import { pastedImageFiles } from '../../../shared/attachments/pastedImages';
+import { useBoardPastedImages } from '../services/useBoardPastedImages';
 import { sanitizeRichText } from './richTextSanitize';
 import { formatTodoDateOnly, isTodoDueDateOverdue, todoDateOnly } from './todoDates';
 import TodoDateField from './TodoDateField';
@@ -98,6 +100,16 @@ export default function TodoDetailPane({
   const descriptionEditorRef = useRef<HTMLDivElement>(null);
   const notesEditorRef = useRef<HTMLDivElement>(null);
   const [referenceError, setReferenceError] = useState<string | null>(null);
+  const pastedImages = useBoardPastedImages('todoReference');
+
+  // Text pastes stay plain text, as before. A pasted image becomes an attachment on this To-Do instead of vanishing.
+  function pasteIntoTodoField(event: ClipboardEvent<HTMLDivElement>): void {
+    if (pastedImageFiles(event.clipboardData).length > 0) {
+      pastedImages.onPaste(event);
+      return;
+    }
+    forcePlainTextPaste(event);
+  }
   const [pendingStatus, setPendingStatus] = useState<TodoStatus | null>(null);
   const [dueDateStatus, setDueDateStatus] = useState<AutosaveStatus>('idle');
   const [completedDateStatus, setCompletedDateStatus] = useState<AutosaveStatus>('idle');
@@ -319,7 +331,7 @@ export default function TodoDetailPane({
             submitDisabled={false}
             onDraftChange={() => {}}
             onHtmlChange={description.setDraft}
-            onPaste={forcePlainTextPaste}
+            onPaste={pasteIntoTodoField}
             onKeyDown={richFieldKeyDown(description)}
             onSubmit={() => void description.commit()}
             editorAriaLabel="To-Do description"
@@ -342,7 +354,7 @@ export default function TodoDetailPane({
             submitDisabled={false}
             onDraftChange={() => {}}
             onHtmlChange={notes.setDraft}
-            onPaste={forcePlainTextPaste}
+            onPaste={pasteIntoTodoField}
             onKeyDown={richFieldKeyDown(notes)}
             onSubmit={() => void notes.commit()}
             editorAriaLabel="To-Do notes"
@@ -360,7 +372,7 @@ export default function TodoDetailPane({
         }))}
         canEdit
         busy={savingReference}
-        error={referenceError}
+        error={referenceError ?? pastedImages.error}
         onPick={pickTodoReferenceFiles}
         onArm={() => setBoardFileDropTarget('todoReference')}
         onDisarm={() => setBoardFileDropTarget()}

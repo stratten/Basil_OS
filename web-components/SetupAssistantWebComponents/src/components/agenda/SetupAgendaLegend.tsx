@@ -1,3 +1,4 @@
+import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import type { AgendaPillState } from './agendaPillState'
 
 // What each label on the to-do list means, plus who decides the order. Collapsed by default so it adds no text until someone asks.
@@ -12,8 +13,7 @@ const LEGEND_ENTRIES: ReadonlyArray<{ state: AgendaPillState; label: string; mea
 
 export function SetupAgendaLegend() {
   return (
-    <details className="setup-agenda-legend">
-      <summary>What do these labels mean?</summary>
+    <DisclosureSection className="setup-agenda-legend" summary="What do these labels mean?">
       <dl className="setup-agenda-legend-list">
         {LEGEND_ENTRIES.map(entry => (
           <div key={entry.state} className="setup-agenda-legend-row">
@@ -27,6 +27,6 @@ export function SetupAgendaLegend() {
       <p className="setup-agenda-legend-note">
         I choose the order from what I learn about you, and I adjust this list as we finish things. To pick one yourself, click it and I will start it next.
       </p>
-    </details>
+    </DisclosureSection>
   )
 }

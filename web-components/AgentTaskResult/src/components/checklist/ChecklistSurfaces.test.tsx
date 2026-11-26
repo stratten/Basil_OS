@@ -149,6 +149,7 @@ describe('checklist surfaces', () => {
       await render(<><ChecklistOverviewSection rootTaskId="root-1" /><ViewProbe /></>);
 
       expect(container.querySelectorAll('.checklist-overview__rows li')).toHaveLength(5);
+      expect(Array.from(container.querySelectorAll('.checklist-overview__rows li')).map(row => row.getAttribute('data-flip-key'))).toEqual(['m0', 'm1', 'm2', 'm3', 'm4']);
       const showAll = q<HTMLButtonElement>('.checklist-overview__open');
       expect(showAll.textContent).toBe('Show all 8');
       await click(showAll);
@@ -172,6 +173,7 @@ describe('checklist surfaces', () => {
       expect(q('.checklist-window').getAttribute('role')).toBe('dialog');
       expect(q('.checklist-window__count').textContent).toBe('1 of 3 done');
       expect(Array.from(container.querySelectorAll('.checklist-window__items .checklist-row__title')).map(node => node.textContent)).toEqual(['Choose a time', 'Book a GP visit']);
+      expect(container.querySelectorAll('.checklist-window__items > li[data-flip-key]')).toHaveLength(2);
     });
 
     it('switches between open, all and archived items', async () => {
@@ -188,6 +190,27 @@ describe('checklist surfaces', () => {
       expect(titles()).toEqual(['Open one', 'Finished one']);
       await click(filter('Archived'));
       expect(titles()).toEqual(['Archived one']);
+    });
+
+    it('keeps the list in the window when it has no items to show, so the last item can leave gracefully, and shows the empty message beside it', async () => {
+      await mountWindow(makeChecklistSnapshot([makeChecklistItem({ id: 'a', title: 'Open one' })]));
+      const filter = (label: string) => Array.from(container.querySelectorAll('.checklist-filter')).find(node => node.textContent?.startsWith(label))!;
+      expect(q('.checklist-window__items').classList.contains('is-empty')).toBe(false);
+      expect(q('.checklist-window__quiet-region')).toBeNull();
+
+      await click(filter('Archived'));
+      const list = q('.checklist-window__items');
+      expect(list.classList.contains('is-empty')).toBe(true);
+      expect(list.getAttribute('aria-hidden')).toBe('true');
+      expect(list.children).toHaveLength(0);
+      expect(q('.checklist-window__quiet-region .checklist-window__quiet')).not.toBeNull();
+
+      await click(filter('Open'));
+      expect(q('.checklist-window__items')).toBe(list);
+      expect(list.classList.contains('is-empty')).toBe(false);
+      expect(list.hasAttribute('aria-hidden')).toBe(false);
+      expect(list.children).toHaveLength(1);
+      expect(q('.checklist-window__quiet-region')).toBeNull();
     });
 
     it('adds an item with the typed title trimmed, and shows a server refusal', async () => {

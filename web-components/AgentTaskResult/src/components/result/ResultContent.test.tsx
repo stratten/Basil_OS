@@ -922,4 +922,14 @@ describe('ResultContent connections', () => {
 
     expect(markup).not.toContain('data-attachment-kind="connection"');
   });
+  it('places content passed as afterResult inside the scrolling body, after the result', () => {
+    const markup = renderToStaticMarkup(
+      <ResultContent agentTask={completedTask} onRetry={() => {}} onContinue={() => {}} afterResult={<section data-testid="embedded">Decisions</section>} />,
+    );
+
+    expect(markup).toContain('data-testid="embedded"');
+    expect(markup.indexOf('Result:')).toBeLessThan(markup.indexOf('data-testid="embedded"'));
+    const body = markup.slice(markup.indexOf('class="main-content"'));
+    expect(body.indexOf('data-testid="embedded"')).toBeGreaterThan(-1);
+  });
 });

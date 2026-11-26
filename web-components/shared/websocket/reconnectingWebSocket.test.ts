@@ -148,6 +148,20 @@ describe('ReconnectingWebSocket', () => {
     expect(FakeWebSocket.instances).toHaveLength(5);
   });
 
+  it('keeps retrying at most every ten seconds by default, because a restarted backend is back within about twenty', () => {
+    const manager = new TestSocket();
+    manager.connect('ws://test/ws');
+
+    for (const delay of [1000, 2000, 4000, 8000, 10_000, 10_000, 10_000]) {
+      const before = FakeWebSocket.instances.length;
+      latestSocket().close();
+      vi.advanceTimersByTime(delay - 1);
+      expect(FakeWebSocket.instances).toHaveLength(before);
+      vi.advanceTimersByTime(1);
+      expect(FakeWebSocket.instances).toHaveLength(before + 1);
+    }
+  });
+
   it('resets the backoff after a successful open', () => {
     const manager = new TestSocket();
     manager.connect('ws://test/ws');

@@ -17,6 +17,8 @@ import sys
 import time
 from typing import Any, Mapping, Sequence
 
+from api.core.runtime import safe_spawn
+
 
 ACP_PROTOCOL_VERSION = 2
 HARNESS_INFO = {
@@ -98,7 +100,7 @@ class AcpStdioConformanceProbe:
 
             self._has_started = True
             try:
-                self._process = await asyncio.create_subprocess_exec(
+                self._process = await safe_spawn.create_subprocess_exec(
                     *self._argv,
                     cwd=self._cwd,
                     stdin=asyncio.subprocess.PIPE,

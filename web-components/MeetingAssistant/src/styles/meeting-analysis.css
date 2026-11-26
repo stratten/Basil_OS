@@ -294,26 +294,6 @@
   font-family: var(--font-family-medium);
   font-size: var(--font-size-callout);
   font-weight: 400;
-  list-style: none;
-}
-
-.meeting-proposal-group-summary::-webkit-details-marker {
-  display: none;
-}
-
-.meeting-proposal-group-summary::marker {
-  content: "";
-}
-
-.meeting-proposal-group-chevron {
-  flex: 0 0 auto;
-  color: var(--secondary);
-  transform: rotate(-90deg);
-  transition: transform 0.18s ease-in-out;
-}
-
-details[open] > .meeting-proposal-group-summary .meeting-proposal-group-chevron {
-  transform: rotate(0deg);
 }
 
 .meeting-proposals-bulk-button {
@@ -526,10 +506,11 @@ details[open] > .meeting-proposal-group-summary .meeting-proposal-group-chevron 
   font-size: var(--font-size-caption);
 }
 
-.meeting-proposal-context summary {
+.meeting-proposal-context .basil-disclosure-section__summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  width: auto;
   cursor: pointer;
 }
 

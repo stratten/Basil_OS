@@ -1495,6 +1495,7 @@ export type PermissionsApplicationNativeEvent =
 
 export type ApprovalMode = 'always_approve' | 'whitelist_only' | 'always_prompt'
 export type ApprovalTimeoutBehavior = 'wait_forever' | 'deny_on_timeout' | 'retry_alternative'
+export type ApprovalPresentation = 'popup' | 'inline'
 
 export interface ApprovalSettingsFields {
   approvalMode: ApprovalMode
@@ -1507,6 +1508,7 @@ export interface ApprovalSettingsFields {
   safeExecutionMode: boolean
   approvalTimeoutSeconds: number
   timeoutBehavior: ApprovalTimeoutBehavior
+  approvalPresentation: ApprovalPresentation
 }
 
 export interface WhitelistPatternFields {
@@ -1562,6 +1564,7 @@ export interface ApprovalSettingsPatch {
   blockDangerousPatterns?: boolean
   approvalTimeoutSeconds?: number
   timeoutBehavior?: ApprovalTimeoutBehavior
+  approvalPresentation?: ApprovalPresentation
 }
 
 export interface MCPStarterServer {

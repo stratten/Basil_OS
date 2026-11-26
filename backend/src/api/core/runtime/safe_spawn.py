@@ -4,7 +4,8 @@
 With the default ``close_fds=True`` Popen takes the fork path, which in a large multi-threaded macOS process can stall the whole process.
 Python switches to ``posix_spawn`` only when ``close_fds=False`` and no feature that needs fork is requested, so these helpers set ``close_fds=False`` for eligible calls.
 Python creates its own descriptors non-inheritable (PEP 446), so descriptors owned by other threads do not leak into the child.
-Calls that need ``cwd``, a new session, ``preexec_fn`` and similar keep the default path and are logged once at DEBUG.
+Async spawns that need ``cwd`` or a new session go through a small launcher that applies them inside the child, so they stay on ``posix_spawn`` too.
+Calls that need ``preexec_fn``, ``pass_fds``, a user or group and similar, and every synchronous ``run`` with ``cwd``, keep the default path and are logged once at DEBUG.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import asyncio
 import os
 import shutil
 import subprocess
+import sys
 import time
 from typing import Any, Dict, Sequence
 
@@ -73,8 +75,91 @@ def _log_if_slow(program: str, started: float) -> None:
         logger.warning("Spawning %s took %.1fs; the spawn runs on the calling thread", os.path.basename(program), elapsed)
 
 
+# ``cwd`` and ``start_new_session`` are the two options callers need most that force Popen onto the fork path.
+# The launcher applies them inside the child, after a ``posix_spawn``, and then replaces itself with the real program, so the process id the caller sees is the program's own.
+# Arguments after ``-c``: working directory (empty for none), "1" to start a new session, the resolved program, then the program's argv.
+_LAUNCHER_SOURCE = (
+    "import os, signal, sys\n"
+    "for _name in ('SIGPIPE', 'SIGXFZ', 'SIGXFSZ'):\n"
+    "    if hasattr(signal, _name):\n"
+    "        signal.signal(getattr(signal, _name), signal.SIG_DFL)\n"
+    "if sys.argv[2] == '1':\n"
+    "    try:\n"
+    "        os.setsid()\n"
+    "    except OSError:\n"
+    "        pass\n"
+    "if sys.argv[1]:\n"
+    "    try:\n"
+    "        os.chdir(sys.argv[1])\n"
+    "    except OSError as error:\n"
+    "        sys.stderr.write('basil: cannot change directory to %s: %s\\n' % (sys.argv[1], error))\n"
+    "        sys.stderr.flush()\n"
+    "        os._exit(126)\n"
+    "try:\n"
+    "    os.execv(sys.argv[3], sys.argv[4:])\n"
+    "except OSError as error:\n"
+    "    sys.stderr.write('basil: cannot run %s: %s\\n' % (sys.argv[3], error))\n"
+    "    sys.stderr.flush()\n"
+    "    os._exit(127)\n"
+)
+
+
+def _launcher_applies(kwargs: Dict[str, Any]) -> bool:
+    """True when the only fork-forcing options are ``cwd`` and ``start_new_session``, which the launcher can apply itself."""
+    if not (kwargs.get("cwd") or kwargs.get("start_new_session")):
+        return False
+    remaining = {key: value for key, value in kwargs.items() if key not in ("cwd", "start_new_session")}
+    return posix_spawn_eligible(remaining)
+
+
+def _check_launch_target(program: str, cwd: str | None, env: Any) -> str:
+    """Raise what ``Popen`` would raise for a bad directory or program, and return the program's absolute path."""
+    if cwd:
+        if not os.path.exists(cwd):
+            raise FileNotFoundError(2, os.strerror(2), cwd)
+        if not os.path.isdir(cwd):
+            raise NotADirectoryError(20, os.strerror(20), cwd)
+    if os.path.dirname(program):
+        candidate = program if os.path.isabs(program) else os.path.join(cwd or os.getcwd(), program)
+    else:
+        search_path = env.get("PATH") if env else None
+        candidate = shutil.which(program, path=search_path) or ""
+    if not candidate or not os.path.exists(candidate):
+        raise FileNotFoundError(2, os.strerror(2), program)
+    if not os.access(candidate, os.X_OK):
+        raise PermissionError(13, os.strerror(13), program)
+    return candidate
+
+
+def _route_through_launcher(program: str, args: Sequence[str], kwargs: Dict[str, Any]) -> tuple[str, tuple[str, ...], Dict[str, Any]]:
+    """Rewrite a spawn that needs ``cwd`` or a new session into one that is eligible for ``posix_spawn``."""
+    if os.name != "posix" or not _launcher_applies(kwargs):
+        return program, tuple(args), kwargs
+    prepared = dict(kwargs)
+    raw_cwd = prepared.pop("cwd", None)
+    cwd = os.fspath(raw_cwd) if raw_cwd else ""
+    new_session = bool(prepared.pop("start_new_session", False))
+    target = _check_launch_target(str(program), cwd or None, prepared.get("env"))
+    launcher_args = (
+        "-I",
+        "-S",
+        "-c",
+        _LAUNCHER_SOURCE,
+        cwd,
+        "1" if new_session else "0",
+        target,
+        str(program),
+        *args,
+    )
+    return sys.executable, launcher_args, prepared
+
+
 async def create_subprocess_exec(program: str, *args: str, **kwargs: Any) -> asyncio.subprocess.Process:
-    """Drop-in for ``asyncio.create_subprocess_exec`` that uses posix_spawn when eligible and reports slow spawns."""
+    """Drop-in for ``asyncio.create_subprocess_exec`` that uses posix_spawn when eligible and reports slow spawns.
+
+    A ``cwd`` or ``start_new_session`` request is applied by a tiny launcher inside the child, so it no longer pushes the spawn onto the fork path that can freeze the backend.
+    """
+    program, args, kwargs = _route_through_launcher(program, args, kwargs)
     resolved, prepared = _prepare(program, kwargs)
     started = time.monotonic()
     try:

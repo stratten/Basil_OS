@@ -13,6 +13,7 @@ from .evaluation import compose_outcome_intro
 logger = logging.getLogger(__name__)
 
 AUTO_FOLLOW_UP_REASON = "Scheduled automatically: the outcome check found work still pending."
+# Per stretch of work with no new request from the user: a turn from the user starts the count again.
 MAX_AUTO_FOLLOW_UPS_PER_ROOT = 3
 _ACTIVE_STATUSES = frozenset({"scheduled", "dispatching"})
 
@@ -33,8 +34,9 @@ async def schedule_follow_up_for_pending_work(
 ) -> Optional[Dict[str, Any]]:
     """Create the follow-up row for pending work and return it; ``None`` when nothing was scheduled.
 
-    Nothing is scheduled when the chain already has an active follow-up, when the automatic
-    limit for the chain is reached, or when the repository refuses or fails."""
+    Nothing is scheduled when the chain already has an active follow-up, when the chain already
+    scheduled its automatic follow-ups since the user's last turn, or when the repository refuses
+    or fails. A turn from the user starts that count again."""
     root_id = root_task_id or source_agent_task_id
     source_id = source_agent_task_id or root_task_id
     instructions = str(pending_work.get("instructions") or "").strip()
@@ -49,8 +51,7 @@ async def schedule_follow_up_for_pending_work(
         existing = await repository.list_for_root(str(root_id))
         if any(row.get("status") in _ACTIVE_STATUSES for row in existing):
             return None
-        automatic = [row for row in existing if row.get("reason") == AUTO_FOLLOW_UP_REASON]
-        if len(automatic) >= MAX_AUTO_FOLLOW_UPS_PER_ROOT:
+        if await repository.count_since_last_user_turn(str(root_id), reason=AUTO_FOLLOW_UP_REASON) >= MAX_AUTO_FOLLOW_UPS_PER_ROOT:
             return None
         now = (now_fn or (lambda: datetime.now(timezone.utc)))()
         due_at = (now + timedelta(minutes=int(pending_work["delay_minutes"]))).isoformat(timespec="seconds")

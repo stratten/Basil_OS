@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as api from '../services/api';
 import * as checklistApi from '../services/checklistApi';
-import type { ChecklistCounts, ChecklistItemChanges, ChecklistItemDraft, ChecklistSnapshot } from '../services/checklistApi';
+import type {
+  ChecklistAnswer,
+  ChecklistCounts,
+  ChecklistItemChanges,
+  ChecklistItemDraft,
+  ChecklistSnapshot,
+  DecisionMessage,
+  DecisionSkip,
+} from '../services/checklistApi';
 import { wsManager } from '../services/websocket';
 
 export type ChecklistLoadState = 'idle' | 'loading' | 'ready' | 'error';
@@ -17,6 +25,8 @@ export interface ChecklistLiveCounts {
   done: number;
   total: number;
   waitingUser: number;
+  /** Proposals still waiting on the user's answer. */
+  decisionsOpen: number;
   closed: boolean;
 }
 
@@ -41,6 +51,7 @@ function sameCounts(left: ChecklistLiveCounts | undefined, right: ChecklistLiveC
     && left!.done === right.done
     && left!.total === right.total
     && left!.waitingUser === right.waitingUser
+    && left!.decisionsOpen === right.decisionsOpen
     && left!.closed === right.closed;
 }
 
@@ -50,6 +61,7 @@ function rememberCounts(rootId: string, counts: ChecklistCounts | undefined, clo
     done: counts.done,
     total: counts.total,
     waitingUser: counts.waiting_user,
+    decisionsOpen: counts.decisions_open ?? 0,
     closed: Boolean(closedAt),
   };
   if (sameCounts(liveCounts.get(rootId), next)) return;
@@ -171,7 +183,7 @@ export function useChecklistCounts(rootId: string | undefined, fallback?: { done
   const fallbackDone = fallback?.done ?? 0;
   const fallbackTotal = fallback?.total ?? 0;
   return useMemo(
-    () => live ?? { done: fallbackDone, total: fallbackTotal, waitingUser: 0, closed: false },
+    () => live ?? { done: fallbackDone, total: fallbackTotal, waitingUser: 0, decisionsOpen: 0, closed: false },
     [live, fallbackDone, fallbackTotal],
   );
 }
@@ -195,6 +207,10 @@ export interface ChecklistActions {
   closeList: (closed: boolean) => Promise<unknown>;
   saveNotes: (content: string, expectedRevision: number) => Promise<unknown>;
   offerAsTodo: (itemId: string) => Promise<{ todo_id: string; status: string }>;
+  stageDecision: (itemId: string, proposalRevision: number, answer: ChecklistAnswer, expectedRevision?: number) => Promise<unknown>;
+  unstageDecision: (itemId: string) => Promise<unknown>;
+  submitDecisions: (itemIds: string[]) => Promise<{ messages: DecisionMessage[]; skipped: DecisionSkip[] }>;
+  revertDecisions: (itemIds: string[]) => Promise<{ reverted: string[]; skipped: DecisionSkip[] }>;
 }
 
 export function checklistActions(rootId: string): ChecklistActions {
@@ -205,6 +221,13 @@ export function checklistActions(rootId: string): ChecklistActions {
     closeList: closed => mutate(rootId, () => checklistApi.closeChecklist(rootId, closed)),
     saveNotes: (content, expectedRevision) => mutate(rootId, () => checklistApi.saveChecklistNotes(rootId, content, expectedRevision)),
     offerAsTodo: itemId => mutate(rootId, () => checklistApi.offerChecklistItemAsTodo(rootId, itemId)),
+    stageDecision: (itemId, proposalRevision, answer, expectedRevision) => mutate(
+      rootId,
+      () => checklistApi.stageChecklistDecision(rootId, itemId, { proposal_revision: proposalRevision, answer, expected_revision: expectedRevision }),
+    ),
+    unstageDecision: itemId => mutate(rootId, () => checklistApi.unstageChecklistDecision(rootId, itemId)),
+    submitDecisions: itemIds => mutate(rootId, () => checklistApi.submitChecklistDecisions(rootId, itemIds)),
+    revertDecisions: itemIds => mutate(rootId, () => checklistApi.revertChecklistDecisions(rootId, itemIds)),
   };
 }
 

@@ -42,6 +42,8 @@ vi.mock('../../store/taskAutoApproveStore', () => ({
 
 vi.mock('../../services/bridge', () => ({
   registerFilesPickedHandler: () => () => {},
+  registerPastedImagesFailedHandler: () => () => {},
+  savePastedImages: () => {},
   pickFiles: vi.fn(),
 }));
 

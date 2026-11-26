@@ -1,5 +1,6 @@
 import { HOST_THEME_APPLIED_EVENT, isHostThemeApplied } from '../theme/hostThemeSignal';
 import { measureBlueprint, measureOutline, type Blueprint } from './blueprintMeasure';
+import { prefersReducedMotion } from '../motion/reducedMotion';
 import {
   BLUEPRINT_DRAW_MS,
   BLUEPRINT_PENDING_CLASS,
@@ -63,10 +64,6 @@ let installed: (() => void) | null = null;
 /** A window that opens at one size and is then resized by its host would be measured at the wrong size, and the blueprint cut off at its right and bottom edges. A surface that knows the size its host is about to resize to registers it here, and the measurement waits for the frame to reach it. Pass null once the size is no longer pending. */
 export function setBlueprintExpectedSize(size: ExpectedSize | null): void {
   expectedSize = size;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /** True when the host asked for the blueprint reveal. The native side sets this flag before the page's scripts run, so the content can be hidden from its very first paint instead of appearing and then being drawn over. */

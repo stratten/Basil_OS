@@ -76,14 +76,16 @@ describe('SetupWrapUpPanel window shortcut tips', () => {
       wrapUpProposal: { recap: 'We set up your model.', recommended_next_steps: [], optional_breadth: null },
     })
 
-    const disclosure = container.querySelector<HTMLDetailsElement>('details.setup-wrapup-save-copy')!
-    expect(disclosure.querySelector('summary')!.textContent).toBe('Save a copy')
-    expect(disclosure.open).toBe(false)
-    const labels = [...disclosure.querySelectorAll('button')].map(button => button.textContent)
+    const disclosure = container.querySelector<HTMLElement>('.setup-wrapup-save-copy')!
+    const toggle = disclosure.querySelector<HTMLButtonElement>('.basil-disclosure-section__summary')!
+    expect(toggle.textContent).toBe('Save a copy')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    const labels = [...disclosure.querySelectorAll('.setup-wrapup-export-actions button')].map(button => button.textContent)
     expect(labels).toEqual(['Download PDF', 'Copy Markdown'])
-    expect(container.querySelectorAll('button')).toHaveLength(2)
+    expect(container.querySelectorAll('button')).toHaveLength(3)
 
-    disclosure.open = true
+    await act(async () => { toggle.click() })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
     const copyButton = [...disclosure.querySelectorAll('button')].find(button => button.textContent === 'Copy Markdown')!
     await act(async () => { copyButton.click() })
     expect(copyWrapUpReferenceMarkdown).toHaveBeenCalledTimes(1)

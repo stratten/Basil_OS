@@ -267,6 +267,17 @@ async def start_agent_follow_up_scheduler(
     return await _scheduler.start()
 
 
+async def run_agent_follow_up_scheduler_once() -> Optional[Dict[str, int]]:
+    """Run one dispatch pass now instead of waiting for the next poll, or return None when the scheduler is not running.
+
+    Claiming a due check is atomic, so a pass started here and the scheduler's own pass never submit the same check twice.
+    """
+    scheduler = _scheduler
+    if scheduler is None or not scheduler.is_running:
+        return None
+    return await scheduler.run_once()
+
+
 async def stop_agent_follow_up_scheduler() -> None:
     global _scheduler
     scheduler, _scheduler = _scheduler, None

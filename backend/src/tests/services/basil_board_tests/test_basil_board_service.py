@@ -48,7 +48,7 @@ async def test_schema_seeds_home_and_capability_tabs(
     assert tabs_by_id["agent_tasks"].configuration["capability_id"] == "agent_tasks.history"
     assert tabs_by_id["home"].configuration["detach_behavior"] == "none"
     assert tabs_by_id["chats"].configuration["detach_behavior"] == "useNativeWindow"
-    assert tabs_by_id["meetings"].configuration["detach_behavior"] == "useBoardWindow"
+    assert tabs_by_id["meetings"].configuration["detach_behavior"] == "useNativeWindow"
     assert tabs_by_id["todos"].configuration["detach_behavior"] == "useBoardWindow"
     assert tabs_by_id["agent_tasks"].configuration["detach_behavior"] == "useNativeWindow"
     assert hydration.recent_inquiries == []
@@ -371,3 +371,27 @@ async def test_delete_conversation_surfaces_database_failures_instead_of_reporti
 
     with pytest.raises(RuntimeError, match="disk I/O error"):
         await conv_repo.delete_conversation(conversation_id)
+
+
+def test_an_existing_install_with_the_old_notetaker_detach_setting_is_refreshed_on_startup() -> None:
+    import json
+    import sqlite3
+
+    from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.schema_management.basil_board_migrations import (
+        migrate_basil_board_tables,
+    )
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    migrate_basil_board_tables(conn)
+    conn.execute(
+        "UPDATE basil_board_tabs SET configuration_json = ? WHERE id = 'meetings'",
+        (json.dumps({"capability_id": "meetings.history", "detach_behavior": "useBoardWindow"}),),
+    )
+
+    migrate_basil_board_tables(conn)
+
+    stored = json.loads(conn.execute("SELECT configuration_json FROM basil_board_tabs WHERE id = 'meetings'").fetchone()[0])
+    assert stored["detach_behavior"] == "useNativeWindow"
+    todos = json.loads(conn.execute("SELECT configuration_json FROM basil_board_tabs WHERE id = 'todos'").fetchone()[0])
+    assert todos["detach_behavior"] == "useBoardWindow"

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { MouseEvent } from 'react';
+import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import type {
   AgentTaskListItem,
   DisplayableAgentTask,
@@ -24,6 +25,7 @@ import {
 import { buildHistoryItems, buildScheduledItems, isActiveStatus } from './sidebarItemBuilders';
 import { usePendingFollowUps } from '../../store/pendingFollowUps';
 import { loadHistoryResult } from './loadHistoryResult';
+import { useAgentTasksChanged, type AgentTasksChange } from './useAgentTasksChanged';
 import { clearSearchFocus, publishSearchFocus } from '@shared/search/searchFocusStore';
 import { SidebarFilterButton, SidebarFilterPanel } from './SidebarFilterControls';
 import { hasActiveFilters, liveAgentMatchesFilters, type SidebarFilters } from './sidebarFilters';
@@ -31,6 +33,8 @@ import { filterRequestOptions, useSidebarFilters } from './useSidebarFilters';
 
 const HISTORY_PAGE_SIZE = 300;
 const HISTORY_SEARCH_DEBOUNCE_MS = 300;
+const ROW_SLIDE_LIMIT_PX = 400;
+const ROW_LEAVING_COPY_LIMIT = 10;
 
 export function isLiveAgentTaskStatus(status: string): boolean {
   return ['capturing', 'routing', 'processing', 'awaiting_user_input', 'needs_clarification', 'paused'].includes(status);
@@ -121,9 +125,13 @@ export default function Sidebar({
   // Root ids archived during this session. buildHistoryItems merges live store agents into the Tasks list unconditionally, so these are filtered out of it until the chain becomes active again.
   const [sessionArchivedRootIds, setSessionArchivedRootIds] = useState<Set<string>>(() => new Set());
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const historyRequestSeqRef = useRef(0);
   // Only the most recent click may open a task, so a slow load for an earlier click cannot replace a later one.
   const selectRequestSeqRef = useRef(0);
+  // The finished task whose content is being fetched after a click. The ref lets a repeat click on the same row be ignored without waiting for a render.
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const openingIdRef = useRef<string | null>(null);
 
   // Id of the history row currently showing its inline "Delete this
   // AgentTask?" confirmation in place of its normal content (see
@@ -278,12 +286,18 @@ export default function Sidebar({
     if (isLiveAgentTaskStatus(item.status)) {
       // A live chain keeps following its own output, so it has no search jump, and any pending history load is superseded.
       selectRequestSeqRef.current += 1;
+      openingIdRef.current = null;
+      setOpeningId(null);
       clearSearchFocus();
       onViewAgentTask(item.id);
       return;
     }
 
+    // A second click on a row that is already opening would only repeat the same request.
+    if (openingIdRef.current === item.id) return;
     const requestSeq = ++selectRequestSeqRef.current;
+    openingIdRef.current = item.id;
+    setOpeningId(item.id);
     try {
       const { displayable, focus } = await loadHistoryResult(item.id, searchQuery);
       if (requestSeq !== selectRequestSeqRef.current) return;
@@ -293,6 +307,12 @@ export default function Sidebar({
       onViewHistoricalAgentTask(displayable);
     } catch (err) {
       console.error('[Sidebar] Failed to load AgentTask detail:', err);
+    } finally {
+      // A newer click owns the opening state now, so only the latest request clears it.
+      if (requestSeq === selectRequestSeqRef.current) {
+        openingIdRef.current = null;
+        setOpeningId(null);
+      }
     }
   }, [onViewAgentTask, onViewHistoricalAgentTask, searchQuery]);
 
@@ -398,6 +418,27 @@ export default function Sidebar({
     setPendingDeleteId(null);
   }, []);
 
+  // Something other than this sidebar, such as an agent clearing out old tasks, archived, restored or deleted whole chains. The named rows leave the list at once, which fades them out, and the list is then reloaded so it matches what is stored.
+  useAgentTasksChanged((change: AgentTasksChange) => {
+    const named = new Set([...change.taskIds, ...change.rootTaskIds]);
+    const withoutNamed = (items: AgentTaskListItem[]) => items.filter(item => !named.has(item.id));
+    setHistory(withoutNamed);
+    setLoadedHistory(withoutNamed);
+    if (change.action === 'delete') {
+      named.forEach(id => {
+        agentStore.removeAgent(id);
+        onAgentTaskDeleted?.(id);
+      });
+    } else {
+      setSessionArchivedRootIds(prev => {
+        const next = new Set(prev);
+        change.rootTaskIds.forEach(rootId => (change.action === 'archive' ? next.add(rootId) : next.delete(rootId)));
+        return next;
+      });
+    }
+    if (viewMode !== 'scheduled') void loadHistory();
+  });
+
   const archiveChain = useCallback(async (id: string) => {
     const rootId = agentStore.getAgent(id)?.rootTaskId || id;
     try {
@@ -460,6 +501,7 @@ export default function Sidebar({
     selectedId,
     viewedAgentTaskId,
     viewedRootId,
+    openingId,
     selectAgent,
     handleSelectHistoryId,
     requestDeleteId: requestDelete,
@@ -512,6 +554,9 @@ export default function Sidebar({
         onConfirmDelete: confirmDeleteScheduled,
         onCancelDeleteRequest: cancelDelete,
       }));
+
+  // The rows slide when a task above them is added, finished or removed, and a row that arrives or leaves fades. The limits keep a switch between the history and the scheduled list, which replaces most rows at once, from sweeping and cloning hundreds of them.
+  useListReorderAnimation(listRef, unifiedItems.map(item => item.id), { maxSlidePx: ROW_SLIDE_LIMIT_PX, maxLeavingCopies: ROW_LEAVING_COPY_LIMIT });
 
   return (
     <div className={`sidebar ${isExpanded ? 'expanded' : 'collapsed'}`} data-expanded={isExpanded}>
@@ -600,7 +645,7 @@ export default function Sidebar({
         />
       )}
 
-      <div className="sidebar-list" style={{ flex: 1 }}>
+      <div className="sidebar-list" style={{ flex: 1 }} ref={listRef}>
         {viewMode !== 'scheduled' && historyDeepSearching && !historyLoading && (
           <div style={{ padding: '6px 12px', fontSize: 'calc(11px * var(--text-scale, 1))', color: 'var(--text-secondary)' }}>
             Searching full history...

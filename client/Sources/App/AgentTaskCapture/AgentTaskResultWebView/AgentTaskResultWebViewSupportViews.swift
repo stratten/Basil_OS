@@ -110,7 +110,80 @@ class FirstClickWebView: WKWebView {
     /// pasteboard at the AppKit layer is the only way to recover them.
     var onFilesDropped: (([String]) -> Void)?
 
+    /// For a web view that hosts another web view as a native subview (the Board's Agents and Meetings tabs). AppKit hands a drag over that subview to this outer view, so the inner page never sees it: no "Drop files here" overlay, and the drop reaches this view's own handler, which has no composer armed for it. Returning the inner view for a drag location passes the whole drag session on to it; returning nil keeps this view's own handling.
+    var embeddedDragDestination: ((NSDraggingInfo) -> NSView?)?
+
+    /// The inner view the current drag session is being passed to, so it can be told when the drag moves away from it or ends.
+    private weak var forwardedDragView: NSView?
+
+    private func forwardTarget(for sender: NSDraggingInfo) -> NSView? {
+        guard let target = embeddedDragDestination?(sender), target !== self else { return nil }
+        return target
+    }
+
+    /// Moves the session to whichever view now owns the drag location, telling the previous inner view it was left. Returns the inner view, or nil when this view handles the drag itself.
+    private func retargetForwardedDrag(for sender: NSDraggingInfo) -> NSView? {
+        let target = forwardTarget(for: sender)
+        if let previous = forwardedDragView, previous !== target {
+            (previous as NSDraggingDestination).draggingExited?(sender)
+        }
+        forwardedDragView = target
+        return target
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if let target = retargetForwardedDrag(for: sender) {
+            return (target as NSDraggingDestination).draggingEntered?(sender) ?? []
+        }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let previous = forwardedDragView
+        if let target = retargetForwardedDrag(for: sender) {
+            if target === previous {
+                return (target as NSDraggingDestination).draggingUpdated?(sender) ?? []
+            }
+            return (target as NSDraggingDestination).draggingEntered?(sender) ?? []
+        }
+        if previous != nil { return super.draggingEntered(sender) }
+        return super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        if let target = forwardedDragView {
+            forwardedDragView = nil
+            (target as NSDraggingDestination).draggingExited?(sender)
+            return
+        }
+        super.draggingExited(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if let target = forwardedDragView {
+            return (target as NSDraggingDestination).prepareForDragOperation?(sender) ?? false
+        }
+        return super.prepareForDragOperation(sender)
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if let target = forwardedDragView {
+            forwardedDragView = nil
+            (target as NSDraggingDestination).concludeDragOperation?(sender)
+            return
+        }
+        super.concludeDragOperation(sender)
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        forwardedDragView = nil
+        super.draggingEnded(sender)
+    }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if let target = forwardedDragView {
+            return (target as NSDraggingDestination).performDragOperation?(sender) ?? false
+        }
         let pb = sender.draggingPasteboard
         if pb.types?.contains(.fileURL) == true,
            let urls = pb.readObjects(forClasses: [NSURL.self], options: nil) as? [URL],

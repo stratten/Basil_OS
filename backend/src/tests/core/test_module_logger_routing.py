@@ -75,3 +75,12 @@ def test_the_main_logger_and_its_children_are_not_logged_twice():
     logging.getLogger("routing_scratch_d.main.turn_timing").info("from a child of main")
 
     assert handler.messages == ["from main", "from a child of main"]
+
+
+def test_routing_stops_the_parent_from_propagating_to_the_root_handler():
+    source, parent, handler = _scratch_loggers("routing_scratch_e")
+    parent.propagate = True
+
+    route_module_loggers_to_handlers(source, "routing_scratch_e")
+
+    assert parent.propagate is False

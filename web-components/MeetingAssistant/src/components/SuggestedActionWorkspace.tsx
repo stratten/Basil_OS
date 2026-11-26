@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import DisclosureSection from '@shared/disclosure/DisclosureSection';
+import { prefersReducedMotion } from '@shared/motion/reducedMotion';
 import { plainMarkdownText } from '@shared/text/plainMarkdownText';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
 import type { MeetingActionProposalDTO } from '../bridge/types';
@@ -13,10 +15,6 @@ const MAX_TRACKED_SENT_DRAFTS = 200;
 
 function isActiveProposal(proposal: MeetingActionProposalDTO): boolean {
   return !HANDLED_STATUSES.has(proposal.executionStatus) && proposal.executionStatus !== DISMISSED_STATUS;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 const HANDLED_STATUSES = new Set(['submitted', 'completed', 'added_to_todos']);
@@ -84,26 +82,18 @@ export default function SuggestedActionWorkspace({ proposals }: { proposals: Mee
         <ProposalCard key={proposal.id} proposal={proposal} departing={departing.has(proposal.id)} />
       ))}
       {handled.length > 0 && (
-        <details className="meeting-handled-proposals">
-          <summary className="meeting-proposal-group-summary">
-            <GroupDisclosureChevron />
-            <span>Added to To-Dos ({handled.length})</span>
-          </summary>
+        <DisclosureSection className="meeting-handled-proposals" summaryClassName="meeting-proposal-group-summary" summary={`Added to To-Dos (${handled.length})`}>
           {handled.map((proposal) => (
             <ProposalCard key={proposal.id} proposal={proposal} />
           ))}
-        </details>
+        </DisclosureSection>
       )}
       {dismissed.length > 0 && (
-        <details className="meeting-dismissed-proposals">
-          <summary className="meeting-proposal-group-summary">
-            <GroupDisclosureChevron />
-            <span>Dismissed ({dismissed.length})</span>
-          </summary>
+        <DisclosureSection className="meeting-dismissed-proposals" summaryClassName="meeting-proposal-group-summary" summary={`Dismissed (${dismissed.length})`}>
           {dismissed.map((proposal) => (
             <ProposalCard key={proposal.id} proposal={proposal} />
           ))}
-        </details>
+        </DisclosureSection>
       )}
     </div>
   );
@@ -223,17 +213,22 @@ function ProposalCard({ proposal, departing = false }: { proposal: MeetingAction
               <p className="meeting-proposal-missing-info">Needs: {proposal.missingInformation.join(', ')}</p>
             )}
             {proposal.sourceContext && (
-              <details className="meeting-proposal-context">
-                <summary>
-                  <span>Transcript context</span>
-                  {proposal.sourceTimestamp !== null && (
-                    <time className="meeting-proposal-context-time" dateTime={`PT${proposal.sourceTimestamp}S`}>
-                      {formatClockSeconds(proposal.sourceTimestamp, { padMinutes: true })}
-                    </time>
-                  )}
-                </summary>
+              <DisclosureSection
+                className="meeting-proposal-context"
+                summaryWrapped={false}
+                summary={(
+                  <>
+                    <span>Transcript context</span>
+                    {proposal.sourceTimestamp !== null && (
+                      <time className="meeting-proposal-context-time" dateTime={`PT${proposal.sourceTimestamp}S`}>
+                        {formatClockSeconds(proposal.sourceTimestamp, { padMinutes: true })}
+                      </time>
+                    )}
+                  </>
+                )}
+              >
                 <blockquote>{proposal.sourceContext}</blockquote>
-              </details>
+              </DisclosureSection>
             )}
             <section className="meeting-proposal-agent-task" aria-label="Proposed task">
               <span className="meeting-proposal-agent-task-label">Proposed task</span>
@@ -283,14 +278,6 @@ function ProposalCard({ proposal, departing = false }: { proposal: MeetingAction
         </div>
       )}
     </div>
-  );
-}
-
-function GroupDisclosureChevron() {
-  return (
-    <svg className="meeting-proposal-group-chevron" width="12" height="12" viewBox="0 0 22 22" fill="none" aria-hidden="true">
-      <path d="M7 9l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
 

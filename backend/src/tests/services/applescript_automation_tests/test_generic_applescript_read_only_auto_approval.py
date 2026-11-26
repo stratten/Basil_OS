@@ -6,6 +6,7 @@ import pytest
 
 from api.core.models.preference_models.execution_and_connections import ExecutionApprovalMode
 from api.core.models.preferences import Preferences
+from api.services.agent_processing.tools.safety.denial_guidance import remember_denial_guidance
 from api.services.agent_processing.tools.direct_application_interactions.applescript_automation import generic_applescript_service
 from api.services.agent_processing.tools.direct_application_interactions.applescript_automation.generic_applescript_service import (
     GenericAppleScriptService,
@@ -97,3 +98,31 @@ async def test_the_dangerous_pattern_block_still_runs_before_auto_approval(monke
     assert result.success is False
     assert approval.requests == 0
     assert "dangerous" in (result.error or "").lower() or result.approval_denied is True
+
+
+class _GuidanceApproval:
+    async def request_approval(self, summary, context=None):
+        remember_denial_guidance("Do not delete anything; archive it instead.")
+        return False, False, None
+
+
+@pytest.mark.asyncio
+async def test_a_denied_script_tells_the_agent_what_the_user_wrote(monkeypatch):
+    _preferences(monkeypatch, auto_approve=True)
+    service = GenericAppleScriptService()
+    service._approval_service = _GuidanceApproval()
+
+    result = await service.execute_applescript(MUTATING_SCRIPT, context={"task_description": "Delete mail"})
+
+    assert result.approval_denied is True
+    assert result.error == "Script execution was denied by user. The user added this guidance with the denial: Do not delete anything; archive it instead."
+
+
+@pytest.mark.asyncio
+async def test_a_denied_script_without_a_note_reads_as_before(monkeypatch):
+    _preferences(monkeypatch, auto_approve=True)
+    service, _approval = _service()
+
+    result = await service.execute_applescript(MUTATING_SCRIPT, context={"task_description": "Delete mail"})
+
+    assert result.error == "Script execution was denied by user"

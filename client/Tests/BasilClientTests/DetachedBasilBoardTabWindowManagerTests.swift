@@ -16,15 +16,27 @@ final class DetachedBasilBoardTabWindowManagerTests: XCTestCase {
         XCTAssertEqual(changedCallCount, 0)
     }
 
+    func testNotetakerIsNotABoardWindowTabBecauseItDetachesIntoItsStandaloneWindow() {
+        let manager = DetachedBasilBoardTabWindowManager()
+        var changedCallCount = 0
+        manager.onDetachedTabsChanged = { _ in changedCallCount += 1 }
+
+        manager.openOrFocus(tabId: "meetings")
+
+        XCTAssertFalse(DetachedBasilBoardTabWindowManager.boardWindowTabIds.contains("meetings"))
+        XCTAssertTrue(manager.detachedTabIds.isEmpty)
+        XCTAssertEqual(changedCallCount, 0)
+    }
+
     func testOpenOrFocusTracksBoardWindowTabId() {
         let manager = DetachedBasilBoardTabWindowManager()
         var lastChangedIds: [String] = []
         manager.onDetachedTabsChanged = { ids in lastChangedIds = ids }
 
-        manager.openOrFocus(tabId: "meetings")
+        manager.openOrFocus(tabId: "todos")
 
-        XCTAssertEqual(manager.detachedTabIds, ["meetings"])
-        XCTAssertEqual(lastChangedIds, ["meetings"])
+        XCTAssertEqual(manager.detachedTabIds, ["todos"])
+        XCTAssertEqual(lastChangedIds, ["todos"])
 
         manager.closeAll()
         XCTAssertTrue(manager.detachedTabIds.isEmpty)

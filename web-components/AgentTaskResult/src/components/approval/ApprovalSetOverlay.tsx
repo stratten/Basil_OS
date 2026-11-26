@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StopCircleIcon, ViewWorkCircleIcon } from '@shared/windowChrome/CircleControlIcons';
+import { DockCircleIcon, PopOutCircleIcon, StopCircleIcon, ViewWorkCircleIcon } from '@shared/windowChrome/CircleControlIcons';
+import type { ApprovalPresentation } from '../../app/display/approvalPresentationPreference';
 import type { ExecutionApprovalRequest } from '../../types';
 import ApprovalOverlay from './ApprovalOverlay';
 import ApprovalDock from './ApprovalDock';
@@ -13,6 +14,10 @@ interface Props {
   /** Ends the whole task, the same action as the header Stop. */
   onStopTask?: () => void;
   isStopping?: boolean;
+  /** Where the approvals are drawn: a popup over the task, or embedded at the end of the task. A popup when absent. */
+  presentation?: ApprovalPresentation;
+  /** Moves the approvals to the other presentation. Without it no move button is drawn. */
+  onChangePresentation?: (value: ApprovalPresentation) => void;
 }
 
 function ApprovalItem({
@@ -20,6 +25,8 @@ function ApprovalItem({
   approval,
   rememberChoice,
   embedded,
+  inline,
+  onChangePresentation,
   onMinimize,
   onStopTask,
   isStopping,
@@ -28,12 +35,14 @@ function ApprovalItem({
   approval: ExecutionApprovalRequest;
   rememberChoice: boolean;
   embedded: boolean;
+  inline: boolean;
+  onChangePresentation?: () => void;
   onMinimize?: () => void;
   onStopTask?: () => void;
   isStopping?: boolean;
 }) {
   if (approval.execution_type === 'command_input') {
-    return <CommandInputRequestCard agentTaskId={agentTaskId} approval={approval} embedded={embedded} />;
+    return <CommandInputRequestCard agentTaskId={agentTaskId} approval={approval} embedded={embedded} inline={inline} onChangePresentation={onChangePresentation} />;
   }
   return (
     <ApprovalOverlay
@@ -41,6 +50,8 @@ function ApprovalItem({
       approval={approval}
       rememberChoice={rememberChoice}
       embedded={embedded}
+      inline={inline}
+      onChangePresentation={onChangePresentation}
       onMinimize={onMinimize}
       onStopTask={onStopTask}
       isStopping={isStopping}
@@ -63,11 +74,18 @@ export default function ApprovalSetOverlay({
   rememberChoice,
   onStopTask,
   isStopping = false,
+  presentation = 'popup',
+  onChangePresentation,
 }: Props) {
+  // Embedded in the task the approvals are part of the page being read, so there is nothing to dock them away from.
+  const inline = presentation === 'inline';
+  const moveToOtherPresentation = onChangePresentation
+    ? () => onChangePresentation(inline ? 'popup' : 'inline')
+    : undefined;
   // The dock belongs to one particular set of approvals. When a different set arrives the full approval comes back by itself, so a new request is never left hidden behind a bar the user opened for the previous one.
   const approvalSetKey = approvals.map(approval => approval.approval_id).join('|');
   const [dockedSetKey, setDockedSetKey] = useState<string | null>(null);
-  const docked = dockedSetKey === approvalSetKey;
+  const docked = !inline && dockedSetKey === approvalSetKey;
   const minimize = () => setDockedSetKey(approvalSetKey);
   const restore = () => setDockedSetKey(null);
 
@@ -103,7 +121,9 @@ export default function ApprovalSetOverlay({
             approval={approvals[0]}
             rememberChoice={rememberChoice}
             embedded={false}
-            onMinimize={minimize}
+            inline={inline}
+            onChangePresentation={moveToOtherPresentation}
+            onMinimize={inline ? undefined : minimize}
             onStopTask={onStopTask}
             isStopping={isStopping}
           />
@@ -117,6 +137,59 @@ export default function ApprovalSetOverlay({
     ? `${approvals.length} Requests Need Your Response`
     : `${approvals.length} Command Approvals Required`;
 
+  const items = approvals.map(approval => (
+    <ApprovalItem
+      key={approval.approval_id}
+      agentTaskId={agentTaskId}
+      approval={approval}
+      rememberChoice={rememberChoice}
+      embedded
+      inline={inline}
+    />
+  ));
+  const stopButton = onStopTask && (
+    <DecisionButton
+      tone="stop"
+      icon={<StopCircleIcon />}
+      label={isStopping ? 'Stopping' : 'Stop task'}
+      onClick={onStopTask}
+      disabled={isStopping}
+      lead
+      title="ends the whole task, the same as Stop in the header"
+    />
+  );
+  const moveButton = moveToOtherPresentation && (
+    <DecisionButton
+      tone="neutral"
+      icon={inline ? <PopOutCircleIcon /> : <DockCircleIcon />}
+      label={inline ? 'Show as a popup' : 'Show in the task'}
+      onClick={moveToOtherPresentation}
+      lead={inline && !onStopTask}
+      title={inline ? 'move these approvals out of the task into a popup' : 'move these approvals into the task, below the latest turn'}
+    />
+  );
+
+  // Embedded in the task the stack is an ordinary card in the page: it grows with its content, so the page scroll is the only scroll, and the shared row sits under the last approval.
+  if (inline) {
+    return (
+      <section
+        className="overlay-card approval-inline-set"
+        aria-label={`${approvals.length} command approval requests`}
+      >
+        <div className="overlay-title">
+          {title}
+        </div>
+        <div className="approval-inline-set__list">
+          {items}
+        </div>
+        <DecisionActions className="approval-set-footer">
+          {moveButton}
+          {stopButton}
+        </DecisionActions>
+      </section>
+    );
+  }
+
   return (
     <>
       {dock}
@@ -129,17 +202,10 @@ export default function ApprovalSetOverlay({
             {title}
           </div>
           <div className="approval-set-scroller">
-            {approvals.map(approval => (
-              <ApprovalItem
-                key={approval.approval_id}
-                agentTaskId={agentTaskId}
-                approval={approval}
-                rememberChoice={rememberChoice}
-                embedded
-              />
-            ))}
+            {items}
           </div>
           <DecisionActions className="approval-set-footer">
+            {moveButton}
             <DecisionButton
               tone="neutral"
               icon={<ViewWorkCircleIcon />}
@@ -148,17 +214,7 @@ export default function ApprovalSetOverlay({
               lead={!onStopTask}
               title="look over what Basil has done before you decide"
             />
-            {onStopTask && (
-              <DecisionButton
-                tone="stop"
-                icon={<StopCircleIcon />}
-                label={isStopping ? 'Stopping' : 'Stop task'}
-                onClick={onStopTask}
-                disabled={isStopping}
-                lead
-                title="ends the whole task, the same as Stop in the header"
-              />
-            )}
+            {stopButton}
           </DecisionActions>
         </section>
       </div>

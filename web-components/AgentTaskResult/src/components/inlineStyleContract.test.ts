@@ -27,11 +27,12 @@ const ALL_CSS = Object.values(STYLESHEETS).join('\n');
 const NEW_CLASS_TOKEN = /\b(?:agent-task-row|history-card|result-files|result-file-row|result-refs|approval-(?:section|tag|link-button|script-preview|field-label|sensitive-input|reason|pattern|high-risk-notice|remember)|command-display--collapsed|action-btn--neutral)[a-z_-]*/g;
 
 describe('AgentTaskResult inline-style cleanup contract', () => {
-  it('keeps only the two genuinely dynamic inline styles across the four components', () => {
+  it('keeps only the one genuinely dynamic inline style across the four components', () => {
     const inline = Object.entries(COMPONENTS).flatMap(([file, source]) =>
       (source.match(/style=\{/g) ?? []).map(() => file),
     );
-    expect(inline.sort()).toEqual(['approval/ApprovalOverlay.tsx', 'sidebar/AgentTaskRow.tsx']);
+    // The approval card used to carry a content-dependent inline maxWidth. Its width now comes from the `.approval-card` rule, so the same width applies to every approval.
+    expect(inline.sort()).toEqual(['sidebar/AgentTaskRow.tsx']);
   });
 
   it.each(Object.keys(COMPONENTS))('%s has no literal colors', (file) => {

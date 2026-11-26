@@ -75,15 +75,6 @@
   line-height: 1.4;
 }
 
-/* The region clips its content while it animates, so the field's focus ring gets room inside it and the region reaches out by the same amount to keep the field aligned with its label. */
-.approval-note-region {
-  margin: 0 -3px;
-}
-
-.approval-note-region > .basil-collapsible-region__content {
-  padding: 3px;
-}
-
 .approval-field-label {
   display: block;
   font-size: var(--font-size-status-small);
@@ -103,6 +94,16 @@
   /* The same font and size as the note box, in place of the browser's default form font. */
   font: inherit;
   font-size: var(--font-size-footnote);
+}
+
+/* A text field shows focus by turning its own one-pixel border solid, the same as the checklist fields. Without this the browser draws its default focus ring around the field, which is about three pixels wide and sits outside the field, where the collapsing note region has to clip or make room for it. */
+.approval-note-input:focus,
+.approval-note-input:focus-visible,
+.approval-sensitive-input:focus,
+.approval-sensitive-input:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
 }
 
 .approval-note-input {
@@ -218,6 +219,53 @@
   color: var(--text-primary);
   font-size: var(--font-size-footnote);
   font-weight: 600;
+}
+
+/* What a send or post would say. Primary text on the card surface inside a solid primary border, like the agent's explanation; the message scrolls inside its own box so a long email never pushes the buttons off the card. */
+.approval-content-preview {
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin) solid var(--primary);
+  background: var(--background-secondary);
+  border-radius: var(--corner-radius-small);
+  color: var(--text-primary);
+}
+
+.approval-content-preview__heading {
+  font-size: var(--font-size-status-small);
+  font-weight: 600;
+}
+
+.approval-content-preview__row {
+  margin-top: var(--padding-xs);
+}
+
+.approval-content-preview__label {
+  color: var(--text-primary);
+  font-size: var(--font-size-status-small);
+  font-weight: 600;
+}
+
+.approval-content-preview__value {
+  font-size: var(--font-size-footnote);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.approval-content-preview__value--message {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: var(--padding-xs) var(--padding-s);
+  border: var(--border-thin) solid var(--separator-color);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+}
+
+.approval-content-preview__note {
+  margin-top: var(--padding-xs);
+  color: var(--text-primary);
+  font-size: var(--font-size-status-small);
+  font-style: italic;
 }
 
 .approval-remember-advice {

@@ -47,6 +47,7 @@ from .external_catalog.approval import request_external_catalog_user_approval as
 from .external_catalog.connect import connect_external_catalog_server as _connect_server
 from .external_catalog.token_connect import connect_external_catalog_server_with_token as _connect_with_token
 from .external_catalog.local_server_recipe_actions import local_server_status_action as _local_server_status
+from .external_catalog.local_server_recipe_actions import restart_local_server_action as _restart_local_server
 from .external_catalog.local_server_register import register_external_catalog_local_server as _register_local_server
 from .external_catalog.descriptions import (
     SLIM_DESCRIPTION,
@@ -76,6 +77,7 @@ ACTION_CONNECT = "connect_server"
 ACTION_CONNECT_WITH_TOKEN = "connect_with_token"
 ACTION_REGISTER_LOCAL_SERVER = "register_local_server"
 ACTION_LOCAL_SERVER_STATUS = "local_server_status"
+ACTION_RESTART_LOCAL_SERVER = "restart_local_server"
 
 
 class ExternalCatalogInput(BaseModel):
@@ -87,7 +89,7 @@ class ExternalCatalogInput(BaseModel):
     the model can correct itself from a clear error rather than a
     Pydantic stack trace.
     """
-    action: Literal["list_servers", "describe_server", "call_tool", "connect_server", "connect_with_token", "register_local_server", "local_server_status"] = Field(
+    action: Literal["list_servers", "describe_server", "call_tool", "connect_server", "connect_with_token", "register_local_server", "local_server_status", "restart_local_server"] = Field(
         description=(
             "Which catalog operation to perform: "
             f"'{ACTION_LIST}' (no other fields), "
@@ -96,12 +98,13 @@ class ExternalCatalogInput(BaseModel):
             f"'{ACTION_CONNECT}' (requires server_url; optional friendly_name), "
             f"'{ACTION_CONNECT_WITH_TOKEN}' (requires server_url; optional friendly_name; shows an overlay in Paprika where the user types the service's token and can edit the connection's name and description; optional description), "
             f"'{ACTION_REGISTER_LOCAL_SERVER}' (requires friendly_name and arguments with command, args, cwd, env, secret_env, source_url, companion; sets up a program on this Mac as a server after the user approves it; name credentials in secret_env, never put their values in arguments; install is an optional recipe of programs to install and files to download or build, replace is the connection_id of a local server to rewrite), "
-            f"'{ACTION_LOCAL_SERVER_STATUS}' (requires connection_id; reports a local server's setup step, whether its background program needs the user, and recent output)."
+            f"'{ACTION_LOCAL_SERVER_STATUS}' (requires connection_id; reports a local server's setup step, whether its background program needs the user, and recent output), "
+            f"'{ACTION_RESTART_LOCAL_SERVER}' (requires connection_id; stops and starts again the background program of a local server that stopped working, for example a messaging bridge that reports it is not connected, then reports its status; use it before telling the user to restart anything)."
         )
     )
     connection_id: Optional[str] = Field(
         default=None,
-        description="Connection id from list_servers; required for describe_server, call_tool and local_server_status."
+        description="Connection id from list_servers; required for describe_server, call_tool, local_server_status and restart_local_server."
     )
     tool_name: Optional[str] = Field(
         default=None,
@@ -120,6 +123,16 @@ class ExternalCatalogInput(BaseModel):
         description=(
             "call_tool: one or two plain sentences telling the user what this call does and why, shown on the approval card. "
             "Include it on every call to a tool that needs the user's approval. It goes beside arguments, never inside them, and is not sent to the service."
+        ),
+    )
+    details: Optional[str] = Field(
+        default=None,
+        description=(
+            "call_tool: what the user needs to read to judge this call, shown in the details area of the approval card. "
+            "For anything that sends or posts (an email, a message, a comment), put the full text exactly as it will go out, and who it goes to. "
+            "This matters most when the arguments do not carry the text: to send a saved Gmail draft, put the draft's subject and full body here, because send_draft only takes the draft's id, recipients and subject. "
+            "For any other change, add whatever context makes it easy to approve, such as which items are affected and why. Plain text, as long as it needs to be. "
+            "It goes beside arguments, never inside them, and is not sent to the service."
         ),
     )
     server_url: Optional[str] = Field(
@@ -161,6 +174,7 @@ def create_external_catalog_tool(profile=None, max_output_chars: Optional[int] =
         friendly_name: Optional[str] = None,
         description: Optional[str] = None,
         purpose: Optional[str] = None,
+        details: Optional[str] = None,
     ) -> str:
         encoded = await _external_catalog_impl(
             action=action,
@@ -171,6 +185,7 @@ def create_external_catalog_tool(profile=None, max_output_chars: Optional[int] =
             friendly_name=friendly_name,
             description=description,
             purpose=purpose,
+            details=details,
         )
         capped = cap_external_catalog_result(encoded, max_output_chars, spill=spill_result)
         if capped is not encoded:
@@ -239,6 +254,7 @@ async def _external_catalog_impl(
     friendly_name: Optional[str] = None,
     description: Optional[str] = None,
     purpose: Optional[str] = None,
+    details: Optional[str] = None,
 ) -> str:
     """Dispatch the catalog action and return a JSON-encoded envelope.
 
@@ -261,7 +277,7 @@ async def _external_catalog_impl(
         if action == ACTION_CALL:
             if not (connection_id and tool_name):
                 return _encode(_envelope_invalid("call_tool requires connection_id and tool_name"))
-            return _encode(await _call_tool(connection_id, tool_name, arguments or {}, purpose=purpose))
+            return _encode(await _call_tool(connection_id, tool_name, arguments or {}, purpose=purpose, details=details))
         if action == ACTION_CONNECT:
             return _encode(await _connect_server(server_url, friendly_name))
         if action == ACTION_CONNECT_WITH_TOKEN:
@@ -270,6 +286,8 @@ async def _external_catalog_impl(
             return _encode(await _register_local_server(arguments, friendly_name, description))
         if action == ACTION_LOCAL_SERVER_STATUS:
             return _encode(await _local_server_status(connection_id))
+        if action == ACTION_RESTART_LOCAL_SERVER:
+            return _encode(await _restart_local_server(connection_id))
         return _encode(_envelope_invalid(f"Unknown action '{action}'"))
     except Exception as exc:
         logger.exception("external_catalog dispatch crashed")

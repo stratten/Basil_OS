@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from api.services.agent_follow_ups.follow_up_events import notify_follow_ups_changed
 from api.services.agent_follow_ups.wait_events import notify_wait_finished, notify_wait_started
+from api.services.agent_processing.shared.agent_run_control import existing_run_control
 from api.services.agent_processing.shared.agent_runtime_context import get_current_agent_context
 from api.services.agent_processing.shared.workflow_budget_pause import (
     current_pausable_deadline,
@@ -59,6 +60,18 @@ def _default_repository() -> Any:
     from api.dependencies import get_sqlite_knowledge_service
 
     return get_sqlite_knowledge_service().agent_task_follow_up_repository
+
+
+def _interruption(agent_task_id: Optional[str]) -> Optional[str]:
+    """Why a wait should end now: "note" when the user queued a note for this run, "pause" when they asked to pause it, otherwise None. Both are read only at the loop's next model call, so a wait that never looked would hold them back for as long as it lasts."""
+    control = existing_run_control(agent_task_id) if agent_task_id else None
+    if control is None:
+        return None
+    if control.pending():
+        return "note"
+    if control.pause_requested():
+        return "pause"
+    return None
 
 
 def _record_wait_progress(agent_task_id: Optional[str], *, status: str, progress_kind: str, **metadata: Any) -> None:
@@ -116,10 +129,14 @@ def create_agent_follow_up_tools(
         started = time.time()
         target = started + wait_seconds
         waited = 0.0
+        interrupted_by: Optional[str] = None
         await notify_wait_started(source_id, resume_at_epoch_ms=round(target * 1000), reason=reason)
         try:
             with pause_workflow_budget("agent_wait"):
                 while True:
+                    interrupted_by = _interruption(source_id)
+                    if interrupted_by:
+                        break
                     remaining = target - time.time()
                     if remaining <= 0:
                         break
@@ -130,16 +147,22 @@ def create_agent_follow_up_tools(
                 context[WAIT_USED_CONTEXT_KEY] = used + waited
             _record_wait_progress(source_id, status="active", progress_kind="agent_wait_finished")
             await notify_wait_finished(source_id)
-        return _json(
-            {
-                "success": True,
-                "waited_seconds": round(waited),
-                "requested_seconds": int(seconds),
-                "reason": reason,
-                "remaining_wait_allowance_seconds": max(0, round(MAX_TOTAL_WAIT_SECONDS_PER_RUN - used - waited)),
-                "next_step": "Check the condition again now. If it is still not ready, wait again within the remaining allowance, or use schedule_agent_follow_up to come back to this task later.",
-            }
-        )
+        payload = {
+            "success": True,
+            "waited_seconds": round(waited),
+            "requested_seconds": int(seconds),
+            "reason": reason,
+            "remaining_wait_allowance_seconds": max(0, round(MAX_TOTAL_WAIT_SECONDS_PER_RUN - used - waited)),
+            "next_step": "Check the condition again now. If it is still not ready, wait again within the remaining allowance, or use schedule_agent_follow_up to come back to this task later.",
+        }
+        if interrupted_by:
+            payload["interrupted_by"] = interrupted_by
+            payload["next_step"] = (
+                "The wait ended early because the user sent you a note, which you will receive with your next step. Read it and act on it before you wait again."
+                if interrupted_by == "note"
+                else "The wait ended early because the user asked you to pause. Carry on; the run pauses before your next step."
+            )
+        return _json(payload)
 
     async def _schedule(delay_minutes: int, check_instructions: str, reason: str = "") -> str:
         from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_tasks.follow_up_repository import (

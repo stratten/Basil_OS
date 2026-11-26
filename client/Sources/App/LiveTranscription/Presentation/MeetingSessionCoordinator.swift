@@ -174,6 +174,11 @@ final class MeetingSessionCoordinator {
             MeetingPresentationCoordinator.shared.activeEmbeddedHost?.bringHostWindowToFront()
             return
         }
+        showStandaloneWebMeeting()
+    }
+
+    /// Opens (or focuses) the standalone Notetaker window even while the Board is showing the embedded surface. This is what the Board's "Open in a separate window" button uses, so that detaching gives the same window as the menu bar item. Once the window is visible it becomes authoritative, and the Board swaps its embedded copy for the "open in a separate window" placeholder, the same way it does for Agent Tasks.
+    func showStandaloneWebMeeting() {
         if let webWindowController {
             webWindowController.show()
             return

@@ -6,20 +6,28 @@ import { hydrateActiveFollowUpChild, hydrateAgentFromBackend } from '../../app/a
 import BrowserSensitiveApprovalDetails from './BrowserSensitiveApprovalDetails';
 import SettingsChangeApprovalDetails from './SettingsChangeApprovalDetails';
 import ApprovalExplanationSection, { approvalCanBeRemembered } from './ApprovalExplanationSection';
+import ApprovalContentPreview from './ApprovalContentPreview';
 import ResponseCountdown from '../interaction/ResponseCountdown';
 import { COMMAND_PREVIEW_CHARS, previewCommand } from './commandPreview';
-import { ApproveCircleIcon, DenyCircleIcon, StopCircleIcon, ViewWorkCircleIcon } from '@shared/windowChrome/CircleControlIcons';
+import { ApproveCircleIcon, DenyCircleIcon, DockCircleIcon, PopOutCircleIcon, StopCircleIcon, ViewWorkCircleIcon } from '@shared/windowChrome/CircleControlIcons';
 import { DecisionActions, DecisionButton } from '../interaction/DecisionButton';
 import CollapsibleRegion from '@shared/disclosure/CollapsibleRegion';
 import ExpandableClamp from '@shared/disclosure/ExpandableClamp';
 
 export { COMMAND_PREVIEW_CHARS, previewCommand };
 
+/** The window width an approval asks for. Every approval card asks for the same one whatever it contains, so a shell command, an AppleScript and a stack of several are the same width. The card's own width comes from the `.approval-card` rule in the stylesheet. */
+const APPROVAL_PREFERRED_WIDTH_PX = 640;
+
 interface Props {
   agentTaskId: string;
   approval: ExecutionApprovalRequest;
   rememberChoice: boolean;
   embedded?: boolean;
+  /** Draws the approval as a card in the flow of the task, with no backdrop and no claim on the window's size, instead of as a popup over it. */
+  inline?: boolean;
+  /** Moves the approval between the popup and the task. Absent inside a stack of approvals, where the stack's own row has the button. */
+  onChangePresentation?: () => void;
   /** Docks the approval to a slim bar so the work behind it can be seen. Absent where the host cannot dock, such as inside a stack of approvals. */
   onMinimize?: () => void;
   /** Ends the whole task, the same action as the header Stop. Absent where the host cannot stop the task. */
@@ -32,6 +40,8 @@ export default function ApprovalOverlay({
   approval,
   rememberChoice,
   embedded = false,
+  inline = false,
+  onChangePresentation,
   onMinimize,
   onStopTask,
   isStopping = false,
@@ -72,7 +82,6 @@ export default function ApprovalOverlay({
   const rememberedPattern = approval.whitelist?.pattern;
   // A connected-tool approval is remembered as that one tool's policy, so it shows no command pattern.
   const toolPolicy = approval.whitelist?.tool_policy;
-  const showWideCard = Boolean(scriptContent || approval.script_notice);
   const canApprove = !isProviderPermission || Boolean(approval.provider_permission?.allow_option_id);
   // Only the plain shell-command case's title ("Command Approval Required")
   // is a literal repeat of the aggregate header multi-approval callers
@@ -162,12 +171,11 @@ export default function ApprovalOverlay({
   };
 
   return (
-    <div className={embedded ? 'approval-set-card' : 'overlay-backdrop'}>
+    <div className={embedded ? 'approval-set-card' : inline ? 'approval-inline' : 'overlay-backdrop'}>
       <div
-        className="overlay-card"
-        data-agent-desk-interactive-overlay="true"
-        data-preferred-content-width={showWideCard ? 640 : 480}
-        style={{ maxWidth: `clamp(360px, 60vw, ${showWideCard ? 640 : 480}px)` }}
+        className={`overlay-card approval-card${inline && !embedded ? ' approval-card--inline' : ''}`}
+        data-agent-desk-interactive-overlay={inline ? undefined : 'true'}
+        data-preferred-content-width={inline ? undefined : APPROVAL_PREFERRED_WIDTH_PX}
       >
         {!suppressTitle && (
           <div className="overlay-title overlay-title--with-badge">
@@ -205,6 +213,9 @@ export default function ApprovalOverlay({
 
           {/* The agent's own explanation leads; the command is a short preview behind an expander. */}
           <ApprovalExplanationSection approval={approval} />
+
+          {/* What a send or post would say, in full, so the card can be approved without opening the cut-off command. */}
+          <ApprovalContentPreview entries={approval.content_preview} />
 
           {!showSettingsDiff && (
           <div className="approval-section">
@@ -378,6 +389,17 @@ export default function ApprovalOverlay({
         </div>
 
         <DecisionActions className="approval-actions">
+          {onChangePresentation && (
+            <DecisionButton
+              tone="neutral"
+              icon={inline ? <PopOutCircleIcon /> : <DockCircleIcon />}
+              label={inline ? 'Show as a popup' : 'Show in the task'}
+              onClick={onChangePresentation}
+              disabled={submitting}
+              lead={!onMinimize && !onStopTask}
+              title={inline ? 'move this approval out of the task into a popup' : 'move this approval into the task, below the latest turn'}
+            />
+          )}
           {onMinimize && (
             <DecisionButton
               tone="neutral"

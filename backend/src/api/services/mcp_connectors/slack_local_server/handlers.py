@@ -20,6 +20,7 @@ Two formatting principles to keep the agent's transcript scannable:
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Dict
 
 from slack_sdk.web.async_client import AsyncWebClient
@@ -35,6 +36,7 @@ from .schemas import (
     ListChannelsInput,
     ListUnreadMessagesInput,
     ListUsersInput,
+    MarkConversationReadInput,
     OpenDMInput,
     OpenGroupDMInput,
     ReadCanvasInput,
@@ -236,6 +238,43 @@ async def handle_add_reaction(client: AsyncWebClient, args: dict) -> dict:
             "channel": parsed.channel,
             "timestamp": parsed.timestamp,
             "reaction": parsed.name,
+        },
+    }
+
+
+async def handle_mark_conversation_read(client: AsyncWebClient, args: dict) -> dict:
+    # ``conversations.mark`` sets the read cursor to whatever ts it is given,
+    # including an older one, which would turn already-read messages back into
+    # unread. Read the current cursor first and refuse to move it backward so a
+    # stale ts from the agent can never resurrect unread badges. Slack exposes
+    # no supported endpoint for marking a single thread read; this marks the
+    # whole conversation up to ``timestamp``.
+    parsed = MarkConversationReadInput.model_validate(args)
+    info_resp = await client.conversations_info(channel=parsed.channel)
+    previous_last_read = (info_resp.get("channel") or {}).get("last_read")
+    has_previous = not _is_missing_or_zero_cursor(previous_last_read)
+    if has_previous and Decimal(parsed.timestamp) <= Decimal(str(previous_last_read)):
+        return {
+            "text": (
+                f"{parsed.channel} is already read through {previous_last_read}; "
+                f"left the read marker unchanged (requested {parsed.timestamp})."
+            ),
+            "structured": {
+                "channel": parsed.channel,
+                "marked": False,
+                "skip_reason": "already_read_through_timestamp",
+                "previous_last_read": previous_last_read,
+                "requested_timestamp": parsed.timestamp,
+            },
+        }
+    await client.conversations_mark(channel=parsed.channel, ts=parsed.timestamp)
+    return {
+        "text": f"Marked {parsed.channel} as read through {parsed.timestamp}.",
+        "structured": {
+            "channel": parsed.channel,
+            "marked": True,
+            "previous_last_read": previous_last_read if has_previous else None,
+            "last_read": parsed.timestamp,
         },
     }
 
@@ -731,6 +770,7 @@ __all__ = [
     "handle_list_channels",
     "handle_list_unread_messages",
     "handle_list_users",
+    "handle_mark_conversation_read",
     "handle_open_dm",
     "handle_open_group_dm",
     "handle_read_canvas",

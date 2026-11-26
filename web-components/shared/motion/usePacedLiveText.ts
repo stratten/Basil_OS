@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from './reducedMotion';
 
 const BASE_CHARACTERS_PER_SECOND = 90;
 // A backlog is worked off within this many seconds, so a large block that lands at once still arrives as a quick, steady reveal rather than a pop.
@@ -13,12 +14,6 @@ export interface PacedLiveText {
   isRevealing: boolean;
 }
 
-function reducedMotionRequested(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 export function nextWordBoundary(text: string, index: number): number {
   if (index >= text.length) return text.length;
   const offset = text.slice(index).search(/\s/);
@@ -31,7 +26,7 @@ export function nextWordBoundary(text: string, index: number): number {
  * Text that is already present when the key first renders is shown whole, and a task that was never seen running (one opened from history) is never paced, so nothing the reader has already seen is replayed. Pacing begins once `live` has been true for the current `revealKey`, and it keeps draining after `live` turns false so the end of a run is not cut short. Reduced-motion users get the text as it arrives.
  */
 export function usePacedLiveText(revealKey: string, content: string, live: boolean): PacedLiveText {
-  const [reducedMotion] = useState(reducedMotionRequested);
+  const [reducedMotion] = useState(prefersReducedMotion);
   const [reveal, setReveal] = useState({ key: revealKey, length: content.length });
   const revealedRef = useRef(content.length);
   const sawLiveRef = useRef(live);

@@ -120,7 +120,9 @@ extension LiveTranscriptionViewModel {
     }
 
     /// Sends the current recording-part capture offset before this source emits PCM.
-    func sendNativeStreamTimingControl(for source: AudioSource) async throws {
+    ///
+    /// - Parameter replayingRetainedAudio: True for a socket that was just connected. The timing control then anchors the timeline at the first audio the backend has not confirmed, that audio is replayed in order, and live sending starts without a gap. False for a pause/resume on the same socket, where retained audio must not be sent again.
+    func sendNativeStreamTimingControl(for source: AudioSource, replayingRetainedAudio: Bool = false) async throws {
         guard recordingStartTime != nil else {
             throw WebSocketError.invalidResponse
         }
@@ -136,6 +138,11 @@ extension LiveTranscriptionViewModel {
         }
         guard let socket else {
             throw WebSocketError.invalidResponse
+        }
+
+        if replayingRetainedAudio {
+            try await replayRetainedAudio(for: source, on: socket)
+            return
         }
 
         // Paused spans are excluded so the transcript timeline matches the visible recording timer.

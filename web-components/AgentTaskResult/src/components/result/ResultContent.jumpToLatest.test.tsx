@@ -78,6 +78,15 @@ function fireScroll() {
   });
 }
 
+/** A reader moves the view: the wheel (or touch, key, or pointer) comes first, and the scroll event follows. */
+function readerScrollsTo(top: number) {
+  act(() => {
+    scrollContainer().dispatchEvent(new Event('wheel', { bubbles: true }));
+    storedScrollTop = top;
+  });
+  fireScroll();
+}
+
 function jumpButton(): Element | null {
   return container.querySelector('.execution-activity-dock-jump');
 }
@@ -142,10 +151,7 @@ describe('ResultContent Jump to latest', () => {
     render(withSegments(1));
     expect(storedScrollTop).toBe(400);
 
-    act(() => {
-      storedScrollTop = 100;
-    });
-    fireScroll();
+    readerScrollsTo(100);
 
     contentHeight = 1200;
     render(withSegments(2));
@@ -162,10 +168,7 @@ describe('ResultContent Jump to latest', () => {
   it('withdraws the offer when the hidden content no longer extends below the fold', () => {
     contentHeight = 900;
     render(withSegments(1));
-    act(() => {
-      storedScrollTop = 100;
-    });
-    fireScroll();
+    readerScrollsTo(100);
     contentHeight = 1200;
     render(withSegments(2));
     expect(jumpButton()).not.toBeNull();

@@ -89,4 +89,50 @@ describe('FollowUpWaitingNotice', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await unmount();
   });
+  it('offers Check now beside Stop checking for a scheduled check that is not yet due, and nowhere else', () => {
+    const action = async () => {};
+    const both = renderToStaticMarkup(<FollowUpWaitingNotice dueAt={FAR_OFF()} onStopChecking={action} onCheckNow={action} />);
+    expect(both).toContain('Check now');
+    expect(both.indexOf('Check now')).toBeLessThan(both.indexOf('Stop checking'));
+    expect(renderToStaticMarkup(<FollowUpWaitingNotice dueAt={FAR_OFF()} onStopChecking={action} />)).not.toContain('Check now');
+    expect(renderToStaticMarkup(<FollowUpWaitingNotice resumeAtMs={Date.now() + 61_000} onCheckNow={action} onStopChecking={action} />)).not.toContain('Check now');
+    expect(renderToStaticMarkup(<FollowUpWaitingNotice dueAt={new Date(Date.now() - 5000).toISOString()} onCheckNow={action} onStopChecking={action} />)).not.toContain('Check now');
+  });
+
+  it('asks for the check once, shows it is starting, and locks Stop checking while it does', async () => {
+    let finish: () => void = () => {};
+    const onCheckNow = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const onStopChecking = vi.fn(async () => {});
+    const { container, unmount } = await mountNotice(<FollowUpWaitingNotice dueAt={FAR_OFF()} onCheckNow={onCheckNow} onStopChecking={onStopChecking} />);
+    const check = container.querySelector<HTMLButtonElement>('[data-testid="follow-up-check-now"]')!;
+    const stop = container.querySelector<HTMLButtonElement>('[data-testid="follow-up-stop-checking"]')!;
+
+    await act(async () => { check.click(); });
+    expect(check.textContent).toBe('Starting…');
+    expect(check.disabled).toBe(true);
+    expect(stop.disabled).toBe(true);
+    await act(async () => { check.click(); stop.click(); });
+    expect(onCheckNow).toHaveBeenCalledTimes(1);
+    expect(onStopChecking).not.toHaveBeenCalled();
+
+    await act(async () => { finish(); });
+    expect(check.disabled).toBe(false);
+    expect(stop.disabled).toBe(false);
+    await unmount();
+  });
+
+  it('tells the user when the check could not be started and lets them retry', async () => {
+    const onCheckNow = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+    const { container, unmount } = await mountNotice(<FollowUpWaitingNotice dueAt={FAR_OFF()} onCheckNow={onCheckNow} />);
+    const check = container.querySelector<HTMLButtonElement>('[data-testid="follow-up-check-now"]')!;
+
+    await act(async () => { check.click(); });
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Could not start the check. Try again.');
+    expect(check.disabled).toBe(false);
+
+    await act(async () => { check.click(); });
+    expect(onCheckNow).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await unmount();
+  });
 });

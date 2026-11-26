@@ -153,6 +153,7 @@ _add(
     _H,
     reason=_REASON_AUTHORITY,
 )
+_add("tool_execution", "approval_presentation", _H, reason="It sets where permission prompts appear, and it lives with the permission system, which an agent cannot change. The user chooses it in Settings under Permissions.")
 
 # memory_intelligence
 _add("memory_intelligence", "memory_after_task_enabled memory_daily_enabled memory_daily_time_local skill_after_task_enabled skill_daily_enabled skill_daily_time_local skill_reconciliation_min_instances", _B)

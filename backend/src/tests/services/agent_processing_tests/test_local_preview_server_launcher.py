@@ -395,3 +395,33 @@ async def test_start_session_refuses_a_port_that_is_already_listening(
     assert session.last_error == f"Port {port} on 127.0.0.1 is already in use by another process."
     spawn.assert_not_called()
     assert registry.get_process(session.session_id) is None
+
+
+@pytest.mark.asyncio
+async def test_start_session_denied_reports_what_the_user_wrote(
+    launcher: LocalPreviewServerLauncher,
+    registry: LocalPreviewSessionRegistry,
+    allowed_cwd: Path,
+) -> None:
+    denied_outcome = ExecutionApprovalOutcome(
+        approved=False,
+        status="user_denied",
+        reason="Command execution was denied by user.",
+        user_note="Use port 9000 instead.",
+    )
+
+    with patch(
+        "api.services.agent_processing.tools.direct_application_interactions.local_web_preview.local_preview_server_launcher.ExecutionApprovalService"
+    ) as approval_cls:
+        approval_cls.return_value.request_approval_with_outcome = AsyncMock(return_value=denied_outcome)
+        session = await launcher.start_session(
+            agent_task_id="task-1",
+            artifact_id="artifact-1",
+            command="python3",
+            args=["-m", "http.server", "8080"],
+            cwd=str(allowed_cwd),
+            port=8080,
+        )
+
+    assert session.status == "denied"
+    assert session.last_error == "Command execution was denied by user. The user added this guidance with the denial: Use port 9000 instead."

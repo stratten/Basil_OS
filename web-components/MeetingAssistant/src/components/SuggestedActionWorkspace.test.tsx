@@ -24,6 +24,13 @@ vi.mock('../bridge/meetingBridge', () => ({
   updateProposal: (...args: unknown[]) => updateProposal(...args),
 }));
 
+/** The handled and dismissed groups start folded, and a folded group's cards cannot be reached, so open it the way a person would. */
+async function openFoldedGroups(user: ReturnType<typeof userEvent.setup>) {
+  for (const toggle of document.querySelectorAll('.meeting-proposal-group-summary[aria-expanded="false"]')) {
+    await user.click(toggle);
+  }
+}
+
 function makeProposal(overrides: Partial<MeetingActionProposalDTO> = {}): MeetingActionProposalDTO {
   return {
     id: 'proposal-1',
@@ -145,6 +152,7 @@ describe('SuggestedActionWorkspace', () => {
       />,
     );
 
+    await openFoldedGroups(user);
     expect(screen.getByText('To-Do: Ready for review')).toBeInTheDocument();
     expect(screen.getByText('Paprika task: Completed')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Open To-Do' }));
@@ -218,6 +226,7 @@ describe('SuggestedActionWorkspace', () => {
         proposals={[makeProposal({ executionStatus: 'added_to_todos', todoId: 'todo-1', isEditingDraft: true })]}
       />,
     );
+    await openFoldedGroups(user);
     await user.click(screen.getByRole('button', { name: /Follow up with Alex/ }));
 
     const preview = document.querySelector('.meeting-proposal-draft-preview') as HTMLElement;
@@ -233,6 +242,7 @@ describe('SuggestedActionWorkspace', () => {
   it.each(['submitting', 'starting', 'submitted', 'completed', 'dismissed'])('does not offer editing for a %s proposal', async (executionStatus) => {
     const user = userEvent.setup();
     render(<SuggestedActionWorkspace proposals={[makeProposal({ executionStatus, isEditingDraft: true })]} />);
+    await openFoldedGroups(user);
     const disclosure = screen.getByRole('button', { name: /Follow up with Alex/ });
     if (disclosure.getAttribute('aria-expanded') === 'false') await user.click(disclosure);
 
@@ -248,7 +258,7 @@ describe('SuggestedActionWorkspace', () => {
     render(<SuggestedActionWorkspace proposals={[makeProposal()]} />);
     expect(screen.getByText('email draft', { selector: '.meeting-proposal-capability' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Follow up with Alex about the launch checklist.' }).querySelector('.meeting-proposal-capability-icon')).not.toBeNull();
-    const contextSummary = screen.getByText('Transcript context').closest('summary');
+    const contextSummary = screen.getByText('Transcript context').closest('button');
     expect(contextSummary).not.toBeNull();
     expect(within(contextSummary as HTMLElement).getByText('02:03')).toBeInTheDocument();
     expect(screen.getByText(/Could we schedule onboarding next week/).closest('blockquote')).not.toBeNull();
@@ -324,18 +334,23 @@ describe('SuggestedActionWorkspace', () => {
       />,
     );
 
-    const addedToTodos = screen.getByText('Added to To-Dos (1)').closest('details');
+    const addedToTodos = screen.getByText('Added to To-Dos (1)').closest('.meeting-handled-proposals');
     expect(addedToTodos).not.toBeNull();
-    const dismissed = screen.getByText('Dismissed (1)').closest('details');
+    const dismissed = screen.getByText('Dismissed (1)').closest('.meeting-dismissed-proposals');
     expect(dismissed).not.toBeNull();
     expect(within(addedToTodos as HTMLElement).queryByText('Dismissed follow-up')).not.toBeInTheDocument();
-    expect((addedToTodos as HTMLElement).querySelector('summary')).toHaveClass('meeting-proposal-group-summary');
-    expect((dismissed as HTMLElement).querySelector('summary')).toHaveClass('meeting-proposal-group-summary');
-    expect((addedToTodos as HTMLElement).querySelector('.meeting-proposal-group-chevron')).not.toBeNull();
-    expect((dismissed as HTMLElement).querySelector('.meeting-proposal-group-chevron')).not.toBeNull();
-    if (dismissed && !dismissed.open) {
-      await user.click(within(dismissed).getByText('Dismissed (1)'));
+    const addedSummary = (addedToTodos as HTMLElement).querySelector('button.basil-disclosure-section__summary');
+    const dismissedSummary = (dismissed as HTMLElement).querySelector('button.basil-disclosure-section__summary');
+    expect(addedSummary).toHaveClass('meeting-proposal-group-summary');
+    expect(dismissedSummary).toHaveClass('meeting-proposal-group-summary');
+    expect(addedSummary!.querySelector('svg')).not.toBeNull();
+    expect(dismissedSummary!.querySelector('svg')).not.toBeNull();
+    // Both groups start folded: their cards stay mounted but cannot be reached until the group is opened.
+    expect(dismissedSummary).toHaveAttribute('aria-expanded', 'false');
+    if (dismissedSummary!.getAttribute('aria-expanded') === 'false') {
+      await user.click(within(dismissed as HTMLElement).getByText('Dismissed (1)'));
     }
+    expect(dismissedSummary).toHaveAttribute('aria-expanded', 'true');
     await user.click(screen.getByRole('button', { name: /Dismissed follow-up/ }));
     const restore = await screen.findByRole('button', { name: 'Restore' });
     await user.click(restore);

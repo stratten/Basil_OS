@@ -461,3 +461,27 @@ def test_classify_provider_exception_reads_google_genai_code():
     assert _classify_provider_exception(GenaiError(403)) == ("authentication", False)
     assert _classify_provider_exception(GenaiError(400)) == ("provider", False)
     assert _classify_provider_exception(GenaiError("429")) == ("provider", False)
+
+
+def test_classify_provider_exception_marks_sdk_timeout_and_connection_classes_as_transient():
+    class APIConnectionError(Exception):
+        pass
+
+    class APITimeoutError(APIConnectionError):
+        pass
+
+    class ReadTimeout(Exception):
+        pass
+
+    class ConnectError(Exception):
+        pass
+
+    for error in (APITimeoutError("Request timed out."), APIConnectionError("Connection error."), ReadTimeout("read"), ConnectError("refused")):
+        assert _classify_provider_exception(error) == ("transient", True), type(error).__name__
+
+
+def test_classify_provider_exception_leaves_other_provider_errors_non_retryable():
+    class BadRequestError(Exception):
+        pass
+
+    assert _classify_provider_exception(BadRequestError("unsupported parameter")) == ("provider", False)

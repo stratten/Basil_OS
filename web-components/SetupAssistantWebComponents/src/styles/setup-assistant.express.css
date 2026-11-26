@@ -158,8 +158,8 @@
   padding: var(--padding-m);
 }
 
-.express-items > summary,
-.express-hotkeys > summary {
+.express-items > .basil-disclosure-section__summary,
+.express-hotkeys > .basil-disclosure-section__summary {
   cursor: pointer;
   font-family: var(--font-family-medium);
   font-weight: normal;
@@ -170,7 +170,7 @@
   color: var(--text-primary);
 }
 
-.express-hotkeys > .express-note {
+.express-hotkeys .basil-disclosure-section__body > .express-note {
   margin: var(--padding-s) 0 0;
 }
 

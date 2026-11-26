@@ -1,3 +1,4 @@
+import asyncio
 from typing import Dict, List, Any
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, Depends
 from pydantic import BaseModel
@@ -130,7 +131,8 @@ async def get_system_info(
 ) -> SystemInfoResponse:
     """Get system information for model compatibility assessment."""
     try:
-        system_info = hardware_service.get_legacy_system_info()
+        # First detection shells out and imports torch, so it runs off the event loop.
+        system_info = await asyncio.to_thread(hardware_service.get_legacy_system_info)
         return SystemInfoResponse(
             totalRamGB=system_info["total_ram_gb"],
             isAppleSilicon=system_info["is_apple_silicon"],

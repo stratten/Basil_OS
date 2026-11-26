@@ -59,10 +59,11 @@ describe('WelcomeIntro', () => {
   it('folds the privacy note into a disclosure that starts closed and names what it covers', () => {
     renderWelcome()
 
-    const note = container.querySelector('details.welcome-intro-privacy') as HTMLDetailsElement
+    const note = container.querySelector('.welcome-intro-privacy') as HTMLElement
     expect(note).not.toBeNull()
-    expect(note.open).toBe(false)
-    expect(note.querySelector('summary')!.textContent).toBe('What stays on this Mac')
+    const summary = note.querySelector('.basil-disclosure-section__summary')!
+    expect(summary.getAttribute('aria-expanded')).toBe('false')
+    expect(summary.textContent).toBe('What stays on this Mac')
   })
 
   it('says what stays on this Mac, where it lives, and where cloud requests go', () => {
@@ -90,5 +91,20 @@ describe('WelcomeIntro', () => {
     act(() => { container.querySelector<HTMLButtonElement>('.welcome-intro-primary')!.click() })
 
     expect(onChooseManual).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the link to the other setup style only when it is given, and the link calls back', () => {
+    renderWelcome()
+    expect(container.querySelector('.flavor-switch-link')).toBeNull()
+
+    const onSwitchStyle = vi.fn()
+    act(() => {
+      root.render(<WelcomeIntro onChooseManual={onChooseManual} onChooseSelf={onChooseSelf} onChooseYolo={onChooseYolo} onSwitchStyle={onSwitchStyle} />)
+    })
+    const link = container.querySelector<HTMLButtonElement>('.flavor-switch-link')!
+    expect(link.textContent).toBe('Try the other setup style instead')
+    act(() => { link.click() })
+
+    expect(onSwitchStyle).toHaveBeenCalledTimes(1)
   })
 })

@@ -294,6 +294,13 @@ def _classify_provider_exception(exc: Exception) -> tuple[str, bool]:
             return ("transient", True)
     if isinstance(exc, (ConnectionError, TimeoutError)):
         return ("transient", True)
+    # Provider SDKs raise their own timeout and connection classes (the Anthropic and OpenAI APITimeoutError and APIConnectionError, httpx ReadTimeout and ConnectError) that are not the built-in ones and carry no status code, so they are recognized by name through the whole class hierarchy.
+    if any(
+        marker in klass.__name__.lower()
+        for klass in type(exc).__mro__
+        for marker in ("timeout", "connecterror", "apiconnection", "remoteprotocol")
+    ):
+        return ("transient", True)
     message = str(exc).lower()
     if "invalid json" in message and (
         "eof while parsing" in message

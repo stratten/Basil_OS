@@ -22,6 +22,7 @@ from secrets import token_urlsafe
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
 from api.core.models.preferences import MCPCompanionSpec, MCPConnectionRecord, MCPStdioSpec
+from api.core.runtime import safe_spawn
 from api.core.runtime.safe_spawn import create_subprocess_exec
 
 from .companion_probe import GetJson, ProbeMonitor, ProbeReading, read_probe
@@ -40,6 +41,9 @@ NO_PORT_GRACE_SECONDS = 1.0
 STOP_GRACE_SECONDS = 5.0
 RESTART_BACKOFF_SECONDS: Tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 16.0)
 STABLE_RUN_SECONDS = 30.0
+UNHEALTHY_RESTART_SECONDS = 180.0
+"""How long a running program may stay unusable (still starting, or its status page unreachable) before Basil restarts it. A state the program itself reports, such as being logged out, is never restarted, because only the person can fix that."""
+HEALTH_CHECK_SECONDS = 15.0
 MAX_LOG_BYTES = 1_000_000
 LOG_TAIL_CHARS = 1500
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -97,6 +101,7 @@ class _Runtime:
     secret_values: Dict[str, str] = field(default_factory=dict)
     known_secrets: set = field(default_factory=set)
     monitor: Optional[ProbeMonitor] = None
+    health_task: Optional["asyncio.Task[None]"] = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -127,7 +132,15 @@ class CompanionSupervisor:
         probe_read: Callable[..., Awaitable[ProbeReading]] = read_probe,
         probe_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         probe_get_json: Optional[GetJson] = None,
+        unhealthy_restart_seconds: float = UNHEALTHY_RESTART_SECONDS,
+        health_check_seconds: float = HEALTH_CHECK_SECONDS,
+        health_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        health_clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._unhealthy_restart = unhealthy_restart_seconds
+        self._health_interval = health_check_seconds
+        self._health_sleep = health_sleep
+        self._health_clock = health_clock
         self._state_dir = Path(state_dir)
         self._probe_read = probe_read
         self._probe_sleep = probe_sleep
@@ -218,6 +231,12 @@ class CompanionSupervisor:
             runtime.consecutive_failures = 0
             await self._launch_locked(runtime, companion, wait_for_host=wait_for_host)
         return self.snapshot(connection_id)
+
+    async def restart(self, connection_id: str, *, wait_for_host: bool = False) -> CompanionSnapshot:
+        """Stop the program if it is running and start it again with a fresh run, for the person or the agent to recover a program that stopped being usable."""
+        self._configured(connection_id)
+        await self.stop(connection_id)
+        return await self.start(connection_id, wait_for_host=wait_for_host)
 
     async def ensure_running(self, connection_id: str) -> CompanionSnapshot:
         """The program's state, starting it first when it is not running. Used the first time a server that is not set to start with Basil is used."""
@@ -483,6 +502,7 @@ class CompanionSupervisor:
                 get_json=self._probe_get_json,
             )
             runtime.monitor.start()
+            runtime.health_task = asyncio.create_task(self._health_watch(runtime, process))
         return _RESULT_RUNNING
 
     async def _survives_grace(self, process: Any) -> bool:
@@ -512,10 +532,65 @@ class CompanionSupervisor:
     async def _stop_monitor(runtime: _Runtime) -> None:
         """Stop reading the status page and forget the credentials of the run that ended. The values stay known for hiding them in what its log said."""
         monitor, runtime.monitor = runtime.monitor, None
+        health_task, runtime.health_task = runtime.health_task, None
+        if health_task is not None and health_task is not asyncio.current_task():
+            health_task.cancel()
         runtime.run_secret = None
         runtime.secret_values = {}
         if monitor is not None:
             await monitor.stop()
+
+    @staticmethod
+    def _needs_restart(reading: ProbeReading) -> bool:
+        """True for a reading a restart can plausibly fix: still starting, or the status page cannot be read. A state the program reports about itself (logged out, outdated, waiting for a scan) is left alone."""
+        if reading.phase == "starting":
+            return True
+        return reading.phase == "failed" and reading.state_value is None
+
+    async def _health_watch(self, runtime: _Runtime, process: Any) -> None:
+        """Restart a program that keeps running but never becomes usable, for example a bridge whose connection dropped and did not come back. Restarts share the crash budget, so a program that cannot recover is given up on instead of restarted forever."""
+        unhealthy_since: Optional[float] = None
+        ready_since: Optional[float] = None
+        while True:
+            await self._health_sleep(self._health_interval)
+            monitor = runtime.monitor
+            if runtime.process is not process or not runtime.wanted or monitor is None:
+                return
+            now = self._health_clock()
+            reading = monitor.reading
+            if self._needs_restart(reading):
+                ready_since = None
+                if unhealthy_since is None:
+                    unhealthy_since = now
+                if now - unhealthy_since >= self._unhealthy_restart:
+                    await self._restart_unhealthy(runtime, process, reading)
+                    return
+                continue
+            unhealthy_since = None
+            if reading.phase != "ready":
+                ready_since = None
+                continue
+            if ready_since is None:
+                ready_since = now
+            if now - ready_since >= self._stable_run:
+                runtime.consecutive_failures = 0
+
+    async def _restart_unhealthy(self, runtime: _Runtime, process: Any, reading: ProbeReading) -> None:
+        if runtime.process is not process or not runtime.wanted or runtime.status != STATUS_RUNNING:
+            return
+        detail = f" Its status page said: {reading.message}" if reading.message else ""
+        logger.warning("Restarting the background program of local server %s because it never became usable.%s", runtime.connection_id, detail)
+        runtime.status = STATUS_STARTING
+        runtime.last_error = f"The background program was running but never became usable, so Basil restarted it.{detail}"
+        runtime.process = None
+        runtime.pid = None
+        watcher, runtime.watcher = runtime.watcher, None
+        if watcher is not None:
+            watcher.cancel()
+        await self._stop_monitor(runtime)
+        await self._terminate_group(process.pid, process)
+        self._forget_pid(runtime.connection_id)
+        runtime.restart_task = asyncio.create_task(self._restart_loop(runtime, 0.0))
 
     async def _restart_loop(self, runtime: _Runtime, ran_seconds: float) -> None:
         if ran_seconds >= self._stable_run:
@@ -603,7 +678,7 @@ def _pid_runs(pid: int, executable: str) -> bool:
     except OSError:
         return False
     try:
-        output = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5).stdout
+        output = safe_spawn.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return False
     return executable in output

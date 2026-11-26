@@ -11,7 +11,7 @@ import {
 } from './checklistPresentation';
 import { makeChecklistItem } from './checklistTestData';
 
-const counts = (overrides: Partial<{ done: number; total: number; waitingUser: number; closed: boolean }> = {}) => ({ done: 2, total: 5, waitingUser: 0, closed: false, ...overrides });
+const counts = (overrides: Partial<{ done: number; total: number; waitingUser: number; decisionsOpen: number; closed: boolean }> = {}) => ({ done: 2, total: 5, waitingUser: 0, decisionsOpen: 0, closed: false, ...overrides });
 
 describe('checklist presentation', () => {
   it('reads the counter as done over total', () => {

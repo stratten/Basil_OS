@@ -156,6 +156,18 @@ class LiveStreamSession:
         return self.bytes_received // PCM_BYTES_PER_SAMPLE
 
     @property
+    def durable_audio_bytes(self) -> int:
+        """Bytes of this socket's audio that have reached the recorder, which is how much a client may stop retaining.
+
+        Audio still waiting in the live processor's buffer, or a dangling odd byte in record-only mode, has been received but not recorded yet, so it is not counted.
+        """
+        if self.processor is not None:
+            pending = len(getattr(self.processor, "pcm_buffer", b"") or b"")
+        else:
+            pending = len(self._pending_byte)
+        return max(0, self.bytes_received - pending)
+
+    @property
     def is_live(self) -> bool:
         return self.processor is not None
 

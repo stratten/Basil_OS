@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from '@shared/motion/reducedMotion';
 import type { MeetingActionProposalDTO } from '../bridge/types';
 
 /** How long a card that was just handled holds its confirmation before it starts to leave. */
@@ -9,10 +10,6 @@ export const DEPARTURE_LEAVE_MS = 450;
 
 /** When the card finally moves to its group: the confirmation, the exit and a short margin so the exit has visibly finished. */
 export const DEPARTURE_TOTAL_MS = DEPARTURE_CONFIRM_MS + DEPARTURE_LEAVE_MS + 50;
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 function sameMembers(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
   return left.size === right.size && Array.from(left).every((id) => right.has(id));

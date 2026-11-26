@@ -21,6 +21,7 @@ import type {
   SetupWrapUpProposal,
 } from '@/types'
 import type { ComfortLevel, ExpressApplyResult, ExpressPlan, SetupReceipt } from '@/components/express/expressTypes'
+import type { GuidedProfileBasics } from '@/components/guided/guidedAnswers'
 
 export interface SetupAssistantSkipRequest extends SetupAssistantCompletionRequest {
   // What the backend keeps so the session can be picked up again. All empty when the session had not reached the conversation.
@@ -169,6 +170,11 @@ export async function fetchInteractionStyleCatalog(): Promise<InteractionStyleGr
 
 export async function saveInteractionStyle(selections: InteractionStyleSelections): Promise<InteractionStyleSaveResult> {
   return postJson<InteractionStyleSaveResult>('/setup-assistant/interaction-style', { selections })
+}
+
+/** Saves the name and role from the guided questions to the profile. A blank field changes nothing on the backend. */
+export async function saveGuidedProfileBasics(basics: GuidedProfileBasics): Promise<{ saved: boolean }> {
+  return postJson<{ saved: boolean }>('/setup-assistant/profile-basics', basics)
 }
 
 export async function fetchSetupAgentContract(): Promise<SetupAgentContractResponse> {

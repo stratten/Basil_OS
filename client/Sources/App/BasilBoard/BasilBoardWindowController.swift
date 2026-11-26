@@ -34,12 +34,6 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
         switch detachedTabId {
         case "todos":
             return NSSize(width: 1120, height: 720)
-        case "meetings":
-            // Matches MeetingAssistantWindowController's own standalone panel
-            // size, since the embedded Meeting Assistant content is the same
-            // two-column (history sidebar + main column) layout and needs the
-            // same width to avoid a cramped, broken-looking presentation.
-            return NSSize(width: 860, height: 640)
         case .some:
             return NSSize(width: 480, height: 680)
         case .none:
@@ -51,10 +45,6 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
         switch detachedTabId {
         case "todos":
             return NSSize(width: 970, height: 520)
-        case "meetings":
-            // Matches LiveTranscriptionLayoutPolicy.panelMinimumSize(sidebarCollapsed: false),
-            // the same minimum the standalone Meeting Assistant panel enforces.
-            return NSSize(width: 826, height: 606)
         case .some:
             return NSSize(width: 360, height: 420)
         case .none:
@@ -65,7 +55,6 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
     private static func windowTitle(forDetachedTabId detachedTabId: String?) -> String {
         switch detachedTabId {
         case "chats": return "Basil — Chats"
-        case "meetings": return "Basil — Notetaker"
         case "todos": return "Basil — To-Dos"
         default: return "Basil"
         }

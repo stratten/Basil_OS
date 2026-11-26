@@ -11,7 +11,12 @@ import {
   setFollowUpComposerCollapsed,
 } from '../../store/followUpComposerViewStore';
 import { requestFollowUpLineAdded, requestFollowUpPrefill, resetFollowUpPrefillRequests } from '../../store/followUpPrefillStore';
-import { discardComposerDraft, loadComposerDraft, resetComposerDrafts } from '../../store/composerDraftStore';
+import {
+  configureComposerDraftPersistence,
+  discardComposerDraft,
+  loadComposerDraft,
+  resetComposerDrafts,
+} from '../../store/composerDraftStore';
 import { resetTaskAutoApproveStore } from '../../store/taskAutoApproveStore';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -39,6 +44,7 @@ const mocks = vi.hoisted(() => ({
   filesPickedHandler: null as ((paths: string[]) => void) | null,
   registerFilesPickedHandler: vi.fn<(handler: (paths: string[]) => void) => () => void>(() => () => {}),
   pickFiles: vi.fn(),
+  savePastedImages: vi.fn(),
   requestResize: vi.fn(),
   openChecklistWindow: vi.fn(),
   getTaskAutoApprove: vi.fn().mockResolvedValue({ enabled: false }),
@@ -73,6 +79,8 @@ vi.mock('../../store/agentStore', () => ({
 
 vi.mock('../../services/bridge', () => ({
   registerFilesPickedHandler: mocks.registerFilesPickedHandler,
+  registerPastedImagesFailedHandler: () => () => {},
+  savePastedImages: mocks.savePastedImages,
   pickFiles: mocks.pickFiles,
   requestResize: mocks.requestResize,
   requestTaskAutoApprove: mocks.requestTaskAutoApprove,
@@ -665,6 +673,23 @@ describe('TextFollowUp keeps what was typed', () => {
     expect(editor().innerHTML).toBe('for task B');
   });
 
+  it('saves a pasted image as an attachment instead of drawing it in the follow-up', async () => {
+    await mount();
+    const png = new File([new Uint8Array(4)], 'shot.png', { type: 'image/png' });
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { files: [png], getData: () => '' } });
+
+    await act(async () => {
+      editor().dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(mocks.savePastedImages).toHaveBeenCalledTimes(1);
+    expect(mocks.savePastedImages.mock.calls[0][0][0]).toMatch(/^data:image\/png;base64,/);
+    expect(editor().querySelector('img')).toBeNull();
+  });
+
   it('restores attached files', async () => {
     mocks.registerFilesPickedHandler.mockImplementation((handler) => {
       mocks.filesPickedHandler = handler;
@@ -712,6 +737,49 @@ describe('TextFollowUp keeps what was typed', () => {
     act(() => discardComposerDraft('follow-up', 'task-b'));
 
     expect(editor().innerHTML).toBe('For task A');
+  });
+
+  it('takes a draft that was typed in another window when it arrives after the box is showing', async () => {
+    let arrive: () => void = () => undefined;
+    const arrival = new Promise<void>(resolve => { arrive = resolve; });
+    configureComposerDraftPersistence({
+      load: async () => {
+        await arrival;
+        return { 'follow-up': { html: 'Typed before the window was detached', referencePaths: ['/tmp/notes.txt'] } };
+      },
+      save: async () => 'saved',
+    });
+    await mount();
+    expect(editor().innerHTML).toBe('');
+
+    await act(async () => {
+      arrive();
+      await arrival;
+    });
+
+    expect(editor().innerHTML).toBe('Typed before the window was detached');
+    expect(container.textContent).toContain('notes.txt');
+  });
+
+  it('keeps what the reader typed when an older saved draft arrives afterward', async () => {
+    let arrive: () => void = () => undefined;
+    const arrival = new Promise<void>(resolve => { arrive = resolve; });
+    configureComposerDraftPersistence({
+      load: async () => {
+        await arrival;
+        return { 'follow-up': { html: 'Older saved text', referencePaths: [] } };
+      },
+      save: async () => 'saved',
+    });
+    await mount();
+    await type('Typed just now');
+
+    await act(async () => {
+      arrive();
+      await arrival;
+    });
+
+    expect(editor().innerHTML).toBe('Typed just now');
   });
 
   it('does not bring back text the reader deleted', async () => {

@@ -34,6 +34,7 @@ from api.services.agent_processing.shared.agent_runtime_context import (
     reset_current_agent_context,
     set_current_agent_context,
 )
+from api.services.agent_processing.shared.agent_run_control import discard_run_control, run_control_for
 from api.services.agent_processing.tools.internal_basil_tools import agent_follow_up_tool as tool_module
 from api.services.agent_processing.tools.internal_basil_tools.agent_follow_up_tool import (
     CANCEL_TOOL_NAME,
@@ -132,6 +133,85 @@ async def test_wait_clamps_small_values_up(monkeypatch, clock, progress, agent_c
 
     assert result["waited_seconds"] == 5
     assert sum(slept) == 5
+
+
+@pytest.fixture
+def run_control(agent_context):
+    control = run_control_for("task-1")
+    control.attach()
+    try:
+        yield control
+    finally:
+        control.detach()
+        discard_run_control("task-1", control)
+
+
+@pytest.mark.asyncio
+async def test_a_note_queued_during_a_wait_ends_it_at_the_next_tick(monkeypatch, clock, progress, agent_context, run_control):
+    ticks = []
+
+    def _queue_note_on_third_tick():
+        ticks.append(1)
+        if len(ticks) == 3:
+            run_control.enqueue("Can you explain why this is slow?")
+
+    slept = _install_sleep(monkeypatch, clock, on_sleep=_queue_note_on_third_tick)
+
+    result = json.loads(await _tool(create_agent_follow_up_tools(), WAIT_TOOL_NAME).ainvoke({"seconds": 600, "reason": "query"}))
+
+    assert result["success"] is True
+    assert result["interrupted_by"] == "note"
+    assert result["waited_seconds"] == 15
+    assert sum(slept) == 15
+    assert "note" in result["next_step"]
+    assert agent_context[WAIT_USED_CONTEXT_KEY] == 15
+    assert [call["status"] for call in progress] == ["waiting", "active"]
+    assert [note.text for note in run_control.pending()] == ["Can you explain why this is slow?"]
+
+
+@pytest.mark.asyncio
+async def test_a_note_already_queued_when_the_wait_starts_ends_it_at_once(monkeypatch, clock, progress, agent_context, run_control):
+    run_control.enqueue("Stop, I changed my mind")
+    slept = _install_sleep(monkeypatch, clock)
+
+    result = json.loads(await _tool(create_agent_follow_up_tools(), WAIT_TOOL_NAME).ainvoke({"seconds": 60}))
+
+    assert result["interrupted_by"] == "note"
+    assert result["waited_seconds"] == 0
+    assert slept == []
+
+
+@pytest.mark.asyncio
+async def test_a_pause_requested_during_a_wait_ends_it(monkeypatch, clock, progress, agent_context, run_control):
+    slept = _install_sleep(monkeypatch, clock, on_sleep=run_control.request_pause)
+
+    result = json.loads(await _tool(create_agent_follow_up_tools(), WAIT_TOOL_NAME).ainvoke({"seconds": 600}))
+
+    assert result["interrupted_by"] == "pause"
+    assert result["waited_seconds"] == 5
+    assert sum(slept) == 5
+    assert run_control.pause_requested() is True
+
+
+@pytest.mark.asyncio
+async def test_a_wait_nobody_interrupts_runs_its_full_length_and_reports_no_interruption(monkeypatch, clock, progress, agent_context, run_control):
+    slept = _install_sleep(monkeypatch, clock)
+
+    result = json.loads(await _tool(create_agent_follow_up_tools(), WAIT_TOOL_NAME).ainvoke({"seconds": 30}))
+
+    assert result["waited_seconds"] == 30
+    assert sum(slept) == 30
+    assert "interrupted_by" not in result
+
+
+@pytest.mark.asyncio
+async def test_a_wait_in_a_task_with_no_run_control_is_unaffected(monkeypatch, clock, progress, agent_context):
+    slept = _install_sleep(monkeypatch, clock)
+
+    result = json.loads(await _tool(create_agent_follow_up_tools(), WAIT_TOOL_NAME).ainvoke({"seconds": 10}))
+
+    assert result["waited_seconds"] == 10
+    assert "interrupted_by" not in result
 
 
 @pytest.mark.asyncio

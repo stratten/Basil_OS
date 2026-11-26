@@ -1,8 +1,84 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { archiveAgentTask, getTodoOriginDetail, listAgentTasks, searchAgentTasks, setBaseUrl, submitApprovalDecision, unarchiveAgentTask } from './api';
+import {
+  archiveAgentTask,
+  getAgentTaskChainVersion,
+  getAgentTaskDetail,
+  getAgentTaskExecutionTimeline,
+  getTodoOriginDetail,
+  listAgentTasks,
+  searchAgentTasks,
+  setBaseUrl,
+  submitApprovalDecision,
+  unarchiveAgentTask,
+} from './api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+function jsonResponse(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+describe('long task chains', () => {
+  it('asks for the lean detail', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse({ id: 'root' }));
+    vi.stubGlobal('fetch', fetchMock);
+    setBaseUrl(8123);
+
+    await getAgentTaskDetail('root');
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:8123/api/v1/agent-tasks/root?timeline=lean');
+  });
+
+  it('shares one round trip between overlapping requests for the same chain, then asks again afterwards', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      await gate;
+      return jsonResponse({ id: 'root' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    setBaseUrl(8123);
+
+    const first = getAgentTaskDetail('root');
+    const second = getAgentTaskDetail('root');
+    const other = getAgentTaskDetail('other');
+    release();
+    await Promise.all([first, second, other]);
+
+    expect(first).toBe(second);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockClear();
+    await getAgentTaskDetail('root');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a failed shared request be retried', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('nope', { status: 500 }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'root' }));
+    vi.stubGlobal('fetch', fetchMock);
+    setBaseUrl(8123);
+
+    await expect(getAgentTaskDetail('root')).rejects.toBeDefined();
+    await expect(getAgentTaskDetail('root')).resolves.toEqual({ id: 'root' });
+  });
+
+  it('encodes the id when it loads one turn timeline and when it checks a chain version', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse({}));
+    vi.stubGlobal('fetch', fetchMock);
+    setBaseUrl(8123);
+
+    await getAgentTaskExecutionTimeline('a/b');
+    await getAgentTaskChainVersion('a/b');
+
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      'http://localhost:8123/api/v1/agent-tasks/a%2Fb/execution-timeline',
+      'http://localhost:8123/api/v1/agent-tasks/a%2Fb/chain-version',
+    ]);
+  });
 });
 
 describe('submitApprovalDecision', () => {

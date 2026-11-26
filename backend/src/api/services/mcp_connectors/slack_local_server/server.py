@@ -148,6 +148,19 @@ _TOOL_REGISTRY: List[_ToolDescriptor] = [
         handler=handlers.handle_add_reaction,
     ),
     _ToolDescriptor(
+        name="slack_mark_conversation_read",
+        description=(
+            "Mark a whole conversation (channel, private channel, DM, or group DM) as read "
+            "through a given message timestamp, which clears its unread badge in the user's "
+            "Slack. Write-capable because it changes the user's read state. It never moves "
+            "the read marker backward. Slack offers no supported way to mark a single thread "
+            "as read."
+        ),
+        is_read_only_hint=False,
+        input_model=schemas.MarkConversationReadInput,
+        handler=handlers.handle_mark_conversation_read,
+    ),
+    _ToolDescriptor(
         name="slack_create_canvas",
         description="Create a Slack canvas with Markdown content, optionally attached to a channel.",
         is_read_only_hint=False,

@@ -1,12 +1,26 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ModalCloseButton } from '@shared/dialogs/ModalCloseButton';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
+import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import type { ChecklistItem } from '../../services/checklistApi';
 import { checklistActions, useChecklist, useChecklistCounts } from '../../store/checklistStore';
-import { closeChecklistWindow, useChecklistWindowItemId, useChecklistWindowRoot } from '../../store/checklistViewStore';
+import { DockCircleIcon } from '@shared/windowChrome/CircleControlIcons';
+import {
+  closeChecklistWindow,
+  setDecisionsPresentation,
+  useChecklistWindowItemId,
+  useChecklistWindowRoot,
+  useDecisionsPresentation,
+} from '../../store/checklistViewStore';
+import { DecisionActions, DecisionButton } from '../interaction/DecisionButton';
 import ChecklistAddForm from './ChecklistAddForm';
 import ChecklistItemDetail from './ChecklistItemDetail';
 import ChecklistNotesEditor from './ChecklistNotesEditor';
 import ChecklistStatusGlyph from './ChecklistStatusGlyph';
+import DecisionsLayoutButton from './DecisionsLayoutButton';
+import DecisionsNavigator from './DecisionsNavigator';
+import DecisionsSection from './DecisionsSection';
+import { decisionState, hasProposal, isDecisionOpen, openDecisionCount } from './decisionPresentation';
 import { checklistItemAriaLabel, isInferredDone, isOpenStatus, prioritizeChecklistItems } from './checklistPresentation';
 
 interface Props {
@@ -14,10 +28,16 @@ interface Props {
   onNavigateRun?: (runId: string) => void;
   /** True while an approval or checkpoint is on screen. The window stays mounted (so nothing typed is lost) but steps aside. */
   yielding?: boolean;
+  /** Hands one message of decisions to Basil and rejects when it could not be handed over. Without it decisions can be staged but not sent. */
+  deliverDecisions?: (text: string) => Promise<unknown>;
 }
 
-type Tab = 'items' | 'notes';
+type Tab = 'items' | 'decisions' | 'notes';
 type Filter = 'open' | 'all' | 'archived';
+
+/** The farthest an item is slid when others above it change, and the most fading copies made when many items leave at once, so a filter change on a long checklist swaps the list instead of sweeping and cloning every row. */
+const ITEM_SLIDE_LIMIT_PX = 320;
+const ITEM_LEAVING_COPY_LIMIT = 12;
 
 function filterItems(items: readonly ChecklistItem[], filter: Filter): ChecklistItem[] {
   if (filter === 'archived') {
@@ -30,7 +50,7 @@ function filterItems(items: readonly ChecklistItem[], filter: Filter): Checklist
 /**
  * Everything about a chain's checklist in one modal: every item (done and archived too), each item's step log and references, the working notes, and the actions to add, edit, archive and close. It opens only when the reader asks, and steps aside for approvals and checkpoints.
  */
-export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = false }: Props) {
+export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = false, deliverDecisions }: Props) {
   const windowRoot = useChecklistWindowRoot();
   const targetItemId = useChecklistWindowItemId();
   const isOpen = windowRoot === rootTaskId;
@@ -41,18 +61,25 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const itemsRef = useRef<HTMLUListElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const openedOnDecisions = useRef(false);
+  const presentation = useDecisionsPresentation();
   const actions = useMemo(() => checklistActions(rootTaskId), [rootTaskId]);
   const snapshot = entry.snapshot;
   const items = snapshot?.items ?? [];
   const openCount = items.filter(item => !item.archived_at && isOpenStatus(item.status)).length;
   const archivedCount = items.filter(item => item.archived_at).length;
+  const decisionCount = items.filter(hasProposal).length;
+  const openDecisions = openDecisionCount(items);
   const visible = useMemo(() => filterItems(items, filter), [items, filter]);
+  useListReorderAnimation(itemsRef, visible.map(item => item.id), { maxSlidePx: ITEM_SLIDE_LIMIT_PX, maxLeavingCopies: ITEM_LEAVING_COPY_LIMIT });
 
   useEffect(() => {
     if (!isOpen) return undefined;
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     cardRef.current?.focus();
+    openedOnDecisions.current = false;
     return () => {
       returnFocus.current?.focus();
       setMessage(null);
@@ -69,6 +96,18 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, targetItemId]);
 
+  // Opening the window with decisions waiting lands on them, once the checklist is known and only if the reader has not asked for an item. While decisions are shown in the page the window opens on the items instead, since the decisions are already in front of the reader.
+  useEffect(() => {
+    if (!isOpen || !snapshot || openedOnDecisions.current) return;
+    openedOnDecisions.current = true;
+    if (!targetItemId && presentation === 'window' && snapshot.counts.decisions_open > 0) setTab('decisions');
+  }, [isOpen, snapshot, targetItemId, presentation]);
+
+  // The Decisions tab disappears when the last proposal does, so a reader left on it is returned to the items.
+  useEffect(() => {
+    if (tab === 'decisions' && snapshot && decisionCount === 0) setTab('items');
+  }, [tab, snapshot, decisionCount]);
+
   if (!isOpen) return null;
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -76,6 +115,11 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
       event.stopPropagation();
       closeChecklistWindow();
     }
+  }
+
+  function dockDecisions() {
+    setDecisionsPresentation('inline');
+    closeChecklistWindow();
   }
 
   async function toggleClosed() {
@@ -118,12 +162,17 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
 
           <div className="checklist-tabs" role="tablist" aria-label="Checklist sections">
             <button type="button" role="tab" id="checklist-tab-items" aria-selected={tab === 'items'} aria-controls="checklist-panel" className={`checklist-tab${tab === 'items' ? ' is-selected' : ''}`} onClick={() => setTab('items')}>Items</button>
+            {decisionCount > 0 && (
+              <button type="button" role="tab" id="checklist-tab-decisions" aria-selected={tab === 'decisions'} aria-controls="checklist-panel" className={`checklist-tab${tab === 'decisions' ? ' is-selected' : ''}`} onClick={() => setTab('decisions')}>
+                Decisions{openDecisions > 0 ? ` ${openDecisions}` : ''}
+              </button>
+            )}
             <button type="button" role="tab" id="checklist-tab-notes" aria-selected={tab === 'notes'} aria-controls="checklist-panel" className={`checklist-tab${tab === 'notes' ? ' is-selected' : ''}`} onClick={() => setTab('notes')}>Notes</button>
           </div>
 
           {message && <p className="checklist-window__message" role="alert">{message}</p>}
 
-          <div id="checklist-panel" className="checklist-window__panel" role="tabpanel" aria-labelledby={tab === 'items' ? 'checklist-tab-items' : 'checklist-tab-notes'}>
+          <div id="checklist-panel" className="checklist-window__panel" role="tabpanel" aria-labelledby={tab === 'items' ? 'checklist-tab-items' : tab === 'decisions' ? 'checklist-tab-decisions' : 'checklist-tab-notes'}>
             {loading && <p className="checklist-window__quiet" role="status">Loading the checklist...</p>}
             {failed && (
               <div className="checklist-window__failure" role="alert">
@@ -139,46 +188,51 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
                     <button key={value} type="button" className={`checklist-filter${filter === value ? ' is-selected' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
                   ))}
                 </div>
-                {visible.length === 0 ? (
+                <ul
+                  className={`checklist-window__items${visible.length === 0 ? ' is-empty' : ''}`}
+                  aria-label="Checklist items"
+                  aria-hidden={visible.length === 0 ? true : undefined}
+                  ref={itemsRef}
+                >
+                  {visible.map(item => {
+                    const expanded = expandedId === item.id;
+                    return (
+                      <li key={item.id} data-flip-key={item.id} className={`checklist-window__item${expanded ? ' is-expanded' : ''}`}>
+                        <button
+                          type="button"
+                          className="checklist-row"
+                          aria-expanded={expanded}
+                          aria-label={checklistItemAriaLabel(item)}
+                          onClick={() => setExpandedId(expanded ? null : item.id)}
+                        >
+                          <ChecklistStatusGlyph status={item.status} />
+                          <span className="checklist-row__text">
+                            <span className="checklist-row__title">{item.title}</span>
+                            {(item.status === 'waiting_user' || item.status === 'waiting_external') && item.waiting_on && (
+                              <span className="checklist-row__sub">{item.waiting_on}</span>
+                            )}
+                          </span>
+                          {hasProposal(item) && isDecisionOpen(decisionState(item)) && <span className="checklist-row__tag checklist-row__tag--decision">Decision</span>}
+                          {isInferredDone(item) && <span className="checklist-row__tag" title="Basil marked this done from what it could see. Open it to confirm or reopen it.">Inferred</span>}
+                          {item.required && <span className="checklist-row__tag">Required</span>}
+                          {item.origin === 'carried' && <span className="checklist-row__tag checklist-row__tag--quiet">Carried</span>}
+                        </button>
+                        <CollapsiblePresence visible={expanded}>
+                          <ChecklistItemDetail
+                            rootTaskId={rootTaskId}
+                            item={item}
+                            actions={actions}
+                            onNavigateRun={onNavigateRun ? runId => { closeChecklistWindow(); onNavigateRun(runId); } : undefined}
+                            onReport={setMessage}
+                          />
+                        </CollapsiblePresence>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <CollapsiblePresence visible={visible.length === 0} className="checklist-window__quiet-region">
                   <p className="checklist-window__quiet">{emptyText}</p>
-                ) : (
-                  <ul className="checklist-window__items" aria-label="Checklist items">
-                    {visible.map(item => {
-                      const expanded = expandedId === item.id;
-                      return (
-                        <li key={item.id} className={`checklist-window__item${expanded ? ' is-expanded' : ''}`}>
-                          <button
-                            type="button"
-                            className="checklist-row"
-                            aria-expanded={expanded}
-                            aria-label={checklistItemAriaLabel(item)}
-                            onClick={() => setExpandedId(expanded ? null : item.id)}
-                          >
-                            <ChecklistStatusGlyph status={item.status} />
-                            <span className="checklist-row__text">
-                              <span className="checklist-row__title">{item.title}</span>
-                              {(item.status === 'waiting_user' || item.status === 'waiting_external') && item.waiting_on && (
-                                <span className="checklist-row__sub">{item.waiting_on}</span>
-                              )}
-                            </span>
-                            {isInferredDone(item) && <span className="checklist-row__tag" title="Basil marked this done from what it could see. Open it to confirm or reopen it.">Inferred</span>}
-                            {item.required && <span className="checklist-row__tag">Required</span>}
-                            {item.origin === 'carried' && <span className="checklist-row__tag checklist-row__tag--quiet">Carried</span>}
-                          </button>
-                          {expanded && (
-                            <ChecklistItemDetail
-                              rootTaskId={rootTaskId}
-                              item={item}
-                              actions={actions}
-                              onNavigateRun={onNavigateRun ? runId => { closeChecklistWindow(); onNavigateRun(runId); } : undefined}
-                              onReport={setMessage}
-                            />
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                </CollapsiblePresence>
                 {snapshot.exists && (
                   <div className="checklist-window__footer">
                     <p className="checklist-window__footer-text">
@@ -191,6 +245,24 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
                     </button>
                   </div>
                 )}
+              </>
+            )}
+            {snapshot && tab === 'decisions' && (
+              <>
+                <div className="checklist-window__decisions-controls">
+                  <DecisionsNavigator items={items} />
+                  <DecisionActions className="checklist-window__decisions-actions">
+                    <DecisionsLayoutButton items={items} />
+                    <DecisionButton
+                      tone="neutral"
+                      icon={<DockCircleIcon />}
+                      label="Show decisions in the request"
+                      title="move open decisions back into the request"
+                      onClick={dockDecisions}
+                    />
+                  </DecisionActions>
+                </div>
+                <DecisionsSection items={items} actions={actions} deliver={deliverDecisions} />
               </>
             )}
             {snapshot && tab === 'notes' && (

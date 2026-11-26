@@ -17,6 +17,10 @@ import { questionNeedsRecovery } from '../components/interaction/pendingQuestion
 import InlineCapture from '../components/InlineCapture';
 import TextFollowUp from '../components/followUp/TextFollowUp';
 import ChecklistWindow from '../components/checklist/ChecklistWindow';
+import DecisionsDock from '../components/checklist/DecisionsDock';
+import InlinePromptDock from '../components/interaction/InlinePromptDock';
+import { refreshApprovalPresentationFromBackend, setApprovalPresentationForChat, useApprovalPresentation } from './display/approvalPresentationPreference';
+import { deliverDecisionMessage } from './agents/sendNoteToRun';
 import RunControlComposer from '../components/followUp/RunControlComposer';
 import { checkpointAcceptsTypedNote } from '../components/interaction/answerWithNote';
 import { userInteractionsFromTimeline } from '../components/interaction/userInteractions';
@@ -40,6 +44,7 @@ import { checkFilePreviewAvailability, reportValidationRunFocused } from '../ser
 import { usePresenceTransition } from '@shared/motion/usePresenceTransition';
 import { useSearchFocus } from '@shared/search/searchFocusStore';
 import { chainKeyOf } from '../store/chainKey';
+import { getTurnTimelineStatus, requestTurnTimeline, useTurnTimelines } from '../store/turnTimelineStore';
 
 interface Props {
   displaySource: DisplayableAgentTask;
@@ -116,9 +121,12 @@ export function AgentTaskDetailSurface({
   const dismissedReviewFingerprints = useRef(new Map<string, string>());
   const hasReviewBaseline = useRef(false);
   const lastReportedValidationRequestId = useRef<string>();
+  // A long chain loads its older runs without their step-by-step activity. A run's complete timeline is fetched only when this window needs its phase chips, and replaces the lean one here once it arrives.
+  const { loaded: loadedTurnTimelines } = useTurnTimelines();
   const runs = useMemo(
-    () => deriveAgentTaskRunFocusSummaries(displaySource, isProcessing),
+    () => deriveAgentTaskRunFocusSummaries(displaySource, isProcessing, loadedTurnTimelines),
     [
+      loadedTurnTimelines,
       displaySource,
       displaySource.agentTaskHistory,
       displaySource.agentTaskHistory.length,
@@ -137,6 +145,16 @@ export function AgentTaskDetailSurface({
     () => resolveFocusedRun(runs, focusedRunId),
     [runs, focusedRunId],
   );
+  // The rail and the task map draw phase chips only for the run in focus, the run the reader is at, and the runs they opened in the map, so those are the only lean runs worth completing.
+  useEffect(() => {
+    const wanted = new Set<string>([focusedRun.id, ...(locationRunId ? [locationRunId] : []), ...peekedRunIds]);
+    for (const run of runs) {
+      // Only an idle run is requested here: a failed fetch publishes a change, and asking again from that change would retry forever. The run's own Activity row offers the retry.
+      if (wanted.has(run.id) && run.timelineComplete === false && getTurnTimelineStatus(run.id) === 'idle') {
+        requestTurnTimeline(run.id, { priority: true });
+      }
+    }
+  }, [runs, focusedRun.id, locationRunId, peekedRunIds]);
   const artifacts = useMemo(
     () => deriveAgentTaskArtifacts(focusedRun.structuredFiles, focusedRun.executionTimeline),
     [focusedRun.executionTimeline, focusedRun.structuredFiles],
@@ -225,6 +243,15 @@ export function AgentTaskDetailSurface({
   // The checklist, the follow-up and note boxes, and their fold state belong to the whole chain, so every surface keys them the same way, through one function.
   const chainKey = chainKeyOf(displaySource);
   const checklistRootId = chainKey;
+  // Where this chat's command approvals and questions are shown follows the setting until the reader moves them in this chat. Moving them only changes this chat.
+  const approvalPresentation = useApprovalPresentation(chainKey);
+  const promptsInline = approvalPresentation === 'inline';
+  const moveApprovalsToPresentation = (value: 'popup' | 'inline') => setApprovalPresentationForChat(chainKey, value);
+  // The setting is read when the window starts, so a change made in Settings since then is picked up as a prompt arrives.
+  const promptPending = approvalVisible || checkpointVisible;
+  useEffect(() => {
+    if (promptPending) void refreshApprovalPresentationFromBackend();
+  }, [promptPending]);
   const connectionLost = useMemo(
     () => displaySource.status === 'paused'
       && userInteractionsFromTimeline(displaySource.executionTimeline)
@@ -520,6 +547,14 @@ export function AgentTaskDetailSurface({
     closeTray();
   };
 
+  // Decisions in the page and in the checklist window send through the same path: a note to the running turn, otherwise a follow-up turn.
+  const deliverDecisions = (text: string) => deliverDecisionMessage({
+    text,
+    rootId: chainKey,
+    agentTaskId: displaySource.agentTaskId,
+    displaySource: !selectedAgent ? displaySource : undefined,
+  });
+
   return (
     <div className={`agent-detail-layout ${detailTrayOpen ? 'tray-open' : ''}`}>
       <div className="content-area">
@@ -536,6 +571,42 @@ export function AgentTaskDetailSurface({
           onLocationChange={handleLocationChange}
           suppressOpenAtLatest={Boolean(firstMatchedRunId)}
           searchFocus={searchFocus}
+          afterResult={(
+            <>
+              <InlinePromptDock
+                visible={promptsInline && approvalVisible}
+                promptKey={retainedApprovals.current.map(approval => approval.approval_id).join('|')}
+                label="Approval needed"
+              >
+                {retainedApprovals.current.length > 0 && retainedInteractiveAgentId.current && (
+                  <ApprovalSetOverlay
+                    agentTaskId={retainedInteractiveAgentId.current}
+                    approvals={retainedApprovals.current}
+                    rememberChoice={retainedRememberApprovalChoice.current}
+                    onStopTask={onCancelRunning}
+                    isStopping={isCanceling}
+                    presentation="inline"
+                    onChangePresentation={moveApprovalsToPresentation}
+                  />
+                )}
+              </InlinePromptDock>
+              <InlinePromptDock
+                visible={promptsInline && checkpointVisible}
+                promptKey={retainedCheckpoint.current?.checkpoint_id ?? ''}
+                label="Question from Basil"
+              >
+                {retainedCheckpoint.current && retainedInteractiveAgentId.current && (
+                  <CheckpointFlow
+                    agentTaskId={retainedInteractiveAgentId.current}
+                    checkpoint={retainedCheckpoint.current}
+                    mode="inline"
+                    onChangePresentation={() => moveApprovalsToPresentation('popup')}
+                  />
+                )}
+              </InlinePromptDock>
+              <DecisionsDock rootTaskId={checklistRootId} deliverDecisions={deliverDecisions} />
+            </>
+          )}
         />
         {inlineCheckpointPresence.shouldRender && retainedInlineCheckpoint.current && retainedInteractiveAgentId.current && (
           <div
@@ -618,10 +689,11 @@ export function AgentTaskDetailSurface({
         )}
         <ChecklistWindow
           rootTaskId={checklistRootId}
-          yielding={approvalPresence.shouldRender || tokenConnectPresence.shouldRender || checkpointPresence.shouldRender}
+          yielding={(!promptsInline && approvalPresence.shouldRender) || tokenConnectPresence.shouldRender || (!promptsInline && checkpointPresence.shouldRender)}
           onNavigateRun={runId => navigateToRun(runId, { kind: 'run' })}
+          deliverDecisions={deliverDecisions}
         />
-        {approvalPresence.shouldRender && retainedApprovals.current.length > 0 && retainedInteractiveAgentId.current && (
+        {!promptsInline && approvalPresence.shouldRender && retainedApprovals.current.length > 0 && retainedInteractiveAgentId.current && (
           <div
             className="approval-presence-region"
             ref={approvalPresence.regionRef}
@@ -636,6 +708,8 @@ export function AgentTaskDetailSurface({
               rememberChoice={retainedRememberApprovalChoice.current}
               onStopTask={onCancelRunning}
               isStopping={isCanceling}
+              presentation="popup"
+              onChangePresentation={moveApprovalsToPresentation}
             />
           </div>
         )}
@@ -654,7 +728,7 @@ export function AgentTaskDetailSurface({
             />
           </div>
         )}
-        {checkpointPresence.shouldRender && retainedCheckpoint.current && retainedInteractiveAgentId.current && (
+        {!promptsInline && checkpointPresence.shouldRender && retainedCheckpoint.current && retainedInteractiveAgentId.current && (
           <div
             className="checkpoint-presence-region checkpoint-presence-region--overlay"
             ref={checkpointPresence.regionRef}
@@ -663,7 +737,12 @@ export function AgentTaskDetailSurface({
             inert={checkpointPresence.phase === 'exiting' ? '' : undefined}
             onTransitionEnd={checkpointPresence.completeTransition}
           >
-            <CheckpointFlow agentTaskId={retainedInteractiveAgentId.current} checkpoint={retainedCheckpoint.current} mode="overlay" />
+            <CheckpointFlow
+              agentTaskId={retainedInteractiveAgentId.current}
+              checkpoint={retainedCheckpoint.current}
+              mode="overlay"
+              onChangePresentation={() => moveApprovalsToPresentation('inline')}
+            />
           </div>
         )}
       </div>

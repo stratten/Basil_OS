@@ -168,6 +168,8 @@ export interface AgentTaskHistoryItem {
   thinkingSegments?: ThinkingSegment[];
   executionSteps?: ProgressStep[];
   executionTimeline?: TimelineEntry[];
+  /** False when `executionTimeline` holds only the entries needed up front (decisions, commands, final summary, artifacts). The rest loads when the reader opens this run's activity. Absent means complete. */
+  timelineComplete?: boolean;
   stepDetails?: StepDetailEntry[];
   errorMessage?: string;
   outcome?: string;
@@ -391,6 +393,16 @@ export interface ApprovalWhitelistStatus {
   tool_policy?: ApprovalToolPolicyScope;
 }
 
+/** One labeled value an approval for a send or post would carry, such as the recipient, the subject or the message text. */
+export interface ApprovalContentPreviewEntry {
+  label: string;
+  value: string;
+  /** True when the backend cut the value short. */
+  truncated: boolean;
+  /** `agent` when the agent wrote the value for the card, so Basil has not checked it against what is sent. Absent for values read from the call itself. */
+  source?: 'agent';
+}
+
 export interface ApprovalExplanation {
   /** What the command or script does, in plain language. Written by the agent unless `purpose_source` says Basil composed it. */
   purpose?: string;
@@ -402,6 +414,8 @@ export interface ApprovalExplanation {
   script_path?: string;
   /** Why the script text is not shown (too large, not text). */
   script_notice?: string;
+  /** What a send or post would say (recipient, subject, message), so the card shows it without the person reading the cut-off command. Absent when the call has none of these. */
+  content_preview?: ApprovalContentPreviewEntry[];
 }
 
 /** An approval, command input, or checkpoint id that has been answered, with the revision that was answered when the prompt has one. */
@@ -612,11 +626,15 @@ export interface AgentTaskDetail {
   follow_ups: AgentTaskFollowUp[];
   error_message?: string;
   execution_timeline?: TimelineEntry[];
+  /** False when `execution_timeline` is the lean subset; see AgentTaskHistoryItem.timelineComplete. */
+  timeline_complete?: boolean;
   thinking_history?: PersistedThinkingSegment[];
   checkpoint_data?: Record<string, unknown>;
   reasoning_fallback_model_used?: string;
   model_used?: string;
   model_id?: string;
+  /** Names the stored state of a settled chain. Absent while any turn is still working, and from older servers. */
+  chain_version?: string | null;
 }
 
 export interface AgentTaskFollowUp {
@@ -642,6 +660,8 @@ export interface AgentTaskFollowUp {
   chain_sequence_number: number;
   error_message?: string;
   execution_timeline?: TimelineEntry[];
+  /** False when `execution_timeline` is the lean subset; see AgentTaskHistoryItem.timelineComplete. */
+  timeline_complete?: boolean;
   thinking_history?: PersistedThinkingSegment[];
   reasoning_fallback_model_used?: string;
   model_used?: string;
@@ -772,6 +792,7 @@ export type SwiftMessage =
   | { type: 'openDetachedAgentTask'; rootTaskId: string }
   | { type: 'openAgentTaskOrigin'; originType: string; originId: string }
   | { type: 'pickFiles' }
+  | { type: 'savePastedImages'; dataUrls: string[] }
   // A task other than the focused one finished a turn while the widget was collapsed; native decides whether to expand it.
   | { type: 'unfocusedAgentTaskCompleted' }
   | {
@@ -849,6 +870,7 @@ export type WSEventType =
   | 'agent_task_silence_progress'
   | 'agent_task_outcome_update'
   | 'agent_task_follow_up_changed'
+  | 'agent_tasks_changed'
   | 'agent_checklist_updated'
   | 'agent_wait_started'
   | 'agent_wait_finished'

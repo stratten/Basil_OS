@@ -4,6 +4,7 @@
 @import '../../../shared/motion/reduced-motion.css';
 @import '../../../shared/disclosure/collapsible-sidebar.css';
 @import '../../../shared/disclosure/collapsible-region.css';
+@import '../../../shared/disclosure/disclosure-section.css';
 @import '../../../shared/status/new-items-pill.css';
 @import '../../../shared/text/markdown-table.css';
 @import '../../../shared/dialogs/undo-notice.css';

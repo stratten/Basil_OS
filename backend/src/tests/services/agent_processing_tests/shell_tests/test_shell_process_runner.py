@@ -206,3 +206,120 @@ async def test_pid_reported_to_on_started_is_the_command_itself():
     )
     assert started_pids == [run.pid]
     assert run.stdout_bytes.decode().strip() == str(run.pid)
+
+
+@pytest.mark.asyncio
+async def test_spawn_never_takes_the_fork_path(monkeypatch):
+    """A fork from the large multi-threaded backend freezes the event loop, so the runner must use posix_spawn."""
+    import subprocess
+
+    def _forbidden_fork(*_args, **_kwargs):
+        raise AssertionError("run_shell_process must not fork; it must use posix_spawn")
+
+    monkeypatch.setattr(subprocess, "_fork_exec", _forbidden_fork)
+    run = await run_shell_process(
+        _python("print('spawned')"), cwd=None, env=_env(), timeout_seconds=10.0
+    )
+    assert run.exit_code == 0
+    assert b"spawned" in run.stdout_bytes
+
+
+@pytest.mark.asyncio
+async def test_spawn_with_working_directory_never_takes_the_fork_path(monkeypatch, tmp_path):
+    import subprocess
+
+    def _forbidden_fork(*_args, **_kwargs):
+        raise AssertionError("a working directory must not push the spawn onto the fork path")
+
+    monkeypatch.setattr(subprocess, "_fork_exec", _forbidden_fork)
+    run = await run_shell_process(
+        _python("import os; print(os.getcwd())"), cwd=str(tmp_path), env=_env(), timeout_seconds=10.0
+    )
+    assert run.exit_code == 0
+    assert os.path.realpath(run.stdout_bytes.decode().strip()) == os.path.realpath(str(tmp_path))
+
+
+@pytest.mark.asyncio
+async def test_command_leads_its_own_session_and_process_group():
+    run = await run_shell_process(
+        _python("import os; print(os.getpid(), os.getsid(0), os.getpgrp())"),
+        cwd=None,
+        env=_env(),
+        timeout_seconds=10.0,
+    )
+    pid, session_id, group_id = (int(value) for value in run.stdout_bytes.decode().split())
+    assert pid == session_id == group_id
+    assert session_id != os.getsid(0)
+
+
+@pytest.mark.asyncio
+async def test_command_has_the_pseudo_terminal_as_its_controlling_terminal():
+    run = await run_shell_process(
+        _python(
+            "import os; fd = os.open('/dev/tty', os.O_RDWR); print('tty ok', os.isatty(fd))"
+        ),
+        cwd=None,
+        env=_env(),
+        timeout_seconds=10.0,
+    )
+    assert run.exit_code == 0
+    assert b"tty ok True" in run.stdout_bytes
+
+
+@pytest.mark.asyncio
+async def test_command_gets_default_sigpipe_not_the_helpers_ignored_one():
+    import shutil
+
+    perl = shutil.which("perl")
+    if perl is None:
+        pytest.skip("perl is not installed")
+    run = await run_shell_process(
+        [perl, "-e", "print defined $SIG{PIPE} ? $SIG{PIPE} : 'default'"],
+        cwd=None,
+        env=_env(),
+        timeout_seconds=10.0,
+    )
+    assert run.stdout_bytes.decode().strip() == "default"
+
+
+@pytest.mark.asyncio
+async def test_missing_working_directory_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        await run_shell_process(
+            _python("print('never runs')"),
+            cwd=str(tmp_path / "does-not-exist"),
+            env=_env(),
+            timeout_seconds=5.0,
+        )
+
+
+@pytest.mark.asyncio
+async def test_working_directory_that_is_a_file_raises_not_a_directory(tmp_path):
+    a_file = tmp_path / "plain.txt"
+    a_file.write_text("x")
+    with pytest.raises(NotADirectoryError):
+        await run_shell_process(
+            _python("print('never runs')"), cwd=str(a_file), env=_env(), timeout_seconds=5.0
+        )
+
+
+def test_stop_signal_reaches_a_process_that_has_no_group_yet():
+    """The helper creates the process group moments after the spawn, so a stop that arrives first falls back to the process."""
+    import signal
+    import subprocess
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert os.getpgid(child.pid) != child.pid
+        runner_module._signal_process_group(child.pid, signal.SIGKILL)
+        assert child.wait(timeout=10) == -signal.SIGKILL
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=10)
+
+
+def test_stop_signal_for_a_missing_process_is_ignored():
+    import signal
+
+    runner_module._signal_process_group(2**22 - 3, signal.SIGKILL)

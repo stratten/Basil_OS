@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import { useChecklist, useChecklistCounts } from '../../store/checklistStore';
 import { openChecklistWindow } from '../../store/checklistViewStore';
 import ChecklistStatusGlyph from './ChecklistStatusGlyph';
@@ -15,9 +16,11 @@ export default function ChecklistOverviewSection({ rootTaskId }: Props) {
   const { entry } = useChecklist(rootTaskId);
   const counts = useChecklistCounts(rootTaskId);
   const items = useMemo(() => prioritizeChecklistItems(entry.snapshot?.items ?? []), [entry.snapshot]);
+  const rows = items.slice(0, OVERVIEW_ROW_LIMIT);
+  const rowsRef = useRef<HTMLUListElement>(null);
+  useListReorderAnimation(rowsRef, rows.map(item => item.id));
 
   if (items.length === 0 && counts.total === 0) return null;
-  const rows = items.slice(0, OVERVIEW_ROW_LIMIT);
   const needsInput = counts.waitingUser;
 
   return (
@@ -29,9 +32,9 @@ export default function ChecklistOverviewSection({ rootTaskId }: Props) {
         {counts.closed && <span className="checklist-overview__stopped">Tracking stopped</span>}
       </header>
       {entry.state === 'error' && <p className="checklist-overview__error" role="alert">The checklist could not be refreshed. {entry.error}</p>}
-      <ul className="checklist-overview__rows" aria-label="Checklist items">
+      <ul className="checklist-overview__rows" aria-label="Checklist items" ref={rowsRef}>
         {rows.map(item => (
-          <li key={item.id}>
+          <li key={item.id} data-flip-key={item.id}>
             <button
               type="button"
               className="checklist-overview__row"

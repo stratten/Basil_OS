@@ -202,6 +202,7 @@ async def get_approval_settings():
             safe_execution_mode=settings.safe_execution_mode,
             approval_timeout_seconds=settings.approval_timeout_seconds,
             timeout_behavior=settings.timeout_behavior.value,
+            approval_presentation=settings.approval_presentation,
         )
         
         logger.info(f"📋 [APPROVAL_SETTINGS] Response created successfully: {response.model_dump()}")
@@ -262,6 +263,8 @@ async def update_approval_settings(
         if request.timeout_behavior is not None:
             from api.core.models.preferences import ApprovalTimeoutBehavior
             settings.timeout_behavior = ApprovalTimeoutBehavior(request.timeout_behavior)
+        if request.approval_presentation is not None:
+            settings.approval_presentation = request.approval_presentation
         
         # Save preferences
         save_preferences(preferences)
@@ -277,6 +280,7 @@ async def update_approval_settings(
             safe_execution_mode=settings.safe_execution_mode,
             approval_timeout_seconds=settings.approval_timeout_seconds,
             timeout_behavior=settings.timeout_behavior.value,
+            approval_presentation=settings.approval_presentation,
         )
         
     except HTTPException:

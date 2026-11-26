@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadComposerDraft, resetComposerDrafts } from '../../store/composerDraftStore';
+import { resetQueuedNotes } from '../../store/queuedNotesStore';
 import { setFollowUpComposerCollapsed } from '../../store/followUpComposerViewStore';
 import { resetTaskAutoApproveStore } from '../../store/taskAutoApproveStore';
 
@@ -15,7 +16,16 @@ const mocks = vi.hoisted(() => ({
   pickFiles: vi.fn(),
   holdNoteForFollowUp: vi.fn(),
   trackSentNote: vi.fn(),
+  forgetSentNote: vi.fn(),
+  getQueuedNotes: vi.fn(),
+  cancelQueuedNote: vi.fn(),
+  /** What the backend's queue would answer. */
+  serverQueue: [] as Array<{ message_id: string; text: string; queued_at: string; attachment_count: number }>,
+  /** The note limits the backend would report for the run's model. Absent until a test sets them. */
+  serverLimits: null as { max_note_chars: number; warn_note_chars: number } | null,
   filesPicked: null as ((paths: string[]) => void) | null,
+  savePastedImages: vi.fn(),
+  pastedImagesFailed: null as ((message: string) => void) | null,
   getTaskAutoApprove: vi.fn().mockResolvedValue({ enabled: false }),
   requestTaskAutoApprove: vi.fn(),
 }));
@@ -26,12 +36,45 @@ vi.mock('../../services/api', () => ({
   sendRunMessage: mocks.sendRunMessage,
   getReasoningModels: mocks.getReasoningModels,
   getTaskAutoApprove: mocks.getTaskAutoApprove,
+  getQueuedNotes: mocks.getQueuedNotes,
+  cancelQueuedNote: mocks.cancelQueuedNote,
 }));
 
-vi.mock('../../store/lateNoteStore', () => ({
-  holdNoteForFollowUp: mocks.holdNoteForFollowUp,
-  trackSentNote: mocks.trackSentNote,
-}));
+// A small working stand-in for the real store, which would pull in the whole agent store. It keeps the notes that are waiting for a task to finish, and lets the list read and cancel them.
+vi.mock('../../store/lateNoteStore', () => {
+  type Held = { id: string; text: string; attachmentCount: number; referencePaths: string[] };
+  const none: Held[] = [];
+  const held = new Map<string, Held[]>();
+  const listeners = new Set<() => void>();
+  let counter = 0;
+  const publish = () => listeners.forEach(listener => listener());
+  return {
+    holdNoteForFollowUp: (rootId: string, agentTaskId: string, note: { text: string; referencePaths: string[] }) => {
+      mocks.holdNoteForFollowUp(rootId, agentTaskId, note);
+      counter += 1;
+      held.set(rootId, [...(held.get(rootId) ?? []), { id: `held_${counter}`, text: note.text, attachmentCount: note.referencePaths.length, referencePaths: note.referencePaths }]);
+      publish();
+    },
+    trackSentNote: mocks.trackSentNote,
+    forgetSentNote: mocks.forgetSentNote,
+    getHeldNotes: (rootId: string) => held.get(rootId) ?? none,
+    subscribeHeldNotes: (listener: () => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    cancelHeldNote: (rootId: string, noteId: string) => {
+      const entry = (held.get(rootId) ?? []).find(candidate => candidate.id === noteId);
+      if (!entry) return undefined;
+      held.set(rootId, (held.get(rootId) ?? []).filter(candidate => candidate !== entry));
+      publish();
+      return { text: entry.text, referencePaths: entry.referencePaths };
+    },
+    resetHeldNotes: () => {
+      held.clear();
+      publish();
+    },
+  };
+});
 
 vi.mock('../../services/bridge', () => ({
   pickFiles: mocks.pickFiles,
@@ -41,11 +84,19 @@ vi.mock('../../services/bridge', () => ({
       if (mocks.filesPicked === handler) mocks.filesPicked = null;
     };
   },
+  savePastedImages: mocks.savePastedImages,
+  registerPastedImagesFailedHandler: (handler: (message: string) => void) => {
+    mocks.pastedImagesFailed = handler;
+    return () => {
+      if (mocks.pastedImagesFailed === handler) mocks.pastedImagesFailed = null;
+    };
+  },
   requestTaskAutoApprove: mocks.requestTaskAutoApprove,
   registerTaskAutoApproveResultHandler: () => () => {},
 }));
 
 let RunControlComposer: typeof import('./RunControlComposer').default;
+let resetHeldNotes: () => void;
 let resetFollowUpComposerViews: typeof import('../../store/followUpComposerViewStore').resetFollowUpComposerViews;
 let isFollowUpComposerCollapsed: typeof import('../../store/followUpComposerViewStore').isFollowUpComposerCollapsed;
 let foldFollowUpComposerForRun: typeof import('../../store/followUpComposerViewStore').foldFollowUpComposerForRun;
@@ -57,6 +108,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 beforeAll(async () => {
   RunControlComposer = (await import('./RunControlComposer')).default;
+  resetHeldNotes = (await import('../../store/lateNoteStore') as unknown as { resetHeldNotes: () => void }).resetHeldNotes;
   ({
     resetFollowUpComposerViews,
     isFollowUpComposerCollapsed,
@@ -66,7 +118,13 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  [mocks.pauseSession, mocks.resumeSession, mocks.sendRunMessage, mocks.getReasoningModels, mocks.pickFiles, mocks.holdNoteForFollowUp, mocks.trackSentNote].forEach(mock => mock.mockReset());
+  [mocks.pauseSession, mocks.resumeSession, mocks.sendRunMessage, mocks.getReasoningModels, mocks.pickFiles, mocks.holdNoteForFollowUp, mocks.trackSentNote, mocks.forgetSentNote, mocks.getQueuedNotes, mocks.cancelQueuedNote].forEach(mock => mock.mockReset());
+  mocks.serverQueue = [];
+  mocks.serverLimits = null;
+  mocks.getQueuedNotes.mockImplementation(async () => ({ notes: mocks.serverQueue, ...(mocks.serverLimits ?? {}) }));
+  mocks.cancelQueuedNote.mockResolvedValue({ success: true, status: 'canceled', message_id: 'note-1' });
+  resetQueuedNotes();
+  resetHeldNotes();
   mocks.filesPicked = null;
   mocks.requestTaskAutoApprove.mockReset();
   resetTaskAutoApproveStore();
@@ -138,6 +196,15 @@ async function pressCommandReturn() {
   });
 }
 
+function pasteImage(target: HTMLElement, files: File[]) {
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { files, getData: () => '' } });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+  return event;
+}
+
 function attach(...paths: string[]) {
   act(() => mocks.filesPicked?.(paths));
 }
@@ -180,6 +247,9 @@ describe('RunControlComposer while running', () => {
     expect(mocks.sendRunMessage).toHaveBeenCalledWith('turn-1', 'Use the Paris office', []);
     expect(editor().textContent).toBe('');
     expect(container.querySelector('[aria-label="Notes waiting for Basil"]')?.textContent).toContain('Use the Paris office');
+    // The list is animated: it eases open in its own region, and each note carries the key the list animation tells notes apart by.
+    expect(container.querySelector('.basil-collapsible-region [aria-label="Notes waiting for Basil"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Notes waiting for Basil"] li')?.getAttribute('data-flip-key')).toBe('note-1');
 
     render('running', new Set(['note-1']));
     expect(container.querySelector('[aria-label="Notes waiting for Basil"]')).toBeNull();
@@ -227,11 +297,36 @@ describe('RunControlComposer while running', () => {
 
   it('refuses a note over the length limit without calling the server', async () => {
     render('running');
-    type('x'.repeat(4001));
+    type('x'.repeat(22_501));
     await click(button('Send'));
 
     expect(mocks.sendRunMessage).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Notes can be up to 4,000 characters.');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("This note is about 22,501 characters, and this run's model can take about 22,500 in one note. Shorten it, or attach the text as a file.");
+  });
+
+  it('uses the limit the backend reports for the run\'s model, and warns before a note reaches it', async () => {
+    mocks.serverLimits = { max_note_chars: 800, warn_note_chars: 320 };
+    render('running');
+    await act(async () => { await Promise.resolve(); });
+
+    type('x'.repeat(400));
+    expect(container.querySelector('.run-control-limit')?.textContent).toContain('a large share of the 800 this run\'s model can take');
+
+    type('x'.repeat(801));
+    await click(button('Send'));
+    expect(mocks.sendRunMessage).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('can take about 800 in one note');
+    expect(container.querySelector('.run-control-limit')).toBeNull();
+  });
+
+  it('says nothing about length for a short note', async () => {
+    mocks.serverLimits = { max_note_chars: 800, warn_note_chars: 320 };
+    render('running');
+    await act(async () => { await Promise.resolve(); });
+
+    type('x'.repeat(100));
+
+    expect(container.querySelector('.run-control-limit')).toBeNull();
   });
 
   it('asks to pause once and says it will pause after the current step', async () => {
@@ -255,6 +350,37 @@ describe('RunControlComposer while running', () => {
 });
 
 describe('RunControlComposer attachments', () => {
+  it('saves a pasted image as an attachment instead of drawing it in the note', async () => {
+    render('running');
+    const png = new File([new Uint8Array(4)], 'shot.png', { type: 'image/png' });
+
+    const event = pasteImage(editor(), [png]);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(mocks.savePastedImages).toHaveBeenCalledTimes(1);
+    expect(mocks.savePastedImages.mock.calls[0][0][0]).toMatch(/^data:image\/png;base64,/);
+    expect(editor().querySelector('img')).toBeNull();
+
+    attach('/tmp/Basil/task_paste_1.png');
+    expect(container.querySelector('.text-followup-references')?.textContent).toContain('task_paste_1.png');
+  });
+
+  it('leaves a text-only paste to the note box', () => {
+    render('running');
+    const event = pasteImage(editor(), []);
+    expect(event.defaultPrevented).toBe(false);
+    expect(mocks.savePastedImages).not.toHaveBeenCalled();
+  });
+
+  it('shows the reason when native could not save the pasted image', () => {
+    render('running');
+    act(() => mocks.pastedImagesFailed?.('The pasted image data is invalid.'));
+    expect(container.querySelector('.attachment-area__error--pasted')?.textContent).toBe('The pasted image data is invalid.');
+  });
+
   it('offers the regular attach button and opens the file picker', async () => {
     render('running');
     await click(button('Attach files or folders'));
@@ -876,5 +1002,166 @@ describe('RunControlComposer auto-approve switch', () => {
 
     expect(mocks.getTaskAutoApprove).toHaveBeenCalledWith('root-1');
     expect(autoApproveSwitch()?.getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('RunControlComposer queued notes', () => {
+  const queuedList = () => container.querySelector('[aria-label="Notes waiting for Basil"]');
+
+  async function flush() {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+
+  it('shows the notes the backend is holding when the box appears, as in a window opened after they were sent', async () => {
+    mocks.serverQueue = [{ message_id: 'note-9', text: 'Sent from the other window', queued_at: '2026-11-20T17:00:00Z', attachment_count: 2 }];
+    render('running');
+    await flush();
+
+    expect(mocks.getQueuedNotes).toHaveBeenCalledWith('turn-1');
+    expect(queuedList()?.textContent).toContain('Sent from the other window');
+    expect(container.querySelector('.run-control-queued-files')?.textContent).toBe('2 files');
+  });
+
+  it('lists a queued message of decisions by how many and on what, not as the text Basil reads', async () => {
+    const text = [
+      'These are my decisions on the proposals you attached to checklist items. Check first.',
+      'Item 0a1b2c3d: Reply to Dana\nYour question: Send it?\nMy answer: Yes',
+      'Item 9f8e7d6c: Archive newsletter\nYour question: Archive it?\nMy answer: No',
+    ].join('\n\n');
+    mocks.serverQueue = [{ message_id: 'note-9', text, queued_at: '2026-11-20T17:00:00Z', attachment_count: 0 }];
+    render('running');
+    await flush();
+
+    expect(queuedList()?.textContent).toContain('Your 2 decisions: Reply to Dana, Archive newsletter');
+    expect(queuedList()?.textContent).not.toContain('Your question:');
+  });
+
+  it('keeps a queued note listed after the reader switches to another task and comes back', async () => {
+    render('running');
+    type('Use the Paris office');
+    await pressCommandReturn();
+    mocks.serverQueue = [{ message_id: 'note-1', text: 'Use the Paris office', queued_at: '2026-11-20T17:00:00Z', attachment_count: 0 }];
+    expect(queuedList()?.textContent).toContain('Use the Paris office');
+
+    act(() => root.render(<div />));
+    expect(queuedList()).toBeNull();
+
+    render('running');
+    expect(queuedList()?.textContent).toContain('Use the Paris office');
+    await flush();
+    expect(queuedList()?.textContent).toContain('Use the Paris office');
+  });
+
+  it('removes a note from the list when the backend no longer holds it', async () => {
+    mocks.serverQueue = [{ message_id: 'note-9', text: 'About to be read', queued_at: '2026-11-20T17:00:00Z', attachment_count: 0 }];
+    render('running');
+    await flush();
+    expect(queuedList()).not.toBeNull();
+
+    mocks.serverQueue = [];
+    render('running', new Set(['note-9']));
+    await flush();
+    expect(queuedList()).toBeNull();
+  });
+
+  it('says how many notes are queued on the folded bar', async () => {
+    setFollowUpComposerCollapsed('root-1', true);
+    mocks.serverQueue = [
+      { message_id: 'a', text: 'First', queued_at: '2026-11-20T17:00:00Z', attachment_count: 0 },
+      { message_id: 'b', text: 'Second', queued_at: '2026-11-20T17:00:01Z', attachment_count: 0 },
+    ];
+    act(() => {
+      root.render(<RunControlComposer turnTaskId="turn-1" rootTaskId="root-1" mode="running" deliveredNoteIds={NONE} />);
+    });
+    await flush();
+
+    expect(container.querySelector('.text-followup-bar')?.textContent).toContain('2 notes queued');
+  });
+
+  it('takes a queued note back, tells the backend, and puts the words back in the empty box', async () => {
+    render('running');
+    type('Use the Paris office');
+    await pressCommandReturn();
+    expect(editor().textContent).toBe('');
+
+    await click(button('Cancel queued note: Use the Paris office'));
+
+    expect(mocks.cancelQueuedNote).toHaveBeenCalledWith('turn-1', 'note-1');
+    expect(mocks.forgetSentNote).toHaveBeenCalledWith('note-1');
+    expect(queuedList()).toBeNull();
+    expect(editor().textContent).toBe('Use the Paris office');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('does not overwrite what is already in the box when a note is taken back', async () => {
+    render('running');
+    type('First note');
+    await pressCommandReturn();
+    type('Something new I am writing');
+
+    await click(button('Cancel queued note: First note'));
+
+    expect(editor().textContent).toBe('Something new I am writing');
+    expect(queuedList()).toBeNull();
+  });
+
+  it('says so when the run read the note first, and refreshes the list', async () => {
+    render('running');
+    type('Too late');
+    await pressCommandReturn();
+    mocks.cancelQueuedNote.mockRejectedValue(new Error('Basil has already read that note, so it can no longer be canceled. (409)'));
+    mocks.serverQueue = [];
+
+    await click(button('Cancel queued note: Too late'));
+    await flush();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Basil had already read that note, so it could not be taken back.');
+    expect(queuedList()).toBeNull();
+    expect(editor().textContent).toBe('');
+    expect(mocks.forgetSentNote).not.toHaveBeenCalled();
+  });
+
+  it('keeps the note listed and shows the reason when the cancel fails for another reason', async () => {
+    render('running');
+    type('Still queued');
+    await pressCommandReturn();
+    mocks.cancelQueuedNote.mockRejectedValue(new Error('Backend is not reachable (503)'));
+
+    await click(button('Cancel queued note: Still queued'));
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Backend is not reachable');
+    expect(queuedList()?.textContent).toContain('Still queued');
+    expect(button('Cancel queued note: Still queued').disabled).toBe(false);
+  });
+
+  it('takes back a note that is waiting for the task to finish without calling the backend', async () => {
+    mocks.sendRunMessage.mockResolvedValue({ success: false, status: 'run_not_working' });
+    render('running');
+    type('Also compare 2025');
+    await pressCommandReturn();
+    expect(queuedList()?.textContent).toContain('Also compare 2025');
+
+    await click(button('Cancel queued note: Also compare 2025'));
+
+    expect(mocks.cancelQueuedNote).not.toHaveBeenCalled();
+    expect(queuedList()).toBeNull();
+    expect(editor().textContent).toBe('Also compare 2025');
+  });
+
+  it('lists a note that is waiting for the task to finish after the box is remounted', async () => {
+    mocks.sendRunMessage.mockResolvedValue({ success: false, status: 'run_not_working' });
+    render('running');
+    type('Also compare 2025');
+    await pressCommandReturn();
+
+    act(() => root.render(<div />));
+    render('running');
+    await flush();
+
+    expect(queuedList()?.textContent).toContain('Also compare 2025');
   });
 });

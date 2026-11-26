@@ -1,7 +1,8 @@
 import asyncio
 import math
+import os
 import numpy as np
-from time import time
+from time import monotonic, time
 import logging
 import traceback
 from dataclasses import dataclass
@@ -21,7 +22,8 @@ from .repetition_degeneration_guard import (
 from .nonspeech_prob_policy import nonspeech_prob_for_source
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG)
+# The backend's main logger runs at DEBUG by default, so without this switch the per-pass and per-chunk debug lines below were on in every run and made up most of a live meeting's log volume. The sampled INFO diagnostics already cover the same ground.
+logger.setLevel(logging.DEBUG if os.environ.get("BASIL_VERBOSE_CHATTER", "").strip() == "1" else logging.INFO)
 
 SENTINEL = object() # unique sentinel object for end of stream marker
 MIN_DURATION_REAL_SILENCE = 2  # Reduced to 2 seconds to match line break logic and prevent context contamination
@@ -107,6 +109,8 @@ class AudioProcessor:
         self.lock: asyncio.Lock = asyncio.Lock()
         # The voice-activity detector keeps per-stream state, so its worker-thread calls must never overlap.
         self._vad_lock: asyncio.Lock = asyncio.Lock()
+        # Monotonic time of the last "[ASR Lag]" warning, so a sustained lag logs once per interval instead of once per pass.
+        self._last_lag_warning_at = -1e9
         self.sep: str = " "  # Default separator
         self.last_response_content: FrontData = FrontData()
 
@@ -428,6 +432,15 @@ class AudioProcessor:
 
                 asr_internal_buffer_duration_s = len(getattr(self.transcription, 'audio_buffer', [])) / self.transcription.SAMPLING_RATE
                 transcription_lag_s = max(0.0, time() - self.beg_loop - self.state.end_buffer)
+                if transcription_lag_s > 3.0 and monotonic() - self._last_lag_warning_at >= 10.0:
+                    self._last_lag_warning_at = monotonic()
+                    logger.warning(
+                        "[ASR Lag] source=%s lag=%.1fs internal_buffer=%.1fs passes=%s",
+                        self.audio_source_name,
+                        transcription_lag_s,
+                        asr_internal_buffer_duration_s,
+                        self.transcription_pass_count,
+                    )
                 asr_processing_logs = f"internal_buffer={asr_internal_buffer_duration_s:.2f}s | lag={transcription_lag_s:.2f}s |"
                 stream_time_end_of_current_pcm = cumulative_pcm_duration_stream_time
                 new_tokens = []

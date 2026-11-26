@@ -12,6 +12,8 @@ import ConversationModelPicker from '../capabilities/conversation/ConversationMo
 import AttachmentDropZone from '../../../shared/attachments/AttachmentDropZone';
 import AttachmentList from '../../../shared/attachments/AttachmentList';
 import { pathEntries } from '../../../shared/attachments/attachmentPaths';
+import { PastedImageError } from '../../../shared/attachments/usePastedImageAttach';
+import { useBoardPastedImages } from '../services/useBoardPastedImages';
 import { getReasoningModels, type ReasoningModel } from '../services/api';
 import {
   pickTodoWorkspaceFiles,
@@ -55,6 +57,7 @@ export default function TodoWorkspacePane({
   const isBusy = state.pendingRequestId !== null;
   const editorRef = useRef<HTMLDivElement>(null);
   const paneResize = useTodoWorkspacePaneResize();
+  const pastedImages = useBoardPastedImages('todoWorkspace');
 
   useEffect(() => {
     if (focusRequest?.originType !== 'todo_workspace') return;
@@ -254,6 +257,7 @@ export default function TodoWorkspacePane({
               submitDisabled={isBusy || !draft.trim()}
               onDraftChange={setDraft}
               onSubmit={send}
+              onPaste={pastedImages.onPaste}
               toolbarEnd={(
                 <button
                   type="button"
@@ -277,6 +281,7 @@ export default function TodoWorkspacePane({
                 />
               )}
             />
+            <PastedImageError message={pastedImages.error} />
           </AttachmentDropZone>
       </div>
     </div>

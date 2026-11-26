@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import { requestRegisterLocalServer } from '../../services/connections/connectionsBridge'
 import {
   EMPTY_LOCAL_SERVER_FORM,
@@ -123,12 +124,11 @@ export function AddLocalServerModal({ pendingId, requestError = null, onTrackReq
         <input type="text" placeholder="https://github.com/..." spellCheck={false} autoComplete="off" {...text('sourceUrl')} />
       </Field>
 
-      <details className="connections-local-recipe">
-        <summary>Paste a setup recipe (optional)</summary>
+      <DisclosureSection className="connections-local-recipe" summary="Paste a setup recipe (optional)">
         <Field label="Setup recipe" hint="JSON with an &quot;install&quot; part listing the programs to install and the files to download or build, and a &quot;probe&quot; part naming the program's status page. Basil shows every address, hash and command for your approval before anything runs.">
           <textarea rows={6} spellCheck={false} {...text('recipeText')} name="recipe" />
         </Field>
-      </details>
+      </DisclosureSection>
 
       <label className="connections-local-check">
         <input type="checkbox" name="useCompanion" checked={form.useCompanion} disabled={disabled} onChange={(event) => setField('useCompanion', event.target.checked)} />

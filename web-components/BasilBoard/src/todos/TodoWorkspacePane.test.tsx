@@ -19,6 +19,7 @@ const bridgeMocks = vi.hoisted(() => ({
   pickTodoWorkspaceFiles: vi.fn(),
   registerTodoWorkspaceFilesPickedHandler: vi.fn(),
   setBoardFileDropTarget: vi.fn(),
+  savePastedImages: vi.fn(),
   todoWorkspaceFilesPickedHandler: undefined as undefined | ((paths: string[]) => void),
 }));
 
@@ -26,6 +27,8 @@ vi.mock('../services/websocket', () => wsMocks);
 vi.mock('../services/api', () => apiMocks);
 vi.mock('../services/bridge', () => ({
   pickTodoWorkspaceFiles: bridgeMocks.pickTodoWorkspaceFiles,
+  savePastedImages: bridgeMocks.savePastedImages,
+  registerPastedImagesFailedHandler: () => () => {},
   registerTodoWorkspaceFilesPickedHandler: (handler: (paths: string[]) => void) => {
     bridgeMocks.todoWorkspaceFilesPickedHandler = handler;
     bridgeMocks.registerTodoWorkspaceFilesPickedHandler(handler);
@@ -82,6 +85,23 @@ describe('TodoWorkspacePane intake and disabled states', () => {
     expect(screen.getByRole('textbox', { name: 'Message' }).getAttribute('contenteditable')).toBe('true');
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(screen.getByLabelText('Command-Return sends')).toBeInTheDocument();
+  });
+
+  it('saves a pasted image as an attachment for the workspace instead of drawing it in the message', async () => {
+    render(<TodoWorkspacePane selectedItems={[]} onWorkerOrManagerResultSettled={vi.fn()} onDeselectItem={vi.fn()} />);
+    const editor = screen.getByRole('textbox', { name: 'Message' });
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files: [new File([new Uint8Array(4)], 'shot.png', { type: 'image/png' })], getData: () => '' },
+    });
+
+    editor.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => expect(bridgeMocks.savePastedImages).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.savePastedImages.mock.calls[0][0]).toBe('todoWorkspace');
+    expect(bridgeMocks.savePastedImages.mock.calls[0][1][0]).toMatch(/^data:image\/png;base64,/);
+    expect(editor.querySelector('img')).toBeNull();
   });
 
   it('shows a no-messages-yet placeholder before any turn is sent', () => {

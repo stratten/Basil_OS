@@ -86,7 +86,17 @@ RESOURCES_ROOT="${PROJECT_ROOT}/client/Sources/Resources"
 rm -rf "$SETUP_VISUALS_DEST"
 mkdir -p "$SETUP_VISUALS_DEST"
 echo "🎨 Generating high-resolution setup menu-bar reference icons..."
-python3 - <<PY
+
+# generate_icons.py needs Pillow, which pyproject.toml declares. Run it in the Poetry environment when Poetry is available, so a bare python3 without Pillow cannot break the build, and otherwise fall back to python3 as before.
+icon_python() {
+    if type -P poetry >/dev/null 2>&1 && [ -f "${PROJECT_ROOT}/pyproject.toml" ]; then
+        (cd "${PROJECT_ROOT}" && poetry run python "$@")
+    else
+        python3 "$@"
+    fi
+}
+
+icon_python - <<PY
 import sys
 from pathlib import Path
 

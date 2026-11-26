@@ -156,12 +156,11 @@ async def _create_scheduled_agent_task_impl(
                 if clarification_context_id
                 else "Call create_scheduled_agent_task_from_prompt again with the user's follow-up answer."
             )
-            request_user_input.invoke(
-                {
-                    "prompt": clarification_question,
-                    "input_type": "text",
-                    "context_summary": context_hint,
-                }
+            # Raise the question through the tool's own function, never through `request_user_input.invoke`. This code runs on the event loop, and `.invoke` is LangChain's synchronous runner: it fires the tool-start callbacks and blocks the calling thread until they finish. Blocking the loop thread freezes the whole backend (no HTTP, no WebSockets, no heartbeats) until the callbacks return, and on 2026-11-25 they never did. The function raises the same CheckpointRequest the coordinator already catches.
+            request_user_input.func(
+                prompt=clarification_question,
+                input_type="text",
+                context_summary=context_hint,
             )
         logger.warning("Schedule interpretation validation error: %s", message)
         return json.dumps({"success": False, "error": message}, ensure_ascii=False)

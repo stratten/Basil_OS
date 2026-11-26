@@ -26,6 +26,8 @@ const bridgeMocks = vi.hoisted(() => ({
   setBoardFileDropTarget: vi.fn(),
   pickTodoReferenceFiles: vi.fn(),
   registerTodoReferenceFilesPickedHandler: vi.fn(),
+  registerPastedImagesFailedHandler: vi.fn(() => () => {}),
+  savePastedImages: vi.fn(),
   openExistingAgentTaskWidget: vi.fn(),
   openMeetingWorkspace: vi.fn(),
 }));

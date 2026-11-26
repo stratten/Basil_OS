@@ -33,6 +33,8 @@ vi.mock('../services/bridge', () => ({
   openContainingFolder: vi.fn(),
   openFilePreviewWindow: vi.fn(),
   registerFilesPickedHandler: vi.fn(() => () => {}),
+  registerPastedImagesFailedHandler: vi.fn(() => () => {}),
+  savePastedImages: vi.fn(),
   registerFilePreviewUpdateHandler: vi.fn(() => () => {}),
   pickFiles: vi.fn(),
 }));

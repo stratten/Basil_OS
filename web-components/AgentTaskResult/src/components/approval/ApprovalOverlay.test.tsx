@@ -301,6 +301,27 @@ describe('ApprovalOverlay agent explanation and remember eligibility', () => {
     expect(bare).toContain('This approval applies to this run only.');
   });
 
+  it('shows what a send would say above the command, so the full text never needs the cut-off command', () => {
+    const body = `Hello Dana,\n\n${'A long paragraph of the email. '.repeat(30)}\n\nBest,\nStratten`;
+    const markup = render({
+      ...shellApproval,
+      command: `mcp:Gmail:create_draft({"to":["dana@example.com"],"subject":"Proposal","body":"Hello Dana,\\n\\nA long par`,
+      purpose: 'Drafts the proposal email.',
+      content_preview: [
+        { label: 'To', value: 'dana@example.com', truncated: false },
+        { label: 'Subject', value: 'Proposal', truncated: false },
+        { label: 'Message', value: body, truncated: false },
+      ],
+    });
+    const without = render({ ...shellApproval, purpose: 'Lists the folder.' });
+
+    expect(markup).toContain('What will be sent');
+    expect(markup).toContain(body);
+    expect(markup.indexOf('What this does')).toBeLessThan(markup.indexOf('What will be sent'));
+    expect(markup.indexOf('What will be sent')).toBeLessThan(markup.indexOf('approval-command-display'));
+    expect(without).not.toContain('What will be sent');
+  });
+
   it('credits the explanation to the agent, or to Basil when Basil wrote it', () => {
     const agents = render({ ...shellApproval, purpose: 'Lists the folder.' });
     const agentsExplicitly = render({ ...shellApproval, purpose: 'Lists the folder.', purpose_source: 'agent' });

@@ -1,7 +1,7 @@
 """Request and response models for agent-task execution-control routes."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -176,6 +176,7 @@ class ApprovalSettingsResponse(BaseModel):
     safe_execution_mode: bool
     approval_timeout_seconds: int
     timeout_behavior: str
+    approval_presentation: Literal["popup", "inline"] = "popup"
 
 
 class UpdateApprovalSettingsRequest(BaseModel):
@@ -189,6 +190,7 @@ class UpdateApprovalSettingsRequest(BaseModel):
     safe_execution_mode: Optional[bool] = None
     approval_timeout_seconds: Optional[int] = None
     timeout_behavior: Optional[str] = None
+    approval_presentation: Optional[Literal["popup", "inline"]] = None
 
 
 class SessionInteraction(APIBaseModel):

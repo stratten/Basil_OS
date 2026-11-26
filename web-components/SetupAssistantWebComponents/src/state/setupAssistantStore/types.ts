@@ -13,6 +13,7 @@ import type {
   SetupWrapUpProposal,
 } from '@/types'
 import type { ComfortLevel } from '@/components/express/expressTypes'
+import type { GuidedProfileContext } from '@/components/guided/guidedAnswers'
 
 export type SetupAgentTaskOutcomeKind = 'agent_task_progress' | 'agent_task_terminal'
 
@@ -180,7 +181,7 @@ export interface SetupUserAcknowledgment {
   createdAt: string
 }
 
-export type SetupStage = 'welcome' | 'express' | 'intro_and_privacy' | 'orientation' | 'conversation' | 'wrap_up'
+export type SetupStage = 'welcome' | 'guided' | 'express' | 'intro_and_privacy' | 'orientation' | 'conversation' | 'wrap_up'
 
 export interface SetupImportedContextSummary {
   entries_added: number
@@ -262,6 +263,8 @@ export interface SetupAssistantState {
   currentChips: SetupSuggestionChip[]
   currentChipsMultiSelect: boolean
   interactionStyle: string[]
+  // What the person answered on the guided questions path, in the shape the setup agent reads. Null on the conversation-first path, or when every question was skipped.
+  guidedProfile: GuidedProfileContext | null
   // What the user imported in the optional personal context step, so the interview can skip what it already answers. Null until something is imported.
   importedContext: SetupImportedContextSummary | null
   isStreaming: boolean
@@ -302,6 +305,7 @@ export type SetupAssistantAction =
   | { type: 'set_model_access'; setupAgentModelAccess: SetupAgentModelAccess | null }
   | { type: 'set_express_comfort'; expressComfort: ComfortLevel | null }
   | { type: 'set_interaction_style'; interactionStyle: string[] }
+  | { type: 'set_guided_profile'; guidedProfile: GuidedProfileContext | null }
   | {
     type: 'restore_saved_session'
     setupAgentModelAccess: SetupAgentModelAccess

@@ -218,6 +218,47 @@ describe('MeetingAnalysisApp', () => {
     expect(screen.getByText('The provider declined this request.')).toBeInTheDocument();
   });
 
+  it('shows a plain-language reason with a Retry button and keeps the technical text behind a toggle', async () => {
+    const user = userEvent.setup();
+    render(<MeetingAnalysisApp />);
+    publishResult(makeResult({
+      filename: 'meeting-analysis-1',
+      failedModes: [{
+        id: 'summary',
+        mode: 'summary',
+        category: 'transient',
+        message: 'Structured generation failed for model=claude: APITimeoutError: Request timed out.',
+        retryable: true,
+      }],
+    }));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Summary. The model did not respond in time');
+    expect(screen.getByText('Technical details')).toBeInTheDocument();
+    expect(within(alert).getByText('Technical details').closest('button')).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Retry Summary' }));
+    expect(mocks.retryAnalysisModes).toHaveBeenCalledWith('meeting-analysis-1', ['summary']);
+    expect(screen.queryByRole('button', { name: 'Retry failed analyses' })).not.toBeInTheDocument();
+  });
+
+  it('offers no Retry button for a failure that cannot be retried, and one group retry when several can', async () => {
+    const user = userEvent.setup();
+    render(<MeetingAnalysisApp />);
+    publishResult(makeResult({
+      filename: 'meeting-analysis-1',
+      failedModes: [
+        { id: 'summary', mode: 'summary', category: 'transient', message: 'timeout', retryable: true },
+        { id: 'decisions', mode: 'decisions', category: 'transient', message: 'timeout', retryable: true },
+        { id: 'questions', mode: 'questions', category: 'internal', message: 'ValueError: bad segment', retryable: false },
+      ],
+    }));
+
+    expect(screen.queryByRole('button', { name: 'Retry Questions & Answers' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry failed analyses' }));
+    expect(mocks.retryAnalysisModes).toHaveBeenCalledWith('meeting-analysis-1', ['summary', 'decisions']);
+  });
+
   it('copies only the selected tab from the section copy button', async () => {
     const user = userEvent.setup();
     render(<MeetingAnalysisApp />);

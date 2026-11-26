@@ -1,6 +1,8 @@
 /** Which box a draft belongs to. A note for a run that is still working and a follow-up for one that has finished are different messages, so they are kept apart even for the same chain. */
 export type ComposerDraftKind = 'follow-up' | 'note';
 
+export const COMPOSER_DRAFT_KINDS: readonly ComposerDraftKind[] = ['follow-up', 'note'];
+
 /** What the reader has typed into a task's box and not yet sent. */
 export interface ComposerDraft {
   /** The editor's own markup, so bold, lists and code blocks come back as they were typed. Empty when only attachments are held. */
@@ -8,17 +10,160 @@ export interface ComposerDraft {
   referencePaths: string[];
 }
 
-/** Drafts live in the page, not in the box, because a box unmounts whenever its task is switched away from or a prompt takes its place. They are gone when the app quits. */
+/** Where drafts are kept beyond this page. The backend stores them on the chain's root task, which is what lets a detached window, a closed window, and a relaunch all show what was typed. */
+export interface ComposerDraftPersistence {
+  load(taskKey: string): Promise<Partial<Record<ComposerDraftKind, ComposerDraft>>>;
+  /** Resolves 'gone' when the task no longer exists or refuses the draft for good, so it is not retried. Rejects on any failure that may pass, such as the backend being down. */
+  save(kind: ComposerDraftKind, taskKey: string, draft: ComposerDraft): Promise<'saved' | 'gone'>;
+}
+
+/** Typing is saved this long after the last keystroke, so a burst of typing is one write. */
+export const COMPOSER_DRAFT_SAVE_DELAY_MS = 600;
+/** A save that failed is tried again this long afterwards. */
+export const COMPOSER_DRAFT_RETRY_DELAY_MS = 5000;
+const MAX_SAVE_ATTEMPTS = 20;
+
+/** This page's own copy. A box unmounts whenever its task is switched away from or a prompt takes its place, so the copy lives here and not in the box. With persistence configured it is a cache of what the backend holds. */
 const draftsByTask = new Map<string, ComposerDraft>();
 
 function entryKey(kind: ComposerDraftKind, taskKey: string): string {
   return `${kind}:${taskKey}`;
 }
 
+function sameDraft(left: ComposerDraft | undefined, right: ComposerDraft | undefined): boolean {
+  const a = left ?? { html: '', referencePaths: [] };
+  const b = right ?? { html: '', referencePaths: [] };
+  return a.html === b.html
+    && a.referencePaths.length === b.referencePaths.length
+    && a.referencePaths.every((path, index) => path === b.referencePaths[index]);
+}
+
+// --- Persistence ---------------------------------------------------------
+
+interface ChangedEntry {
+  kind: ComposerDraftKind;
+  taskKey: string;
+}
+
+let persistence: ComposerDraftPersistence | null = null;
+/** Entries this page has changed. For these the page is the authority, so an older copy arriving from the backend must not replace them. That is what keeps a draft the reader just sent from coming back. */
+const changedHere = new Set<string>();
+/** Entries whose latest value has not been saved yet. */
+const unsaved = new Map<string, ChangedEntry>();
+const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const saving = new Set<string>();
+const failedAttempts = new Map<string, number>();
+const loading = new Map<string, Promise<void>>();
+
+type DraftHydratedListener = (kind: ComposerDraftKind, taskKey: string) => void;
+const hydratedListeners = new Set<DraftHydratedListener>();
+
+function scheduleSave(key: string, delayMs: number): void {
+  const existing = saveTimers.get(key);
+  if (existing) clearTimeout(existing);
+  saveTimers.set(key, setTimeout(() => {
+    saveTimers.delete(key);
+    void save(key);
+  }, delayMs));
+}
+
+async function save(key: string): Promise<void> {
+  const entry = unsaved.get(key);
+  const adapter = persistence;
+  if (!entry || !adapter || saving.has(key)) return;
+  saving.add(key);
+  unsaved.delete(key);
+  const draft = draftsByTask.get(key) ?? { html: '', referencePaths: [] };
+  try {
+    await adapter.save(entry.kind, entry.taskKey, { html: draft.html, referencePaths: [...draft.referencePaths] });
+    failedAttempts.delete(key);
+  } catch {
+    saving.delete(key);
+    const attempts = (failedAttempts.get(key) ?? 0) + 1;
+    failedAttempts.set(key, attempts);
+    if (!unsaved.has(key)) unsaved.set(key, entry);
+    if (attempts < MAX_SAVE_ATTEMPTS) scheduleSave(key, COMPOSER_DRAFT_RETRY_DELAY_MS);
+    return;
+  }
+  saving.delete(key);
+  // Typing that arrived while this save was out goes next, so the backend always ends on the latest text.
+  if (unsaved.has(key)) scheduleSave(key, 0);
+}
+
+function markChanged(kind: ComposerDraftKind, taskKey: string, immediately: boolean): void {
+  const key = entryKey(kind, taskKey);
+  changedHere.add(key);
+  if (!persistence) return;
+  unsaved.set(key, { kind, taskKey });
+  scheduleSave(key, immediately ? 0 : COMPOSER_DRAFT_SAVE_DELAY_MS);
+}
+
+/** Save every change that is still waiting for its delay, right now. Called when the page is hidden or closed, so the last few keystrokes are not lost. */
+export function flushComposerDrafts(): void {
+  for (const key of [...unsaved.keys()]) {
+    const timer = saveTimers.get(key);
+    if (timer) clearTimeout(timer);
+    saveTimers.delete(key);
+    void save(key);
+  }
+}
+
+let flushListenersInstalled = false;
+
+function installFlushListeners(): void {
+  if (flushListenersInstalled || typeof window === 'undefined') return;
+  flushListenersInstalled = true;
+  window.addEventListener('pagehide', flushComposerDrafts);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushComposerDrafts();
+  });
+}
+
+/** Keep drafts beyond this page, or stop doing so with `null`. Called once at startup; until then drafts live only in this page. */
+export function configureComposerDraftPersistence(adapter: ComposerDraftPersistence | null): void {
+  persistence = adapter;
+  if (adapter) installFlushListeners();
+}
+
+/** Be told when a draft arrives from the backend, so a box that is already showing and still empty can take it. Returns the unsubscribe function. */
+export function subscribeComposerDraftHydrated(listener: DraftHydratedListener): () => void {
+  hydratedListeners.add(listener);
+  return () => { hydratedListeners.delete(listener); };
+}
+
+/** Fetch the chain's saved drafts and adopt each one this page has not changed itself. Safe to call every time a box appears: a draft this page has typed, sent, or discarded is never replaced by an older saved copy. */
+export function hydrateComposerDrafts(taskKey: string): Promise<void> {
+  const adapter = persistence;
+  if (!adapter) return Promise.resolve();
+  const running = loading.get(taskKey);
+  if (running) return running;
+  const run = adapter.load(taskKey)
+    .then(saved => {
+      for (const kind of COMPOSER_DRAFT_KINDS) {
+        const key = entryKey(kind, taskKey);
+        const incoming = saved[kind];
+        if (!incoming || changedHere.has(key) || sameDraft(draftsByTask.get(key), incoming)) continue;
+        draftsByTask.set(key, { html: incoming.html, referencePaths: [...incoming.referencePaths] });
+        for (const listener of [...hydratedListeners]) listener(kind, taskKey);
+      }
+    })
+    .catch(() => undefined)
+    .finally(() => { loading.delete(taskKey); });
+  loading.set(taskKey, run);
+  return run;
+}
+
+// --- The page's own drafts -----------------------------------------------
+
 function store(kind: ComposerDraftKind, taskKey: string, draft: ComposerDraft): void {
   const key = entryKey(kind, taskKey);
-  if (draft.html === '' && draft.referencePaths.length === 0) draftsByTask.delete(key);
+  const empty = draft.html === '' && draft.referencePaths.length === 0;
+  const previous = draftsByTask.get(key);
+  // A box writes its current content when it appears, which for a box that has not been filled yet is the empty draft. That is not a change, and treating it as one would wipe the saved draft before it has been read.
+  if (sameDraft(previous, empty ? undefined : draft)) return;
+  if (empty) draftsByTask.delete(key);
   else draftsByTask.set(key, draft);
+  markChanged(kind, taskKey, false);
 }
 
 /** The unsent draft for this task's box, or nothing when there is none. The result is a copy, so changing it does not change what is stored. */
@@ -42,6 +187,8 @@ export function rememberComposerReferences(kind: ComposerDraftKind, taskKey: str
 /** Drop the draft once it has been sent or the reader has emptied the box. */
 export function forgetComposerDraft(kind: ComposerDraftKind, taskKey: string): void {
   draftsByTask.delete(entryKey(kind, taskKey));
+  // Saved at once: a draft that was just sent must not be waiting out a delay while the page closes.
+  markChanged(kind, taskKey, true);
 }
 
 type DraftDiscardListener = (kind: ComposerDraftKind, taskKey: string) => void;
@@ -50,7 +197,9 @@ const discardListeners = new Set<DraftDiscardListener>();
 
 /** Drop a draft because something other than the box itself made it obsolete, such as a follow-up sent by voice, and tell any box that is still showing it to empty itself. Dropping it silently would leave a mounted box displaying text that is no longer stored, which then reappears on the next keystroke. */
 export function discardComposerDraft(kind: ComposerDraftKind, taskKey: string): void {
-  draftsByTask.delete(entryKey(kind, taskKey));
+  const had = draftsByTask.delete(entryKey(kind, taskKey));
+  // A draft this page never saw can still be saved on the backend, so the discard always reaches it.
+  if (had || persistence) markChanged(kind, taskKey, true);
   for (const listener of [...discardListeners]) listener(kind, taskKey);
 }
 
@@ -67,9 +216,20 @@ export function moveComposerDraft(kind: ComposerDraftKind, fromTaskKey: string, 
   if (!draft) return;
   draftsByTask.delete(entryKey(kind, fromTaskKey));
   draftsByTask.set(entryKey(kind, toTaskKey), draft);
+  markChanged(kind, fromTaskKey, true);
+  markChanged(kind, toTaskKey, false);
 }
 
-/** Test seam: forget every stored draft. */
+/** Test seam: forget every stored draft and everything the persistence layer was tracking. */
 export function resetComposerDrafts(): void {
   draftsByTask.clear();
+  for (const timer of saveTimers.values()) clearTimeout(timer);
+  saveTimers.clear();
+  unsaved.clear();
+  saving.clear();
+  failedAttempts.clear();
+  changedHere.clear();
+  loading.clear();
+  hydratedListeners.clear();
+  persistence = null;
 }

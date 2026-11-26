@@ -52,6 +52,7 @@ export const initialState: SetupAssistantState = {
   currentChips: [],
   currentChipsMultiSelect: false,
   interactionStyle: [],
+  guidedProfile: null,
   importedContext: null,
   isStreaming: false,
   discoveryFacts: [],
@@ -76,6 +77,8 @@ export function reducer(
       return { ...state, setupStage: action.setupStage }
     case 'set_interaction_style':
       return { ...state, interactionStyle: action.interactionStyle }
+    case 'set_guided_profile':
+      return { ...state, guidedProfile: action.guidedProfile }
     case 'restore_saved_session':
       return {
         ...state,

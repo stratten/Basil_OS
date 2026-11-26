@@ -9,6 +9,8 @@ class LiveTranscriptionViewModel: ObservableObject {
     @Published var isRecording = false {
         didSet {
             systemAudioSender.updateGate { $0.isRecording = isRecording }
+            // `isRecording` is assigned true more than once while a recording starts, so only a real change may reset the retained audio.
+            if isRecording != oldValue { recordingStateDidChangeForAudioRetention(isRecording: isRecording) }
             if !isRecording {
                 autoEndCountdown = nil
                 isAutoEndDismissed = false
@@ -275,6 +277,10 @@ class LiveTranscriptionViewModel: ObservableObject {
     // A newly created source socket must receive its capture-time control
     // message before it can send PCM, including after reconnecting.
     var microphoneStreamTimingReady = false
+    // Holds microphone audio the backend has not confirmed, so a replacement socket can replay it. The system-audio equivalent lives in `systemAudioSender`. See LiveTranscriptionViewModel+AudioRetention.
+    let microphoneAudioRetention = OutboundAudioRetention()
+    // Looks for a socket that is open but whose backend stopped confirming audio; runs only while recording.
+    var audioStallWatchdogTask: Task<Void, Never>?
     var systemAudioStreamTimingReady = false {
         didSet { systemAudioSender.updateGate { $0.isStreamTimingReady = systemAudioStreamTimingReady } }
     }

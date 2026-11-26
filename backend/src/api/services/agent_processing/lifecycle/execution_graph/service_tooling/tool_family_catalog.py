@@ -165,6 +165,15 @@ FAMILY_DEFINITIONS: tuple[ToolFamilyDefinition, ...] = (
         risk_class="durable agent task creation",
     ),
     ToolFamilyDefinition(
+        name="task_management",
+        purpose="Find, read, stop, archive, unarchive or delete the user's other Basil Agent Tasks, one batch at a time, and read several of them in full to combine them into one new task.",
+        when_to_load="Load when the user asks to list, review, clean up, interrupt, cancel, archive, unarchive or delete other Agent Tasks, such as removing sample tasks or archiving old finished ones, or to combine several tasks into one. Do not use it for this task's own chain, to start a new task (use separate_task), or for scheduled recurring tasks.",
+        tool_names=("find_agent_tasks", "manage_agent_tasks"),
+        examples=("delete all the clearly sample tasks", "archive everything from the past two weeks that has nothing outstanding", "stop the other tasks that are doing the same thing", "combine these three tasks into one"),
+        routing_hints=("clean up my tasks", "archive old tasks", "delete these tasks", "stop that other task", "other agent tasks"),
+        risk_class="destructive agent task changes",
+    ),
+    ToolFamilyDefinition(
         name="memory",
         purpose="Read or search Basil working memory.",
         when_to_load="Load when remembered preferences, saved notes, or persistent Basil context are relevant.",

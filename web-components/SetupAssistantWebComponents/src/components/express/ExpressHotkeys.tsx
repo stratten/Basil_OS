@@ -1,3 +1,4 @@
+import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import { useEffect, useState } from 'react'
 
 import { SETUP_HOTKEY_ROWS } from '@/components/intro/hotkeyDisplay'
@@ -36,8 +37,7 @@ export function ExpressHotkeys({ hotkeys, isIncluded }: Props) {
     : 'Your hotkeys (none clash, but you can change any of them)'
 
   return (
-    <details className="express-hotkeys" open={isOpen} onToggle={event => setIsOpen(event.currentTarget.open)}>
-      <summary>{summary}</summary>
+    <DisclosureSection className="express-hotkeys" summary={summary} open={isOpen} onOpenChange={setIsOpen}>
       <p className="express-note">Change any of them here. Nothing is saved until you press Do it.</p>
       <dl className="intro-hotkey-list">
         {SETUP_HOTKEY_ROWS.map(row => (
@@ -53,6 +53,6 @@ export function ExpressHotkeys({ hotkeys, isIncluded }: Props) {
           />
         ))}
       </dl>
-    </details>
+    </DisclosureSection>
   )
 }

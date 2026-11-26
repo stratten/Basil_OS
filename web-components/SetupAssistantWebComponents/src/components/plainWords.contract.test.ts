@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const DIRECTORIES = ['./intro/', './express/', './permissions/', './layout/']
+const DIRECTORIES = ['./intro/', './express/', './permissions/', './layout/', './guided/']
 
 // Phrases only the developers use, or that an earlier version of setup used. Matching is case-insensitive.
 const DEVELOPER_PHRASES = [

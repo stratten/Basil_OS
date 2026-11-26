@@ -5,6 +5,7 @@ import type {
   ScheduledAgentTask,
   ScheduledAgentTaskRun,
   ScheduledChainConfig,
+  TimelineEntry,
 } from '../types';
 import type { AgentTaskFilterParams } from '../components/sidebar/sidebarFilters';
 
@@ -150,9 +151,34 @@ export async function getPendingFollowUps(): Promise<PendingFollowUpsResponse> {
   return request('GET', '/api/v1/agent-tasks/follow-ups/pending');
 }
 
+/** The user's default for where approvals and questions from Basil appear, as Settings under Permissions stores it. Reading is open to this window; changing it happens in Settings. */
+export async function getApprovalPresentationSetting(): Promise<{ approval_presentation: string }> {
+  return request('GET', '/api/v1/agent-tasks/approval/settings');
+}
+
 /** Whether the chain's auto-approve switch is on. Reading is open to this window; changing it goes through native, which holds the credential and asks the user to confirm. */
 export async function getTaskAutoApprove(rootTaskId: string): Promise<{ enabled: boolean }> {
   return request('GET', `/api/v1/agent-tasks/auto-approve/${encodeURIComponent(rootTaskId)}`);
+}
+
+/** What the reader has typed into one of a chain's boxes and not sent, as the backend stores it on the chain's root task. */
+export interface ComposerDraftPayload {
+  html: string;
+  reference_paths: string[];
+}
+
+/** The unsent drafts of the chain containing this task, keyed by box kind ('follow-up' or 'note'). */
+export async function getComposerDrafts(agentTaskId: string): Promise<{ drafts: Record<string, ComposerDraftPayload> }> {
+  return request('GET', `/api/v1/agent-tasks/composer-drafts/${encodeURIComponent(agentTaskId)}`);
+}
+
+/** Replaces one box's draft on the chain containing this task. An empty draft removes it. */
+export async function putComposerDraft(
+  agentTaskId: string,
+  kind: string,
+  draft: ComposerDraftPayload,
+): Promise<{ success: boolean }> {
+  return request('PUT', `/api/v1/agent-tasks/composer-drafts/${encodeURIComponent(agentTaskId)}/${encodeURIComponent(kind)}`, draft);
 }
 
 /** Stops every still-scheduled follow-up check for one chain; resolves with how many were canceled. */
@@ -160,8 +186,41 @@ export async function cancelPendingFollowUps(rootTaskId: string): Promise<{ succ
   return request('DELETE', `/api/v1/agent-tasks/follow-ups/${encodeURIComponent(rootTaskId)}`);
 }
 
-export async function getAgentTaskDetail(agentTaskId: string): Promise<AgentTaskDetail> {
-  return request('GET', `/api/v1/agent-tasks/${agentTaskId}`);
+/** Asks the soonest scheduled follow-up check of one chain to run now; resolves with 1 when a check was brought forward and 0 when nothing was waiting. */
+export async function checkFollowUpNow(rootTaskId: string): Promise<{ success: boolean; brought_forward: number }> {
+  return request('POST', `/api/v1/agent-tasks/follow-ups/${encodeURIComponent(rootTaskId)}/check-now`);
+}
+
+const pendingAgentTaskDetails = new Map<string, Promise<AgentTaskDetail>>();
+
+/** A task and its follow-up chain. Older finished turns come back lean (`timeline_complete: false`): their decisions, commands, final summary and artifacts, without the step-by-step activity, which `getAgentTaskExecutionTimeline` loads when the reader opens it. */
+export function getAgentTaskDetail(agentTaskId: string): Promise<AgentTaskDetail> {
+  // Several places can ask for the same chain at once (opening a task hydrates it and also refreshes its history), and a long chain is expensive to build. Requests that overlap share one round trip.
+  const pending = pendingAgentTaskDetails.get(agentTaskId);
+  if (pending) return pending;
+  const fetched: Promise<AgentTaskDetail> = request<AgentTaskDetail>('GET', `/api/v1/agent-tasks/${agentTaskId}?timeline=lean`)
+    .finally(() => {
+      pendingAgentTaskDetails.delete(agentTaskId);
+    });
+  pendingAgentTaskDetails.set(agentTaskId, fetched);
+  return fetched;
+}
+
+/** One turn's complete execution timeline. */
+export async function getAgentTaskExecutionTimeline(agentTaskId: string): Promise<{ agent_task_id: string; execution_timeline: TimelineEntry[] }> {
+  return request('GET', `/api/v1/agent-tasks/${encodeURIComponent(agentTaskId)}/execution-timeline`);
+}
+
+export interface AgentTaskChainVersion {
+  agent_task_id: string;
+  chain_version: string;
+  /** True when every turn has finished and the chain has been quiet long enough that the version can be trusted. */
+  settled: boolean;
+}
+
+/** A cheap check of whether a chain has changed since a copy of it was kept. */
+export async function getAgentTaskChainVersion(agentTaskId: string): Promise<AgentTaskChainVersion> {
+  return request('GET', `/api/v1/agent-tasks/${encodeURIComponent(agentTaskId)}/chain-version`);
 }
 
 export interface AgentTaskSearchMatches {
@@ -439,6 +498,23 @@ export async function resumeSession(
     ...(referencePaths?.length ? { reference_paths: referencePaths } : {}),
     ...(modelId ? { model_id: modelId } : {}),
   });
+}
+
+export interface QueuedNoteResponse {
+  message_id: string;
+  text: string;
+  queued_at: string;
+  attachment_count: number;
+}
+
+/** The notes this run has not read yet. They are kept by the backend, so every window shows the same ones. `max_note_chars` is the longest note this run's model can take and `warn_note_chars` is where a note starts to deserve a warning. */
+export async function getQueuedNotes(agentTaskId: string): Promise<{ notes: QueuedNoteResponse[]; max_note_chars?: number; warn_note_chars?: number }> {
+  return request('GET', `/api/v1/agent-tasks/sessions/${encodeURIComponent(agentTaskId)}/queued-notes`);
+}
+
+/** Takes back a note the run has not read yet. Rejects with a 409 once the run has read it. */
+export async function cancelQueuedNote(agentTaskId: string, messageId: string): Promise<RunControlResponse> {
+  return request('DELETE', `/api/v1/agent-tasks/sessions/${encodeURIComponent(agentTaskId)}/message/${encodeURIComponent(messageId)}`);
 }
 
 export async function sendRunMessage(

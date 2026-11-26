@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Sequence
 
+from api.core.runtime import safe_spawn
 from api.core.utc_time import utc_now_naive
 from api.routes.setup_assistant.models import (
     SetupDiscoveryFact,
@@ -64,7 +65,7 @@ def _is_installed(definition: CalendarAppDefinition) -> bool:
 
 async def _is_running(process_name: str) -> bool:
     try:
-        process = await asyncio.create_subprocess_exec(
+        process = await safe_spawn.create_subprocess_exec(
             "/usr/bin/pgrep",
             "-x",
             process_name,

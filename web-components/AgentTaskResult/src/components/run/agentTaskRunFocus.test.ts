@@ -300,6 +300,52 @@ describe('agent task run focus', () => {
     expect(runs[1].resultText).toBe('Comparison complete.');
   });
 
+  describe('runs that arrived with only the lean part of their timeline', () => {
+    const artifactEntry = {
+      id: 'artifact-1',
+      type: 'artifact' as const,
+      timestamp: '2026-08-10T12:00:02Z',
+      content: 'Saved initial.md',
+      detail_kind: 'artifact',
+    };
+    const phaseEntry = {
+      id: 'phase-1',
+      type: 'step' as const,
+      timestamp: '2026-08-10T12:00:01Z',
+      content: 'Planning',
+      metadata: { progress_phase: 'planning' },
+    };
+
+    function leanSource() {
+      const source = displaySource();
+      return displaySource({
+        agentTaskHistory: [
+          { ...source.agentTaskHistory[0], executionTimeline: [artifactEntry], timelineComplete: false },
+          source.agentTaskHistory[1],
+        ],
+      });
+    }
+
+    it('marks them incomplete and leaves complete runs alone', () => {
+      const runs = deriveAgentTaskRunFocusSummaries(leanSource(), false);
+      expect(runs.map(run => run.timelineComplete)).toEqual([false, true, true]);
+    });
+
+    it('swaps in the complete timeline once it has loaded', () => {
+      const loaded = new Map([['root-task', [phaseEntry, artifactEntry]]]);
+      const runs = deriveAgentTaskRunFocusSummaries(leanSource(), false, loaded);
+      expect(runs[0].timelineComplete).toBe(true);
+      expect(runs[0].executionTimeline).toEqual([phaseEntry, artifactEntry]);
+    });
+
+    it('ignores timelines loaded for other turns', () => {
+      const loaded = new Map([['someone-else', [phaseEntry]]]);
+      const runs = deriveAgentTaskRunFocusSummaries(leanSource(), false, loaded);
+      expect(runs[0].timelineComplete).toBe(false);
+      expect(runs[0].executionTimeline).toEqual([artifactEntry]);
+    });
+  });
+
   it('defaults to the latest run when the requested focus is absent or stale', () => {
     const runs = deriveAgentTaskRunFocusSummaries(displaySource(), false);
 

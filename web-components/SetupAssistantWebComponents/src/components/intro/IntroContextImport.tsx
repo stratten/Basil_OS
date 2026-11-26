@@ -1,3 +1,4 @@
+import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import { useMemo } from 'react'
 
 import { ProfileImportPanel } from '@shared/contextImport/ProfileImportPanel'
@@ -43,8 +44,7 @@ export function IntroContextImport({ modelAccess, onContextImported, onContextIm
     : null
 
   return (
-    <details className="intro-context-import">
-      <summary>Optional: bring in what you already have</summary>
+    <DisclosureSection className="intro-context-import" summary="Optional: bring in what you already have">
       <p className="intro-step-lede">
         Notes about you, a profile you wrote, or a memory export from another app. I will skip questions your import already answers. To bring in individual memories or activity captures one at a time, do that afterward in <em>Personalization &gt; Personal Context</em>.
       </p>
@@ -58,6 +58,6 @@ export function IntroContextImport({ modelAccess, onContextImported, onContextIm
         }}
         onUndone={onContextImportUndone}
       />
-    </details>
+    </DisclosureSection>
   )
 }

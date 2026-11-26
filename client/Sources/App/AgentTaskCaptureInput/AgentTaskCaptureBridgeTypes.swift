@@ -21,9 +21,6 @@ struct CaptureSnapshot {
     let selectedModelId: String?
     let referencePaths: [ReferencePathEntry]
     let isDraggingOver: Bool
-    let taskAutoApproveEnabled: Bool
-    let taskAutoApprovePending: Bool
-    let taskAutoApproveError: String?
 
     /// `path`/`isDirectory` pair mirroring the TypeScript `ReferencePathEntry`.
     struct ReferencePathEntry {
@@ -57,9 +54,6 @@ struct CaptureSnapshot {
             "selectedModelId": selectedModelId ?? NSNull(),
             "referencePaths": referencePaths.map { $0.jsonObject },
             "isDraggingOver": isDraggingOver,
-            "taskAutoApproveEnabled": taskAutoApproveEnabled,
-            "taskAutoApprovePending": taskAutoApprovePending,
-            "taskAutoApproveError": taskAutoApproveError ?? NSNull(),
         ]
     }
 
@@ -92,10 +86,7 @@ struct CaptureSnapshot {
                 FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDir)
                 return ReferencePathEntry(path: $0.path, isDirectory: isDir.boolValue)
             },
-            isDraggingOver: isDraggingOver,
-            taskAutoApproveEnabled: viewModel.taskAutoApproveEnabled,
-            taskAutoApprovePending: viewModel.taskAutoApprovePending,
-            taskAutoApproveError: viewModel.taskAutoApproveError
+            isDraggingOver: isDraggingOver
         )
     }
 }
@@ -125,13 +116,13 @@ enum CaptureInputMessage: Equatable {
     case updateTextDraft(text: String)
     case submitTextPrompt(text: String, modelId: String?)
     case setSelectedModel(modelId: String?)
-    case setTaskAutoApprove(enabled: Bool)
     case showNativeModelPicker(models: [CaptureModelPickerOption], selectedModelId: String?, anchorRect: CaptureModelPickerAnchorRect)
     case cancelCapture
     case pickReferenceFiles
     case removeReferencePath(index: Int)
     case openReferencePath(path: String)
     case filesDropped(paths: [String])
+    case savePastedImages(dataUrls: [String])
     case setDraggingOver(isDraggingOver: Bool)
     case showHistory
     case toggleWindowCollapse(collapsed: Bool)
@@ -182,9 +173,6 @@ enum CaptureInputMessage: Equatable {
                 return .unknown(rawType: type)
             }
             return .setSelectedModel(modelId: modelId)
-        case "setTaskAutoApprove":
-            guard let enabled = dict["enabled"] as? Bool else { return .unknown(rawType: type) }
-            return .setTaskAutoApprove(enabled: enabled)
         case "showNativeModelPicker":
             guard let rawModels = dict["models"] as? [[String: Any]], !rawModels.isEmpty,
                   let rawAnchorRect = dict["anchorRect"] as? [String: Any] else {
@@ -237,6 +225,9 @@ enum CaptureInputMessage: Equatable {
         case "filesDropped":
             guard let paths = dict["paths"] as? [String] else { return .unknown(rawType: type) }
             return .filesDropped(paths: paths)
+        case "savePastedImages":
+            guard let dataUrls = dict["dataUrls"] as? [String] else { return .unknown(rawType: type) }
+            return .savePastedImages(dataUrls: dataUrls)
         case "setDraggingOver":
             guard let isDraggingOver = dict["isDraggingOver"] as? Bool else { return .unknown(rawType: type) }
             return .setDraggingOver(isDraggingOver: isDraggingOver)

@@ -342,7 +342,7 @@
   width: 100%;
 }
 
-.home-settings-preset-details summary {
+.home-settings-preset-details .basil-disclosure-section__summary {
   color: var(--primary);
   cursor: pointer;
   font-family: var(--font-family-medium);

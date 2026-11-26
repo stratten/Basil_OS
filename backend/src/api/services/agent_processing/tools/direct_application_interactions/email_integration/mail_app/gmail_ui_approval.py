@@ -9,6 +9,7 @@ import logging
 from typing import Any, Dict, Optional, Tuple
 
 from api.services.agent_processing.shared.agent_runtime_context import get_current_agent_context
+from api.services.agent_processing.tools.safety.denial_guidance import format_denial_guidance
 
 from .gmail_inbox_ui import NO_APPROVAL_CHANNEL_REASON, ApprovalRequester
 
@@ -58,10 +59,12 @@ def build_approval_purpose(summary: Dict[str, Any]) -> str:
     )
 
 
-def _denial_reason(operation: str, status: str, detail: str) -> str:
+def _denial_reason(operation: str, status: str, detail: str, user_note: str = "") -> str:
     verb = _verb(operation)
     if status == "user_denied":
-        return f"The user declined to let Basil take over Mail's windows to {verb} this Gmail message, so nothing was changed. Tell the user it needs to be done in Mail directly, or ask whether they want to allow it and try again."
+        guidance = format_denial_guidance(user_note)
+        guidance_sentence = f" {guidance}" if guidance else ""
+        return f"The user declined to let Basil take over Mail's windows to {verb} this Gmail message, so nothing was changed.{guidance_sentence} Tell the user it needs to be done in Mail directly, or ask whether they want to allow it and try again."
     if status == "approval_timed_out":
         return f"The user did not answer the request to let Basil take over Mail's windows to {verb} this Gmail message in time, so nothing was changed. Tell the user it needs to be done in Mail directly, or ask whether they want to allow it and try again."
     return detail or NO_APPROVAL_CHANNEL_REASON
@@ -90,7 +93,7 @@ async def request_mail_ui_approval(approval_service: Optional[Any], summary: Dic
     if outcome.approved:
         return True, ""
     logger.info("Mail window takeover was not approved: status=%s", outcome.status)
-    return False, _denial_reason(operation, outcome.status, outcome.reason)
+    return False, _denial_reason(operation, outcome.status, outcome.reason, outcome.user_note)
 
 
 def once_per_call(approval_service: Optional[Any]) -> ApprovalRequester:

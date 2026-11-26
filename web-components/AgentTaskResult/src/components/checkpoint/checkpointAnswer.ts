@@ -26,6 +26,18 @@ export function formatCheckpointAnswer({ selectedValues, otherText, labeled }: C
   return lines.join('\n');
 }
 
+const SELECTED_PREFIX = 'Selected: ';
+
+/** Lays a recorded answer out for reading in the transcript. Several selections get a line each under a "Selected:" heading, and typed text starts on its own line after a blank line, below everything else. A single pick, a bare option value, and any answer not in the `Selected:` / `Other:` format come back unchanged. The agent still receives the compact format above, so this is display only; an option value that itself contains "; " would be shown as two lines. */
+export function formatCheckpointAnswerForDisplay(answer: string): string {
+  const [firstLine, ...rest] = answer.split('\n');
+  if (!firstLine.startsWith(SELECTED_PREFIX)) return answer;
+  const selected = firstLine.slice(SELECTED_PREFIX.length).split('; ').map(value => value.trim()).filter(value => value.length > 0);
+  const typed = rest.join('\n').trim();
+  const selectedBlock = selected.length > 1 ? ['Selected:', ...selected.map(value => `• ${value}`)].join('\n') : firstLine;
+  return typed ? `${selectedBlock}\n\n${typed}` : selectedBlock;
+}
+
 export function toggleCheckpointSelection(current: string[], value: string, allowMultiple: boolean): string[] {
   if (!allowMultiple) {
     // Choosing the selected option again clears it, so a reader who would rather answer in the free-text field is not stuck with a choice they can no longer take back.

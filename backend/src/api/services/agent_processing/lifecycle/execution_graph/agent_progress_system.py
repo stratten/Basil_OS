@@ -15,6 +15,7 @@ Note: Post-execution step parsing is handled separately in agent_step_parser.py.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, List
 
@@ -104,6 +105,10 @@ class LiveProgressCallbackHandler(BaseCallbackHandler):
         self._reasoning_stream_text = ""
         self._reasoning_buffer = ""
         self._reasoning_coalesce_min_chars = 80
+        # The first text of each model call is sent at once and later text goes out at least this often, so a slow model's short bursts are not held back until 80 characters pile up.
+        self._reasoning_coalesce_max_seconds = 0.25
+        self._reasoning_last_flush_at = 0.0
+        self._reasoning_clock = time.monotonic
         self._reasoning_first_token_marked = False
         self._thinking_history: List[Dict[str, Any]] = []
         self._execution_timeline: List[Dict[str, Any]] = []
@@ -312,7 +317,7 @@ class LiveProgressCallbackHandler(BaseCallbackHandler):
             return content
         if isinstance(content, list):
             parts: List[str] = []
-            for block in content:
+            for block_position, block in enumerate(content):
                 if not isinstance(block, dict):
                     continue
                 block_type = block.get("type")
@@ -324,6 +329,18 @@ class LiveProgressCallbackHandler(BaseCallbackHandler):
                     value = block.get("thinking")
                     if isinstance(value, str):
                         parts.append(value)
+                elif block_type == "reasoning":
+                    # OpenAI Responses API reasoning summary: a list of summary parts. A finished message holds every part, so they are separated by a blank line. A stream sends a part's text in deltas, and announces each later part with an empty item, which becomes that blank line.
+                    items = [
+                        item for item in (block.get("summary") or [])
+                        if isinstance(item, dict) and isinstance(item.get("text"), str)
+                    ]
+                    texts = [item["text"] for item in items if item["text"]]
+                    if texts:
+                        followed_by_more = block_position < len(content) - 1
+                        parts.append("\n\n".join(texts) + ("\n\n" if followed_by_more else ""))
+                    elif items and isinstance(items[0].get("index"), int) and items[0]["index"] > 0:
+                        parts.append("\n\n")
             return "".join(parts)
         return ""
 
@@ -367,11 +384,16 @@ class LiveProgressCallbackHandler(BaseCallbackHandler):
         if ws_manager is None:
             return
         self._reasoning_buffer += delta
+        now = self._reasoning_clock()
+        is_first_text_of_call = not self._reasoning_stream_text
         if (
-            len(self._reasoning_buffer) < self._reasoning_coalesce_min_chars
+            not is_first_text_of_call
+            and len(self._reasoning_buffer) < self._reasoning_coalesce_min_chars
             and "\n\n" not in self._reasoning_buffer
+            and now - self._reasoning_last_flush_at < self._reasoning_coalesce_max_seconds
         ):
             return
+        self._reasoning_last_flush_at = now
         self._reasoning_stream_text += self._reasoning_buffer
         self._reasoning_buffer = ""
 

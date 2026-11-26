@@ -31,6 +31,7 @@ import { hydrateActiveFollowUpChild, hydrateAgentFromBackend, isInFlightAgentSta
 import { applyHostFonts, applyHostTheme } from './themeBootstrap';
 import { applyHostDateStyle } from '../display/dateDisplay';
 import { applyHostChainExpansion } from '../display/chainExpansionPreference';
+import { refreshApprovalPresentationFromBackend } from '../display/approvalPresentationPreference';
 import {
   buildDurableFollowUpHistoryBeforeActiveChild,
   buildFollowUpHistoryFromViewedDetail,
@@ -270,6 +271,7 @@ export function useHostBridge({
 
     applyHostDateStyle(config.dateDisplayStyle);
     applyHostChainExpansion(config.taskChainExpansion);
+    void refreshApprovalPresentationFromBackend();
     detachedScopeRef.current = config.detachedRootTaskId
       ? new DetachedAgentTaskScope(config.detachedRootTaskId)
       : null;

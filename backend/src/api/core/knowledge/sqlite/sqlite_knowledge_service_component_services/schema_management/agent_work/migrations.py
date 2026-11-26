@@ -224,7 +224,11 @@ def migrate_agent_work_session_tables(conn: sqlite3.Connection) -> None:
         _add_missing_columns(
             conn,
             "agent_checklist_items",
-            {"done_basis": "done_basis TEXT NOT NULL DEFAULT ''"},
+            {
+                "done_basis": "done_basis TEXT NOT NULL DEFAULT ''",
+                "proposal_json": "proposal_json TEXT NOT NULL DEFAULT ''",
+                "decision_json": "decision_json TEXT NOT NULL DEFAULT ''",
+            },
         )
     _backfill_legacy_items(conn)
     conn.execute("DROP INDEX IF EXISTS idx_agent_work_sessions_root")

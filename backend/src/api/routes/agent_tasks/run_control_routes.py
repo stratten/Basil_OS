@@ -9,6 +9,12 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from api.services.agent_processing.lifecycle.execution_graph.agent_loop_connection import RESUME_MODEL_SWITCH_KEY
+from api.services.agent_processing.lifecycle.execution_graph.run_note_limits import (
+    ABSOLUTE_MAX_NOTE_CHARS,
+    NoteLimits,
+    note_limits_for,
+    too_long_message,
+)
 from api.services.agent_processing.lifecycle.runtime.user_interaction_timeline import (
     resolve_latest_waiting_user_interaction,
 )
@@ -30,7 +36,8 @@ router = APIRouter()
 # What a note send answers when the run it was meant for has already finished. The caller sends the note as a follow-up instead (see RunControlComposer).
 RUN_NOT_WORKING_STATUS = "run_not_working"
 FINISHED_TASK_STATUSES = frozenset({"completed", "failed", "canceled"})
-MAX_RUN_NOTE_LENGTH = 4000
+# The most a note may be for any model. Each run's own, smaller limit comes from its model (see run_note_limits).
+MAX_RUN_NOTE_LENGTH = ABSOLUTE_MAX_NOTE_CHARS
 MAX_REFERENCE_PATHS = 20
 MAX_REFERENCE_PATH_LENGTH = 1024
 RESUME_INSTRUCTION = (
@@ -89,6 +96,30 @@ class RunControlResponse(BaseModel):
     message_id: Optional[str] = None
 
 
+class QueuedNoteItem(BaseModel):
+    message_id: str
+    text: str
+    queued_at: str
+    attachment_count: int = 0
+
+
+class QueuedNotesResponse(BaseModel):
+    notes: list[QueuedNoteItem]
+    # The longest note this run's model can take, and the length from which the composer should warn.
+    max_note_chars: int
+    warn_note_chars: int
+
+
+def _limits_for(agent_task_id: str, agent_task_record: Any) -> NoteLimits:
+    """The limits a run recorded under its turn's id or, failing that, its chain root's."""
+    return note_limits_for(agent_task_id, str(getattr(agent_task_record, "root_task_id", None) or ""))
+
+
+def _refuse_note_over_limit(text: str, limits: NoteLimits) -> None:
+    if len(text) > limits.max_chars:
+        raise HTTPException(status_code=422, detail=too_long_message(len(text), limits))
+
+
 def _submission_service_or_raise(request: Request):
     submission_service = getattr(request.app.state, "agent_task_submission_service", None)
     if submission_service is None:
@@ -141,6 +172,7 @@ async def resume_session(agent_task_id: str, request: Request, body: ResumeRunRe
     if body.model_id and not connection_lost:
         raise HTTPException(status_code=422, detail="Only a run paused by a lost connection can continue with a different model.")
     switch_model_id = await _validated_switch_model(body.model_id)
+    _refuse_note_over_limit(body.note or "", _limits_for(agent_task_id, agent_task_record))
     note = note_with_references(body.note or "", body.reference_paths)
     _resuming_agent_task_ids.add(agent_task_id)
     # Notes sent from now on belong to the resumed run, even before its loop attaches.
@@ -247,6 +279,7 @@ async def send_run_message(agent_task_id: str, request: Request, body: RunMessag
     if not text:
         raise HTTPException(status_code=422, detail="Write a note before sending it.")
     agent_task_record = await _get_agent_task_or_raise(agent_task_id)
+    _refuse_note_over_limit(text, _limits_for(agent_task_id, agent_task_record))
     if agent_task_record.status in FINISHED_TASK_STATUSES or (
         agent_task_record.status == "processing" and run_has_ended(agent_task_id)
     ):
@@ -262,8 +295,46 @@ async def send_run_message(agent_task_id: str, request: Request, body: RunMessag
     queued = run_control_for(agent_task_id).enqueue(
         note_with_references(text, body.reference_paths),
         hold_until_attached=True,
+        display_text=text,
+        attachment_count=len(body.reference_paths),
     )
     if queued is None:
         raise HTTPException(status_code=409, detail="Basil could not take your note. Try sending it again.")
     logger.info("📝 Queued a note for %s", agent_task_id)
     return RunControlResponse(success=True, status="queued", message_id=queued.message_id)
+
+
+@router.get("/sessions/{agent_task_id}/queued-notes", response_model=QueuedNotesResponse, summary="List Queued Notes")
+async def list_queued_notes(agent_task_id: str, request: Request) -> QueuedNotesResponse:
+    """The notes this run has not read yet, so any window can show them and offer to cancel them."""
+    _submission_service_or_raise(request)
+    agent_task_record = await _get_agent_task_or_raise(agent_task_id)
+    control = existing_run_control(agent_task_id)
+    pending = control.pending() if control is not None else []
+    limits = _limits_for(agent_task_id, agent_task_record)
+    return QueuedNotesResponse(
+        max_note_chars=limits.max_chars,
+        warn_note_chars=limits.warn_chars,
+        notes=[
+            QueuedNoteItem(
+                message_id=note.message_id,
+                text=note.display_text or note.text,
+                queued_at=note.queued_at,
+                attachment_count=note.attachment_count,
+            )
+            for note in pending
+        ]
+    )
+
+
+@router.delete("/sessions/{agent_task_id}/message/{message_id}", response_model=RunControlResponse, summary="Cancel Queued Note")
+async def cancel_queued_note(agent_task_id: str, message_id: str, request: Request) -> RunControlResponse:
+    """Take back a note the run has not read yet. A note it has already read cannot be taken back."""
+    _submission_service_or_raise(request)
+    await _get_agent_task_or_raise(agent_task_id)
+    control = existing_run_control(agent_task_id)
+    canceled = control.cancel(message_id) if control is not None else None
+    if canceled is None:
+        raise HTTPException(status_code=409, detail="Basil has already read that note, so it can no longer be canceled.")
+    logger.info("🗑️ Canceled a queued note for %s", agent_task_id)
+    return RunControlResponse(success=True, status="canceled", message_id=message_id)

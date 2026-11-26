@@ -8,6 +8,40 @@
   gap: var(--padding-s);
 }
 
+.scheduled-detail__header .result-label {
+  min-width: 0;
+}
+
+/* Run now, Edit and Activate sit together in the header, to the left of the schedule's state. */
+.scheduled-detail__header-end {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--padding-m);
+}
+
+.scheduled-detail__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-xs);
+}
+
+.scheduled-detail__actions .action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  box-sizing: border-box;
+}
+
+/* Run now and Edit are icon-only: a square button with the icon centered. */
+.scheduled-detail__actions .scheduled-icon-btn {
+  width: 28px;
+  padding: 0;
+}
+
 .scheduled-detail__state {
   display: inline-flex;
   flex: 0 0 auto;
@@ -49,13 +83,6 @@
 .scheduled-meta__label {
   color: var(--text-secondary);
   font-family: var(--font-family-medium);
-}
-
-.scheduled-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--padding-s);
-  margin-bottom: var(--padding-m);
 }
 
 .scheduled-notice {
@@ -383,7 +410,7 @@
 
 /* Secondary buttons: a visible edge so they read as buttons beside the filled primary. */
 .scheduled-form .action-btn.action-btn--neutral,
-.scheduled-actions .action-btn.action-btn--neutral {
+.scheduled-detail__actions .action-btn.action-btn--neutral {
   border: 1px solid color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
 
@@ -548,4 +575,12 @@
   margin-top: var(--padding-xs);
   color: var(--primary);
   font-size: var(--font-size-status-small);
+}
+
+/* The schedule details and a failure notice on a scheduled task are copied into reports and into the next edit. */
+.scheduled-meta,
+.scheduled-notice,
+.scheduled-error {
+  -webkit-user-select: text;
+  user-select: text;
 }

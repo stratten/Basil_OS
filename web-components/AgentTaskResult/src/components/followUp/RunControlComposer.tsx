@@ -6,37 +6,42 @@ import { useTaskAutoApprove } from '../../store/taskAutoApproveStore';
 import { pickFiles } from '../../services/bridge';
 import type { CheckpointData } from '../../types';
 import { answerQuestionWithNote } from '../interaction/answerWithNote';
+import { decisionsMessageSummary } from '../interaction/decisionsMessage';
 import { useFilesPickedHandler } from '../../services/useFilesPickedHandler';
+import { useAgentTaskPastedImages } from '../../services/useAgentTaskPastedImages';
+import { PastedImageError } from '../../../../shared/attachments/usePastedImageAttach';
 import { editorHtmlToDisplayMarkdown } from '../request/requestMarkdown';
 import FollowUpReferences from './FollowUpReferences';
 import RichTextComposer from '../../../../shared/text/RichTextComposer';
 import AttachmentDropZone from '../../../../shared/attachments/AttachmentDropZone';
+import CollapsiblePresence from '../../../../shared/disclosure/CollapsiblePresence';
 import CollapsibleRegion from '../../../../shared/disclosure/CollapsibleRegion';
+import { useListReorderAnimation } from '../../../../shared/motion/useListReorderAnimation';
 import { PauseCircleIcon, StopCircleIcon } from '../../../../shared/windowChrome/CircleControlIcons';
 import ExecutionDisclosureChevron from '../../../../shared/disclosure/ExecutionDisclosureChevron';
 import { foldFollowUpComposerForRun, useFollowUpComposerCollapsed } from '../../store/followUpComposerViewStore';
 import { chainKeyOf } from '../../store/chainKey';
-import { agentStore } from '../../store/agentStore';
-import { holdNoteForFollowUp, trackSentNote, type NoteForRun } from '../../store/lateNoteStore';
+import { sendNoteToRun } from '../../app/agents/sendNoteToRun';
+import {
+  cancelWaitingNote,
+  dropDeliveredNotes,
+  refreshQueuedNotes,
+  useNoteLimits,
+  useWaitingNotes,
+  type WaitingNote,
+} from '../../store/queuedNotesStore';
 import {
   forgetComposerDraft,
   loadComposerDraft,
   moveComposerDraft,
   rememberComposerHtml,
   rememberComposerReferences,
+  type ComposerDraft,
 } from '../../store/composerDraftStore';
+import { useComposerDraftHydration } from '../../store/useComposerDraftHydration';
 
-const MAX_NOTE_LENGTH = 4000;
 const MAX_ATTACHMENTS = 20;
 const COLLAPSED_DRAFT_PREVIEW_CHARS = 80;
-/** What the backend answers when the run a note was meant for has already ended. */
-const RUN_NOT_WORKING_STATUS = 'run_not_working';
-
-interface PendingNote {
-  id: string;
-  text: string;
-  attachmentCount: number;
-}
 
 interface Props {
   turnTaskId: string;
@@ -53,6 +58,11 @@ interface Props {
   onCancelRunning?: () => void;
   /** A stop has been requested and is taking effect. */
   isCanceling?: boolean;
+}
+
+/** Said when a note is longer than the model for this run can take. */
+function tooLongText(length: number, maximum: number): string {
+  return `This note is about ${length.toLocaleString('en-US')} characters, and this run's model can take about ${maximum.toLocaleString('en-US')} in one note. Shorten it, or attach the text as a file.`;
 }
 
 function plainError(error: unknown, fallback: string): string {
@@ -93,9 +103,10 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   const collapsed = folded && mode === 'running';
   const bodyId = useId();
   const barRef = useRef<HTMLButtonElement>(null);
+  const queuedRef = useRef<HTMLUListElement>(null);
   const wasFoldedRef = useRef(folded);
   const [draft, setDraft] = useState('');
-  const [pendingNotes, setPendingNotes] = useState<PendingNote[]>([]);
+  const [cancelingNoteId, setCancelingNoteId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pauseRequested, setPauseRequested] = useState(false);
   const [resumeRequested, setResumeRequested] = useState(false);
@@ -135,6 +146,7 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   useFilesPickedHandler((paths) => {
     setReferencePaths(previous => [...new Set([...previous, ...paths])].slice(0, MAX_ATTACHMENTS));
   });
+  const pastedImages = useAgentTaskPastedImages();
 
   // A run that starts folds the box so the working surface gets the room. It happens once per turn, and the fold is the run's, not the reader's: it must not take focus, and the box opens again when the run finishes.
   const foldedByRunRef = useRef(false);
@@ -173,6 +185,17 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
     draftKeyRef.current = draftKey;
   }, [draftKey]);
 
+  // The saved note can arrive after the box is showing, for example in a window opened after it was typed in another. An empty box takes it. A box the reader has already typed into keeps what is there.
+  useComposerDraftHydration('note', draftKey, useCallback((saved: ComposerDraft) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    if (saved.html && (editor.innerText ?? editor.textContent ?? '').trim() === '') {
+      editor.innerHTML = saved.html;
+      setDraft((editor.innerText ?? editor.textContent ?? '').trim());
+    }
+    setReferencePaths(previous => (previous.length === 0 ? [...saved.referencePaths] : previous));
+  }, []));
+
   useEffect(() => {
     rememberComposerReferences('note', draftKey, referencePaths);
   }, [referencePaths, draftKey]);
@@ -183,8 +206,19 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
     rememberComposerHtml('note', draftKey, html, hasText);
   }, [draftKey]);
 
-  const waitingNotes = pendingNotes.filter(pending => !deliveredNoteIds.has(pending.id));
+  // The queue belongs to the run, not to this box: the box unmounts when its task is switched away from or a prompt takes its place, and the notes are still waiting. The backend keeps them, so they are read from there each time the box appears, and a note the run has read drops off as soon as the run's own events say so.
+  const waitingNotes = useWaitingNotes(turnTaskId, draftKey);
+  useListReorderAnimation(queuedRef, waitingNotes.map(pending => pending.id));
+  useEffect(() => {
+    void refreshQueuedNotes(turnTaskId);
+  }, [turnTaskId]);
+  useEffect(() => {
+    dropDeliveredNotes(turnTaskId, deliveredNoteIds);
+    if (deliveredNoteIds.size > 0) void refreshQueuedNotes(turnTaskId);
+  }, [turnTaskId, deliveredNoteIds]);
   const hasNote = draft.trim().length > 0;
+  const noteLimits = useNoteLimits(turnTaskId);
+  const noteIsLong = draft.length > noteLimits.warn && draft.length <= noteLimits.max;
 
   const clearEditor = () => {
     if (editorRef.current) editorRef.current.innerHTML = '';
@@ -196,8 +230,8 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   const sendNote = async () => {
     const note = readNote(editorRef.current);
     if (!note || busy) return;
-    if (note.length > MAX_NOTE_LENGTH) {
-      setError(`Notes can be up to ${MAX_NOTE_LENGTH.toLocaleString('en-US')} characters.`);
+    if (note.length > noteLimits.max) {
+      setError(tooLongText(note.length, noteLimits.max));
       return;
     }
     setBusy(true);
@@ -209,30 +243,35 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
         clearEditor();
         return;
       }
-      const response = await api.sendRunMessage(turnTaskId, note, referencePaths);
-      const attachmentCount = referencePaths.length;
-      const agent = agentStore.getAgent(draftKey);
-      const noteForRun: NoteForRun = {
-        text: note,
-        referencePaths: [...referencePaths],
-        modelId: agent?.selectedModelId || agent?.originalModelId || agent?.modelUsed || undefined,
-      };
-      if (response.status === RUN_NOT_WORKING_STATUS) {
-        // The run had already ended, so the note becomes the next follow-up on this task, sent as soon as the task has finished. It shows as queued until then.
-        setPendingNotes(current => [...current, { id: `late_${current.length}`, text: note, attachmentCount }]);
-        holdNoteForFollowUp(draftKey, turnTaskId, noteForRun);
-        clearEditor();
-        return;
-      }
-      const noteId = response.message_id || `local_${pendingNotes.length}`;
-      // A note accepted just as the run ended can come back marked as not delivered. Watching for that turns it into a follow-up instead of losing it.
-      if (response.message_id) trackSentNote(noteId, draftKey, turnTaskId, noteForRun);
-      setPendingNotes(current => [...current, { id: noteId, text: note, attachmentCount }]);
+      await sendNoteToRun({ text: note, referencePaths, rootId: draftKey, turnTaskId });
       clearEditor();
     } catch (sendError) {
       setError(plainError(sendError, 'Basil could not take your note.'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const cancelNote = async (waiting: WaitingNote) => {
+    if (cancelingNoteId) return;
+    setCancelingNoteId(waiting.id);
+    setError(null);
+    try {
+      const outcome = await cancelWaitingNote(turnTaskId, draftKey, waiting);
+      if (outcome.status === 'already_read') {
+        setError('Basil had already read that note, so it could not be taken back.');
+      } else if (outcome.status === 'failed') {
+        setError(outcome.message);
+      } else {
+        // The text goes back into the box, when the box is empty, so taking a note back never costs what was written.
+        const editor = editorRef.current;
+        if (editor && (editor.innerText ?? editor.textContent ?? '').trim() === '') {
+          editor.textContent = outcome.text;
+          editor.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+    } finally {
+      setCancelingNoteId(null);
     }
   };
 
@@ -253,8 +292,8 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   const resume = async () => {
     if (busy || resumeRequested) return;
     const note = readNote(editorRef.current);
-    if (note.length > MAX_NOTE_LENGTH) {
-      setError(`Notes can be up to ${MAX_NOTE_LENGTH.toLocaleString('en-US')} characters.`);
+    if (note.length > noteLimits.max) {
+      setError(tooLongText(note.length, noteLimits.max));
       return;
     }
     setBusy(true);
@@ -350,6 +389,9 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
           >
             <ExecutionDisclosureChevron expanded={false} color="var(--text-primary)" />
             <span className="text-followup-bar-title">Note for Basil</span>
+            {waitingNotes.length > 0 && (
+              <span className="run-control-bar-queued">{waitingNotes.length === 1 ? '1 note queued' : `${waitingNotes.length} notes queued`}</span>
+            )}
             {draftPreviewText !== '' && <span className="text-followup-bar-draft">Draft: {draftPreviewText}</span>}
           </button>
           <div className="run-control-collapsed-actions">{autoApproveToggle}{runControls}</div>
@@ -358,21 +400,31 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
       <CollapsibleRegion expanded={!collapsed} id={bodyId}>
         <div className="text-followup-collapsible-body">
             <AttachmentDropZone className={`text-followup run-control-composer is-${mode}`} data-run-control-mode={mode} disabled={attachDisabled}>
-              {waitingNotes.length > 0 && (
-                <ul className="run-control-queued" aria-label="Notes waiting for Basil">
+              <CollapsiblePresence visible={waitingNotes.length > 0}>
+                <ul className="run-control-queued" aria-label="Notes waiting for Basil" ref={queuedRef}>
                   {waitingNotes.map(pending => (
-                    <li key={pending.id} title={pending.text}>
+                    <li key={pending.id} data-flip-key={pending.id} title={pending.kind === 'held' ? `${pending.text}\n\nWaiting for the task to finish, then sent as a follow-up.` : pending.text}>
                       <span className="run-control-queued-label">Queued</span>
-                      <span className="run-control-queued-text">{pending.text}</span>
+                      <span className="run-control-queued-text">{decisionsMessageSummary(pending.text) ?? pending.text}</span>
                       {pending.attachmentCount > 0 && (
                         <span className="run-control-queued-files">
                           {pending.attachmentCount === 1 ? '1 file' : `${pending.attachmentCount} files`}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        className="run-control-queued-cancel"
+                        onClick={() => void cancelNote(pending)}
+                        disabled={cancelingNoteId !== null}
+                        aria-label={`Cancel queued note: ${decisionsMessageSummary(pending.text) ?? pending.text}`}
+                        title="Take this note back so Basil never reads it"
+                      >
+                        {cancelingNoteId === pending.id ? 'Canceling…' : 'Cancel'}
+                      </button>
                     </li>
                   ))}
                 </ul>
-              )}
+              </CollapsiblePresence>
               <RichTextComposer
                 editorRef={editorRef}
                 editorClassName="text-followup-editor"
@@ -383,6 +435,7 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
                 onDraftChange={setDraft}
                 onHtmlChange={rememberDraftHtml}
                 onSubmit={submit}
+                onPaste={pastedImages.onPaste}
                 toolbarEnd={(
                   <>
                     <button
@@ -474,6 +527,12 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
                   swapped inside the interrupted run, and Basil will check the current state before repeating anything.
                 </p>
               )}
+              {noteIsLong && !error && (
+                <p className="run-control-limit" role="status">
+                  This note is about {draft.length.toLocaleString('en-US')} characters, a large share of the {noteLimits.max.toLocaleString('en-US')} this run's model can take in one note. Basil keeps it in mind for the rest of the run, so the more room it takes the less is left for Basil's work.
+                </p>
+              )}
+              <PastedImageError message={pastedImages.error} />
               {error && <p className="run-control-error" role="alert">{error}</p>}
             </AttachmentDropZone>
         </div>

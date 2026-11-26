@@ -45,6 +45,8 @@ final class SystemAudioChunkSender: @unchecked Sendable {
     static let eventThrottleSeconds: TimeInterval = 1.0
     static let sentReportIntervalSeconds: TimeInterval = 0.25
 
+    /// Holds audio the backend has not confirmed so a replacement socket can replay it. See `OutboundAudioRetention`.
+    let retention = OutboundAudioRetention()
     private let clock: RecordingClock
     private let markerMessage: @Sendable (TimeInterval) -> String
     private let events: Events
@@ -122,26 +124,64 @@ final class SystemAudioChunkSender: @unchecked Sendable {
         }
     }
 
+    /// Replays everything the backend has not confirmed onto a freshly connected `transport`, then opens the gate so live chunks follow in order. Runs under the retention lock, so no chunk can be sent between the end of the replay and the first live chunk.
+    func replayRetainedAudio(
+        currentElapsed: TimeInterval,
+        timing: (TimeInterval) -> Void,
+        transport: any SystemAudioChunkTransport
+    ) -> OutboundAudioRetention.ReplayResult {
+        retention.replay(
+            currentElapsed: currentElapsed,
+            timing: timing,
+            send: { sendNow($0, via: transport) },
+            goLive: { updateGate { $0.isStreamTimingReady = true } }
+        )
+    }
+
     private func send(_ chunk: Data, chunkStartElapsed: TimeInterval) {
         stateLock.lock()
         let snapshot = gate
         stateLock.unlock()
 
-        guard snapshot.isRecording,
-              !snapshot.isReconnectInFlight,
-              !snapshot.isCapturePaused,
-              snapshot.isStreamTimingReady else { return }
+        // Audio is retained from the moment it is captured, even while the socket is down, so it can be replayed after a reconnect. Paused spans are not captured at all.
+        guard snapshot.isRecording, !snapshot.isCapturePaused else { return }
 
-        guard let transport = snapshot.transport else {
+        retention.submit(
+            chunk,
+            startElapsed: chunkStartElapsed,
+            canSend: { [self] in canSendNow() },
+            send: { [self] in
+                if let transport = currentTransport() { sendNow($0, via: transport) }
+            }
+        )
+
+        if !snapshot.isReconnectInFlight, snapshot.isStreamTimingReady, snapshot.transport == nil {
             reportSocketMissingIfDue()
-            return
         }
+    }
 
-        if clock.claimMarker(for: .systemAudio, at: chunkStartElapsed) {
-            transport.sendMarker(markerMessage(chunkStartElapsed))
+    private func canSendNow() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return gate.isRecording
+            && !gate.isReconnectInFlight
+            && !gate.isCapturePaused
+            && gate.isStreamTimingReady
+            && gate.transport != nil
+    }
+
+    private func currentTransport() -> (any SystemAudioChunkTransport)? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return gate.transport
+    }
+
+    private func sendNow(_ chunk: OutboundAudioRetention.Chunk, via transport: any SystemAudioChunkTransport) {
+        if clock.claimMarker(for: .systemAudio, at: chunk.startElapsed) {
+            transport.sendMarker(markerMessage(chunk.startElapsed))
         }
-        let chunkBytes = chunk.count
-        transport.sendChunk(chunk) { [weak self] error in
+        let chunkBytes = chunk.data.count
+        transport.sendChunk(chunk.data) { [weak self] error in
             self?.handleCompletion(error, chunkBytes: chunkBytes)
         }
     }

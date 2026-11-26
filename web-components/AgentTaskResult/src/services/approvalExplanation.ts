@@ -1,4 +1,5 @@
 import type {
+  ApprovalContentPreviewEntry,
   ApprovalExplanation,
   ApprovalToolPolicyScope,
   ApprovalWhitelistAdvice,
@@ -11,6 +12,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function nonEmptyText(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+/** The labeled recipient, subject and message values of a send or post, or undefined when the backend sent none that are usable. Shared by the live approval and the recorded transcript card. */
+export function parseContentPreview(value: unknown): ApprovalContentPreviewEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const entries: ApprovalContentPreviewEntry[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const label = nonEmptyText(item.label);
+    const text = nonEmptyText(item.value);
+    if (!label || !text) continue;
+    entries.push({ label: label.trim(), value: text, truncated: item.truncated === true, ...(item.source === 'agent' ? { source: 'agent' as const } : {}) });
+  }
+  return entries.length > 0 ? entries : undefined;
 }
 
 function parseAdvice(value: unknown): ApprovalWhitelistAdvice | null {
@@ -68,5 +83,7 @@ export function approvalExplanationFromContext(context: unknown): ApprovalExplan
   if (scriptPath) explanation.script_path = scriptPath;
   const scriptNotice = nonEmptyText(context.script_notice);
   if (scriptNotice) explanation.script_notice = scriptNotice;
+  const contentPreview = parseContentPreview(context.content_preview);
+  if (contentPreview) explanation.content_preview = contentPreview;
   return explanation;
 }

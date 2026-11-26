@@ -45,6 +45,40 @@ describe('AgentTaskRow paused status', () => {
   });
 });
 
+describe('AgentTaskRow while its task is opening', () => {
+  function openingMarkup(isOpening: boolean): string {
+    return renderToStaticMarkup(
+      <AgentTaskRow
+        id="task-1"
+        title="NYCoreData email"
+        status="completed"
+        preview="Sent the summary"
+        fileCount={0}
+        followUpCount={0}
+        hasUnreadResult={false}
+        isSelected={false}
+        isOpening={isOpening}
+        onSelect={vi.fn()}
+      />
+    );
+  }
+
+  it('replaces the preview with Opening… and marks the row busy', () => {
+    const markup = openingMarkup(true);
+    expect(markup).toContain('role="status">Opening…</div>');
+    expect(markup).toContain('aria-busy="true"');
+    expect(markup).toContain('aria-label="NYCoreData email. Opening…"');
+    expect(markup).not.toContain('Sent the summary');
+  });
+
+  it('is unchanged when it is not opening', () => {
+    const markup = openingMarkup(false);
+    expect(markup).not.toContain('Opening…');
+    expect(markup).not.toContain('aria-busy');
+    expect(markup).toContain('Sent the summary');
+  });
+});
+
 describe('AgentTaskRow active-status indicator', () => {
   function markupFor(status: string): string {
     return renderToStaticMarkup(
@@ -223,6 +257,7 @@ describe('AgentTaskRow inline delete confirmation', () => {
     );
     expect(markup).toContain('sidebar-row--confirm-delete');
     expect(markup).toContain('inline-delete-confirm--stacked');
+    expect(markup).toContain('data-flip-key="task-1"');
     expect(markup).toContain('Delete this task?');
     expect(markup).not.toContain('Review the launch behavior');
     expect(markup).not.toContain('overlay-backdrop');

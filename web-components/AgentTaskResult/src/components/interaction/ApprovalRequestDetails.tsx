@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import CollapsibleRegion from '@shared/disclosure/CollapsibleRegion';
 import type { UserInteraction } from './userInteractions';
+import ApprovalContentPreview from '../approval/ApprovalContentPreview';
 
 /** The body of a "Basil asked to run" card: the agent's explanation first, then a "Show command" button that opens the full command, and any script, which opens the same way. No one-line preview of the command is shown, since it was visual noise in the middle of every card. */
 export default function ApprovalRequestDetails({ interaction }: { interaction: UserInteraction }) {
@@ -25,6 +26,8 @@ export default function ApprovalRequestDetails({ interaction }: { interaction: U
           The agent did not explain this command.
         </p>
       ) : null}
+
+      <ApprovalContentPreview entries={interaction.contentPreview} />
 
       {/* The command region is the zero-height case of the height animation the script uses, so opening it grows the full command from nothing. */}
       <button

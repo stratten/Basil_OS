@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import { useCopiedFlag } from '@shared/useCopyFeedback';
+import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
 import ExecutionDisclosureChevron from '../../../../shared/disclosure/ExecutionDisclosureChevron';
 import { plainMarkdownText } from '../../../../shared/text/plainMarkdownText';
@@ -132,10 +133,9 @@ function CompanionItemCard({ item, watchTopic, onFeedback, canInvestigate, onInv
             <MeetingMarkdown content={item.text} />
           </div>
           {item.rationale !== undefined && item.rationale !== '' && (
-            <details className="companion-rationale">
-              <summary>Why this?</summary>
+            <DisclosureSection className="companion-rationale" summary="Why this?">
               <p>{item.rationale}</p>
-            </details>
+            </DisclosureSection>
           )}
           {linkedProposal !== null && <p className="companion-item-note">{linkedActionText(linkedProposal)}</p>}
           {item.truncated && <p className="companion-item-note">This answer was cut short to fit.</p>}
@@ -143,8 +143,7 @@ function CompanionItemCard({ item, watchTopic, onFeedback, canInvestigate, onInv
           {showEvidenceRow && (
             <div className="companion-item-evidence">
               {item.citations.length > 0 && (
-                <details className="companion-citations">
-                  <summary>{item.citations.length === 1 ? '1 source' : `${item.citations.length} sources`}</summary>
+                <DisclosureSection className="companion-citations" summary={item.citations.length === 1 ? '1 source' : `${item.citations.length} sources`}>
                   <ul>
                     {item.citations.map((citation, index) => (
                       <li key={`${citation.path}:${citation.line_start}:${index}`}>
@@ -153,7 +152,7 @@ function CompanionItemCard({ item, watchTopic, onFeedback, canInvestigate, onInv
                       </li>
                     ))}
                   </ul>
-                </details>
+                </DisclosureSection>
               )}
               {item.researched === true && <span className="companion-badge" title={item.evidence_count ? `Based on ${item.evidence_count} pieces of evidence` : 'Based on research'}>Researched</span>}
             </div>

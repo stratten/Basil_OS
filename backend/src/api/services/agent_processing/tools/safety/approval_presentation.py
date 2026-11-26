@@ -5,6 +5,7 @@ The same dictionary is persisted in the approval's ``render_context`` and sent i
 
 from typing import Any, Dict, Mapping
 
+from .approval_content_preview import build_content_preview
 from .connected_tool_remember import normalize_tool_policy_scope, tool_policy_scope_of_record
 from .whitelist_eligibility import (
     REMEMBERABLE_EXECUTION_TYPE,
@@ -77,6 +78,10 @@ def approval_presentation_fields(
     else:
         # Every approval card must say what the user is approving, so a card that reaches the user without an explanation says so instead of looking complete. Callers that can ask the agent for one set ``purpose_required``, which makes the approval service ask once before the card is shown.
         fields["purpose_missing"] = True
+    content_preview = build_content_preview(context.get("arguments"), context.get("details"))
+    if content_preview:
+        # What a send or post would actually say, so the card shows it without the person digging through the command text, which is cut off.
+        fields["content_preview"] = content_preview
     for key in _PASSTHROUGH_TEXT_FIELDS:
         value = context.get(key)
         if isinstance(value, str) and value:

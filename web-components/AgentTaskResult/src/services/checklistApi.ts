@@ -9,6 +9,8 @@ export interface ChecklistCounts {
   waiting_user: number;
   waiting_external: number;
   required_open: number;
+  /** Items whose proposal still waits on the user's answer, staged or not. */
+  decisions_open: number;
 }
 
 export interface ChecklistRef {
@@ -24,6 +26,35 @@ export interface ChecklistRef {
   added_by: string | null;
   last_known_status: string | null;
   last_known_at: string | null;
+}
+
+export type ProposalInputType = 'yes_no' | 'selection' | 'choice' | 'text';
+
+export interface ChecklistAnswer {
+  selected: string[];
+  text: string;
+}
+
+/** A decision Basil asked the user to make on an item. `revision` rises each time Basil replaces it. */
+export interface ChecklistProposal {
+  prompt: string;
+  input_type: ProposalInputType;
+  options: string[];
+  allow_multiple: boolean;
+  details_markdown: string;
+  suggested: ChecklistAnswer;
+  revision: number;
+  proposed_at: string;
+  proposed_by_task_id: string;
+}
+
+/** The user's answer to a proposal. `staged` is saved but not yet sent; `submitted` has been handed to Basil. */
+export interface ChecklistDecision {
+  state: 'staged' | 'submitted';
+  answer: ChecklistAnswer;
+  proposal_revision: number;
+  decided_at: string;
+  submitted_at?: string;
 }
 
 export interface ChecklistItem {
@@ -48,6 +79,8 @@ export interface ChecklistItem {
   created_at: string;
   updated_at: string;
   refs: ChecklistRef[];
+  proposal: ChecklistProposal | null;
+  decision: ChecklistDecision | null;
 }
 
 export interface ChecklistNotes {
@@ -151,4 +184,35 @@ export function saveChecklistNotes(taskId: string, content: string, expectedRevi
 
 export function offerChecklistItemAsTodo(taskId: string, itemId: string): Promise<{ todo_id: string; status: string }> {
   return request('POST', `${base(taskId)}/items/${encodeURIComponent(itemId)}/todo`, {});
+}
+
+/** One composed message of decisions, with the ids of the items it carries. */
+export interface DecisionMessage {
+  text: string;
+  item_ids: string[];
+}
+
+export interface DecisionSkip {
+  item_id: string;
+  reason: string;
+}
+
+export function stageChecklistDecision(
+  taskId: string,
+  itemId: string,
+  body: { proposal_revision: number; answer: ChecklistAnswer; expected_revision?: number },
+): Promise<{ item: ChecklistItem }> {
+  return request('PUT', `${base(taskId)}/items/${encodeURIComponent(itemId)}/decision`, body);
+}
+
+export function unstageChecklistDecision(taskId: string, itemId: string): Promise<{ item: ChecklistItem; changed: boolean }> {
+  return request('DELETE', `${base(taskId)}/items/${encodeURIComponent(itemId)}/decision`);
+}
+
+export function submitChecklistDecisions(taskId: string, itemIds: string[]): Promise<{ messages: DecisionMessage[]; skipped: DecisionSkip[] }> {
+  return request('POST', `${base(taskId)}/decisions/submit`, { item_ids: itemIds });
+}
+
+export function revertChecklistDecisions(taskId: string, itemIds: string[]): Promise<{ reverted: string[]; skipped: DecisionSkip[] }> {
+  return request('POST', `${base(taskId)}/decisions/revert`, { item_ids: itemIds });
 }

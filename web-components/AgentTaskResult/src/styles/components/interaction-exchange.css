@@ -161,6 +161,11 @@
   color: var(--text-primary);
 }
 
+/* What will be sent follows the explanation as its own panel, so the two boxes keep a clear gap instead of touching. */
+.interaction-approval-explanation + .approval-content-preview {
+  margin-top: var(--padding-s);
+}
+
 .interaction-approval-explanation__label {
   font-family: var(--font-family-medium);
   font-size: var(--font-size-status-small);

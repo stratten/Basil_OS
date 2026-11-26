@@ -386,6 +386,8 @@ export function deriveAgentRunOverviewPresentation(
     }
 
     if (stage.kind === 'interaction') {
+      // A command Basil's own settings approved is not an exchange with the reader: it is no chip, and it does not end the work segment, so a run that approves hundreds of commands stays one stretch of work. The full record is in the activity list.
+      if (stage.interaction?.automatic) continue;
       stages.push({
         id: `overview:${stage.id}`,
         kind: 'interaction',

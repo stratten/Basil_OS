@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ContinueCircleIcon } from '@shared/windowChrome/CircleControlIcons';
 import { DecisionButton } from './interaction/DecisionButton';
+import { isRowRestoreClick } from './interaction/dockRowClick';
 
 interface Props {
   eyebrow: string;
@@ -23,6 +24,7 @@ export default function AgentTaskInputSurface({
     <div className={`basil-modal-backdrop agent-task-input-backdrop${isReviewingOutput ? ' agent-task-input-backdrop--reviewing-output' : ''}`}>
       <section
         className={`basil-modal-dialog agent-task-input-dialog${isReviewingOutput ? ' agent-task-input-dialog--reviewing-output' : ''}`}
+        onClick={isReviewingOutput ? (event) => { if (isRowRestoreClick(event)) onResumeQuestion?.(); } : undefined}
         role={isReviewingOutput ? 'region' : 'dialog'}
         aria-modal={isReviewingOutput ? undefined : true}
         aria-labelledby={isReviewingOutput ? 'agent-task-input-dock-eyebrow' : 'agent-task-input-eyebrow'}

@@ -12,6 +12,7 @@ from api.services.agent_processing.shared.agent_runtime_context import (
     reset_current_agent_context,
     set_current_agent_context,
 )
+from api.services.agent_processing.tools.safety.denial_guidance import remember_denial_guidance
 from api.services.agent_processing.tools.direct_application_interactions.browser_automation import (
     browser_foreground_policy,
 )
@@ -139,3 +140,41 @@ async def test_ask_honors_denial(monkeypatch, approval):
     assert decision.allowed is False
     assert decision.reason == "denied"
     assert "declined" in decision.message
+
+
+@pytest.mark.asyncio
+async def test_a_declined_foreground_card_tells_the_agent_what_the_user_wrote(monkeypatch, approval):
+    use_policy(monkeypatch, BrowserForegroundControlPolicy.ASK_BEFORE_FOREGROUND)
+    approval.answer = False
+    original = approval.request_approval
+
+    async def with_guidance(self, summary, context=None):
+        remember_denial_guidance("Leave Chrome in the background; I will do the CAPTCHA later.")
+        return await original(self, summary, context)
+
+    monkeypatch.setattr(approval, "request_approval", with_guidance)
+    token = set_current_agent_context({"agent_task_id": "agent-1", "websocket_manager": object()})
+    try:
+        decision = await authorize()
+    finally:
+        reset_current_agent_context(token)
+
+    assert decision.allowed is False
+    assert decision.reason == "denied"
+    assert decision.to_result()["message"] == (
+        "The user declined foreground browser control. "
+        "The user added this guidance with the denial: Leave Chrome in the background; I will do the CAPTCHA later."
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_declined_foreground_card_without_a_note_reads_as_before(monkeypatch, approval):
+    use_policy(monkeypatch, BrowserForegroundControlPolicy.ASK_BEFORE_FOREGROUND)
+    approval.answer = False
+    token = set_current_agent_context({"agent_task_id": "agent-1", "websocket_manager": object()})
+    try:
+        decision = await authorize()
+    finally:
+        reset_current_agent_context(token)
+
+    assert decision.to_result()["message"] == "The user declined foreground browser control."

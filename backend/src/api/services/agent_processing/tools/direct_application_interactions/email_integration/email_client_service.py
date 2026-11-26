@@ -252,11 +252,13 @@ class EmailClientService(EmailRetrievalMixin, EmailCompositionMixin, EmailOrgani
     async def _verify_client_availability(self, client: EmailClient) -> bool:
         """Verify that an email client is actually installed and available."""
         try:
-            result = safe_spawn.run(
+            # mdfind can take its full five-second timeout, so it runs in a worker thread instead of on the event loop.
+            result = await asyncio.to_thread(
+                safe_spawn.run,
                 ["mdfind", f"kMDItemCFBundleIdentifier == '{client.bundle_id}'"],
                 capture_output=True,
                 text=True,
-                timeout=5
+                timeout=5,
             )
             return bool(result.stdout.strip())
         except Exception as e:

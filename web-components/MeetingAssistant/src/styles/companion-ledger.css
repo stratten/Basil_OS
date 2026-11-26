@@ -59,8 +59,8 @@
   overflow-wrap: anywhere;
 }
 
-.companion-considered-detail summary,
-.companion-rationale summary {
+.companion-considered-detail .basil-disclosure-section__summary,
+.companion-rationale .basil-disclosure-section__summary {
   color: var(--secondary);
   cursor: pointer;
 }

@@ -29,6 +29,44 @@ def test_extract_reasoning_text_delta_content_blocks():
     assert handler._extract_reasoning_text_delta("", chunk) == "visible internal"
 
 
+def test_extract_reasoning_text_delta_openai_reasoning_summary_stream():
+    """A Responses API stream sends a summary part's text in deltas and announces each later part with an empty item."""
+    handler = LiveProgressCallbackHandler(notifier=MagicMock(), todo_id="t1")
+
+    def chunk(*items):
+        return SimpleNamespace(message=SimpleNamespace(content=[{"type": "reasoning", "summary": list(items), "index": 0}]), text="")
+
+    first_delta = chunk({"index": 0, "type": "summary_text", "text": "Looking at the files"})
+    assert handler._extract_reasoning_text_delta("", first_delta) == "Looking at the files"
+
+    next_part_announced = chunk({"index": 1, "type": "summary_text", "text": ""})
+    assert handler._extract_reasoning_text_delta("", next_part_announced) == "\n\n"
+
+    first_part_announced = chunk({"index": 0, "type": "summary_text", "text": ""})
+    assert handler._extract_reasoning_text_delta("", first_part_announced) == ""
+
+
+def test_reasoning_text_from_a_finished_openai_message_separates_summary_parts_and_keeps_the_answer():
+    content = [
+        {
+            "type": "reasoning",
+            "id": "rs_1",
+            "summary": [
+                {"index": 0, "type": "summary_text", "text": "Checking the folder"},
+                {"index": 1, "type": "summary_text", "text": "Planning the cleanup"},
+            ],
+        },
+        {"type": "text", "text": "Here is the plan."},
+    ]
+    assert (
+        LiveProgressCallbackHandler._reasoning_text_from_content(content)
+        == "Checking the folder\n\nPlanning the cleanup\n\nHere is the plan."
+    )
+    assert LiveProgressCallbackHandler._reasoning_text_from_content(
+        [{"type": "reasoning", "id": "rs_2", "summary": [], "encrypted_content": "opaque"}]
+    ) == ""
+
+
 def test_extract_reasoning_text_delta_ignores_tool_only_chunks():
     handler = LiveProgressCallbackHandler(notifier=MagicMock(), todo_id="t1")
     chunk = SimpleNamespace(tool_call_chunks=[{"name": "recall_agent_tasks", "args": "{}"}])
@@ -69,18 +107,69 @@ async def test_stream_reasoning_delta_coalesces_until_threshold():
         turn_timing=timing,
     )
     handler._reasoning_coalesce_min_chars = 80
+    handler._reasoning_coalesce_max_seconds = 3600.0
 
-    short = "x" * 40
-    await handler._stream_reasoning_delta(short)
-    assert broadcasts == []
+    await handler._stream_reasoning_delta("opening ")
+    await asyncio.sleep(0.01)
+    assert len(broadcasts) == 1
+    assert broadcasts[0]["thinking"] == "opening "
+
+    await handler._stream_reasoning_delta("x" * 40)
+    assert len(broadcasts) == 1
 
     await handler._stream_reasoning_delta("y" * 40)
     await asyncio.sleep(0.01)
-    assert len(broadcasts) == 1
-    assert broadcasts[0]["event_type"] == "agent_progress_update"
-    assert broadcasts[0]["thinking_complete"] is False
-    assert len(broadcasts[0]["thinking"]) >= 80
+    assert len(broadcasts) == 2
+    assert broadcasts[1]["event_type"] == "agent_progress_update"
+    assert broadcasts[1]["thinking_complete"] is False
+    assert len(broadcasts[1]["thinking"]) >= 80
+    assert broadcasts[1]["thinking"].startswith("opening ")
     assert "first_reasoning_token" in timing.spans_ms
+
+
+@pytest.mark.asyncio
+async def test_stream_reasoning_delta_sends_the_first_text_of_each_model_call_at_once():
+    broadcasts = []
+
+    async def _capture(event):
+        broadcasts.append(event)
+
+    notifier = SimpleNamespace(_websocket_manager=SimpleNamespace(broadcast=AsyncMock(side_effect=_capture)))
+    handler = LiveProgressCallbackHandler(notifier=notifier, todo_id="t1")
+    handler._reasoning_coalesce_max_seconds = 3600.0
+
+    await handler._stream_reasoning_delta("Checking ")
+    await asyncio.sleep(0.01)
+    assert [event["thinking"] for event in broadcasts] == ["Checking "]
+
+    await handler.on_llm_end(SimpleNamespace(generations=[]))
+    await handler._stream_reasoning_delta("Next call ")
+    await asyncio.sleep(0.01)
+    assert [event["thinking"] for event in broadcasts] == ["Checking ", "Next call "]
+
+
+@pytest.mark.asyncio
+async def test_stream_reasoning_delta_flushes_a_short_burst_after_the_time_limit():
+    broadcasts = []
+
+    async def _capture(event):
+        broadcasts.append(event)
+
+    notifier = SimpleNamespace(_websocket_manager=SimpleNamespace(broadcast=AsyncMock(side_effect=_capture)))
+    handler = LiveProgressCallbackHandler(notifier=notifier, todo_id="t1")
+    handler._reasoning_coalesce_max_seconds = 0.25
+    clock = {"now": 100.0}
+    handler._reasoning_clock = lambda: clock["now"]
+
+    await handler._stream_reasoning_delta("one ")
+    await handler._stream_reasoning_delta("two ")
+    await asyncio.sleep(0.01)
+    assert [event["thinking"] for event in broadcasts] == ["one "]
+
+    clock["now"] += 0.3
+    await handler._stream_reasoning_delta("three ")
+    await asyncio.sleep(0.01)
+    assert [event["thinking"] for event in broadcasts] == ["one ", "one two three "]
 
 
 @pytest.mark.asyncio

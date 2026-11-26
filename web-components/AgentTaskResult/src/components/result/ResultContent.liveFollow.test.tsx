@@ -80,6 +80,15 @@ function fireScroll() {
   });
 }
 
+/** A reader moves the view: the wheel (or touch, key, or pointer) comes first, and the scroll event follows. */
+function readerScrollsTo(top: number) {
+  act(() => {
+    container.querySelector('.main-content')?.dispatchEvent(new Event('wheel', { bubbles: true }));
+    storedScrollTop = top;
+  });
+  fireScroll();
+}
+
 /** The content grows without any render, the way an animating card does. */
 function growTo(height: number) {
   contentHeight = height;
@@ -168,10 +177,7 @@ describe('ResultContent follows a live thread to its end', () => {
   it('does not pull a reader back who scrolled away from the end', () => {
     contentHeight = 900;
     render(baseTask);
-    act(() => {
-      storedScrollTop = 100;
-    });
-    fireScroll();
+    readerScrollsTo(100);
 
     growTo(1300);
     expect(storedScrollTop).toBe(100);
@@ -182,10 +188,7 @@ describe('ResultContent follows a live thread to its end', () => {
   it('takes a live run opened from another run to its end even when the first run was being read earlier', () => {
     contentHeight = 900;
     render(baseTask);
-    act(() => {
-      storedScrollTop = 50;
-    });
-    fireScroll();
+    readerScrollsTo(50);
     expect(storedScrollTop).toBe(50);
 
     contentHeight = 1600;
@@ -197,10 +200,73 @@ describe('ResultContent follows a live thread to its end', () => {
   it('leaves a settled run alone when its content changes size', () => {
     contentHeight = 900;
     render({ ...baseTask, status: 'completed', result: 'Done.' });
+    readerScrollsTo(0);
+
+    growTo(1400);
+    expect(storedScrollTop).toBe(0);
+  });
+
+  it('lands a finished task on its very end and keeps it there while its content settles', () => {
+    contentHeight = 900;
+    render({ ...baseTask, status: 'completed', result: 'Done.' });
+    expect(storedScrollTop).toBe(400);
+
+    growTo(1400);
+    expect(storedScrollTop).toBe(900);
+  });
+
+  it('does not take a layout shift above the view for the reader scrolling away', () => {
+    contentHeight = 1400;
+    render({ ...baseTask, status: 'completed', result: 'Done.' });
+    expect(storedScrollTop).toBe(900);
+
+    // An earlier card collapses: the browser lowers scrollTop and fires a scroll event, and the content below it then grows.
     act(() => {
-      storedScrollTop = 0;
+      storedScrollTop = 600;
     });
     fireScroll();
+    growTo(1500);
+    expect(storedScrollTop).toBe(1000);
+  });
+
+  it('lands a finished task opened from another task on its very end', () => {
+    contentHeight = 900;
+    render({ ...baseTask, status: 'completed', result: 'Done.' });
+    readerScrollsTo(50);
+
+    contentHeight = 1600;
+    render({ ...baseTask, agentTaskId: 'task-b', status: 'completed', result: 'Other.' });
+    expect(storedScrollTop).toBe(1100);
+
+    growTo(1900);
+    expect(storedScrollTop).toBe(1400);
+  });
+
+  it('lands a live task on its very end even when the previous task had been scrolled up', () => {
+    contentHeight = 900;
+    render({ ...baseTask, status: 'completed', result: 'Done.' });
+    readerScrollsTo(50);
+
+    contentHeight = 2000;
+    render({ ...baseTask, agentTaskId: 'task-b', status: 'processing', result: '' });
+    expect(storedScrollTop).toBe(1500);
+  });
+
+  it('stops following a landed task once the reader touches the scroll area', () => {
+    contentHeight = 900;
+    render({ ...baseTask, status: 'completed', result: 'Done.' });
+    readerScrollsTo(100);
+
+    growTo(1400);
+    expect(storedScrollTop).toBe(100);
+  });
+
+  it('does not pin a task that was opened on a search match', () => {
+    contentHeight = 900;
+    act(() => {
+      root.render(<ResultContent agentTask={{ ...baseTask, status: 'completed', result: 'Done.' }} onRetry={() => {}} onContinue={() => {}} suppressOpenAtLatest />);
+    });
+    expect(storedScrollTop).toBe(0);
 
     growTo(1400);
     expect(storedScrollTop).toBe(0);

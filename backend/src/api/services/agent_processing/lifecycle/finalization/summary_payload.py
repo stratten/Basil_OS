@@ -43,9 +43,12 @@ def compose_summary(
     content_messages: Optional[List[str]] = None,
     outcome: str = "success",
     outcome_reason: Optional[str] = None,
+    include_outcome_prefix: bool = True,
 ) -> str:
     """
     Compose user-facing summary by combining narrative content with structured metadata.
+
+    ``include_outcome_prefix=False`` leaves out the "Partial result: ..." or "Could not complete: ..." sentence that normally opens a non-clean result. The unverified first pass uses it, because that verdict is only a mechanical check that no model has read yet.
 
     CRITICAL:
     - Always show actual content/results if available
@@ -59,10 +62,10 @@ def compose_summary(
         content = "\n\n".join([msg.strip() for msg in content_messages if msg and msg.strip()])
 
         if content:
-            outcome_intro = compose_outcome_intro(outcome, outcome_reason)
+            outcome_intro = compose_outcome_intro(outcome, outcome_reason) if include_outcome_prefix else ""
             if outcome_intro:
                 content = f"{outcome_intro}\n\n{content}"
-            elif not success and steps_total > 0:
+            elif include_outcome_prefix and not success and steps_total > 0:
                 content = (
                     "Partial result: I was not able to fully complete the request.\n\n"
                     f"{content}"

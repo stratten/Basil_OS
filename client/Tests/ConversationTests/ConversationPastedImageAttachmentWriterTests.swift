@@ -85,6 +85,82 @@ final class ConversationPastedImageAttachmentWriterTests: XCTestCase {
         }
     }
 
+    func testWritePastedImageDataURLsSavesPngFilesWithTheGivenPrefix() throws {
+        let png = try ConversationPastedImageAttachmentWriter.pngData(for: makeImage(color: .systemOrange))
+        let dataUrl = "data:image/png;base64," + png.base64EncodedString()
+
+        let urls = try ConversationPastedImageAttachmentWriter.writePastedImageDataURLs(
+            [dataUrl, dataUrl],
+            filenamePrefix: "task_paste",
+            directory: tempDirectory
+        )
+
+        XCTAssertEqual(urls.count, 2)
+        XCTAssertEqual(Set(urls.map(\.lastPathComponent)).count, 2)
+        for url in urls {
+            XCTAssertTrue(url.lastPathComponent.hasPrefix("task_paste_"))
+            XCTAssertEqual(url.pathExtension, "png")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    func testWritePastedImageDataURLsReturnsEmptyListForNoImages() throws {
+        let urls = try ConversationPastedImageAttachmentWriter.writePastedImageDataURLs(
+            [],
+            filenamePrefix: "task_paste",
+            directory: tempDirectory
+        )
+
+        XCTAssertTrue(urls.isEmpty)
+    }
+
+    func testWritePastedImageDataURLsRejectsTooManyImages() throws {
+        let png = try ConversationPastedImageAttachmentWriter.pngData(for: makeImage(color: .systemRed))
+        let dataUrl = "data:image/png;base64," + png.base64EncodedString()
+        let tooMany = Array(repeating: dataUrl, count: ConversationPastedImageAttachmentWriter.maximumImageCount + 1)
+
+        XCTAssertThrowsError(
+            try ConversationPastedImageAttachmentWriter.writePastedImageDataURLs(
+                tooMany,
+                filenamePrefix: "task_paste",
+                directory: tempDirectory
+            )
+        ) { error in
+            XCTAssertEqual(error.localizedDescription, "Paste at most 10 images at once.")
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: tempDirectory.path), [])
+    }
+
+    func testWritePastedImageDataURLsRejectsMalformedDataURLs() {
+        for malformed in ["not a data url", "data:image/png,plain", "data:image/png;base64,"] {
+            XCTAssertThrowsError(
+                try ConversationPastedImageAttachmentWriter.writePastedImageDataURLs(
+                    [malformed],
+                    filenamePrefix: "task_paste",
+                    directory: tempDirectory
+                ),
+                malformed
+            ) { error in
+                XCTAssertEqual(error.localizedDescription, "The pasted image data is invalid.")
+            }
+        }
+    }
+
+    func testWritePastedImageDataURLsRejectsAnOversizedImage() {
+        let oversized = Data(count: ConversationPastedImageAttachmentWriter.maximumImageBytes + 1)
+        let dataUrl = "data:image/png;base64," + oversized.base64EncodedString()
+
+        XCTAssertThrowsError(
+            try ConversationPastedImageAttachmentWriter.writePastedImageDataURLs(
+                [dataUrl],
+                filenamePrefix: "task_paste",
+                directory: tempDirectory
+            )
+        ) { error in
+            XCTAssertEqual(error.localizedDescription, "Each pasted image must be 20 MiB or smaller.")
+        }
+    }
+
     private func makeImage(color: NSColor) -> NSImage {
         let size = NSSize(width: 12, height: 12)
         let image = NSImage(size: size)

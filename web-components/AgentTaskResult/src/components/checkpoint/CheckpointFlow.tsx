@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import type { BrowserPermissionRepairMetadata, CheckpointData, CheckpointField, CheckpointOption, ProviderTargetAuthorizationMetadata } from '../../types';
 import * as api from '../../services/api';
 import { agentStore } from '../../store/agentStore';
@@ -7,6 +8,8 @@ import AgentTaskInputSurface from '../AgentTaskInputSurface';
 import { DecisionActions, DecisionButton } from '../interaction/DecisionButton';
 import {
   ContinueCircleIcon,
+  DockCircleIcon,
+  PopOutCircleIcon,
   SkipCircleIcon,
   StopCircleIcon,
   ViewWorkCircleIcon,
@@ -32,6 +35,8 @@ interface Props {
   agentTaskId: string;
   checkpoint: CheckpointData;
   mode: 'overlay' | 'inline';
+  /** Moves the question between the popup and the task. Without it no move button is drawn. */
+  onChangePresentation?: () => void;
 }
 
 type ChoiceIndicator = 'radio' | 'checkbox' | 'none';
@@ -216,7 +221,7 @@ export default function CheckpointFlow(props: Props) {
   return <CheckpointFlowContent key={props.checkpoint.checkpoint_id} {...props} />;
 }
 
-function CheckpointFlowContent({ agentTaskId, checkpoint, mode }: Props) {
+function CheckpointFlowContent({ agentTaskId, checkpoint, mode, onChangePresentation }: Props) {
   const [reloadState, setReloadState] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [userInput, setUserInput] = useState(checkpoint.default_value || '');
   const [selectedValues, setSelectedValues] = useState<string[]>([]);
@@ -231,8 +236,8 @@ function CheckpointFlowContent({ agentTaskId, checkpoint, mode }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isReviewingOutput, setIsReviewingOutput] = useState(false);
-  // Approvals (yes/no) open the details because the content is what is being approved; other questions keep them one click away.
-  const [detailsOpen, setDetailsOpen] = useState(checkpoint.input_type === 'confirmation');
+  // The details open for every question type, because they are the content the user needs to read in order to answer; the user can fold them for the current question.
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const sessionAgentTaskId = checkpoint.session_agent_task_id || agentTaskId;
   const isClarificationCheckpoint = checkpoint.metadata?.source === 'clarification';
   const isProviderFormCheckpoint = isProviderUserInputCheckpoint(checkpoint);
@@ -409,16 +414,16 @@ function CheckpointFlowContent({ agentTaskId, checkpoint, mode }: Props) {
       )}
 
       {checkpoint.details_markdown && (
-        <details
+        <DisclosureSection
           className="checkpoint-details"
+          summaryClassName="checkpoint-details-summary"
+          bodyClassName="checkpoint-prompt checkpoint-details-body"
+          summary={detailsOpen ? 'Hide details' : 'Show details'}
           open={detailsOpen}
-          onToggle={event => setDetailsOpen(event.currentTarget.open)}
+          onOpenChange={setDetailsOpen}
         >
-          <summary className="checkpoint-details-summary">{detailsOpen ? 'Hide details' : 'Show details'}</summary>
-          <div className="checkpoint-prompt checkpoint-details-body">
-            <MarkdownRenderer content={checkpoint.details_markdown} variant="checkpoint" />
-          </div>
-        </details>
+          <MarkdownRenderer content={checkpoint.details_markdown} variant="checkpoint" />
+        </DisclosureSection>
       )}
 
       {browserPermissionMetadata && (
@@ -506,6 +511,17 @@ function CheckpointFlowContent({ agentTaskId, checkpoint, mode }: Props) {
 
       </div>
       <DecisionActions className="agent-task-input-actions checkpoint-submit-actions">
+        {onChangePresentation && (
+          <DecisionButton
+            tone="neutral"
+            icon={mode === 'inline' ? <PopOutCircleIcon /> : <DockCircleIcon />}
+            label={mode === 'inline' ? 'Show as a popup' : 'Show in the task'}
+            onClick={onChangePresentation}
+            disabled={submitting}
+            lead={mode === 'inline' && !targetAuthorizationMetadata}
+            title={mode === 'inline' ? 'move this question out of the task into a popup' : 'move this question into the task, below the latest turn'}
+          />
+        )}
         {mode === 'overlay' && (
           <DecisionButton
             tone="neutral"

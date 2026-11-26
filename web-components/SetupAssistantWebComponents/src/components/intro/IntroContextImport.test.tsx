@@ -55,9 +55,9 @@ describe('setup context import step', () => {
     holder.client = makeClient()
     act(() => { root.render(<IntroContextImport modelAccess={LOCAL} />) })
 
-    const details = container.querySelector('details.intro-context-import') as HTMLDetailsElement
-    expect(details.open).toBe(false)
-    expect(details.querySelector('summary')?.textContent).toBe('Optional: bring in what you already have')
+    const details = container.querySelector('.intro-context-import') as HTMLElement
+    expect(details.querySelector('.basil-disclosure-section__summary')?.getAttribute('aria-expanded')).toBe('false')
+    expect(details.querySelector('.basil-disclosure-section__summary')?.textContent).toBe('Optional: bring in what you already have')
     expect(details.textContent).toContain('Personalization > Personal Context')
     expect(details.textContent).toContain('individual memories')
     expect(container.querySelector('[data-testid="profile-import"]')).not.toBeNull()

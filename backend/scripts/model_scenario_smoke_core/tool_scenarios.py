@@ -454,6 +454,15 @@ TOOL_SCENARIO_SPECS: dict[str, ToolScenarioSpec] = {
         ),
         expected_service_methods=(("direct_tool", "start_separate_agent_task"),),
     ),
+    "tool_task_management": ToolScenarioSpec(
+        scenario_id="tool_task_management",
+        family="task_management",
+        build_prompt=lambda sandbox: (
+            f"List my archived Agent Tasks that mention the smoke marker {sandbox.marker}, using the tool that finds other Agent Tasks. "
+            "Only look: do not stop, archive, unarchive or delete any task, and report how many matched."
+        ),
+        expected_service_methods=(("direct_tool", "find_agent_tasks"),),
+    ),
     "tool_retrieval": ToolScenarioSpec(
         scenario_id="tool_retrieval",
         family="retrieval",

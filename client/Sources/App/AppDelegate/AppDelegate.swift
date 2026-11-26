@@ -173,6 +173,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BackendResponsivenessMonitor.shared.start { [weak self] in
                 await self?.startBackendProcess()
             }
+        } else if !BasilRuntimeProfile.isValidation, let restartScriptPath = DevelopmentBackendRestart.scriptPath() {
+            // ./dev.sh runs the backend and starts this app with --no-backend-startup, so the app does not own it. Watch it all the same and restart it the way a full build does, through the script that made the first start. That script is only run while the ./dev.sh that started this app is still there to clean up after it.
+            BackendResponsivenessMonitor.shared.start {
+                guard DevelopmentBackendRestart.supervisorIsRunning() else {
+                    NSLog("ℹ️ BASIL: Not restarting the backend, because the ./dev.sh that started this app has exited")
+                    return
+                }
+                let restarted = await DevelopmentBackendRestart.restart(scriptPath: restartScriptPath)
+                NSLog("%@ BASIL: Development backend restart %@", restarted ? "✅" : "❌", restarted ? "succeeded" : "failed")
+            }
         }
 
         let api = APIClient.shared

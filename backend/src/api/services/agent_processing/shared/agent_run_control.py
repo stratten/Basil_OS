@@ -25,6 +25,9 @@ class QueuedRunMessage:
     message_id: str
     text: str
     queued_at: str
+    # What the person typed, without the attachment listing that `text` carries for the model, and how many files went with it. Together they are what the queued list shows.
+    display_text: str = ""
+    attachment_count: int = 0
 
 
 class AgentRunControl:
@@ -68,7 +71,14 @@ class AgentRunControl:
         with self._lock:
             self._pause_requested = False
 
-    def enqueue(self, text: str, *, hold_until_attached: bool = False) -> Optional[QueuedRunMessage]:
+    def enqueue(
+        self,
+        text: str,
+        *,
+        hold_until_attached: bool = False,
+        display_text: str = "",
+        attachment_count: int = 0,
+    ) -> Optional[QueuedRunMessage]:
         """Queue a note for the loop's next model call.
 
         A run whose loop is not attached refuses the note, unless the caller knows the task is active and its loop is about to attach (it is still being set up, or is picking up after a resume). Then the note is held, attach() leaves the queue alone, and the first model call delivers it.
@@ -80,9 +90,24 @@ class AgentRunControl:
                 message_id=f"note_{uuid4().hex}",
                 text=text,
                 queued_at=datetime.now(timezone.utc).isoformat(),
+                display_text=display_text or text,
+                attachment_count=attachment_count,
             )
             self._queue.append(message)
             return message
+
+    def pending(self) -> List[QueuedRunMessage]:
+        """The notes still waiting for the loop's next model call, oldest first."""
+        with self._lock:
+            return list(self._queue)
+
+    def cancel(self, message_id: str) -> Optional[QueuedRunMessage]:
+        """Take a note back out of the queue. Returns None when it is not there, which includes a note the loop has just read: the lock makes the two outcomes exclusive, so a note is either read or canceled, never both."""
+        with self._lock:
+            for index, message in enumerate(self._queue):
+                if message.message_id == message_id:
+                    return self._queue.pop(index)
+            return None
 
     def drain(self) -> List[QueuedRunMessage]:
         with self._lock:

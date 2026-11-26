@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a request to change a task's auto-approve switch ended, in the shape both web surfaces receive it.
+/// How a request to change a task's auto-approve switch ended, in the shape the task result page receives it.
 struct TaskAutoApproveBridgeResult: Equatable {
     enum Status: String {
         /// The backend accepted the change.

@@ -271,16 +271,19 @@ export function AgentTaskResultBody({
     selectedAgent?.showApprovalPrompt === true ||
     selectedAgent?.showTokenConnectPrompt === true ||
     selectedAgent?.showCheckpointPrompt === true ||
-    selectedAgent?.status === 'awaitingInput' ||
-    selectedAgent?.status === 'paused';
-  // While the widget is collapsed the sidebar is hidden, so the header bubble is the only place that can show a task other than the focused one is still working or waiting on the user. A task open in another window reports through that window, and a window showing one detached task has no other tasks to show.
+    selectedAgent?.status === 'awaitingInput';
+  // A paused task is not waiting on the user, so it must not borrow the amber that means "your turn". The header draws it in neutral gray, as every other paused surface does.
+  const isPaused = selectedAgent?.status === 'paused';
+  // The header bubble also shows any task other than the focused one that is still working or waiting on the user, so it agrees with the sidebar instead of resting on ready green while work goes on. The focused task keeps priority: the header draws its own waiting-on-you amber ahead of this. A task open in another window reports through that window, and a window showing one detached task has no other tasks to show.
   const otherTaskProcessing = useSyncExternalStore(
     listener => agentStore.subscribe(listener),
-    () => isChromeCollapsed && !detachedRootTaskId && agentStore.getAllAgents().some(agent =>
+    () => !detachedRootTaskId && agentStore.getAllAgents().some(agent =>
       taskNeedsCollapsedAttention(agent, detachedRootsElsewhere),
     ),
     () => false,
   );
+  // A focused task that is open in another window still shows as active in the sidebar, and one waiting on the user shows there as plain processing because the pop-out owns the approval, so the bubble does the same. It never takes the amber that means "your turn" here.
+  const detachedFocusActive = displaySourceDetached && (isProcessing || isVerifying || isAwaitingInput);
   const collapsedActivityStatus = displaySource
     ? activityStatusSnapshot(displaySource.executionTimeline)
     : undefined;
@@ -299,7 +302,7 @@ export function AgentTaskResultBody({
       <div ref={rootRef} className={`widget-root basil-webkit-window-surface${embedded ? ' widget-root--embedded' : ''}${isChromeCollapsed ? ' chrome-collapsed' : ''}`}>
       <div className="agent-task-header-shell">
         <Header
-          isProcessing={(displaySourceDetached ? false : isProcessing || isVerifying) || otherTaskProcessing}
+          isProcessing={(displaySourceDetached ? detachedFocusActive : isProcessing || isVerifying) || otherTaskProcessing}
           isCapturing={isCapturing}
           bubbleMode={displaySourceDetached ? 'ambient' : bubbleMode}
           baseColor={getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#33559B'}
@@ -323,6 +326,7 @@ export function AgentTaskResultBody({
             ? (displaySourceDetached ? 'Open in a separate window' : collapsedActivityStatus)
             : undefined}
           isAwaitingInput={displaySourceDetached ? false : isAwaitingInput}
+          isPaused={displaySourceDetached ? false : isPaused}
         />
       </div>
 

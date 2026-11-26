@@ -26,7 +26,7 @@ const setupPhasePath: readonly SetupPhasePathItem[] = [
   {
     id: 'setup_preferences',
     label: 'Setup Preferences',
-    stages: ['express', 'intro_and_privacy'],
+    stages: ['guided', 'express', 'intro_and_privacy'],
   },
   {
     id: 'getting_oriented',

@@ -556,7 +556,7 @@
   font-size: var(--font-size-status-small);
 }
 
-.companion-citations summary {
+.companion-citations .basil-disclosure-section__summary {
   color: var(--secondary);
   cursor: pointer;
   font-size: var(--font-size-status-small);

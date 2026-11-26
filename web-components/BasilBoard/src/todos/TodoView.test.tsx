@@ -26,6 +26,8 @@ const apiMocks = vi.hoisted(() => ({
 const bridgeMocks = vi.hoisted(() => ({
   pickTodoReferenceFiles: vi.fn(),
   registerTodoReferenceFilesPickedHandler: vi.fn(),
+  registerPastedImagesFailedHandler: vi.fn(() => () => {}),
+  savePastedImages: vi.fn(),
   openExistingAgentTaskWidget: vi.fn(),
   openMeetingWorkspace: vi.fn(),
   setBoardFileDropTarget: vi.fn(),
@@ -817,6 +819,32 @@ describe('TodoView detail editing and attachments', () => {
     await renderSelectedDetail(detail({ id: 't1', title: 'Editable item', status: 'open' }));
 
     expect(screen.queryByRole('button', { name: 'Reopen' })).not.toBeInTheDocument();
+  });
+
+  it('attaches an image pasted into the description or notes to the To-Do, and keeps a text paste as plain text', async () => {
+    bridgeMocks.savePastedImages.mockReset();
+    await renderSelectedDetail(detail({ id: 't1', title: 'Editable item', revision: 2 }));
+    const paste = (target: HTMLElement, files: File[]) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { files, getData: () => 'plain words' } });
+      target.dispatchEvent(event);
+      return event;
+    };
+    const png = new File([new Uint8Array(4)], 'shot.png', { type: 'image/png' });
+
+    for (const label of ['To-Do description', 'To-Do notes']) {
+      bridgeMocks.savePastedImages.mockClear();
+      const event = paste(screen.getByLabelText(label), [png]);
+      expect(event.defaultPrevented).toBe(true);
+      await waitFor(() => expect(bridgeMocks.savePastedImages).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.savePastedImages.mock.calls[0][0]).toBe('todoReference');
+      expect(bridgeMocks.savePastedImages.mock.calls[0][1][0]).toMatch(/^data:image\/png;base64,/);
+    }
+
+    bridgeMocks.savePastedImages.mockClear();
+    const textPaste = paste(screen.getByLabelText('To-Do notes'), []);
+    expect(textPaste.defaultPrevented).toBe(true);
+    expect(bridgeMocks.savePastedImages).not.toHaveBeenCalled();
   });
 
   it('uses the native attachment picker and presents the persisted attachment as a filename chip', async () => {

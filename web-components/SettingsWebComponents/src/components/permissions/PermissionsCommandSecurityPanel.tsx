@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Switch } from '@shared/inputs/Switch'
 import PresenceRegion from '@shared/motion/PresenceRegion'
-import type { ApprovalMode, ApprovalTimeoutBehavior, WhitelistPatternFields } from '../../types'
+import type { ApprovalMode, ApprovalPresentation, ApprovalTimeoutBehavior, WhitelistPatternFields } from '../../types'
 import {
   notifyPermissionsCommandSecurityReady,
   onPermissionsCommandSecurityEvent,
@@ -25,6 +25,11 @@ const TIMEOUT_BEHAVIOR_OPTIONS: readonly { id: ApprovalTimeoutBehavior; label: s
   { id: 'retry_alternative', label: 'Deny after timeout and attempt alternative' },
 ]
 
+const APPROVAL_PRESENTATION_OPTIONS: readonly { id: ApprovalPresentation; label: string }[] = [
+  { id: 'popup', label: 'In a popup over the task' },
+  { id: 'inline', label: 'At the bottom of the task' },
+]
+
 type PendingAction = 'approval-setting' | 'add-pattern' | 'update-pattern' | 'delete-pattern'
 
 export function PermissionsCommandSecurityPanel() {
@@ -38,6 +43,7 @@ export function PermissionsCommandSecurityPanel() {
   const [blockDangerousPatterns, setBlockDangerousPatterns] = useState(false)
   const [approvalTimeoutSeconds, setApprovalTimeoutSeconds] = useState(120)
   const [timeoutBehavior, setTimeoutBehavior] = useState<ApprovalTimeoutBehavior>('wait_forever')
+  const [approvalPresentation, setApprovalPresentation] = useState<ApprovalPresentation>('popup')
   const [whitelistPatterns, setWhitelistPatterns] = useState<WhitelistPatternFields[]>([])
   const [showPatternForm, setShowPatternForm] = useState(false)
   const [editingPattern, setEditingPattern] = useState<WhitelistPatternFields | null>(null)
@@ -64,6 +70,7 @@ export function PermissionsCommandSecurityPanel() {
           setBlockDangerousPatterns(event.approvalSettings.blockDangerousPatterns)
           setApprovalTimeoutSeconds(event.approvalSettings.approvalTimeoutSeconds)
           setTimeoutBehavior(event.approvalSettings.timeoutBehavior)
+          setApprovalPresentation(event.approvalSettings.approvalPresentation === 'inline' ? 'inline' : 'popup')
         }
         setWhitelistPatterns(event.whitelistPatterns)
         return
@@ -238,6 +245,27 @@ export function PermissionsCommandSecurityPanel() {
             disabled={pendingRequestId !== null}
             onChange={(checked) => requestApprovalSetting({ blockDangerousPatterns: checked })}
           />
+        </div>
+      </div>
+
+      <div className="permissions-command-security-section">
+        <h3 className="permissions-command-security-section-title">Where Approvals Appear</h3>
+        <p className="permissions-command-security-section-description" id="permissions-approval-presentation-note">
+          Where command approvals and questions from Basil show up by default. A task keeps whichever place you last chose for it, using the button on the approval or question itself.
+        </p>
+        <div className="permissions-radio-group" role="radiogroup" aria-describedby="permissions-approval-presentation-note">
+          {APPROVAL_PRESENTATION_OPTIONS.map((option) => (
+            <label key={option.id} className="permissions-radio-option">
+              <input
+                type="radio"
+                name="approvalPresentation"
+                checked={approvalPresentation === option.id}
+                disabled={pendingRequestId !== null}
+                onChange={() => requestApprovalSetting({ approvalPresentation: option.id })}
+              />
+              {option.label}
+            </label>
+          ))}
         </div>
       </div>
 

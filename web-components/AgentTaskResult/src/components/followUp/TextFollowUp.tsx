@@ -5,6 +5,8 @@ import type { DisplayableAgentTask } from '../../types';
 import { agentStore } from '../../store/agentStore';
 import { pickFiles } from '../../services/bridge';
 import { useFilesPickedHandler } from '../../services/useFilesPickedHandler';
+import { useAgentTaskPastedImages } from '../../services/useAgentTaskPastedImages';
+import { PastedImageError } from '../../../../shared/attachments/usePastedImageAttach';
 import { editorHtmlToDisplayMarkdown } from '../request/requestMarkdown';
 import { submitFollowUpTurn } from '../../app/agents/submitFollowUpTurn';
 import FollowUpReferences from './FollowUpReferences';
@@ -29,7 +31,9 @@ import {
   rememberComposerHtml,
   rememberComposerReferences,
   subscribeComposerDraftDiscarded,
+  type ComposerDraft,
 } from '../../store/composerDraftStore';
+import { useComposerDraftHydration } from '../../store/useComposerDraftHydration';
 
 const COLLAPSED_DRAFT_PREVIEW_CHARS = 80;
 
@@ -68,6 +72,7 @@ export default function TextFollowUp({
   const editorRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputDisabled = submitting || isProcessing || exiting;
+  const pastedImages = useAgentTaskPastedImages();
 
   const [collapsed, setCollapsed] = useFollowUpComposerCollapsed(rootIdForModelPreference);
   const bodyId = useId();
@@ -139,6 +144,17 @@ export default function TextFollowUp({
     setDraftContent('');
     setReferencePaths([]);
   }), [rootIdForModelPreference]);
+
+  // The saved draft can arrive after the box is showing, for example in a window opened after the text was typed in another. An empty box takes it. A box the reader has already typed into keeps what is there.
+  useComposerDraftHydration('follow-up', rootIdForModelPreference, useCallback((saved: ComposerDraft) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    if (saved.html && (editor.innerText ?? editor.textContent ?? '').trim() === '') {
+      editor.innerHTML = saved.html;
+      setDraftContent((editor.innerText ?? editor.textContent ?? '').trim());
+    }
+    setReferencePaths(previous => (previous.length === 0 ? [...saved.referencePaths] : previous));
+  }, []));
 
   useEffect(() => {
     rememberComposerReferences('follow-up', rootIdForModelPreference, referencePaths);
@@ -272,6 +288,7 @@ export default function TextFollowUp({
               onHtmlChange={rememberDraftHtml}
               onSubmit={submit}
               onKeyDown={handleKeyDown}
+              onPaste={pastedImages.onPaste}
               toolbarEnd={(
                 <>
                   <button
@@ -355,6 +372,7 @@ export default function TextFollowUp({
               paths={referencePaths}
               onRemove={(index) => setReferencePaths((previous) => previous.filter((_, itemIndex) => itemIndex !== index))}
             />
+            <PastedImageError message={pastedImages.error} />
           </AttachmentDropZone>
         </div>
       </CollapsibleRegion>

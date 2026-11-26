@@ -60,6 +60,7 @@ The script confirms the notarization ticket, the Developer ID signature, Gatekee
 
 - Builds are not reproducible. Building the same commit yourself will not produce an identical file, because signing timestamps, notarization tickets, and Homebrew package versions differ between runs. The attestation ties the file to the workflow and commit; it does not let you re-derive the same bytes.
 - Homebrew packages and Python wheels are fetched at build time. The workflow pins the Python runtime, FFmpeg source, Poetry lock file, and npm lock files, but Homebrew formulas follow the runner's current versions.
+- To save about twelve minutes, the build reuses two compiled results from earlier runs on `main` instead of compiling them again: the `llama-cpp-python` wheel, and the LGPL FFmpeg build. They come from the same pinned sources and the same build flags, and each is stored under a name that includes the locked package version or the content of the FFmpeg build script, so a change to either one compiles again. Only runs on `main` write the caches the release job reads, but a reused file is not rebuilt and re-checked in every run.
 - The attestation describes how the file was made. It is not a security review of the code.
 - Automatic updates are verified by the repository's EdDSA update key, whose private half lives as a secret in the protected `release-build` environment. Anyone who obtained that secret could sign an update that Basil would accept, so the key is only as safe as that environment.
 

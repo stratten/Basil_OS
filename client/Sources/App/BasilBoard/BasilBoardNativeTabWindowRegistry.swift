@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 @MainActor
@@ -10,6 +11,10 @@ enum BasilBoardNativeTabWindowRegistry {
         },
         "agent_tasks": {
             AgentTaskResultWidgetController.showStandaloneHistory()
+        },
+        // The same standalone Notetaker window the menu bar item opens, so detaching from the Board gives the same header, status bubble and recording controls instead of a second Board-chrome window.
+        "meetings": {
+            (NSApp.delegate as? AppDelegate)?.statusBarManager?.windowCoordinator.meetingSessionCoordinator.showStandaloneWebMeeting()
         },
     ]
 

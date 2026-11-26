@@ -140,6 +140,7 @@ def build_full_external_catalog_description(connection_inventory: str) -> str:
         "arguments.replace set to that connection_id. Use replace the same way to correct a server that already works but is not set up properly, such as one that\n"
         "depends on a program started by hand in Terminal: a program the server needs belongs in companion, never in a login item or launch agent. When a register_local_server\n"
         "or describe_server result has an advice field, follow it before telling the user the setup is finished.\n"
+        "When a local server's tools fail because its background program is not connected or has stopped answering (for example a messaging bridge that says it is not connected to the service), call action='restart_local_server' with its connection_id before asking the user to do anything, then read the status it returns and retry. Do not ask the user to restart Basil or run commands in Terminal for this.\n"
         "\n"
         "**DISCOVER-THEN-CALL PATTERN:**\n"
         "1. Call with action='list_servers' to see which connections the user has. This only returns\n"

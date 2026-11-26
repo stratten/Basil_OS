@@ -1,0 +1,25 @@
+/* The reset that makes a button read like the summary of a native details element. The look (padding, font, color) comes from the consumer's summary class, which must be imported after this file. */
+.basil-disclosure-section__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-xs, 4px);
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.basil-disclosure-section__summary > svg {
+  flex: 0 0 auto;
+}
+
+/* The body keeps the margins of its children inside itself. Without this a margin collapses out of the body and is missed by the height measurement, so the region would finish a little short and then snap. */
+.basil-disclosure-section__body {
+  display: flow-root;
+}

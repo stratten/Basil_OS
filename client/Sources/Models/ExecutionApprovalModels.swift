@@ -99,6 +99,8 @@ struct ExecutionApprovalSettings: Codable {
     let safeExecutionMode: Bool
     let approvalTimeoutSeconds: Int
     let timeoutBehavior: TimeoutBehavior
+    /// "popup" or "inline": where approvals and questions from Basil appear by default.
+    let approvalPresentation: String
     
     enum CodingKeys: String, CodingKey {
         case approvalMode = "approval_mode"
@@ -111,6 +113,7 @@ struct ExecutionApprovalSettings: Codable {
         case safeExecutionMode = "safe_execution_mode"
         case approvalTimeoutSeconds = "approval_timeout_seconds"
         case timeoutBehavior = "timeout_behavior"
+        case approvalPresentation = "approval_presentation"
     }
     
     enum ApprovalMode: String, Codable {
@@ -153,9 +156,10 @@ struct ExecutionApprovalSettings: Codable {
         safeExecutionMode = try container.decodeIfPresent(Bool.self, forKey: .safeExecutionMode) ?? false
         approvalTimeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .approvalTimeoutSeconds) ?? 120
         timeoutBehavior = try container.decodeIfPresent(TimeoutBehavior.self, forKey: .timeoutBehavior) ?? .waitForever
+        approvalPresentation = try container.decodeIfPresent(String.self, forKey: .approvalPresentation) ?? "popup"
     }
     
-    init(approvalMode: ApprovalMode, showFullCommandInPrompt: Bool, rememberChoiceOption: Bool, autoApproveReadOnly: Bool, blockDangerousPatterns: Bool, whitelistedCount: Int, safeExecutionMode: Bool = false, approvalTimeoutSeconds: Int = 120, timeoutBehavior: TimeoutBehavior = .waitForever, modelJudgesCommandSafety: Bool = false) {
+    init(approvalMode: ApprovalMode, showFullCommandInPrompt: Bool, rememberChoiceOption: Bool, autoApproveReadOnly: Bool, blockDangerousPatterns: Bool, whitelistedCount: Int, safeExecutionMode: Bool = false, approvalTimeoutSeconds: Int = 120, timeoutBehavior: TimeoutBehavior = .waitForever, modelJudgesCommandSafety: Bool = false, approvalPresentation: String = "popup") {
         self.approvalMode = approvalMode
         self.showFullCommandInPrompt = showFullCommandInPrompt
         self.rememberChoiceOption = rememberChoiceOption
@@ -166,6 +170,7 @@ struct ExecutionApprovalSettings: Codable {
         self.safeExecutionMode = safeExecutionMode
         self.approvalTimeoutSeconds = approvalTimeoutSeconds
         self.timeoutBehavior = timeoutBehavior
+        self.approvalPresentation = approvalPresentation
     }
 }
 
@@ -255,6 +260,7 @@ struct UpdateApprovalSettingsRequest: Codable {
     let safeExecutionMode: Bool?
     let approvalTimeoutSeconds: Int?
     let timeoutBehavior: String?
+    let approvalPresentation: String?
     
     enum CodingKeys: String, CodingKey {
         case approvalMode = "approval_mode"
@@ -266,6 +272,7 @@ struct UpdateApprovalSettingsRequest: Codable {
         case safeExecutionMode = "safe_execution_mode"
         case approvalTimeoutSeconds = "approval_timeout_seconds"
         case timeoutBehavior = "timeout_behavior"
+        case approvalPresentation = "approval_presentation"
     }
     
     init(
@@ -277,7 +284,8 @@ struct UpdateApprovalSettingsRequest: Codable {
         blockDangerousPatterns: Bool? = nil,
         safeExecutionMode: Bool? = nil,
         approvalTimeoutSeconds: Int? = nil,
-        timeoutBehavior: String? = nil
+        timeoutBehavior: String? = nil,
+        approvalPresentation: String? = nil
     ) {
         self.approvalMode = approvalMode
         self.showFullCommandInPrompt = showFullCommandInPrompt
@@ -288,6 +296,7 @@ struct UpdateApprovalSettingsRequest: Codable {
         self.safeExecutionMode = safeExecutionMode
         self.approvalTimeoutSeconds = approvalTimeoutSeconds
         self.timeoutBehavior = timeoutBehavior
+        self.approvalPresentation = approvalPresentation
     }
 }
 

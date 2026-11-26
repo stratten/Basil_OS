@@ -115,6 +115,12 @@ pkill -f "\.build/debug/BasilClient\.app/Contents/MacOS/BasilClient" 2>/dev/null
 cleanup() {
     echo "🧹 Cleaning up processes..."
 
+    # Stop following the backend log, if it is being followed (it is not yet when this runs at start-up).
+    if [ -n "${LOG_TAIL_PID:-}" ]; then
+        kill "$LOG_TAIL_PID" 2>/dev/null || true
+        LOG_TAIL_PID=""
+    fi
+
     # Kill backend if running
     if [ -f ../.backend.pid ]; then
         local pid=$(cat ../.backend.pid)
@@ -266,17 +272,18 @@ if type -P poetry &> /dev/null; then
     echo "📦 Found Poetry at: $POETRY_PATH"
 fi
 
-CLEAN_PATH="$FFMPEG_LGPL_PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
-if [ -n "$POETRY_PATH" ]; then
-    CLEAN_PATH="$POETRY_PATH:$CLEAN_PATH"
-fi
+# The backend is started, stopped and restarted by scripts/dev-backend.sh, the same script the development build of the Mac app runs when its backend monitor restarts a backend that has stopped answering, so a restart in development behaves like the restart a full build does. The script sends the backend's output to the log file only, so it is shown here by following that log.
+DEV_BACKEND_SCRIPT="$REPO_ROOT/scripts/dev-backend.sh"
+touch "$LOG_FILE"
+tail -n 0 -F "$LOG_FILE" &
+LOG_TAIL_PID=$!
 
 dev_log backend "Spawning initial uvicorn (port=$PORT, reason=initial_start)"
-PYTHONUNBUFFERED=1 QT_MAC_DISABLE_MENUBAR=1 NSApplicationActivationPolicy=1 PYTHONPATH="$(pwd)/src:$(pwd)" BASIL_ROTATE_BACKEND_CREDENTIALS=1 BASIL_CREDENTIAL_HOST=client \
-  PATH="$CLEAN_PATH" poetry run python -m uvicorn api.main:app --host 127.0.0.1 --port $PORT --log-level debug --use-colors 2>&1 | tee -a "$LOG_FILE" &
-
-INITIAL_BACKEND_PID=$!
-echo $INITIAL_BACKEND_PID > ../.backend.pid
+if ! "$DEV_BACKEND_SCRIPT" start "$PORT"; then
+    echo "❌ Error: scripts/dev-backend.sh could not start the backend"
+    exit 1
+fi
+INITIAL_BACKEND_PID="$(cat ../.backend.pid)"
 dev_log backend "Recorded initial backend PID=$INITIAL_BACKEND_PID"
 
 # Write port to a file for the Swift client
@@ -286,7 +293,8 @@ cd - > /dev/null
 
 # Generate DEV VARIANT icons before building the Swift app
 echo "🎨 Generating DEV VARIANT icons with circular runtime Dock icon support..."
-if ! "$PYTHON_CMD" "$REPO_ROOT/scripts/generate_icons.py" --variant=dev; then
+# Run through Poetry, like the backend, so the script gets the dependencies pyproject.toml declares (Pillow) instead of whatever the first python3 on PATH happens to have installed.
+if ! (cd "$REPO_ROOT" && poetry run python scripts/generate_icons.py --variant=dev); then
     echo "❌ Error: Failed to generate DEV VARIANT icons. Please check scripts/generate_icons.py"
     exit 1
 fi
@@ -864,11 +872,12 @@ spawn_replacement_backend() {
     fi
     REPLACEMENT_SPAWNS=$((REPLACEMENT_SPAWNS + 1))
     dev_log backend "Spawning replacement uvicorn #$REPLACEMENT_SPAWNS (port=$PORT, reason=$reason)"
-    cd "$BACKEND_DIR"
-    PYTHONUNBUFFERED=1 QT_MAC_DISABLE_MENUBAR=1 NSApplicationActivationPolicy=1 PYTHONPATH="$(pwd)/src:$(pwd)" BASIL_CREDENTIAL_HOST=client PATH="$CLEAN_PATH" poetry run python -m uvicorn api.main:app --host 127.0.0.1 --port $PORT --log-level debug 2>&1 | tee -a "$LOG_FILE" &
-    local new_pid=$!
-    echo $new_pid > ../.backend.pid
-    cd - > /dev/null
+    if ! "$DEV_BACKEND_SCRIPT" start "$PORT"; then
+        dev_log backend "scripts/dev-backend.sh could not start a replacement backend (reason=$reason)"
+        return 1
+    fi
+    local new_pid
+    new_pid="$(cat "$REPO_ROOT/.backend.pid")"
     dev_log backend "Recorded replacement backend PID=$new_pid (reason=$reason)"
     return 0
 }
@@ -928,6 +937,10 @@ launch_client() {
 
     echo "🔒 Running development build with proper entitlements"
     echo "📝 Passing --no-backend-startup flag to prevent duplicate backend"
+    # The app does not start this backend, but it watches it and, like a full build, restarts it when it stops answering. The restart runs this script. Only the direct launch below passes the variable on; open(1) does not, so the fallback has no monitor.
+    export BASIL_DEV_BACKEND_SCRIPT="$DEV_BACKEND_SCRIPT"
+    # Ctrl+C stops the backend but leaves the app running, and the app must not then restart a backend that nothing tracks. It restarts one only while this process is alive.
+    export BASIL_DEV_SUPERVISOR_PID="$$"
 
     if [ -f "$APP_DIR/Contents/MacOS/BasilClient" ]; then
         echo "🔧 Launching executable directly for better permission handling..."
@@ -992,6 +1005,12 @@ fi
 # intentionally absent post Huey-removal.
 cleanup() {
     dev_log cleanup "Performing thorough cleanup (BACKEND_STARTED=$BACKEND_STARTED)"
+
+    # Stop following the backend log. The backend itself is not a child of this script, so the kill below targets it by pid and by name.
+    if [ -n "${LOG_TAIL_PID:-}" ]; then
+        kill "$LOG_TAIL_PID" 2>/dev/null || true
+        LOG_TAIL_PID=""
+    fi
 
     if [ "$PRESERVE_BACKEND_ON_EXIT" = true ]; then
         dev_log cleanup "Preserving backend after exhausted BasilClient crash restart budget"

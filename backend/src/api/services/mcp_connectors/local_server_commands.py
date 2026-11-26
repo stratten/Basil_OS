@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
+from api.core.runtime import safe_spawn
+
 MAX_OUTPUT_CHARS = 4000
 DEFAULT_TIMEOUT_SECONDS = 1800.0
 CHECK_TIMEOUT_SECONDS = 60.0
@@ -92,7 +94,7 @@ async def run_command(
     if program is None:
         return CommandResult(127, f"{argv[0]} was not found on this Mac.")
     try:
-        process = await asyncio.create_subprocess_exec(
+        process = await safe_spawn.create_subprocess_exec(
             program,
             *argv[1:],
             cwd=None if cwd is None else str(cwd),

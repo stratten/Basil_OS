@@ -72,12 +72,12 @@ describe('AgentRunRail', () => {
   it('caps the entrance stagger so the last chip of a long run arrives with the first few', () => {
     const many: AgentRunOverviewPresentation = {
       ...overview,
-      // Each step carries a document, which keeps it from folding into a count, so all 53 stay as chips.
+      // A failed step is one a reader scans for, which keeps it from folding into a count, so all 53 stay as chips.
       stages: Array.from({ length: 53 }, (_, index) => ({
         id: `overview:phase-${index}`,
         kind: 'phase' as const,
         label: `Step ${index + 1}`,
-        state: 'completed' as const,
+        state: 'failed' as const,
         startedAt: '2026-08-10T12:00:00Z',
         artifactCount: 1,
       })),
@@ -486,6 +486,109 @@ describe('AgentRunRail', () => {
     expect(markup.lastIndexOf('agent-run-rail-turn ')).toBeLessThan(markup.indexOf('agent-run-rail-turn-expanded'));
   });
 
+  describe('a long conversation', () => {
+    const manyRuns = (count: number): AgentTaskRunFocusSummary[] => Array.from({ length: count }, (_, index) => ({
+      ...railRuns[0],
+      id: `turn-${index + 1}`,
+      kind: 'follow_up' as const,
+      ordinal: index + 1,
+      displayNumber: String(index + 1),
+      label: `Follow-up ${index + 1}`,
+    }));
+
+    function mount(runs: AgentTaskRunFocusSummary[], props: { runId?: string; locationRunId?: string } = {}) {
+      const container = document.createElement('div');
+      const root = createRoot(container);
+      act(() => {
+        root.render(<AgentRunRail overview={overview} onExpand={() => {}} runs={runs} onNavigateRun={() => {}} runId={props.runId} locationRunId={props.locationRunId ?? 'none'} />);
+      });
+      const turnButtons = () => Array.from(container.querySelectorAll<HTMLElement>('nav.agent-run-rail-turns > button.agent-run-rail-turn'));
+      const foldChip = () => container.querySelector<HTMLButtonElement>('.agent-run-rail-turn--fold');
+      return { container, root, turnButtons, foldChip };
+    }
+
+    it('folds all but the latest three turns into one count that opens them', () => {
+      const { root, turnButtons, foldChip } = mount(manyRuns(111));
+
+      try {
+        expect(foldChip()?.textContent).toBe('108');
+        expect(foldChip()?.getAttribute('aria-label')).toBe('Show 108 earlier turns');
+        expect(foldChip()?.getAttribute('aria-expanded')).toBe('false');
+        expect(turnButtons().filter(node => !node.classList.contains('agent-run-rail-turn--fold')).map(node => node.textContent)).toEqual(['109', '110', '111']);
+
+        act(() => { foldChip()?.click(); });
+        expect(foldChip()?.getAttribute('aria-label')).toBe('Fold 108 earlier turns');
+        expect(foldChip()?.getAttribute('aria-expanded')).toBe('true');
+        expect(turnButtons().filter(node => !node.classList.contains('agent-run-rail-turn--fold'))).toHaveLength(111);
+
+        act(() => { foldChip()?.click(); });
+        expect(turnButtons().filter(node => !node.classList.contains('agent-run-rail-turn--fold'))).toHaveLength(3);
+      } finally {
+        act(() => root.unmount());
+      }
+    });
+
+    it('keeps the turn the reader is on, and the turn showing its steps, as badges among the folds', () => {
+      const { container, root, foldChip } = mount(manyRuns(40), { runId: 'turn-10', locationRunId: 'turn-20' });
+
+      try {
+        const labels = Array.from(container.querySelectorAll('nav.agent-run-rail-turns > *')).map(node => node.className.includes('agent-run-rail-turn--fold')
+          ? `fold:${node.textContent}`
+          : node.className.includes('agent-run-rail-turn-expanded') ? 'expanded' : node.textContent);
+        expect(labels).toEqual(['fold:9', 'expanded', 'fold:9', '20', 'fold:17', '38', '39', '40']);
+        expect(foldChip()).not.toBeNull();
+      } finally {
+        act(() => root.unmount());
+      }
+    });
+
+    it('lets the earlier turns fade in when the fold opens, and marks every turn for the list animation', () => {
+      const animate = vi.fn((_frames: unknown, _options: unknown) => ({ onfinish: null, oncancel: null }));
+      Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, writable: true, value: animate });
+      Object.defineProperty(HTMLElement.prototype, 'getAnimations', { configurable: true, writable: true, value: () => [] });
+      const { container, root, foldChip } = mount(manyRuns(9));
+
+      try {
+        const keyed = () => Array.from(container.querySelectorAll('nav.agent-run-rail-turns > [data-flip-key]')).map(node => node.getAttribute('data-flip-key'));
+        // The chip, the latest three turns, and the expanded turn that closes the list.
+        expect(keyed()).toHaveLength(5);
+        expect(animate).not.toHaveBeenCalled();
+
+        act(() => { foldChip()?.click(); });
+        expect(keyed()).toHaveLength(11);
+        const firstEarlierFade = animate.mock.calls.filter(([frames]) => JSON.stringify(frames).includes('translateY(6px)'));
+        expect(firstEarlierFade).toHaveLength(6);
+      } finally {
+        act(() => root.unmount());
+        delete (HTMLElement.prototype as unknown as Record<string, unknown>).animate;
+        delete (HTMLElement.prototype as unknown as Record<string, unknown>).getAnimations;
+      }
+    });
+
+    it('draws no fold chip when there are only a few turns', () => {
+      const { root, foldChip, turnButtons } = mount(manyRuns(5));
+
+      try {
+        expect(foldChip()).toBeNull();
+        expect(turnButtons()).toHaveLength(5);
+      } finally {
+        act(() => root.unmount());
+      }
+    });
+
+    it('colors the fold chip by the worst outcome it covers', () => {
+      const runs = manyRuns(20);
+      runs[4] = { ...runs[4], taskStatus: 'failed' };
+      const { root, foldChip } = mount(runs);
+
+      try {
+        expect(foldChip()?.className).toContain('is-failed');
+      } finally {
+        act(() => root.unmount());
+      }
+    });
+  });
+
   it('omits turn dots for a single run or without a navigation handler', () => {
     const single = renderToStaticMarkup(
       <AgentRunRail overview={overview} onExpand={() => {}} runs={[railRuns[0]]} locationRunId="root" onNavigateRun={() => {}} />,
@@ -520,7 +623,8 @@ describe('AgentRunRail checklist pill', () => {
     });
 
     const rail = container.querySelector('aside.agent-run-rail')!;
-    expect(Array.from(rail.children).map(child => child.className.split(' ')[0])).toEqual(['agent-run-rail-checklist', 'agent-run-rail-turns']);
+    expect(Array.from(rail.children).map(child => child.className.split(' ').find(name => name.startsWith('agent-run-rail-')))).toEqual(['agent-run-rail-checklist-region', 'agent-run-rail-turns']);
+    expect(rail.firstElementChild!.querySelector(':scope > .basil-collapsible-region__content > .agent-run-rail-checklist')).not.toBeNull();
     expect(rail.querySelector('.agent-run-rail-checklist-pill')!.textContent).toBe('1/2');
     unmount();
   });
@@ -531,7 +635,8 @@ describe('AgentRunRail checklist pill', () => {
     const { container, unmount } = await mount({ checklistRootId: 'root-1' });
 
     const rail = container.querySelector('aside.agent-run-rail')!;
-    expect(rail.firstElementChild!.className).toBe('agent-run-rail-checklist');
+    expect(rail.firstElementChild!.classList.contains('agent-run-rail-checklist-region')).toBe(true);
+    expect(rail.firstElementChild!.querySelector('.agent-run-rail-checklist')).not.toBeNull();
     expect(container.querySelector('.agent-run-rail-toggle')).not.toBeNull();
     unmount();
   });
@@ -580,6 +685,17 @@ describe('AgentRunRail fold', () => {
     expect(markup).toContain('>12</span>');
     expect(markup).toContain('data-tooltip="12 steps, all completed: 12 processing steps and 0 exchanges with you. Select the rail to see every step."');
     expect(markup).toContain('aria-label="Expand active run overview, 12 phases, 0 documents"');
+  });
+
+  it('folds the oldest steps of a long run that keeps producing documents, so the rail stays short and follows the newest step', () => {
+    const documentStage = (index: number, state: Stage['state'] = 'completed'): Stage => ({ ...phaseStage(index, state), artifactCount: 1 });
+    const markup = renderToStaticMarkup(<AgentRunRail overview={overviewOf([...Array.from({ length: 39 }, (_, index) => documentStage(index)), documentStage(39, 'active')])} onExpand={() => {}} />);
+
+    const chipCount = (markup.match(/class="agent-run-rail-flow-stage /g) || []).length;
+    expect(chipCount).toBeLessThanOrEqual(12);
+    expect(markup).toContain('agent-run-rail-flow-stage--fold');
+    expect(markup).toContain('data-tooltip="29 steps with 29 documents, all completed: 29 processing steps and 0 exchanges with you. Select the rail to see every step."');
+    expect(markup).toContain('is-active');
   });
 
   it('shows a step that has just finished as its own chip, then folds it into the count and ticks the number', () => {

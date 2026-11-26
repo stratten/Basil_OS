@@ -4,7 +4,10 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import { ThinkingSegments, useReasoningFollowState } from '../result/ThinkingSections';
 import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/display/dateDisplay';
 import AttachedFilesDisplay from '../scheduled/AttachedFilesDisplay';
+import { formatCheckpointAnswerForDisplay } from '../checkpoint/checkpointAnswer';
 import ApprovalRequestDetails from './ApprovalRequestDetails';
+import { parseDecisionsMessage } from './decisionsMessage';
+import SubmittedDecisions from './SubmittedDecisions';
 import ResponseCountdown from './ResponseCountdown';
 import {
   interactionAskerLabel,
@@ -101,14 +104,38 @@ export function InteractionExchange({ interaction }: { interaction: UserInteract
     [interaction.respondedAt, dateDisplayStyle],
   );
   const tone = responseTone(interaction);
-  const responseText = visibleInteractionResponse(interaction);
+  const recordedResponse = visibleInteractionResponse(interaction);
+  // A question's answer is recorded in the compact `Selected:` / `Other:` format the agent reads; the transcript lays it out one selection per line.
+  const responseText = recordedResponse && interaction.kind === 'clarification'
+    ? formatCheckpointAnswerForDisplay(recordedResponse)
+    : recordedResponse;
   const countdown = interactionTranscriptCountdown(interaction);
+  // A note that carries the user's checklist decisions is laid out as the decisions it holds, not as the text Basil reads.
+  const sentDecisions = interaction.kind === 'guidance' ? parseDecisionsMessage(interaction.prompt) : null;
 
   // While a pause is waiting, the run-control composer at the bottom is the only surface, so the transcript does not repeat it.
   if (interaction.kind === 'pause' && interaction.status === 'waiting') return null;
 
   const askerSpeaker = interactionAskerSpeaker(interaction);
   const responseSpeaker = interactionResponseSpeaker(interaction);
+
+  // A command Basil's settings approved had no answer from the reader, so it is one turn: the command, then why it needed no answer. A run can approve many of them, and a second bubble for each would bury the exchanges that were the reader's.
+  if (interaction.automatic) {
+    return (
+      <section
+        className="interaction-exchange is-approved is-automatic"
+        data-interaction-entry-id={interaction.entryId}
+        aria-label={`${interactionAskerLabel(interaction)}. ${interactionResponseLabel(interaction)}`}
+      >
+        <InteractionTurn speaker={askerSpeaker} tone="neutral" label={interactionAskerLabel(interaction)} time={askedTime}>
+          <ApprovalRequestDetails interaction={interaction} />
+          <div className="interaction-exchange-response-text interaction-exchange-automatic-reason">
+            {recordedResponse ? `${interactionResponseLabel(interaction)}: ${recordedResponse}` : interactionResponseLabel(interaction)}
+          </div>
+        </InteractionTurn>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -121,6 +148,8 @@ export function InteractionExchange({ interaction }: { interaction: UserInteract
           <ApprovalRequestDetails interaction={interaction} />
         ) : isApprovalLikeInteraction(interaction) ? (
           <pre className="interaction-exchange-command">{interaction.prompt}</pre>
+        ) : sentDecisions ? (
+          <SubmittedDecisions decisions={sentDecisions} />
         ) : (
           <div className="interaction-exchange-prompt">
             <NoteWithReferences text={interaction.prompt}>
@@ -199,7 +228,8 @@ export function ReasoningWithInteractions({
     () => splitReasoningAroundInteractions(segments, interactions),
     [segments, interactions],
   );
-  const follow = useReasoningFollowState();
+  // A run in progress starts with its latest reasoning showing, since that is the clearest sign of progress; a run that has already finished starts folded.
+  const follow = useReasoningFollowState((isRunActive ?? isLive) && !runComplete);
   const { setOpen: setFollowOpen } = follow;
   useEffect(() => {
     if (runComplete) setFollowOpen(false);

@@ -377,6 +377,32 @@ def register_optional_tools(
     else:
         factory.logger.info("   ⏭️ Skipped start_separate_agent_task for constrained child AgentTask")
 
+    # Add find_agent_tasks and manage_agent_tasks: lets a task find, stop, archive and delete other Agent Tasks (deleting
+    # asks the user first). A constrained child AgentTask must not reach beyond its own work, so the gate is the same.
+    if should_register_delegated_agent(factory):
+        try:
+            from ....tools.internal_basil_tools.agent_task_management_tool import (
+                create_agent_task_management_tools,
+            )
+
+            for management_tool, management_key in zip(
+                create_agent_task_management_tools(
+                    agent_task_id=getattr(factory, "current_agent_task_id", None),
+                    root_task_id=getattr(factory, "current_root_task_id", None),
+                    submission_service=getattr(factory, "agent_task_submission_service", None),
+                ),
+                ("agent_tasks.find", "agent_tasks.manage"),
+            ):
+                tools.append(management_tool)
+                tool_map[management_key] = management_tool
+            factory.logger.info("   ✅ Added find_agent_tasks and manage_agent_tasks tools")
+        except Exception as e:
+            err = f"Failed to add agent task management tools: {e}"
+            optional_warnings.append(err)
+            factory.logger.warning(f"   ⚠️ {err}")
+    else:
+        factory.logger.info("   ⏭️ Skipped agent task management tools for constrained child AgentTask")
+
     # Add external_catalog tool: single agent surface for all remote MCP
     # connectors the user has registered (Linear, GitHub, etc.). Discovers
     # connections + tools at runtime so adding a connection requires no

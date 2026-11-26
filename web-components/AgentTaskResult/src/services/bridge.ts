@@ -44,6 +44,8 @@ declare global {
       onDateStyleChanged: (style: string) => void;
       onDetachedRootsChanged: (rootTaskIds: string[]) => void;
       onFilesPicked: (paths: string[]) => void;
+      /** Native could not save the images pasted into a text box; the message is shown beside the box. */
+      onPastedImagesFailed: (message: string) => void;
       /** Native mirrors the files dropped while a follow-up is being recorded; the full current list each time. */
       onFollowUpCaptureReferencesChanged: (paths: string[]) => void;
       requestFollowUpCapture: () => void;
@@ -111,6 +113,7 @@ let themeCallback: ((theme: ThemeConfig, fonts: FontConfig) => void) | null = nu
 let dateStyleCallback: ((style: string) => void) | null = null;
 let detachedRootsCallback: ((rootTaskIds: string[]) => void) | null = null;
 let filesPickedCallback: ((paths: string[]) => void) | null = null;
+let pastedImagesFailedCallback: ((message: string) => void) | null = null;
 let requestFollowUpCallback: (() => void) | null = null;
 let expandChromeForTaskCompletionCallback: (() => void) | null = null;
 let registerNewAgentCallback: ((data: RegisterNewAgentMessage) => void) | null = null;
@@ -244,6 +247,14 @@ export function registerFilesPickedHandler(cb: (paths: string[]) => void): () =>
   };
 }
 
+/** Same single-owner rule as the files-picked slot: only the surface on screen may hold it. */
+export function registerPastedImagesFailedHandler(cb: (message: string) => void): () => void {
+  pastedImagesFailedCallback = cb;
+  return () => {
+    if (pastedImagesFailedCallback === cb) pastedImagesFailedCallback = null;
+  };
+}
+
 export function registerRequestFollowUpHandler(cb: () => void) {
   requestFollowUpCallback = cb;
 }
@@ -358,6 +369,7 @@ window.basilAgentTask = {
     }
   },
   onFilesPicked: (paths: string[]) => filesPickedCallback?.(paths),
+  onPastedImagesFailed: (message: string) => pastedImagesFailedCallback?.(message),
   onFollowUpCaptureReferencesChanged: (paths: string[]) => publishFollowUpCaptureReferences(paths),
   requestFollowUpCapture: () => requestFollowUpCallback?.(),
   onExpandChromeForTaskCompletion: () => {
@@ -683,6 +695,11 @@ export function openAgentTaskOrigin(originType: string, originId: string) {
 
 export function pickFiles() {
   postToSwift({ type: 'pickFiles' });
+}
+
+/** Asks native to save images pasted into a text box as files. They come back as attachments through the files-picked channel. */
+export function savePastedImages(dataUrls: string[]) {
+  postToSwift({ type: 'savePastedImages', dataUrls });
 }
 
 /** The source label Swift records with a problem report started from a failed run card. */

@@ -11,6 +11,7 @@ from api.services.agent_follow_ups.follow_up_scheduler import GAP_CONTINUATION_R
 
 logger = logging.getLogger(__name__)
 
+# Per stretch of work with no new request from the user: a turn from the user starts the count again.
 MAX_GAP_CONTINUATIONS_PER_CHAIN = 1
 _ACTIVE_STATUSES = frozenset({"scheduled", "dispatching"})
 
@@ -31,7 +32,7 @@ async def schedule_gap_continuation(
 ) -> Optional[Dict[str, Any]]:
     """Create the due-now follow-up row for a closable gap and return it; ``None`` when nothing was scheduled.
 
-    Nothing is scheduled when the chain already has an active follow-up, when the chain already used its automatic continuations, or when the repository refuses or fails.
+    Nothing is scheduled when the chain already has an active follow-up, when the chain already used its automatic continuation since the user's last turn, or when the repository refuses or fails.
     The scheduler dispatches the row on its next poll, on the chain's own model, and cancels it if the user continued the conversation first."""
     root_id = root_task_id or source_agent_task_id
     source_id = source_agent_task_id or root_task_id
@@ -47,8 +48,7 @@ async def schedule_gap_continuation(
         existing = await repository.list_for_root(str(root_id))
         if any(row.get("status") in _ACTIVE_STATUSES for row in existing):
             return None
-        automatic = [row for row in existing if row.get("reason") == GAP_CONTINUATION_REASON]
-        if len(automatic) >= MAX_GAP_CONTINUATIONS_PER_CHAIN:
+        if await repository.count_since_last_user_turn(str(root_id), reason=GAP_CONTINUATION_REASON) >= MAX_GAP_CONTINUATIONS_PER_CHAIN:
             return None
         now = (now_fn or (lambda: datetime.now(timezone.utc)))()
         created = await repository.create_follow_up(

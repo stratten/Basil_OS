@@ -14,6 +14,17 @@
   background: color-mix(in srgb, var(--text-tertiary) 15%, transparent);
 }
 
+/* A reasoning card's header is only as wide as its clock, label, and arrow, with room around them. The reasoning text opens full width beneath it, so a header stretched across the whole column only adds visual noise. The gap keeps the arrow off the label now that the row no longer has spare width to push them apart. */
+.thinking-pill > .execution-steps-header,
+.thinking-history-group > .execution-steps-header,
+.thinking-section > .execution-steps-header {
+  width: fit-content;
+  max-width: 100%;
+  gap: var(--padding-m);
+  padding-right: var(--padding-m);
+  padding-left: var(--padding-m);
+}
+
 .execution-live-beacon {
   position: relative;
   display: inline-block;
@@ -782,6 +793,38 @@
   font-size: var(--font-size-status-small);
 }
 
+/* Check now and Stop checking sit together at the right of the notice. */
+.follow-up-waiting-notice__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--padding-xs);
+}
+
+/* Check now is the forward action, so it is solid; Stop checking beside it stays outlined. */
+.follow-up-waiting-notice__check {
+  flex: 0 0 auto;
+  padding: 3px var(--padding-s);
+  border: 1px solid var(--primary);
+  border-radius: var(--corner-radius-small);
+  background: var(--primary);
+  color: var(--background-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  cursor: pointer;
+}
+
+.follow-up-waiting-notice__check:hover:not(:disabled),
+.follow-up-waiting-notice__check:focus-visible {
+  background: var(--background-primary);
+  color: var(--primary);
+}
+
+.follow-up-waiting-notice__check:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
 .follow-up-waiting-notice__stop {
   flex: 0 0 auto;
   padding: 3px var(--padding-s);
@@ -803,4 +846,12 @@
 .follow-up-waiting-notice__stop:disabled {
   cursor: default;
   opacity: 0.7;
+}
+
+/* What the next scheduled check says, and why it could not be started or stopped. */
+.follow-up-waiting-notice__title,
+.follow-up-waiting-notice__detail,
+.follow-up-waiting-notice__error {
+  -webkit-user-select: text;
+  user-select: text;
 }

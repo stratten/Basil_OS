@@ -10,6 +10,7 @@ import analysisQuestions from '../assets/native-symbols/analysis-questions.png';
 import analysisSentiment from '../assets/native-symbols/analysis-sentiment.png';
 import analysisSuggestedActions from '../assets/native-symbols/analysis-suggested-actions.png';
 import analysisSummary from '../assets/native-symbols/analysis-summary.png';
+import assistantPencil from '../assets/native-symbols/assistant-pencil.png';
 import assistantRefine from '../assets/native-symbols/assistant-refine.png';
 import conversationNew from '../assets/native-symbols/conversation-new.png';
 import conversationSidebar from '../assets/native-symbols/conversation-sidebar.png';
@@ -48,7 +49,8 @@ export type NativeSymbolName =
   | 'openExternal'
   | 'send'
   | 'play'
-  | 'retry';
+  | 'retry'
+  | 'edit';
 
 const symbolSources: Record<NativeSymbolName, string> = {
   conversationNew,
@@ -76,6 +78,7 @@ const symbolSources: Record<NativeSymbolName, string> = {
   send: localPreviewSend,
   play: localPreviewPlay,
   retry: assistantRefine,
+  edit: assistantPencil,
 };
 
 const symbolSizes: Record<NativeSymbolName, number> = {
@@ -104,6 +107,7 @@ const symbolSizes: Record<NativeSymbolName, number> = {
   send: 14,
   play: 14,
   retry: 12,
+  edit: 14,
 };
 
 export default function NativeSymbolIcon({

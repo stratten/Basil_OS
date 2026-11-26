@@ -10,6 +10,7 @@ from typing import Optional, Dict, List, Any
 from dataclasses import dataclass, asdict
 
 from . import meeting_recording_registry
+from api.core.logging.chatter import chatter_logger
 from api.core.utc_time import utc_now_naive_iso_z
 
 logger = logging.getLogger(__name__)
@@ -355,10 +356,16 @@ class MeetingRecorder:
                 self._raw_audio_handle.flush()
                 self._frames_since_flush = 0
             
-            # Log every 10 seconds of audio
+            # Progress line once per minute of audio. The earlier `int(duration) % 10` guard stayed true for every chunk inside the tenth second, so it logged many times per tenth second.
             duration = self.frames_written / self.sample_rate
-            if int(duration) % 10 == 0 and int(duration) > 0:
-                logger.debug(f"Recorded {duration:.1f}s of audio for meeting {self.meeting_id}")
+            whole_seconds = int(duration)
+            if (
+                whole_seconds > 0
+                and whole_seconds % 60 == 0
+                and whole_seconds != getattr(self, "_last_progress_log_second", -1)
+            ):
+                self._last_progress_log_second = whole_seconds
+                chatter_logger.debug(f"Recorded {duration:.1f}s of audio for meeting {self.meeting_id}")
                 
         except Exception as e:
             logger.error(f"Failed to write audio chunk: {e}", exc_info=True)

@@ -17,6 +17,7 @@ import {
   unwrapCodeBlock,
   wrapSelectionInCodeBlock,
 } from './richTextCodeBlock';
+import { applyListShortcut, listShortcutBeforeCaret } from './richTextListShortcut';
 
 export interface RichTextComposerProps {
   editorRef: RefObject<HTMLDivElement>;
@@ -70,6 +71,48 @@ function computeActiveFormats(editorRef: RefObject<HTMLDivElement>): Record<Form
   };
 }
 
+type FormatShortcutAction =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'inlineCode'
+  | 'codeBlock'
+  | 'bulletList'
+  | 'numberedList'
+  | 'clearFormatting';
+
+// One shortcut for each button in the formatting bar, using the keys other editors share. They are shown in the button tooltips.
+const FORMAT_SHORTCUT_LABELS: Record<FormatShortcutAction, string> = {
+  bold: '⌘B',
+  italic: '⌘I',
+  underline: '⌘U',
+  inlineCode: '⌘E',
+  codeBlock: '⌘⌥C',
+  bulletList: '⌘⇧8',
+  numberedList: '⌘⇧7',
+  clearFormatting: '⌘\\',
+};
+
+// Letters follow the typed character so other keyboard layouts keep their usual shortcuts; the symbol keys follow the physical key, since Option and Shift change what they type. Control is never used: on a Mac it moves the caret.
+function formatShortcutAction(event: KeyboardEvent<HTMLDivElement>): FormatShortcutAction | null {
+  if (!event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return null;
+  if (!event.altKey && !event.shiftKey) {
+    switch (event.key.toLowerCase()) {
+      case 'b': return 'bold';
+      case 'i': return 'italic';
+      case 'u': return 'underline';
+      case 'e': return 'inlineCode';
+      default: return event.code === 'Backslash' ? 'clearFormatting' : null;
+    }
+  }
+  if (event.altKey && !event.shiftKey) return event.code === 'KeyC' ? 'codeBlock' : null;
+  if (event.shiftKey && !event.altKey) {
+    if (event.code === 'Digit8') return 'bulletList';
+    if (event.code === 'Digit7') return 'numberedList';
+  }
+  return null;
+}
+
 const FORMAT_COMMAND_TAGS: Partial<Record<string, string[]>> = {
   bold: ['B', 'STRONG'],
   italic: ['I', 'EM'],
@@ -116,12 +159,14 @@ function ToolbarButton({
   disabled,
   onClick,
   title,
+  shortcut,
   active = false,
   children,
 }: {
   disabled: boolean;
   onClick: () => void;
   title: string;
+  shortcut?: string;
   active?: boolean;
   children: ReactNode;
 }) {
@@ -129,7 +174,7 @@ function ToolbarButton({
     <button
       type="button"
       className={`rich-text-composer-toolbar-button${active ? ' is-active' : ''}`}
-      title={title}
+      title={shortcut ? `${title} (${shortcut})` : title}
       aria-label={title}
       disabled={disabled}
       onMouseDown={(event) => event.preventDefault()}
@@ -286,6 +331,15 @@ export default function RichTextComposer({
     return current ? applyCodeBlockKey(event.key, current.pre, current.range) : false;
   }
 
+  // Typing "*", "-" or "1." at the start of a line and pressing Space starts a bullet or numbered list, as in a Markdown editor.
+  function handleListShortcutKey(event: KeyboardEvent<HTMLDivElement>): boolean {
+    if (event.key !== ' ' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return false;
+    const editor = editorRef.current;
+    const range = editor ? editorSelectionRange(editor) : null;
+    const match = editor && range ? listShortcutBeforeCaret(editor, range) : null;
+    return match ? applyListShortcut(match) : false;
+  }
+
   function clearFormatting(): void {
     focusEditor();
     const current = caretCodeBlock();
@@ -322,6 +376,20 @@ export default function RichTextComposer({
     onHtmlChange?.(editorRef.current?.innerHTML ?? '');
   }
 
+  // Each shortcut does exactly what its toolbar button does.
+  function runFormatShortcut(action: FormatShortcutAction): void {
+    switch (action) {
+      case 'bold': executeCommand('bold'); break;
+      case 'italic': executeCommand('italic'); break;
+      case 'underline': executeCommand('underline'); break;
+      case 'inlineCode': toggleInlineCode(); break;
+      case 'codeBlock': toggleCodeBlock(); break;
+      case 'bulletList': executeCommand('insertUnorderedList'); break;
+      case 'numberedList': executeCommand('insertOrderedList'); break;
+      case 'clearFormatting': clearFormatting(); break;
+    }
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
@@ -330,7 +398,13 @@ export default function RichTextComposer({
       if (!submitDisabled) onSubmit();
       return;
     }
-    if (handleCodeBlockKey(event)) {
+    const shortcut = formatShortcutAction(event);
+    if (shortcut) {
+      event.preventDefault();
+      runFormatShortcut(shortcut);
+      return;
+    }
+    if (handleCodeBlockKey(event) || handleListShortcutKey(event)) {
       event.preventDefault();
       notifyEditorChanged();
     }
@@ -366,23 +440,23 @@ export default function RichTextComposer({
   return (
     <div className={composerClassName}>
       <div className="rich-text-composer-toolbar" aria-label="Formatting">
-        <ToolbarButton disabled={disabled} onClick={() => executeCommand('bold')} title="Bold" active={activeFormats.bold}>
+        <ToolbarButton disabled={disabled} onClick={() => executeCommand('bold')} title="Bold" shortcut={FORMAT_SHORTCUT_LABELS.bold} active={activeFormats.bold}>
           <strong>B</strong>
         </ToolbarButton>
-        <ToolbarButton disabled={disabled} onClick={() => executeCommand('italic')} title="Italic" active={activeFormats.italic}>
+        <ToolbarButton disabled={disabled} onClick={() => executeCommand('italic')} title="Italic" shortcut={FORMAT_SHORTCUT_LABELS.italic} active={activeFormats.italic}>
           <em>I</em>
         </ToolbarButton>
-        <ToolbarButton disabled={disabled} onClick={() => executeCommand('underline')} title="Underline" active={activeFormats.underline}>
+        <ToolbarButton disabled={disabled} onClick={() => executeCommand('underline')} title="Underline" shortcut={FORMAT_SHORTCUT_LABELS.underline} active={activeFormats.underline}>
           <u>U</u>
         </ToolbarButton>
         <div className="rich-text-composer-toolbar-divider" />
-        <ToolbarButton disabled={disabled} onClick={toggleInlineCode} title="Inline code">
+        <ToolbarButton disabled={disabled} onClick={toggleInlineCode} title="Inline code" shortcut={FORMAT_SHORTCUT_LABELS.inlineCode}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="4,4 1,8 4,12" />
             <polyline points="12,4 15,8 12,12" />
           </svg>
         </ToolbarButton>
-        <ToolbarButton disabled={disabled} onClick={toggleCodeBlock} title="Code block" active={inCodeBlock}>
+        <ToolbarButton disabled={disabled} onClick={toggleCodeBlock} title="Code block" shortcut={FORMAT_SHORTCUT_LABELS.codeBlock} active={inCodeBlock}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="1" y="1" width="14" height="14" rx="2" />
             <polyline points="5,5 3,8 5,11" />
@@ -390,7 +464,7 @@ export default function RichTextComposer({
           </svg>
         </ToolbarButton>
         <div className="rich-text-composer-toolbar-divider" />
-        <ToolbarButton disabled={disabled} onClick={() => executeCommand('insertUnorderedList')} title="Bullet list" active={activeFormats.insertUnorderedList}>
+        <ToolbarButton disabled={disabled} onClick={() => executeCommand('insertUnorderedList')} title="Bullet list" shortcut={FORMAT_SHORTCUT_LABELS.bulletList} active={activeFormats.insertUnorderedList}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <circle cx="2" cy="4" r="1.2" />
             <rect x="5" y="3" width="10" height="2" rx="0.5" />
@@ -400,7 +474,7 @@ export default function RichTextComposer({
             <rect x="5" y="11" width="10" height="2" rx="0.5" />
           </svg>
         </ToolbarButton>
-        <ToolbarButton disabled={disabled} onClick={() => executeCommand('insertOrderedList')} title="Numbered list" active={activeFormats.insertOrderedList}>
+        <ToolbarButton disabled={disabled} onClick={() => executeCommand('insertOrderedList')} title="Numbered list" shortcut={FORMAT_SHORTCUT_LABELS.numberedList} active={activeFormats.insertOrderedList}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <text x="0.5" y="5.5" fontSize="5" fontFamily="var(--font-family-medium)">1.</text>
             <rect x="5" y="3" width="10" height="2" rx="0.5" />
@@ -411,7 +485,7 @@ export default function RichTextComposer({
           </svg>
         </ToolbarButton>
         <div className="rich-text-composer-toolbar-divider" />
-        <ToolbarButton disabled={disabled} onClick={clearFormatting} title="Clear formatting">
+        <ToolbarButton disabled={disabled} onClick={clearFormatting} title="Clear formatting" shortcut={FORMAT_SHORTCUT_LABELS.clearFormatting}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m4 11.5 6.8-6.8 2.3 2.3-6.8 6.8H4v-2.3Z" />
             <path d="m9.8 5.7 1.5-1.5a1.2 1.2 0 0 1 1.7 0l.8.8a1.2 1.2 0 0 1 0 1.7l-1.5 1.5" />
@@ -429,7 +503,7 @@ export default function RichTextComposer({
         <div
           ref={editorRef}
           className={['rich-text-composer-editor', editorClassName].filter(Boolean).join(' ')}
-          style={resizedEditorHeight ? { height: `${resizedEditorHeight}px` } : undefined}
+          style={resizedEditorHeight ? { height: `${resizedEditorHeight}px`, maxHeight: '80vh' } : undefined}
           contentEditable={!disabled}
           suppressContentEditableWarning
           role="textbox"

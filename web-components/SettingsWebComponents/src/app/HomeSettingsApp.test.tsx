@@ -116,8 +116,8 @@ describe('HomeSettingsApp', () => {
 
   it('tucks each preset explanation into a closed expandable block under its button', () => {
     act(() => { window.basilHomeSettings!.onEvent({ type: 'init', protocolVersion: 1, fields: FIXTURE_FIELDS }) })
-    const blocks = Array.from(container.querySelectorAll<HTMLDetailsElement>('.home-settings-preset-details'))
-    expect(blocks.map((block) => block.open)).toEqual([false, false])
+    const blocks = Array.from(container.querySelectorAll<HTMLElement>('.home-settings-preset-details'))
+    expect(blocks.map((block) => block.querySelector('.basil-disclosure-section__summary')?.getAttribute('aria-expanded'))).toEqual(['false', 'false'])
     expect(blocks[0].textContent).toContain('Turns on Voice Listener, Activity Capture, Meeting/Call Detection, Proactive Suggestions, and their startup options.')
     expect(blocks[1].textContent).toContain('Keeps only hotkeys on and turns the rest off.')
     expect(blocks[0].previousElementSibling?.textContent?.trim()).toBe('Enable everything')

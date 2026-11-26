@@ -22,6 +22,8 @@ export function makeChecklistItem(overrides: Partial<ChecklistItem> = {}): Check
     created_at: '2026-11-03 09:00:00',
     updated_at: '2026-11-03 09:00:00',
     refs: [],
+    proposal: null,
+    decision: null,
     ...overrides,
   };
 }
@@ -35,6 +37,7 @@ export function countsFor(items: readonly ChecklistItem[]): ChecklistCounts {
     waiting_user: counted.filter(item => item.status === 'waiting_user').length,
     waiting_external: counted.filter(item => item.status === 'waiting_external').length,
     required_open: counted.filter(item => item.required && item.status !== 'done').length,
+    decisions_open: counted.filter(item => item.status !== 'done' && item.proposal && item.decision?.state !== 'submitted').length,
   };
 }
 

@@ -44,6 +44,8 @@ interface BuildHistoryItemsArgs {
   selectedId?: string | null;
   viewedAgentTaskId?: string | null;
   viewedRootId?: string | null;
+  // The finished task whose content is being fetched after a click, so its row can show that it is opening.
+  openingId?: string | null;
   selectAgent: (agentTaskId: string) => void;
   handleSelectHistoryId: (id: string) => void;
   requestDeleteId: (id: string) => void;
@@ -78,6 +80,7 @@ export function buildHistoryItems({
   selectedId,
   viewedAgentTaskId,
   viewedRootId,
+  openingId,
   selectAgent,
   handleSelectHistoryId,
   requestDeleteId,
@@ -171,6 +174,7 @@ export function buildHistoryItems({
           || (!!selectedId && getAgentRootTaskId(selectedId) === item.id)
           || item.id === viewedAgentTaskId
           || item.id === viewedRootId,
+        isOpening: item.id === openingId,
         onSelect: handleSelectHistoryId,
         onDetach: detachAgentTask,
         onRequestDelete: requestDeleteId,

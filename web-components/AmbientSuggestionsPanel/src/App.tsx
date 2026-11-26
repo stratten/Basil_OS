@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import type {
   AmbientRuntimeStatus,
   AmbientSuggestion,
@@ -552,10 +553,9 @@ export default function App() {
                 </div>
               </div>
               {suggestion.details ? (
-                <details className="ambient-details">
-                  <summary>Details</summary>
+                <DisclosureSection className="ambient-details" summary="Details">
                   <p>{plainMarkdownText(suggestion.details)}</p>
-                </details>
+                </DisclosureSection>
               ) : null}
             </article>
           ))

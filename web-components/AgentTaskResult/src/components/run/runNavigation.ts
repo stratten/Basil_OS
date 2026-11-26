@@ -82,8 +82,4 @@ export function resolveScrollLocationRunId(container: HTMLElement, currentRunId:
   return computeLocationRunId(container, currentRunId);
 }
 
-export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+export { prefersReducedMotion } from '@shared/motion/reducedMotion';

@@ -1,10 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatCheckpointAnswer,
+  formatCheckpointAnswerForDisplay,
   isValidNumericAnswer,
   orderSelectedValues,
   toggleCheckpointSelection,
 } from './checkpointAnswer';
+
+describe('formatCheckpointAnswerForDisplay', () => {
+  it('puts each of several selections on its own line under a heading', () => {
+    expect(formatCheckpointAnswerForDisplay('Selected: a; b; c')).toBe('Selected:\n• a\n• b\n• c');
+  });
+
+  it('starts typed text on its own line after a blank line, below every selection', () => {
+    expect(formatCheckpointAnswerForDisplay('Selected: a; b\nOther: Include last quarter too.')).toBe(
+      'Selected:\n• a\n• b\n\nOther: Include last quarter too.',
+    );
+  });
+
+  it('keeps a single selection on one line and still separates typed text', () => {
+    expect(formatCheckpointAnswerForDisplay('Selected: yes')).toBe('Selected: yes');
+    expect(formatCheckpointAnswerForDisplay('Selected: yes\nOther: Only to Mariam')).toBe('Selected: yes\n\nOther: Only to Mariam');
+  });
+
+  it('keeps multi-line typed text intact', () => {
+    expect(formatCheckpointAnswerForDisplay('Selected: a; b\nOther: first\nsecond')).toBe('Selected:\n• a\n• b\n\nOther: first\nsecond');
+  });
+
+  it('leaves a bare value, typed-only text, and unrelated text unchanged', () => {
+    expect(formatCheckpointAnswerForDisplay('a')).toBe('a');
+    expect(formatCheckpointAnswerForDisplay('Other: note')).toBe('Other: note');
+    expect(formatCheckpointAnswerForDisplay('')).toBe('');
+    expect(formatCheckpointAnswerForDisplay('The Selected: word later')).toBe('The Selected: word later');
+  });
+
+  it('reads back what formatCheckpointAnswer wrote', () => {
+    const recorded = formatCheckpointAnswer({ selectedValues: ['Porting guide', 'Environment template'], otherText: 'Keep it short', labeled: true });
+    expect(formatCheckpointAnswerForDisplay(recorded)).toBe('Selected:\n• Porting guide\n• Environment template\n\nOther: Keep it short');
+  });
+});
 
 describe('formatCheckpointAnswer', () => {
   it('returns a lone selection as the bare value', () => {

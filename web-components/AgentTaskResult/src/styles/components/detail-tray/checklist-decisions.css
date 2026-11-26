@@ -1,0 +1,520 @@
+/* Decisions: the proposals Basil raised on checklist items, answered one at a time or staged and sent together. Choices, the Other field, the details disclosure and the action buttons reuse the checkpoint and decision-button styles, so a decision looks like every other question Basil asks. */
+/* Positioned so the panel's own sections can be animated: it is the offset parent their places are measured against, and the faded copy of a section that left sits in it at the old place. */
+.decisions {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+}
+
+/* Positioned so the list's items can be animated: it is the offset parent their places are measured against, and the faded copy of an item that moved sits in it at the old place. */
+.decisions__list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The list stays in the page when it has no cards, so the card that has just left can fade out inside it. An empty list would add a gap of its own between its neighbors, which this takes back. */
+.decisions__list.is-empty {
+  margin-top: calc(var(--padding-s) * -1);
+}
+
+/* The same card as a checklist row: a thin outline on the secondary background. The state shows in the tag and the outline color, never in a heavier edge. */
+.decision-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  box-sizing: border-box;
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin) solid color-mix(in srgb, var(--secondary) 45%, transparent);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-secondary);
+  color: var(--text-primary);
+  transition: border-color var(--motion-quick) var(--motion-ease), background-color var(--motion-quick) var(--motion-ease);
+}
+
+.decision-card.is-undecided,
+.decision-card.is-replaced {
+  border-color: var(--warning-base);
+}
+
+.decision-card.is-staged {
+  border-color: var(--primary);
+}
+
+.decision-card.is-submitted,
+.decision-card.is-closed {
+  border-color: var(--success-base);
+}
+
+.decision-card.is-skipped {
+  border-style: dashed;
+}
+
+.decision-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--padding-s);
+}
+
+.decision-card__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+.decision-card__tag {
+  flex: 0 0 auto;
+  padding: 1px var(--padding-xs);
+  border: var(--border-thin) solid var(--text-primary);
+  border-radius: var(--corner-radius-small);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-tiny);
+  color: var(--text-primary);
+}
+
+.decision-card__tag--undecided,
+.decision-card__tag--replaced {
+  border-color: var(--warning-base);
+  background: color-mix(in srgb, var(--warning-base) 30%, var(--background-primary));
+}
+
+.decision-card__tag--staged {
+  border-color: var(--primary);
+}
+
+.decision-card__tag--submitted,
+.decision-card__tag--closed {
+  border-color: var(--success-base);
+}
+
+.decision-card__prompt {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-body);
+  color: var(--text-primary);
+}
+
+.decision-card__notice {
+  margin: 0;
+  padding: var(--padding-xs) var(--padding-s);
+  border: var(--border-thin) solid var(--warning-base);
+  border-radius: var(--corner-radius-small);
+  background: color-mix(in srgb, var(--warning-base) 16%, var(--background-primary));
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+/* Long drafts scroll inside the card instead of pushing the actions out of reach. */
+.decision-card__markdown {
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.decision-card__suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-s);
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+.decision-card__answer {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+/* Stays in view at the foot of the scrolling panel while answers are staged. The region around it is what sticks, because a sticky element can only move inside its own parent, and the region eases the bar's height open and closed. The space above the bar is padding inside the region, so it opens and closes with the bar, and the negative margin cancels the panel's own gap, which would otherwise appear and vanish at once. */
+.decisions__submit-region {
+  position: sticky;
+  bottom: 0;
+  margin-top: calc(var(--padding-s) * -1);
+}
+
+.decisions__submit-region > .basil-collapsible-region__content {
+  padding-top: var(--padding-s);
+}
+
+.decision-submit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-s);
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin) solid var(--primary);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+  color: var(--text-primary);
+}
+
+.decision-submit-bar__count {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+}
+
+.decision-submit-bar__hint {
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+.decision-submit-bar__actions {
+  margin-left: auto;
+}
+
+/* The region the dock eases open and closed in. Its clip is `clip` and not `hidden`, because hidden makes the region a scroll container and the staged-answers bar inside would stop sticking to the scrolling body. The gap above the dock is padding inside the region, so it opens and closes with the dock; the scrolling body this sits in already ends with its own bottom padding, so there is no margin below. */
+.decisions-dock-region.basil-collapsible-region {
+  overflow: clip;
+}
+
+.decisions-dock-region > .basil-collapsible-region__content {
+  padding-top: var(--padding-l);
+}
+
+/* The decisions embedded in the request itself, at the end of the scrolling body after the latest turn. It is drawn like the result card beside it (a thin outline on the tertiary background, the medium radius), outlined in amber because it is waiting on the reader, and it grows with its content instead of scrolling inside itself, so the page scroll is the only scroll. The staged-answers bar sticks to the foot of the body while the panel is on screen. */
+.decisions-dock {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin) solid var(--warning-base);
+  border-radius: var(--corner-radius-medium);
+  background: var(--background-tertiary);
+  color: var(--text-primary);
+}
+
+.decisions-dock .decision-card {
+  background: var(--background-primary);
+}
+
+.decisions-dock__header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-s);
+}
+
+.decisions-dock__title {
+  margin: 0;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+  color: var(--text-primary);
+}
+
+.decisions-dock__count {
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+.decisions-dock__controls {
+  margin-left: auto;
+  flex-wrap: nowrap;
+}
+
+.decisions-dock__collapse {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.decisions-dock__collapse:focus-visible {
+  outline: var(--border-thin) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+/* The space under the header belongs to the body, so a folded dock is only its header row plus the frame's padding. */
+.decisions-dock__body {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--padding-s);
+}
+
+/* Folding eases the body's height to nothing and back, and fades it, on the shared collapsible region, instead of removing it. The body stays mounted while folded, so unsent typing in a card is still there when it opens. The clip is `clip`, not `hidden`, so the staged-answers bar still sticks to the scrolling body. */
+.decisions-dock__fold.basil-collapsible-region {
+  overflow: clip;
+}
+
+/* A card's outline color fades between states, and reduced motion removes that. */
+@media (prefers-reduced-motion: reduce) {
+  .decision-card {
+    transition: none;
+  }
+}
+
+/* The finished decisions, folded under the open ones behind a slim header. The count and the kinds are always visible, so a long run of sent and dismissed decisions costs one row until the reader opens it. */
+.decisions-handled {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+}
+
+.decisions-handled__header {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s);
+  padding: var(--padding-xs) var(--padding-s);
+  border-top: var(--border-thin) solid color-mix(in srgb, var(--secondary) 45%, transparent);
+}
+
+.decisions-handled__title {
+  margin: 0;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+.decisions-handled__count {
+  min-width: 20px;
+  padding: 0 var(--padding-xs);
+  border-radius: 10px;
+  background: var(--secondary);
+  text-align: center;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--background-primary);
+}
+
+.decisions-handled__summary {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+/* The foot of a long handled list: how many older ones are not drawn, and the chevron that draws more. */
+.decisions-handled__older {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-s);
+  padding: var(--padding-xs) var(--padding-s);
+}
+
+.decisions-handled__older-count {
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+/* The list eases open and closed under its header on the shared collapsible region. The gap the section puts under its header is padding inside the region, so it opens and closes with the list, and the negative margin cancels the section's own gap. */
+.decisions-handled__body {
+  margin-top: calc(var(--padding-s) * -1);
+}
+
+.decisions-handled__body > .basil-collapsible-region__content {
+  padding-top: var(--padding-s);
+}
+
+.decisions-handled__toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.decisions-handled__toggle:focus-visible {
+  outline: var(--border-thin) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+/* The steps through the decisions, shown in a header while one-at-a-time view is on. */
+.decisions-navigator {
+  justify-content: flex-start;
+}
+
+.decisions-navigator__position {
+  min-width: 48px;
+  text-align: center;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.decisions__done {
+  margin: 0;
+  padding: var(--padding-xs) var(--padding-s);
+  border: var(--border-thin) solid var(--success-base);
+  border-radius: var(--corner-radius-small);
+  background: color-mix(in srgb, var(--success-base) 14%, var(--background-primary));
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+/* The decisions a user sent, laid out in the transcript and in the request block the way they were asked. They sit on a white surface so they read the same inside the blue bubble of a note the user sent. */
+.submitted-decisions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  margin: var(--padding-xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.submitted-decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin) solid var(--secondary);
+  border-radius: var(--corner-radius-medium);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  user-select: text;
+}
+
+.submitted-decision__title {
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+}
+
+.submitted-decision__question {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-body);
+  color: var(--text-primary);
+}
+
+.submitted-decision__choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.submitted-decision .checkpoint-choice-card {
+  cursor: default;
+}
+
+.submitted-decision__words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--padding-xs) var(--padding-s);
+  border: var(--border-thin) solid var(--secondary);
+  border-radius: var(--corner-radius-medium);
+}
+
+.submitted-decision__words-label {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--secondary);
+}
+
+.submitted-decision__words-text,
+.submitted-decision__none {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: var(--font-size-body);
+  color: var(--text-primary);
+}
+
+/* What one-at-a-time view shows once every open decision is staged: each decision as one collapsed row, its title and its answer on a single line, which opens to the question and the full answer. */
+.decisions-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin) solid var(--success-base);
+  border-radius: var(--corner-radius-small);
+  background: color-mix(in srgb, var(--success-base) 14%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.decisions-review__heading {
+  margin: 0;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+}
+
+.decisions-review__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decisions-review__row {
+  border: var(--border-thin) solid var(--primary);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+}
+
+.decisions-review__summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--padding-s);
+  width: 100%;
+  min-width: 0;
+  padding: var(--padding-xs) var(--padding-s);
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.decisions-review__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  font-family: var(--font-family-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decisions-review__answer {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decisions-review__detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  padding: 0 var(--padding-s) var(--padding-s);
+  font-size: var(--font-size-footnote);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.decisions-review__prompt,
+.decisions-review__full-answer {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.decisions__review-link {
+  display: flex;
+}
+
+.decisions-review__hint {
+  margin: 0;
+  font-size: var(--font-size-footnote);
+}

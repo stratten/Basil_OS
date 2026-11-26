@@ -106,6 +106,43 @@ async def test_automatic_follow_ups_are_limited_per_chain(repository):
     assert await _schedule(repository) is None
 
 
+def _add_turns(repository, turns, root="root-1"):
+    """Writes chain turns as (id, origin_type) pairs, oldest first, the first being the root."""
+    with sqlite3.connect(repository.db_path) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS agent_tasks (id TEXT PRIMARY KEY, root_task_id TEXT, origin_type TEXT, chain_sequence_number INTEGER)")
+        start = conn.execute("SELECT COUNT(*) FROM agent_tasks WHERE id = ? OR root_task_id = ?", (root, root)).fetchone()[0]
+        for offset, (turn_id, origin) in enumerate(turns):
+            conn.execute(
+                "INSERT INTO agent_tasks (id, root_task_id, origin_type, chain_sequence_number) VALUES (?, ?, ?, ?)",
+                (turn_id, root, origin, start + offset),
+            )
+
+
+@pytest.mark.asyncio
+async def test_a_turn_from_the_user_starts_the_automatic_count_again(repository):
+    _add_turns(repository, [("root-1", None), ("turn-1", "scheduled_follow_up"), ("turn-2", "scheduled_follow_up")])
+    for source in ("root-1", "turn-1", "turn-2"):
+        assert await _schedule(repository, source=source) is not None
+        await repository.cancel_pending_for_root("root-1", reason="done")
+    assert await _schedule(repository, source="turn-2") is None
+
+    _add_turns(repository, [("user-turn", "conversation")])
+
+    assert await _schedule(repository, source="user-turn") is not None
+    await repository.cancel_pending_for_root("root-1", reason="done")
+    assert await repository.count_since_last_user_turn("root-1", reason=AUTO_FOLLOW_UP_REASON) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_follow_up_whose_booking_turn_is_missing_still_counts(repository):
+    _add_turns(repository, [("root-1", None), ("user-turn", "conversation")])
+    for _ in range(MAX_AUTO_FOLLOW_UPS_PER_ROOT):
+        assert await _schedule(repository, source="gone") is not None
+        await repository.cancel_pending_for_root("root-1", reason="done")
+
+    assert await _schedule(repository, source="user-turn") is None
+
+
 @pytest.mark.asyncio
 async def test_falls_back_to_the_task_id_without_a_root(repository):
     row = await _schedule(repository, root=None, source="task-9")

@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import List, Dict, Any, Optional, Callable
 
+from .chain_fingerprint import AgentTaskChainFingerprint, read_chain_fingerprint
 from .list_filters import AgentTaskListFilters, build_filter_conditions
 from .search_matches import TurnSearchMatches, find_matching_turns
 
@@ -175,6 +176,46 @@ class AgentTaskQueries:
             rows = cursor.fetchall()
             
             return [self._row_to_agent_task(row) for row in rows]
+
+    # The task page reads only these keys of `accumulated_artifacts`. A follow-up also stores a copy of every earlier turn there (`chain_agentTasks`), so on a long chain the column holds hundreds of megabytes and is by far the slowest part of opening it.
+    _DETAIL_ARTIFACT_KEYS = ("reference_paths", "connection_ids", "model_id")
+
+    @run_in_worker_thread
+    def get_agent_task_chain_for_detail(self, root_task_id: str) -> List[AgentTask]:
+        """Like `get_agent_task_chain`, but each task's `accumulated_artifacts` holds only the keys the task page reads.
+
+        SQLite pulls those keys out of the stored JSON, so the copy of the chain that follow-ups carry is never sent to Python or parsed there.
+        """
+        slim_artifacts = "json_object(" + ", ".join(
+            f"'{key}', json_extract(accumulated_artifacts, '$.{key}')" for key in self._DETAIL_ARTIFACT_KEYS
+        ) + ") AS accumulated_artifacts"
+        columns = ", ".join(
+            slim_artifacts if column.strip() == "accumulated_artifacts" else column.strip()
+            for column in self._SELECT_COLUMNS.split(",")
+            if column.strip()
+        )
+        with self._get_connection() as conn:
+            cursor = conn.execute(
+                f"""
+                SELECT {columns}
+                FROM agent_tasks
+                WHERE id = ?
+                   OR root_task_id = ?
+                ORDER BY chain_sequence_number ASC
+                """,
+                (root_task_id, root_task_id)
+            )
+            return [self._row_to_agent_task(row) for row in cursor.fetchall()]
+
+    @run_in_worker_thread
+    def get_agent_task_chain_fingerprint(self, root_task_id: str) -> Optional[AgentTaskChainFingerprint]:
+        """Describe the stored state of a chain without reading its result or timeline payloads.
+
+        Returns:
+            A fingerprint, or None when no agent task has this ID.
+        """
+        with self._get_connection() as conn:
+            return read_chain_fingerprint(conn, root_task_id)
 
     @run_in_worker_thread
     def get_follow_up_counts(self, agent_task_ids: List[str]) -> Dict[str, int]:

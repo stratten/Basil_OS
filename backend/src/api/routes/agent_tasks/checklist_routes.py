@@ -95,7 +95,7 @@ async def _payload(service: AgentChecklistService, root_task_id: str) -> Dict[st
     if session is None:
         return {
             "root_task_id": root_task_id, "exists": False, "closed_at": None, "items": [],
-            "counts": {"total": 0, "done": 0, "open": 0, "waiting_user": 0, "waiting_external": 0, "required_open": 0},
+            "counts": {"total": 0, "done": 0, "open": 0, "waiting_user": 0, "waiting_external": 0, "required_open": 0, "decisions_open": 0},
             "notes": empty_notes, "notes_max_chars": MAX_NOTES_CHARS,
         }
     snapshot = await service.snapshot(session["id"], include_archived=True)

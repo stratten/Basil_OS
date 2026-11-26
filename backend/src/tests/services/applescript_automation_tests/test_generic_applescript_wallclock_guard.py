@@ -31,6 +31,7 @@ import pytest
 
 from api.core.models.preferences import BrowserForegroundControlPolicy, Preferences
 from api.core.preferences import preferences_io
+from api.services.agent_processing.tools.safety.denial_guidance import remember_denial_guidance
 from api.services.agent_processing.tools.direct_application_interactions.applescript_automation import (
     generic_applescript_service as svc,
 )
@@ -398,3 +399,34 @@ async def test_execute_applescript_monotonic_timeout_still_works(
     # exits on terminate() so kill is not reached.
     assert process.terminate_calls == 1
     assert process.kill_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_a_declined_foreground_approval_tells_the_agent_what_the_user_wrote(monkeypatch):
+    preferences = Preferences()
+    preferences.browser_automation.foreground_control_policy = BrowserForegroundControlPolicy.ASK_BEFORE_FOREGROUND
+    monkeypatch.setattr(preferences_io, "load_preferences", lambda: preferences)
+
+    class _DecliningApproval:
+        async def request_approval(self, summary, context=None):
+            remember_denial_guidance("Stay in the background.")
+            return False, False, None
+
+    service = svc.GenericAppleScriptService()
+    service._approval_service = _DecliningApproval()
+
+    result = await service._enforce_browser_foreground_control_policy(
+        '''
+        tell application "Safari"
+            activate
+        end tell
+        tell application "System Events"
+            keystroke "amazon"
+        end tell
+        ''',
+        {"task_description": "add product to Amazon cart"},
+    )
+
+    assert result is not None
+    assert result.approval_denied is True
+    assert result.error == "Browser foreground control was denied by user. The user added this guidance with the denial: Stay in the background."

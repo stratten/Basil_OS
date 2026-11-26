@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { CaptureSnapshot } from '../types';
 import RichTextComposer from '../../../shared/text/RichTextComposer';
 import CaptureModelPickerMenu from './CaptureModelPickerMenu';
-import CaptureAutoApproveToggle from './CaptureAutoApproveToggle';
-import { pickReferenceFiles, showNativeModelPicker, submitTextPrompt, updateTextDraft } from '../services/bridge';
+import { PastedImageError, usePastedImageAttach } from '../../../shared/attachments/usePastedImageAttach';
+import { pickReferenceFiles, savePastedImages, showNativeModelPicker, submitTextPrompt, updateTextDraft } from '../services/bridge';
 
 interface Props {
   snapshot: CaptureSnapshot;
@@ -16,6 +16,7 @@ export default function TextCaptureView({ snapshot, selectedModelId, onModelChan
   const [draftContent, setDraftContent] = useState(snapshot.textPrompt);
   const hasHydratedInitialText = useRef(false);
   const inputDisabled = snapshot.isSubmittingTextPrompt;
+  const pastedImages = usePastedImageAttach(savePastedImages);
 
   useEffect(() => {
     if (hasHydratedInitialText.current) return;
@@ -56,6 +57,7 @@ export default function TextCaptureView({ snapshot, selectedModelId, onModelChan
         submitDisabled={inputDisabled || !draftContent.trim()}
         onDraftChange={handleDraftChange}
         onSubmit={handleSubmit}
+        onPaste={pastedImages.onPaste}
         toolbarEnd={(
           <button
             type="button"
@@ -71,33 +73,31 @@ export default function TextCaptureView({ snapshot, selectedModelId, onModelChan
           </button>
         )}
         bottomStart={(
-          <>
-            <CaptureModelPickerMenu
-              disabled={inputDisabled}
-              selectedModelId={selectedModelId}
-              onModelChange={onModelChange}
-              variant="default"
-              onRequestNativeMenu={(models, currentModelId, anchorRect) => {
-                showNativeModelPicker(
-                  models.map((model) => ({
-                    id: model.id,
-                    displayName: model.display_name,
-                    category: model.category,
-                  })),
-                  currentModelId,
-                  {
-                    x: anchorRect.x,
-                    y: anchorRect.y,
-                    width: anchorRect.width,
-                    height: anchorRect.height,
-                  },
-                );
-              }}
-            />
-            <CaptureAutoApproveToggle snapshot={snapshot} />
-          </>
+          <CaptureModelPickerMenu
+            disabled={inputDisabled}
+            selectedModelId={selectedModelId}
+            onModelChange={onModelChange}
+            variant="default"
+            onRequestNativeMenu={(models, currentModelId, anchorRect) => {
+              showNativeModelPicker(
+                models.map((model) => ({
+                  id: model.id,
+                  displayName: model.display_name,
+                  category: model.category,
+                })),
+                currentModelId,
+                {
+                  x: anchorRect.x,
+                  y: anchorRect.y,
+                  width: anchorRect.width,
+                  height: anchorRect.height,
+                },
+              );
+            }}
+          />
         )}
       />
+      <PastedImageError message={pastedImages.error} />
     </div>
   );
 }

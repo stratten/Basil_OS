@@ -192,6 +192,15 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
             }
             armedFileDropTarget = nil
         }
+        // The Agents and Meetings tabs are web views of their own placed over this one. AppKit hands a drag over them to this view, so their pages never saw it: no drop overlay, and the drop landed here with no composer armed and was ignored. Passing the drag on lets each tab handle its own file drops as the standalone windows do.
+        webView.embeddedDragDestination = { [weak self] sender in
+            guard let self else { return nil }
+            let embeddedViews = [self.agentTaskResultEmbeddedHost?.webView.webView, self.meetingAssistantEmbeddedHost?.webView.webView]
+            for case let embeddedView? in embeddedViews where embeddedView.window != nil && !embeddedView.isHiddenOrHasHiddenAncestor {
+                if embeddedView.bounds.contains(embeddedView.convert(sender.draggingLocation, from: nil)) { return embeddedView }
+            }
+            return nil
+        }
         statusIconObserver = NotificationCenter.default.addObserver(
             forName: .basilStatusBarIconDidChange,
             object: nil,
@@ -428,6 +437,8 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
             }
         case "saveConversationPastedImages":
             saveConversationPastedImages(dict["dataUrls"])
+        case "savePastedImages":
+            savePastedImages(target: dict["target"], dataUrls: dict["dataUrls"])
         case "startHomeVoiceCapture":
             startVoiceCapture(surface: .home)
         case "stopHomeVoiceCapture":

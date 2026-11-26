@@ -88,6 +88,9 @@ extension SettingsShellWindowController {
         if let timeoutBehavior = patch.timeoutBehavior, ExecutionApprovalSettings.TimeoutBehavior(rawValue: timeoutBehavior) == nil {
             return "Unrecognized timeout behavior."
         }
+        if let approvalPresentation = patch.approvalPresentation, !["popup", "inline"].contains(approvalPresentation) {
+            return "Unrecognized approval presentation."
+        }
         if let seconds = patch.approvalTimeoutSeconds, !(30...600).contains(seconds) || seconds % 30 != 0 {
             return "Approval timeout must be between 30 and 600 seconds in 30-second increments."
         }
@@ -103,6 +106,7 @@ extension SettingsShellWindowController {
         if let blockDangerousPatterns = patch.blockDangerousPatterns, settings.blockDangerousPatterns != blockDangerousPatterns { return false }
         if let approvalTimeoutSeconds = patch.approvalTimeoutSeconds, settings.approvalTimeoutSeconds != approvalTimeoutSeconds { return false }
         if let timeoutBehavior = patch.timeoutBehavior, settings.timeoutBehavior.rawValue != timeoutBehavior { return false }
+        if let approvalPresentation = patch.approvalPresentation, settings.approvalPresentation != approvalPresentation { return false }
         return true
     }
 

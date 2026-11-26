@@ -44,6 +44,7 @@ async def authorize_browser_foreground(*, purpose: str, details: str, browser: s
 
     from api.services.agent_processing.shared.agent_runtime_context import get_current_agent_context
     from api.services.agent_processing.tools.safety import ExecutionApprovalService
+    from api.services.agent_processing.tools.safety.denial_guidance import append_denial_guidance
 
     context = get_current_agent_context()
     websocket_manager = context.get("websocket_manager")
@@ -72,4 +73,4 @@ async def authorize_browser_foreground(*, purpose: str, details: str, browser: s
     ).request_approval(f"Browser foreground control: {purpose}", context=approval_context)
     if approved:
         return ForegroundDecision(True, "approved", policy.value, "The user approved foreground control.")
-    return ForegroundDecision(False, "denied", policy.value, "The user declined foreground browser control.")
+    return ForegroundDecision(False, "denied", policy.value, append_denial_guidance("The user declined foreground browser control."))

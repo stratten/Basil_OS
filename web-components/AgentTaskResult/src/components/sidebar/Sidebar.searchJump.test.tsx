@@ -105,6 +105,8 @@ describe('Sidebar search result jump', () => {
       );
     });
     await vi.waitFor(() => expect(rows().length).toBe(2));
+    // Each row carries the key the list animation tells rows apart by.
+    expect(rows().every(row => (row.getAttribute('data-flip-key') ?? '') !== '')).toBe(true);
   }
 
   beforeEach(() => {

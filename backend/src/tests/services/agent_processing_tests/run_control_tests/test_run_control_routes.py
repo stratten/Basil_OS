@@ -10,6 +10,11 @@ from fastapi import HTTPException
 import api.dependencies as dependencies_module
 from api.routes.agent_tasks import run_control_routes, session_control_routes
 from api.routes.agent_tasks.execution_models import ContinueSessionRequest
+from api.services.agent_processing.lifecycle.execution_graph.run_note_limits import (
+    limits_for_budget,
+    remember_prompt_budget,
+    reset_note_budgets_for_tests,
+)
 from api.services.agent_processing.shared import agent_run_control
 from api.services.agent_processing.shared.agent_run_control import run_control_for
 
@@ -56,6 +61,7 @@ def _request(submission_service=None):
 def isolated_state(monkeypatch):
     agent_run_control._controls.clear()
     agent_run_control._ended_runs.clear()
+    reset_note_budgets_for_tests()
     run_control_routes._resuming_agent_task_ids.clear()
     _Coordinator.instances = []
     _Coordinator.error = None
@@ -518,3 +524,55 @@ async def test_a_plain_user_pause_cannot_switch_models(monkeypatch, isolated_sta
 
     assert refused.value.status_code == 422
     assert isolated_state == []
+
+
+@pytest.mark.asyncio
+async def test_a_note_longer_than_the_runs_model_can_take_is_refused_with_both_lengths(monkeypatch):
+    _task_status(monkeypatch, "processing")
+    run_control_for("task-1").attach()
+    remember_prompt_budget(["task-1"], 2000)
+    limit = limits_for_budget(2000).max_chars
+
+    with pytest.raises(HTTPException) as refused:
+        await run_control_routes.send_run_message(
+            agent_task_id="task-1", request=_request(), body=run_control_routes.RunMessageRequest(text="x" * (limit + 1)),
+        )
+
+    assert refused.value.status_code == 422
+    assert f"{limit + 1:,}" in refused.value.detail and f"{limit:,}" in refused.value.detail
+    assert run_control_for("task-1").drain() == []
+
+
+@pytest.mark.asyncio
+async def test_a_note_the_model_can_take_is_queued_whole_even_when_far_longer_than_the_old_limit(monkeypatch):
+    _task_status(monkeypatch, "processing")
+    control = run_control_for("task-1")
+    control.attach()
+    remember_prompt_budget(["task-1"], 900_000)
+    text = "d" * 40_000
+
+    response = await run_control_routes.send_run_message(
+        agent_task_id="task-1", request=_request(), body=run_control_routes.RunMessageRequest(text=text),
+    )
+
+    assert response.status == "queued"
+    [note] = control.drain()
+    assert note.text == text
+
+
+def test_no_note_can_pass_the_absolute_ceiling_whatever_the_model():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        run_control_routes.RunMessageRequest(text="x" * (run_control_routes.MAX_RUN_NOTE_LENGTH + 1))
+
+
+@pytest.mark.asyncio
+async def test_the_queued_notes_answer_reports_the_limits_for_the_runs_model(monkeypatch):
+    _task_status(monkeypatch, "processing")
+    remember_prompt_budget(["task-1"], 40_000)
+
+    response = await run_control_routes.list_queued_notes(agent_task_id="task-1", request=_request())
+
+    limits = limits_for_budget(40_000)
+    assert response.max_note_chars == limits.max_chars and response.warn_note_chars == limits.warn_chars

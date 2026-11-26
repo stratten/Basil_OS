@@ -613,6 +613,19 @@ def get_reasoning_effort_default(model_id: str) -> Optional[str]:
     return effort if isinstance(effort, str) and effort else None
 
 
+def get_reasoning_summary_default(model_id: str) -> Optional[str]:
+    """Return the registry-configured reasoning summary mode for a model.
+
+    Reads ``feature_config.reasoning_effort.summary`` (``"auto"``, ``"concise"``, or ``"detailed"``). It is None unless an entry sets it, because OpenAI can reject a request for summaries from an organization that has not been verified, so a model opts in only after a live check.
+    """
+    cfg = get_model(model_id)
+    if not cfg:
+        return None
+    reasoning_config = cfg.get("feature_config", {}).get("reasoning_effort", {})
+    summary = reasoning_config.get("summary")
+    return summary if summary in ("auto", "concise", "detailed") else None
+
+
 def get_validation_model_for_provider(provider: str) -> Optional[str]:
     """Get the model ID designated for API key validation for a provider.
     

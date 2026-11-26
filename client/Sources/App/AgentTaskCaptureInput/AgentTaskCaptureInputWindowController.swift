@@ -380,9 +380,6 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
             Task { await viewModel.submitTextPrompt(modelId: modelId) }
         case .setSelectedModel(let modelId):
             viewModel.selectedAgentTaskModelId = modelId
-        case .setTaskAutoApprove(let enabled):
-            // The change is host-credential-only and asks the user to confirm in a native alert when turning on, so it runs here rather than in the page. The view model publishes the outcome back through the snapshot.
-            Task { await viewModel.setTaskAutoApprove(enabled) }
         case .showNativeModelPicker(let models, let selectedModelId, let anchorRect):
             presentNativeModelPicker(models: models, selectedModelId: selectedModelId, anchorRect: anchorRect, viewModel: viewModel)
         case .cancelCapture:
@@ -396,11 +393,30 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
             NSWorkspace.shared.open(URL(fileURLWithPath: path))
         case .filesDropped(let paths):
             viewModel.addReferencePaths(paths.map { URL(fileURLWithPath: $0) })
+        case .savePastedImages(let dataUrls):
+            savePastedImages(dataUrls, viewModel: viewModel)
         case .setDraggingOver(let value):
             isDraggingOver = value
             pushSnapshot()
         case .showHistory:
             AgentTaskResultWidgetController.showStandaloneHistory(anchorFrame: panel?.frame)
+        }
+    }
+
+    /// Saves images pasted into the request box as files and adds them to the request's attachments, the same as a file picked or dropped on the window. The window has no error line, so a failure is logged and signaled with the system beep instead of silently doing nothing.
+    private func savePastedImages(_ dataUrls: [String], viewModel: AgentTaskCaptureViewModel) {
+        do {
+            let urls = try ConversationPastedImageAttachmentWriter.writePastedImageDataURLs(
+                dataUrls,
+                filenamePrefix: "capture_paste"
+            )
+            viewModel.addReferencePaths(urls)
+        } catch {
+            DevLogger.shared.warning(
+                "[AgentTaskCaptureInput] Could not save pasted images: \(error.localizedDescription)",
+                context: "AgentTaskCapture"
+            )
+            NSSound.beep()
         }
     }
 

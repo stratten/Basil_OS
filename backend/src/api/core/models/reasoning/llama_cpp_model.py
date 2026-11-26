@@ -249,6 +249,20 @@ class LlamaCppModel(BaseReasoningModel):
         print(f"[LlamaCpp] GPU acceleration enabled with {self.hardware_profile.gpu_backend}")
         print(f"[LlamaCpp] Memory optimizations: {self.hardware_profile.memory_optimizations}")
 
+    @property
+    def model_name(self) -> str:
+        """The model's registry id, like the ``model_name`` every API model class has. A local model is built from a file path and used to have no such attribute, so every caller that reads it, including the fallback to a local model after the preferred one is unreachable, crashed with an AttributeError. The id is found from the file name through the registry, and the file's own name is used when the registry does not list it."""
+        override = self.__dict__.get("_model_name_override")
+        if override:
+            return override
+        from .model_runtime_profile import _registry_model_id_from_local_path
+
+        return _registry_model_id_from_local_path(self) or Path(self.model_path).stem or type(self).__name__
+
+    @model_name.setter
+    def model_name(self, value: str) -> None:
+        self._model_name_override = value
+
     def apply_registry_config(self, config: Dict[str, Any]) -> None:
         """Apply registry context, capability ceiling, and local-generation policy."""
         self._registry_config = config
@@ -575,7 +589,8 @@ class LlamaCppModel(BaseReasoningModel):
             # Import here to avoid dependency issues if llama_cpp is not installed
             from llama_cpp import Llama
             
-            load_plan = self._plan_native_load()
+            # Planning parses the GGUF header and reads the file's memory facts, which is disk work that must not stall the event loop.
+            load_plan = await asyncio.to_thread(self._plan_native_load)
             context_window = load_plan.n_ctx
             self.llm = await asyncio.to_thread(self._open_native_context, cache_key, load_plan)
 

@@ -13,6 +13,7 @@ from . import (
     express_routes,
     interaction_style_routes,
     model_access_routes,
+    profile_basics_routes,
     proposal_routes,
     recommendation_routes,
     validation_model_routes,
@@ -31,4 +32,5 @@ router.include_router(model_access_routes.router)
 router.include_router(validation_model_routes.router)
 router.include_router(interaction_style_routes.router)
 router.include_router(express_routes.router)
+router.include_router(profile_basics_routes.router)
 

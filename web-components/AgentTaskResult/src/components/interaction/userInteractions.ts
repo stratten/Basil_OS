@@ -1,5 +1,7 @@
-import type { ResponseTimeLimit, ThinkingSegment, TimelineEntry } from '../../types';
+import type { ApprovalContentPreviewEntry, ResponseTimeLimit, ThinkingSegment, TimelineEntry } from '../../types';
+import { parseContentPreview } from '../../services/approvalExplanation';
 import { timelineEntryTime } from '../run/timelineEntryTime';
+import { decisionsMessageLabel, decisionsMessageSummary } from './decisionsMessage';
 import { parseResponseTimeLimit } from './responseTimeLimit';
 
 export type UserInteractionKind =
@@ -47,9 +49,13 @@ export interface UserInteraction {
   purposeMissing?: boolean;
   scriptPath?: string;
   scriptNotice?: string;
+  /** For approvals of a send or post: the recipient, subject and message the call would carry. */
+  contentPreview?: ApprovalContentPreviewEntry[];
   /** The full script text, capped when recorded; `scriptTruncated` is set when the cap cut it short. */
   scriptContent?: string;
   scriptTruncated?: boolean;
+  /** For an approved command: Basil's own settings approved it without asking, so `response` holds the reason and nothing here was the reader's decision. */
+  automatic?: boolean;
 }
 
 export type ReasoningBlock =
@@ -110,8 +116,10 @@ function recordedInteraction(entry: TimelineEntry): UserInteraction | null {
     purposeMissing: record.purpose_missing === true ? true : undefined,
     scriptPath: text(record.script_path),
     scriptNotice: text(record.script_notice),
+    contentPreview: parseContentPreview(record.content_preview),
     scriptContent: text(record.script_content),
     scriptTruncated: record.script_truncated === true ? true : undefined,
+    automatic: record.automatic === true && kind === 'approval' && status === 'approved' ? true : undefined,
   };
 }
 
@@ -240,15 +248,19 @@ export function interactionAskerSpeaker(interaction: Pick<UserInteraction, 'kind
 }
 
 /** Who produced the second half of the exchange: your answer, or Basil acknowledging your note or a stopped pause. */
-export function interactionResponseSpeaker(interaction: Pick<UserInteraction, 'kind' | 'status'>): InteractionSpeaker {
-  if (interaction.kind === 'guidance') return 'app';
+export function interactionResponseSpeaker(interaction: Pick<UserInteraction, 'kind' | 'status'> & Partial<Pick<UserInteraction, 'automatic'>>): InteractionSpeaker {
+  if (interaction.kind === 'guidance' || interaction.automatic) return 'app';
   if (interaction.kind === 'pause' || interaction.kind === 'connection_lost') {
     return interaction.status === 'resolved' ? 'user' : 'app';
   }
   return 'user';
 }
 
-export function interactionAskerLabel(interaction: Pick<UserInteraction, 'kind'>): string {
+export function interactionAskerLabel(interaction: Pick<UserInteraction, 'kind'> & Partial<Pick<UserInteraction, 'prompt'>>): string {
+  if (interaction.kind === 'guidance') {
+    const decisions = decisionsMessageLabel(interaction.prompt);
+    if (decisions) return decisions;
+  }
   switch (interaction.kind) {
     case 'approval':
       return 'Basil asked to run';
@@ -303,8 +315,9 @@ function runControlResponseLabel(kind: UserInteractionKind | undefined, status: 
 }
 
 export function interactionResponseLabel(
-  interaction: Pick<UserInteraction, 'status' | 'response' | 'responseHidden'> & Partial<Pick<UserInteraction, 'kind'>>,
+  interaction: Pick<UserInteraction, 'status' | 'response' | 'responseHidden'> & Partial<Pick<UserInteraction, 'kind' | 'automatic'>>,
 ): string {
+  if (interaction.automatic && interaction.status === 'approved') return 'Approved automatically';
   const runControlLabel = runControlResponseLabel(interaction.kind, interaction.status);
   if (runControlLabel) return runControlLabel;
   switch (interaction.status) {
@@ -350,7 +363,8 @@ function truncate(value: string, limit: number): string {
 }
 
 export function interactionSummary(interaction: UserInteraction): string {
-  const asked = `${interactionAskerLabel(interaction)}: ${truncate(interaction.prompt, 90)}`;
+  const decisions = interaction.kind === 'guidance' ? decisionsMessageSummary(interaction.prompt) : null;
+  const asked = decisions ?? `${interactionAskerLabel(interaction)}: ${truncate(interaction.prompt, 90)}`;
   const response = visibleInteractionResponse(interaction);
   const answer = response
     ? `${interactionResponseLabel(interaction)}: ${truncate(response, 90)}`

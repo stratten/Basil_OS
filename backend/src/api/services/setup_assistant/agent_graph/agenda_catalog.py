@@ -209,7 +209,8 @@ SETUP_AGENDA_CATALOG: List[CatalogAgendaItem] = [
         title="Learn how you like to work with an assistant",
         intent=(
             "Interview the user like an executive assistant, one question at a time: what frustrates them most about other AI agents "
-            "and how to minimize back-and-forth. Length, format, check-in habits, and tone were already chosen on the last setup preferences step (see interaction_style), so do not ask those again."
+            "and how to minimize back-and-forth. When interaction_style is present, length, format, check-in habits, and tone were already chosen on the setup preferences step, so do not ask those again. "
+            "When it is empty, the shortened setup left those to this interview: ask about them first, one short question each."
         ),
         kind="conversational",
         applicability=_always,
@@ -223,6 +224,17 @@ SETUP_AGENDA_CATALOG: List[CatalogAgendaItem] = [
             "auto-approval as a choice and save the answers."
         ),
         kind="conversational",
+        applicability=_always,
+    ),
+    CatalogAgendaItem(
+        id="choose_learning_preferences",
+        title="Decide whether I learn from your work",
+        intent=(
+            "Ask once whether the user wants memory after tasks (Basil suggests profile notes the user approves) and reusable workflows "
+            "(Basil suggests saving a repeatable task as a skill). Both are optional and stay off until they say so. Use a consent receipt for "
+            "the memory_intelligence settings, never change them without approval, and mark the item completed or skipped on their answer."
+        ),
+        kind="action",
         applicability=_always,
     ),
     CatalogAgendaItem(

@@ -98,11 +98,4 @@ describe('TaskAutoApproveToggle', () => {
     expect(toggle().title).toBe('Basil is not running.');
     expect(toggle().classList.contains('has-error')).toBe(true);
   });
-
-  it('keeps its label as the accessible name when compact', () => {
-    render({ compact: true });
-
-    expect(toggle().classList.contains('task-auto-approve-toggle--compact')).toBe(true);
-    expect(toggle().textContent).toBe('Auto-approve');
-  });
 });

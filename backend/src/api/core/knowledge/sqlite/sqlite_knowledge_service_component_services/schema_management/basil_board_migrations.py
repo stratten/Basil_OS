@@ -35,7 +35,7 @@ _BASIL_BOARD_SEED_TABS = (
         "meetings",
         3,
         "capability",
-        '{"capability_id": "meetings.history", "detach_behavior": "useBoardWindow"}',
+        '{"capability_id": "meetings.history", "detach_behavior": "useNativeWindow"}',
     ),
     (
         "agent_tasks",

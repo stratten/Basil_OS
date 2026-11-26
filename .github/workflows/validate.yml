@@ -25,7 +25,23 @@ jobs:
       - run: build/scripts/changelog_section.sh Unreleased > /dev/null
       - run: build/scripts/test_update_appcast.sh
       - uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1
+      # llama-cpp-python is published to PyPI only as source, so Poetry compiles it on every run, which is about three of the four minutes the install takes. Poetry keeps the wheel it builds in its artifact cache next to the downloaded source and reuses it the next time, so this cache holds that folder. The key names the locked version of the package and the runner image, because the wheel is tagged for the macOS version it was built on; Poetry ignores a wheel its environment cannot use and builds again.
+      - name: Find the pinned llama-cpp-python version
+        id: llama
+        run: echo "version=$(python build/scripts/locked_package_version.py llama-cpp-python)" >> "$GITHUB_OUTPUT"
+      - name: Restore Poetry's compiled packages
+        id: poetry-artifacts
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/Library/Caches/pypoetry/artifacts
+          key: poetry-artifacts-macos-latest-llama-${{ steps.llama.outputs.version }}
       - run: poetry install --no-interaction
+      - name: Save Poetry's compiled packages
+        if: steps.poetry-artifacts.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/Library/Caches/pypoetry/artifacts
+          key: poetry-artifacts-macos-latest-llama-${{ steps.llama.outputs.version }}
       - run: PYTHONPATH=.:backend/src poetry run pytest backend/src/tests -q
 
   web-components:
@@ -100,6 +116,32 @@ jobs:
             exit 1
           fi
 
+      # Three steps of this build repeat identical work on every run: Poetry compiles llama-cpp-python, pip compiles it a second time into the bundled Python, and FFmpeg is compiled from source. The caches below keep each result. The keys name the locked package version or the content of the FFmpeg build script, so a changed version, source checksum, or configure flag builds again, and the runner image, because the compiled output is tagged for the macOS version it was built on. Caches written by a push to main are the only ones this job can read, so a pull request cannot supply a build input for a signed build.
+      - name: Find the pinned llama-cpp-python version
+        id: llama
+        run: echo "version=$(python build/scripts/locked_package_version.py llama-cpp-python)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Poetry's compiled packages
+        id: poetry-artifacts
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/Library/Caches/pypoetry/artifacts
+          key: poetry-artifacts-macos-26-llama-${{ steps.llama.outputs.version }}
+
+      - name: Restore pip's compiled wheels
+        id: pip-wheels
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/Library/Caches/pip/wheels
+          key: pip-wheels-macos-26-llama-${{ steps.llama.outputs.version }}
+
+      - name: Restore the LGPL FFmpeg build
+        id: ffmpeg
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: build/third_party/ffmpeg-lgpl
+          key: ffmpeg-lgpl-macos-26-${{ hashFiles('build/scripts/build_ffmpeg_lgpl.sh') }}
+
       - name: Install build tools
         run: |
           brew install bash cmake llvm tesseract tbb libsndfile portaudio coreutils
@@ -109,6 +151,25 @@ jobs:
         env:
           LLVM_CONFIG: /opt/homebrew/opt/llvm/bin/llvm-config
         run: poetry install --no-interaction
+
+      - name: Save Poetry's compiled packages
+        if: steps.poetry-artifacts.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/Library/Caches/pypoetry/artifacts
+          key: poetry-artifacts-macos-26-llama-${{ steps.llama.outputs.version }}
+
+      # build_backend.sh builds FFmpeg itself only when build/third_party/ffmpeg-lgpl/bin/ffmpeg is missing, so building it here on a cache miss, with the same script and the same default location, leaves that step with nothing to do and lets the result be saved before the long build starts.
+      - name: Build the LGPL FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: build/scripts/build_ffmpeg_lgpl.sh
+
+      - name: Save the LGPL FFmpeg build
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: build/third_party/ffmpeg-lgpl
+          key: ffmpeg-lgpl-macos-26-${{ hashFiles('build/scripts/build_ffmpeg_lgpl.sh') }}
 
       - name: Import signing identity and notary credentials
         env:
@@ -148,6 +209,24 @@ jobs:
           BASIL_SOURCE_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
           LLVM_CONFIG: /opt/homebrew/opt/llvm/bin/llvm-config
         run: build/scripts/build_app.sh --notarize --skip-app-notarize --version "$BASIL_APP_VERSION"
+
+      # pip builds its own copy of llama-cpp-python while it fills the bundled Python, and only finished wheels reach its cache, so saving after a failed build is safe. The cache is saved only when it actually holds the wheel; otherwise a hit on the exact key would stop it from ever being filled.
+      - name: Check pip's compiled wheels
+        id: pip-wheels-present
+        if: always() && steps.pip-wheels.outputs.cache-hit != 'true'
+        run: |
+          if find "$HOME/Library/Caches/pip/wheels" -name 'llama_cpp_python-*.whl' 2>/dev/null | grep -q .; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save pip's compiled wheels
+        if: always() && steps.pip-wheels.outputs.cache-hit != 'true' && steps.pip-wheels-present.outputs.present == 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/Library/Caches/pip/wheels
+          key: pip-wheels-macos-26-llama-${{ steps.llama.outputs.version }}
 
       - name: Check and stage the release artifact
         id: stage

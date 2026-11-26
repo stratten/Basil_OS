@@ -12,16 +12,13 @@ interface TaskAutoApproveToggleProps {
   /** Why the last change did not happen. Shown as the control's tooltip and marks it with an error border. */
   error?: string | null;
   disabled?: boolean;
-  /** For a row too narrow for the chip: only the switch is drawn, and the label stays as its accessible name. */
-  compact?: boolean;
   onChange: (enabled: boolean) => void;
 }
 
 /** A per-task switch that lets every command on the task run without asking. Sits beside the model picker. Turning it on is confirmed natively by whoever handles `onChange`, so `enabled` follows what they report, not the click. */
-export default function TaskAutoApproveToggle({ enabled, pending = false, error = null, disabled = false, compact = false, onChange }: TaskAutoApproveToggleProps) {
+export default function TaskAutoApproveToggle({ enabled, pending = false, error = null, disabled = false, onChange }: TaskAutoApproveToggleProps) {
   const className = [
     'task-auto-approve-toggle',
-    compact ? 'task-auto-approve-toggle--compact' : null,
     enabled ? 'is-on' : null,
     pending ? 'is-pending' : null,
     error ? 'has-error' : null,

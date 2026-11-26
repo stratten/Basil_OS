@@ -18,6 +18,7 @@ EXPECTED_READ_ONLY = {
     "slack_open_dm": False,
     "slack_open_group_dm": False,
     "slack_add_reaction": False,
+    "slack_mark_conversation_read": False,
     "slack_create_canvas": False,
     "slack_read_canvas": True,
     "slack_list_users": True,
@@ -108,6 +109,10 @@ class FakeSlackClient:
         self.calls.append(("reactions_add", kwargs))
         return {"ok": True}
 
+    async def conversations_mark(self, **kwargs):
+        self.calls.append(("conversations_mark", kwargs))
+        return {"ok": True}
+
     async def canvases_create(self, **kwargs):
         return self._record("canvases_create", kwargs)
 
@@ -152,7 +157,7 @@ async def test_registry_exposes_current_tool_contracts():
     catalog = await server.list_tools(access_token="ignored")
     tools = catalog["tools"]
 
-    assert len(tools) == 19
+    assert len(tools) == 20
     assert {tool["name"] for tool in tools} == set(EXPECTED_READ_ONLY)
     for tool in tools:
         assert tool["description"]
@@ -398,3 +403,93 @@ async def test_unread_current_uses_exclusive_history_when_info_reports_unread():
         {"channel": "D1", "oldest": "1.000000", "inclusive": False, "limit": 50},
     ) in fake.calls
     assert result["structured"]["unread_buckets"][0]["channel"]["label"] == "DM @Alice"
+
+
+def _mark_fixture(last_read: Any) -> FakeSlackClient:
+    fake = FakeSlackClient()
+    channel: dict[str, Any] = {"id": "C1", "name": "general"}
+    if last_read is not None:
+        channel["last_read"] = last_read
+    fake.responses["conversations_info"] = {"C1": {"channel": channel}}
+    return fake
+
+
+@pytest.mark.asyncio
+async def test_mark_conversation_read_advances_the_read_marker():
+    fake = _mark_fixture("1700000000.000100")
+
+    result = await handlers.handle_mark_conversation_read(
+        fake, {"channel": "C1", "timestamp": "1700000500.000200"}
+    )
+
+    assert fake.calls == [
+        ("conversations_info", {"channel": "C1"}),
+        ("conversations_mark", {"channel": "C1", "ts": "1700000500.000200"}),
+    ]
+    assert result["structured"] == {
+        "channel": "C1",
+        "marked": True,
+        "previous_last_read": "1700000000.000100",
+        "last_read": "1700000500.000200",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("requested", ["1700000000.000100", "1699999999.999999", "9.5"])
+async def test_mark_conversation_read_never_moves_the_marker_backward(requested):
+    fake = _mark_fixture("1700000000.000100")
+
+    result = await handlers.handle_mark_conversation_read(
+        fake, {"channel": "C1", "timestamp": requested}
+    )
+
+    assert [name for name, _ in fake.calls] == ["conversations_info"]
+    assert result["structured"]["marked"] is False
+    assert result["structured"]["skip_reason"] == "already_read_through_timestamp"
+    assert result["structured"]["previous_last_read"] == "1700000000.000100"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("last_read", [None, "", "0", "0000000000.000000"])
+async def test_mark_conversation_read_marks_when_no_previous_marker_exists(last_read):
+    fake = _mark_fixture(last_read)
+
+    result = await handlers.handle_mark_conversation_read(
+        fake, {"channel": "C1", "timestamp": "1.000000"}
+    )
+
+    assert ("conversations_mark", {"channel": "C1", "ts": "1.000000"}) in fake.calls
+    assert result["structured"]["marked"] is True
+    assert result["structured"]["previous_last_read"] is None
+
+
+@pytest.mark.asyncio
+async def test_mark_conversation_read_rejects_malformed_timestamps_before_calling_slack(monkeypatch):
+    fake = _mark_fixture("1.000000")
+    monkeypatch.setattr(server, "AsyncWebClient", lambda token, timeout: fake)
+
+    for bad in ("yesterday", "", "1700000000", "1.2.3", "1700000000.0001; drop"):
+        response = await server.call_tool(
+            tool_name="slack_mark_conversation_read",
+            arguments={"channel": "C1", "timestamp": bad},
+            access_token="xoxp-test",
+        )
+        assert response["ok"] is False
+        assert response["error"]["kind"] == "invalid_arguments"
+    assert fake.calls == []
+
+
+@pytest.mark.asyncio
+async def test_mark_conversation_read_dispatches_through_the_server(monkeypatch):
+    fake = _mark_fixture("1.000000")
+    monkeypatch.setattr(server, "AsyncWebClient", lambda token, timeout: fake)
+
+    response = await server.call_tool(
+        tool_name="slack_mark_conversation_read",
+        arguments={"channel": "C1", "timestamp": "2.000000"},
+        access_token="xoxp-test",
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["structured"]["marked"] is True
+    assert ("conversations_mark", {"channel": "C1", "ts": "2.000000"}) in fake.calls

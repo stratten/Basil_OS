@@ -86,3 +86,11 @@ async def test_a_failed_announcement_never_blocks_the_enqueue(tmp_path: Path) ->
         entry = await manager.start("whisper", "base")
 
     assert entry.status == "queued"
+
+
+def test_successful_dev_log_posts_are_dropped_but_failures_and_other_methods_stay() -> None:
+    log_filter = QuietPollingAccessLogFilter()
+
+    assert log_filter.filter(_access_record("POST", "/settings/dev/log", 200)) is False
+    assert log_filter.filter(_access_record("POST", "/settings/dev/log", 500)) is True
+    assert log_filter.filter(_access_record("GET", "/settings/dev/log", 200)) is True

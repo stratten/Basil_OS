@@ -20,6 +20,7 @@ const BASE_SETTINGS: ApprovalSettingsFields = {
   safeExecutionMode: false,
   approvalTimeoutSeconds: 120,
   timeoutBehavior: 'wait_forever',
+  approvalPresentation: 'popup',
 }
 
 function initEvent(overrides: Partial<ApprovalSettingsFields> = {}, whitelistPatterns: WhitelistPatternFields[] = []) {
@@ -81,6 +82,30 @@ describe('PermissionsCommandSecurityPanel', () => {
   it('shows the separate-model command review as on when the backend reports it on', () => {
     act(() => { window.basilPermissionsCommandSecurity!.onEvent(initEvent({ modelJudgesCommandSafety: true })) })
     expect((container.querySelector('#permissions-model-judges-command-safety') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('offers a choice of where approvals appear, starting from a popup, and sends the choice', () => {
+    act(() => { window.basilPermissionsCommandSecurity!.onEvent(initEvent()) })
+    const radios = Array.from(container.querySelectorAll('input[name="approvalPresentation"]')) as HTMLInputElement[]
+    expect(radios).toHaveLength(2)
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false])
+    expect(container.textContent).toContain('A task keeps whichever place you last chose for it')
+    act(() => { radios[1].click() })
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'requestUpdateApprovalSetting', patch: { approvalPresentation: 'inline' } }),
+    )
+  })
+
+  it('shows approvals at the bottom of the task as chosen when the backend reports it', () => {
+    act(() => { window.basilPermissionsCommandSecurity!.onEvent(initEvent({ approvalPresentation: 'inline' })) })
+    const radios = Array.from(container.querySelectorAll('input[name="approvalPresentation"]')) as HTMLInputElement[]
+    expect(radios.map((radio) => radio.checked)).toEqual([false, true])
+  })
+
+  it('treats an unrecognized approval presentation as a popup', () => {
+    act(() => { window.basilPermissionsCommandSecurity!.onEvent(initEvent({ approvalPresentation: 'floating' as never })) })
+    const radios = Array.from(container.querySelectorAll('input[name="approvalPresentation"]')) as HTMLInputElement[]
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false])
   })
 
   it('disables an approval control until its matching intent result and surfaces a failure', () => {

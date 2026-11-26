@@ -116,15 +116,15 @@ describe('ExpressReview item list', () => {
   it('is collapsed by default and counts what is ticked', () => {
     renderReview()
 
-    const details = container.querySelector('details')!
-    expect(details.open).toBe(false)
-    expect(details.querySelector('summary')!.textContent).toBe('What this turns on (4 of 4)')
+    const summary = container.querySelector('.express-items .basil-disclosure-section__summary')!
+    expect(summary.getAttribute('aria-expanded')).toBe('false')
+    expect(summary.textContent).toBe('What this turns on (4 of 4)')
   })
 
   it('updates the count when an item is unticked', () => {
     renderReview({ deselected: ['voice_listener'] })
 
-    expect(container.querySelector('summary')!.textContent).toBe('What this turns on (3 of 4)')
+    expect(container.querySelector('.basil-disclosure-section__summary')!.textContent).toBe('What this turns on (3 of 4)')
     expect(checkbox('Voice Listener').checked).toBe(false)
     expect(checkbox('Activity Capture').checked).toBe(true)
   })
@@ -195,7 +195,7 @@ describe('ExpressReview item list', () => {
   it('lets an empty selection through, because Do it with nothing ticked is valid', () => {
     renderReview({ deselected: ['download_thinking_model', 'learn_memory', 'capture_activity', 'voice_listener'] })
 
-    expect(container.querySelector('summary')!.textContent).toBe('What this turns on (0 of 4)')
+    expect(container.querySelector('.basil-disclosure-section__summary')!.textContent).toBe('What this turns on (0 of 4)')
     expect(button('Do it').disabled).toBe(false)
   })
 })

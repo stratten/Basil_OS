@@ -65,6 +65,19 @@ vi.mock('../../store/agentStore', () => ({
   },
 }));
 
+// The live event feed, which a test drives by hand with sendSocketEvent.
+const { socketHandlers } = vi.hoisted(() => ({ socketHandlers: new Set<(event: Record<string, unknown>) => void>() }));
+const sendSocketEvent = (event: Record<string, unknown>) => socketHandlers.forEach(handler => handler(event));
+vi.mock('../../services/websocket', () => ({
+  wsManager: {
+    subscribe: (handler: (event: Record<string, unknown>) => void) => {
+      socketHandlers.add(handler);
+      return () => { socketHandlers.delete(handler); };
+    },
+    onConnect: () => () => {},
+  },
+}));
+
 vi.mock('../../services/bridge', () => ({
   openDetachedAgentTask: vi.fn(),
   startNewAgentTaskCapture: () => {
@@ -377,6 +390,8 @@ describe('Sidebar', () => {
       });
 
       expect(container.querySelector('.sidebar-row--confirm-delete')).not.toBeNull();
+      // The confirmation row carries the item's key, so the list animation follows it and fades it when the deletion completes.
+      expect(container.querySelector('.sidebar-row--confirm-delete')?.getAttribute('data-flip-key')).toBe('history-task-1');
       expect(container.querySelector('.overlay-backdrop')).toBeNull();
       expect(document.body.querySelector('.overlay-backdrop')).toBeNull();
 
@@ -387,6 +402,61 @@ describe('Sidebar', () => {
       expect(deleteAgentTask).toHaveBeenCalledWith('history-task-1');
       expect(container.querySelector('.sidebar-row--confirm-delete')).toBeNull();
       expect(container.querySelector('.sidebar-row')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  it('removes the rows of chains that an agent deleted, reloads the list, and leaves other rows alone', async () => {
+    const task = (id: string) => ({ id, original_prompt: `Task ${id}`, timestamp: '2026-08-12T19:00:00.000Z', status: 'completed', result_preview: 'Done', file_count: 0, follow_up_count: 0 });
+    listAgentTasks.mockResolvedValue({ agentTasks: [task('keep-1'), task('gone-1')], total_count: 2, has_more: false });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const onAgentTaskDeleted = vi.fn();
+
+    try {
+      await act(async () => {
+        root.render(
+          <Sidebar isExpanded canLoadData onToggle={() => {}} onAgentTaskDeleted={onAgentTaskDeleted} onViewHistoricalAgentTask={() => {}} onViewAgentTask={() => {}} onViewScheduledAgentTask={() => {}} onCreateScheduledAgentTask={() => {}} />,
+        );
+      });
+      await vi.waitFor(() => expect(container.querySelectorAll('.sidebar-row')).toHaveLength(2));
+
+      listAgentTasks.mockResolvedValue({ agentTasks: [task('keep-1')], total_count: 1, has_more: false });
+      const callsBefore = listAgentTasks.mock.calls.length;
+      await act(async () => { sendSocketEvent({ event_type: 'agent_tasks_changed', action: 'delete', root_task_ids: ['gone-1'], task_ids: ['gone-1'] }); });
+
+      expect(Array.from(container.querySelectorAll('.sidebar-row[data-flip-key]'), row => row.getAttribute('data-flip-key'))).toEqual(['keep-1']);
+      expect(onAgentTaskDeleted).toHaveBeenCalledWith('gone-1');
+      expect(onAgentTaskDeleted).not.toHaveBeenCalledWith('keep-1');
+      await vi.waitFor(() => expect(listAgentTasks.mock.calls.length).toBeGreaterThan(callsBefore));
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  it('moves archived chains out of the Tasks list when an agent archives them, and ignores events that name nothing', async () => {
+    const task = (id: string) => ({ id, original_prompt: `Task ${id}`, timestamp: '2026-08-12T19:00:00.000Z', status: 'completed', result_preview: 'Done', file_count: 0, follow_up_count: 0 });
+    listAgentTasks.mockResolvedValue({ agentTasks: [task('keep-1'), task('old-1')], total_count: 2, has_more: false });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          <Sidebar isExpanded canLoadData onToggle={() => {}} onViewHistoricalAgentTask={() => {}} onViewAgentTask={() => {}} onViewScheduledAgentTask={() => {}} onCreateScheduledAgentTask={() => {}} />,
+        );
+      });
+      await vi.waitFor(() => expect(container.querySelectorAll('.sidebar-row')).toHaveLength(2));
+
+      await act(async () => { sendSocketEvent({ event_type: 'agent_tasks_changed', action: 'archive', root_task_ids: [], task_ids: [] }); });
+      expect(container.querySelectorAll('.sidebar-row')).toHaveLength(2);
+
+      listAgentTasks.mockResolvedValue({ agentTasks: [task('keep-1')], total_count: 1, has_more: false });
+      await act(async () => { sendSocketEvent({ event_type: 'agent_tasks_changed', action: 'archive', root_task_ids: ['old-1'], task_ids: ['old-1'] }); });
+      expect(Array.from(container.querySelectorAll('.sidebar-row[data-flip-key]'), row => row.getAttribute('data-flip-key'))).toEqual(['keep-1']);
     } finally {
       await act(async () => root.unmount());
       container.remove();

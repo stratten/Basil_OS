@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject, TransitionEvent } from 'react';
 import { settleWhenUntransitioned } from './presenceTransitionSettle';
+import { prefersReducedMotion } from './reducedMotion';
 
 export type PresencePhase = 'entering' | 'present' | 'exiting' | 'exited';
 
@@ -11,12 +12,6 @@ export interface PresenceTransition<T extends HTMLElement = HTMLDivElement> {
   phase: PresencePhase;
   completeTransition: (event: TransitionEvent<HTMLElement>) => void;
   settle: () => void;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export function usePresenceTransition<T extends HTMLElement = HTMLDivElement>(visible: boolean): PresenceTransition<T> {

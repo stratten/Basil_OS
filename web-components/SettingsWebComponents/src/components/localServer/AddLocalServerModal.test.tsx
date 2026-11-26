@@ -173,7 +173,8 @@ describe('AddLocalServerModal', () => {
 
     render({ pendingId: requestId })
     expect(container.querySelector('.connections-local-progress')?.textContent).toContain('up to a minute')
-    expect(Array.from(container.querySelectorAll<HTMLButtonElement>('button')).every((button) => button.disabled)).toBe(true)
+    // The recipe disclosure's own toggle only shows or hides text, so it stays usable while the request runs.
+    expect(Array.from(container.querySelectorAll<HTMLButtonElement>('button:not(.basil-disclosure-section__summary)')).every((button) => button.disabled)).toBe(true)
     expect(onDismiss).not.toHaveBeenCalled()
 
     render({ pendingId: null, requestError: null })

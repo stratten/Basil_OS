@@ -90,6 +90,23 @@ class AddReactionInput(BaseModel):
     name: str = Field(description="Emoji name without colons, e.g. 'thumbsup' or 'tada'.")
 
 
+class MarkConversationReadInput(BaseModel):
+    channel: str = Field(
+        description=(
+            "Channel ID of the conversation to mark as read, e.g. C12345, G12345, D12345. "
+            "Works for public channels, private channels, DMs, and group DMs."
+        )
+    )
+    timestamp: str = Field(
+        pattern=r"^\d+\.\d+$",
+        description=(
+            "Timestamp (ts) of the newest message to treat as read, e.g. '1700000000.000100'. "
+            "Everything at or before this message is marked read. Use the ts of the last "
+            "message returned by slack_read_channel_history or slack_list_unread_messages."
+        ),
+    )
+
+
 class CreateCanvasInput(BaseModel):
     title: str = Field(description="Canvas title.")
     markdown: str = Field(description="Canvas content as Markdown.")
@@ -215,6 +232,7 @@ class ScanUnreadMessagesInput(BaseModel):
 
 __all__ = [
     "AddReactionInput",
+    "MarkConversationReadInput",
     "CreateCanvasInput",
     "CreateChannelInput",
     "GetMessageReactionsInput",

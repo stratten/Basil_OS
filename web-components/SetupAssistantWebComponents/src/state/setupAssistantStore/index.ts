@@ -10,6 +10,7 @@ import type {
 } from '@/types'
 
 import type { ComfortLevel } from '@/components/express/expressTypes'
+import type { GuidedProfileContext } from '@/components/guided/guidedAnswers'
 
 import { initialState, reducer } from './reducer'
 import type {
@@ -43,6 +44,9 @@ export function useSetupAssistantStore() {
     setExpressComfort: (expressComfort: ComfortLevel | null) => dispatch({ type: 'set_express_comfort', expressComfort }),
     setInteractionStyle: (interactionStyle: string[]) => (
       dispatch({ type: 'set_interaction_style', interactionStyle })
+    ),
+    setGuidedProfile: (guidedProfile: GuidedProfileContext | null) => (
+      dispatch({ type: 'set_guided_profile', guidedProfile })
     ),
     restoreSavedSession: (
       setupAgentModelAccess: SetupAgentModelAccess,

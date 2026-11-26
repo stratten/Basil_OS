@@ -313,7 +313,7 @@ describe('ChatsTab', () => {
     expect(voiceControl.querySelector('svg')).not.toBeNull();
     expect(voiceControl.textContent).not.toContain('Mic');
     for (const title of ['Inline code', 'Code block', 'Bullet list', 'Numbered list']) {
-      expect(screen.getByTitle(title).querySelector('svg')).not.toBeNull();
+      expect(screen.getByRole('button', { name: title }).querySelector('svg')).not.toBeNull();
     }
     expect(screen.queryByText('</>')).toBeNull();
     expect(screen.queryByText('[ ]')).toBeNull();

@@ -162,6 +162,56 @@ describe('deriveAgentRunOverviewPresentation', () => {
     metadata: { progress_phase: 'approval_waiting' },
   });
 
+  const automaticApprovalEntry = (id: string, timestamp: string): TimelineEntry => ({
+    id: `user_interaction_${id}`,
+    type: 'step',
+    timestamp,
+    content: 'Run a command',
+    detail_kind: 'user_interaction',
+    metadata: { user_interaction: { interaction_id: id, kind: 'approval', status: 'approved', prompt: 'Run a command', asked_at: timestamp, automatic: true } },
+  });
+  const documentEntry = (id: string, timestamp: string): TimelineEntry => ({
+    id,
+    type: 'step',
+    timestamp,
+    content: `Created ${id}`,
+    detail_kind: 'artifact',
+    artifact: { artifactId: id, displayName: `${id}.md` },
+  } as TimelineEntry);
+
+  it('keeps commands that Basil approved by its own settings out of the overview, so a long run stays one stretch of work', () => {
+    const timeline: TimelineEntry[] = [executionEntry('exec-1', '2026-10-04T23:00:00Z')];
+    for (let round = 0; round < 20; round += 1) {
+      const minute = String(round + 1).padStart(2, '0');
+      timeline.push(
+        toolStartEntry(`tool-${round}`, `2026-10-04T23:${minute}:10Z`),
+        documentEntry(`doc-${round}`, `2026-10-04T23:${minute}:20Z`),
+        automaticApprovalEntry(`auto-${round}`, `2026-10-04T23:${minute}:30Z`),
+      );
+    }
+    const overview = deriveAgentRunOverviewPresentation(deriveAgentRunPresentation(timeline, 'processing', true));
+
+    expect(overview.stages.some(item => item.kind === 'interaction')).toBe(false);
+    expect(overview.stages.filter(item => item.kind === 'phase')).toHaveLength(1);
+    expect(overview.artifactCount).toBe(20);
+  });
+
+  it('still shows an approval the reader gave by hand as its own exchange between automatic ones', () => {
+    const overview = deriveAgentRunOverviewPresentation(deriveAgentRunPresentation([
+      executionEntry('exec-1', '2026-10-04T23:39:00Z'),
+      automaticApprovalEntry('auto-1', '2026-10-04T23:39:30Z'),
+      approvalEntry('manual-1', '2026-10-04T23:40:00Z'),
+      automaticApprovalEntry('auto-2', '2026-10-04T23:40:30Z'),
+      toolStartEntry('tool-1', '2026-10-04T23:41:00Z'),
+    ], 'processing', true));
+
+    expect(overview.stages.map(item => [item.kind, item.label])).toEqual([
+      ['phase', 'Completing task'],
+      ['interaction', 'Basil asked to run'],
+      ['phase', 'Continuing task'],
+    ]);
+  });
+
   it('alternates work and approvals in the order they happened, labeling later work as continuing', () => {
     const presentation = deriveAgentRunPresentation([
       executionEntry('exec-1', '2026-10-04T23:39:00Z'),

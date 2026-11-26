@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UserInteraction, UserInteractionStatus } from '../interaction/userInteractions';
-import { foldRailStages, isQuietRailStage, isRailFold, MIN_RAIL_FOLD, railFoldTitle, type RailStage } from './railFold';
+import { capRailChips, foldRailStages, isQuietRailStage, isRailFold, MAX_RAIL_CHIPS, MIN_RAIL_FOLD, railFoldTitle, type RailStage } from './railFold';
 
 function phase(id: string, overrides: Partial<RailStage> = {}): RailStage {
   return { id, kind: 'phase', label: id, state: 'completed', startedAt: '2026-08-10T12:00:00Z', artifactCount: 0, ...overrides };
@@ -95,6 +95,21 @@ describe('foldRailStages', () => {
   });
 });
 
+describe('automatically approved commands in the rail', () => {
+  function automatic(id: string): RailStage {
+    const stage = exchange(id, 'approved');
+    return { ...stage, interaction: { ...(stage.interaction as UserInteraction), automatic: true } };
+  }
+
+  it('folds quietly with the other finished steps and counts as a processing step, not an exchange with the reader', () => {
+    const stages = [phase('a'), automatic('b'), automatic('c'), exchange('d', 'approved')];
+    const chips = foldRailStages(stages, allSettled(stages));
+
+    expect(isQuietRailStage(automatic('x'))).toBe(true);
+    expect(chips).toEqual([{ kind: 'fold', id: 'fold:a', count: 4, exchangeCount: 1 }]);
+  });
+});
+
 describe('railFoldTitle', () => {
   it('says what the number counts and how it splits', () => {
     expect(railFoldTitle({ kind: 'fold', id: 'fold:a', count: 12, exchangeCount: 5 })).toBe('12 steps, all completed: 7 processing steps and 5 exchanges with you. Select the rail to see every step.');
@@ -102,5 +117,75 @@ describe('railFoldTitle', () => {
 
   it('uses the singular for one of either', () => {
     expect(railFoldTitle({ kind: 'fold', id: 'fold:a', count: 2, exchangeCount: 1 })).toBe('2 steps, all completed: 1 processing step and 1 exchange with you. Select the rail to see every step.');
+  });
+});
+
+describe('capRailChips', () => {
+  const withDocument = (id: string) => phase(id, { artifactCount: 1 });
+  const label = (chip: ReturnType<typeof capRailChips>[number]) => (isRailFold(chip) ? `fold:${chip.count}` : chip.id);
+
+  it('leaves a run alone while it fits', () => {
+    const stages = Array.from({ length: MAX_RAIL_CHIPS }, (_, index) => withDocument(`d${index}`));
+    expect(capRailChips(stages)).toEqual(stages);
+  });
+
+  it('folds the oldest steps of a run that keeps producing documents, counting the documents and keeping the newest chips', () => {
+    const stages = Array.from({ length: 40 }, (_, index) => withDocument(`d${index}`));
+    const chips = capRailChips(foldRailStages(stages, allSettled(stages)));
+
+    expect(chips.length).toBeLessThanOrEqual(MAX_RAIL_CHIPS);
+    expect(chips.slice(1).map(label)).toEqual(stages.slice(stages.length - (chips.length - 1)).map(stage => stage.id));
+    const [leading] = chips;
+    expect(isRailFold(leading) && leading.count).toBe(stages.length - (chips.length - 1));
+    expect(isRailFold(leading) && leading.documentCount).toBe(stages.length - (chips.length - 1));
+    expect(isRailFold(leading) && leading.id).toBe('fold:d0');
+  });
+
+  it('keeps the chip id as the run grows, so the count ticks and the chip is not replaced', () => {
+    const stages = Array.from({ length: 20 }, (_, index) => withDocument(`d${index}`));
+    const first = capRailChips(stages)[0];
+    const second = capRailChips([...stages, withDocument('d20'), withDocument('d21')])[0];
+    expect(second.id).toBe(first.id);
+    expect(isRailFold(first) && isRailFold(second) && second.count - first.count).toBe(2);
+  });
+
+  it('never folds a step a reader scans for, and folds the finished stretches around it', () => {
+    const stages = [
+      ...Array.from({ length: 8 }, (_, index) => withDocument(`a${index}`)),
+      exchange('denied', 'denied'),
+      phase('failed', { state: 'failed' }),
+      ...Array.from({ length: 8 }, (_, index) => withDocument(`b${index}`)),
+      phase('now', { state: 'active' }),
+    ];
+    const chips = capRailChips(stages);
+
+    expect(chips.map(label)).toContain('denied');
+    expect(chips.map(label)).toContain('failed');
+    expect(chips.map(label)).toContain('now');
+    expect(chips.length).toBeLessThanOrEqual(MAX_RAIL_CHIPS);
+    expect(isRailFold(chips[0])).toBe(true);
+  });
+
+  it('merges an existing quiet fold into the capped fold, adding its steps', () => {
+    const quiet = foldRailStages([phase('q1'), phase('q2'), phase('q3'), phase('q4')], new Set(['q1', 'q2', 'q3', 'q4']));
+    const documents = Array.from({ length: 14 }, (_, index) => withDocument(`d${index}`));
+    const chips = capRailChips([...quiet, ...documents]);
+    const [leading] = chips;
+
+    expect(isRailFold(leading) && leading.id).toBe('fold:q1');
+    expect(isRailFold(leading) && leading.count).toBe(4 + (documents.length - (chips.length - 1)));
+    expect(chips.length).toBeLessThanOrEqual(MAX_RAIL_CHIPS);
+  });
+
+  it('does what it can when too many steps need attention, and never drops one', () => {
+    const stages = Array.from({ length: 20 }, (_, index) => phase(`f${index}`, { state: 'failed' }));
+    expect(capRailChips(stages)).toEqual(stages);
+  });
+});
+
+describe('railFoldTitle with documents', () => {
+  it('names the documents a capped fold covers', () => {
+    expect(railFoldTitle({ kind: 'fold', id: 'fold:a', count: 30, exchangeCount: 2, documentCount: 9 })).toBe('30 steps with 9 documents, all completed: 28 processing steps and 2 exchanges with you. Select the rail to see every step.');
+    expect(railFoldTitle({ kind: 'fold', id: 'fold:a', count: 4, exchangeCount: 0, documentCount: 1 })).toBe('4 steps with 1 document, all completed: 4 processing steps and 0 exchanges with you. Select the rail to see every step.');
   });
 });

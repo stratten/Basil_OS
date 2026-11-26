@@ -21,6 +21,8 @@ export interface AgentTaskRunFocusSummary {
   hasVerifiedArtifactOutput?: boolean;
   structuredFiles: StructuredFile[];
   executionTimeline: TimelineEntry[];
+  /** False while `executionTimeline` is the lean subset a long chain loads with: enough for the run's status, decisions and documents, but not its phase chips. Absent means complete. */
+  timelineComplete?: boolean;
   modelUsed?: string;
 }
 
@@ -104,28 +106,35 @@ function hasVerifiedArtifactOutput(files: StructuredFile[], timeline: TimelineEn
 export function deriveAgentTaskRunFocusSummaries(
   displaySource: DisplayableAgentTask,
   isProcessing: boolean,
+  // Complete timelines fetched on demand, by turn id. A run found here uses it in place of the lean timeline it arrived with.
+  loadedTimelines?: ReadonlyMap<string, TimelineEntry[]>,
 ): AgentTaskRunFocusSummary[] {
   const labels = agentTaskRunLabelsForTask(displaySource);
   const numbers = agentTaskRunNumbersForTask(displaySource);
-  const historicalRuns = displaySource.agentTaskHistory.map((item, index) => ({
-    id: item.id,
-    kind: index === 0 ? 'root' as const : 'follow_up' as const,
-    ordinal: index + 1,
-    displayNumber: numbers[index],
-    label: labels[index],
-    requestText: item.agentTaskText,
-    resultText: item.result,
-    timestamp: item.timestamp,
-    taskStatus: item.status ?? 'completed',
-    outcome: item.outcome,
-    resultSeverity: item.resultSeverity,
-    isProcessing: false,
-    documentCount: documentCount(item.files, item.executionTimeline || []),
-    hasVerifiedArtifactOutput: hasVerifiedArtifactOutput(item.files, item.executionTimeline || []),
-    structuredFiles: item.files,
-    executionTimeline: item.executionTimeline || [],
-    modelUsed: item.modelUsed,
-  }));
+  const historicalRuns = displaySource.agentTaskHistory.map((item, index) => {
+    const loadedTimeline = loadedTimelines?.get(item.id);
+    const executionTimeline = loadedTimeline ?? item.executionTimeline ?? [];
+    return {
+      id: item.id,
+      kind: index === 0 ? 'root' as const : 'follow_up' as const,
+      ordinal: index + 1,
+      displayNumber: numbers[index],
+      label: labels[index],
+      requestText: item.agentTaskText,
+      resultText: item.result,
+      timestamp: item.timestamp,
+      taskStatus: item.status ?? 'completed',
+      outcome: item.outcome,
+      resultSeverity: item.resultSeverity,
+      isProcessing: false,
+      documentCount: documentCount(item.files, executionTimeline),
+      hasVerifiedArtifactOutput: hasVerifiedArtifactOutput(item.files, executionTimeline),
+      structuredFiles: item.files,
+      executionTimeline,
+      timelineComplete: loadedTimeline !== undefined || item.timelineComplete !== false,
+      modelUsed: item.modelUsed,
+    };
+  });
   const ordinal = historicalRuns.length + 1;
   const currentRunId = displaySource.currentTurnTaskId || displaySource.agentTaskId;
 
@@ -149,6 +158,7 @@ export function deriveAgentTaskRunFocusSummaries(
     ),
     structuredFiles: displaySource.structuredFiles,
     executionTimeline: displaySource.executionTimeline,
+    timelineComplete: true,
     modelUsed: displaySource.modelUsed ?? displaySource.originalModelId,
   };
 

@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from '@shared/motion/reducedMotion';
 import { anchorGlide, sampleGlide, type GlideState } from './glidingProgress';
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /**
  * Returns `target` drawn smoothly: it moves every animation frame along the countdown's rate instead of stepping when a new value arrives. See glidingProgress.ts for the model.

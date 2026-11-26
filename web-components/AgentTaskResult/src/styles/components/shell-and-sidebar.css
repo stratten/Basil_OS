@@ -585,7 +585,9 @@ select.sidebar-search-input {
   justify-content: space-between;
 }
 
+/* Positioned so the rows can be animated: it is the offset parent their places are measured against, and a faded copy of a row that left sits in it at the old place. */
 .sidebar-list {
+  position: relative;
   overflow-y: auto;
   flex: 1;
 }

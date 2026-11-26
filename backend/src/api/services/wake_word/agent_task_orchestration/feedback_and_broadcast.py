@@ -165,14 +165,11 @@ async def broadcast(service, message_data: Dict[str, Any]) -> None:
         # Import here to avoid circular imports
         from api.services.websocket_connection_manager import active_connections
 
-        evt = message_data.get('event_type', message_data.get('type', 'unknown'))
-        logger.info(f"About to broadcast message to {len(active_connections)} connections: {evt}")
         successful_sends = 0
         for connection in active_connections:
             try:
                 await connection.send_json(message_data)
                 successful_sends += 1
-                logger.info(f"✅ Successfully sent message to WebSocket connection")
             except Exception as e:
                 logger.error(f"❌ CRITICAL: Failed to send WebSocket message to a connection: {e}")
                 logger.error(f"❌ Message data: {message_data}")

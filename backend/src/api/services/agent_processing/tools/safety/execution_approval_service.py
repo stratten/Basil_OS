@@ -24,6 +24,7 @@ from api.core.security.protected_runtime_paths import (
 from api.services.agent_processing.shared.agent_runtime_context import get_current_agent_context
 
 from .command_safety_judge import UNSURE, judge_command_safety
+from .denial_guidance import remember_denial_guidance
 from .models import ExecutionApprovalDecision, ExecutionApprovalOutcome
 from .risk_assessment import RiskAssessor
 from .python_read_only_command import classify_python_command_read_only
@@ -35,6 +36,7 @@ from .pattern_matcher import PatternMatcher
 from .whitelist_eligibility import CONNECTED_TOOL_ASK_REASON, is_connected_tool_command
 from .whitelist_manager import WhitelistManager
 from .interactive_approval import InteractiveApprovalManager
+from .automatic_approval_record import record_automatic_approval
 from .explanation_gate import (
     EXPLANATION_REQUIRED_MESSAGE,
     EXPLANATION_REQUIRED_STATUS,
@@ -356,7 +358,11 @@ class ExecutionApprovalService:
         command: str,
         context: Optional[Dict[str, Any]] = None
     ) -> ExecutionApprovalOutcome:
-        """Request approval and preserve why execution can or cannot proceed."""
+        """Request approval and preserve why execution can or cannot proceed.
+
+        Whatever the person typed with a denial is returned as ``user_note`` and also recorded for this task with ``remember_denial_guidance``, for the tools that are given only a yes or no. Each request clears what the previous one left, so guidance is never reported against a different request.
+        """
+        remember_denial_guidance(None)
         decision = await self.evaluate_command(command, context)
 
         if decision.is_blocked:
@@ -373,6 +379,14 @@ class ExecutionApprovalService:
             # Counted here rather than in evaluate_command so the read-only /evaluate route never inflates usage.
             if decision.matched_pattern is not None:
                 await self.update_pattern_usage(decision.matched_pattern.id)
+            # The run keeps a record of what was approved without asking, the same way it does for a command the user approved by hand.
+            await record_automatic_approval(
+                command,
+                decision,
+                context,
+                self.generalizer,
+                self.interactive_manager.websocket_manager.broadcast if self.interactive_manager else None,
+            )
             return ExecutionApprovalOutcome(
                 approved=True,
                 status="approved",
@@ -434,6 +448,7 @@ class ExecutionApprovalService:
                 reason="Command approval timed out; user did not respond in time. The command was not executed.",
                 decision=decision,
             )
+        remember_denial_guidance(user_note)
         return ExecutionApprovalOutcome(
             approved=False,
             remember=remember,

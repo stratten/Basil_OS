@@ -19,6 +19,7 @@ from api.services.agent_processing.tools.external_services.external_catalog.loca
     describe_local_server_approval,
     register_external_catalog_local_server as register,
 )
+from api.services.agent_processing.tools.safety.denial_guidance import remember_denial_guidance
 from api.services.mcp_connectors.companion_supervisor import CompanionSupervisor, get_companion_supervisor, set_companion_supervisor
 from api.services.mcp_connectors.local_server_spec import build_local_server_spec
 
@@ -340,3 +341,21 @@ async def test_the_catalog_tool_runs_the_action_end_to_end(approvals, stored_pre
 
     assert json.loads(raw)["result"]["status"] == "connected"
     assert len(_stored(stored_preferences)) == 1
+
+
+@pytest.mark.asyncio
+async def test_what_the_user_wrote_with_a_denied_approval_reaches_the_agent(approvals, stored_preferences, supervisor, monkeypatch):
+    original = approvals.request_approval
+
+    async def with_guidance(self, command, context=None):
+        remember_denial_guidance("Use the hosted one instead.")
+        return await original(self, command, context)
+
+    monkeypatch.setattr(approvals, "request_approval", with_guidance)
+    approvals.approve = False
+
+    result = await register(_arguments(), "Denied")
+
+    assert result["error"]["kind"] == "permission_denied"
+    assert "did not approve adding this local server. The user added this guidance with the denial: Use the hosted one instead." in result["error"]["message"]
+    assert _stored(stored_preferences) == []

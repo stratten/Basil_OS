@@ -40,6 +40,7 @@ from .agent_loop_run_control import RunControlMiddleware, record_undelivered_not
 from .agent_loop_tool_surface import ToolSurfaceMiddleware, ToolSurfaceTracker
 from .chain_thread_budget import fit_prior_messages, history_budget_tokens
 from .context_window_budget import model_display_label, prompt_budget_tokens, resolve_context_window_tokens
+from .run_note_limits import remember_prompt_budget
 from .conversation_turns import (
     current_turn_messages,
     mark_turn_input,
@@ -407,6 +408,8 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         if budget_tokens:
             logger.info("📏 Prompt budget %s tokens for a %s-token context window", budget_tokens, window_tokens)
         agent_task_id = str((context or {}).get("agent_task_id") or "").strip()
+        # The routes that take a note or a message of decisions size it to this run's model, and look the budget up by the turn's id or its chain root's.
+        remember_prompt_budget((agent_task_id, str((context or {}).get("root_task_id") or "")), budget_tokens)
         run_control = run_control_for(agent_task_id) if agent_task_id else None
         if agent_task_id:
             clear_run_ended(agent_task_id)

@@ -124,30 +124,14 @@ extension LiveTranscriptionViewModel {
             let data = Data(bytes: int16Data,
                           count: Int(outputBuffer.frameLength) * MemoryLayout<Int16>.stride)
             
-            // Send to dedicated microphone WebSocket
-            guard self.microphoneStreamTimingReady else { return }
-            // Periodic clock markers pin this socket's samples to the meeting clock so live timestamps never drift.
+            // Retain the chunk until the backend confirms it, and send it to the dedicated microphone WebSocket when that socket is live. A chunk captured while the socket is down is kept and replayed by the reconnect instead of being dropped. Periodic clock markers pin this socket's samples to the meeting clock so live timestamps never drift.
             let captureStartElapsed = max(0, self.recordingClock.elapsedSeconds() - Double(outputBuffer.frameLength) / 16000.0)
-            if self.recordingClock.claimMarker(for: .microphone, at: captureStartElapsed) {
-                self.microphoneWebSocketTask?.send(.string(LiveTranscriptionViewModel.streamClockMarkerMessage(elapsedSeconds: captureStartElapsed))) { _ in }
-            }
-            self.microphoneWebSocketTask?.send(.data(data)) { error in
-                if let error = error {
-                    DispatchQueue.main.async {
-                        #if DEBUG
-                        DevLogger.shared.error("[AUDIO ENGINE] Failed to send microphone audio data: \(error)", context: "LiveTranscriptionViewModel")
-                        #endif
-                        // Recover the mic socket directly (mirrors the system-audio
-                        // send-failure path in LiveTranscriptionViewModel+SystemAudio.swift)
-                        // instead of routing through handleError()'s generic,
-                        // unattributed-source branch. This call site already knows
-                        // unambiguously that the microphone socket is the one that
-                        // died, so recovering it directly means a healthy system-audio
-                        // stream is never disturbed by a mic-only send failure.
-                        self.recoverMicrophoneWebSocket(reason: "send failed: \(error.localizedDescription)")
-                    }
-                }
-            }
+            self.microphoneAudioRetention.submit(
+                data,
+                startElapsed: captureStartElapsed,
+                canSend: { self.microphoneStreamTimingReady && self.microphoneWebSocketTask != nil },
+                send: { chunk in self.sendMicrophoneChunk(chunk, on: self.microphoneWebSocketTask) }
+            )
         }
         
         #if DEBUG
@@ -472,7 +456,7 @@ extension LiveTranscriptionViewModel {
         #endif
 
         try await startListening()
-        try await sendNativeStreamTimingControl(for: .microphone)
+        try await sendNativeStreamTimingControl(for: .microphone, replayingRetainedAudio: true)
 
         #if DEBUG
         DevLogger.shared.info("CRITICAL: Microphone WebSocket connection established", context: "LiveTranscriptionViewModel")

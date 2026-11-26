@@ -7,7 +7,8 @@ import AppKit
 /// arbitrary window.
 @MainActor
 final class DetachedBasilBoardTabWindowManager {
-    static let boardWindowTabIds: Set<String> = ["meetings", "todos"]
+    /// Notetaker is not here: it detaches into its real standalone window through `BasilBoardNativeTabWindowRegistry`, like Chats and Agent Tasks.
+    static let boardWindowTabIds: Set<String> = ["todos"]
 
     private var controllers: [String: BasilBoardWindowController] = [:]
     var onDetachedTabsChanged: (([String]) -> Void)?

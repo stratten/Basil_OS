@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -70,6 +71,28 @@ describe('BackendLivenessNotice', () => {
     act(() => root.render(<BackendLivenessNotice liveness="disconnected" />));
     expect(alert()?.textContent).toContain(BACKEND_DISCONNECTED_MESSAGE);
     expect(alert()?.getAttribute('data-liveness')).toBe('disconnected');
+  });
+});
+
+describe('BackendLivenessNotice presentation', () => {
+  it('keeps the full message in the title and the text so the compact line stays readable to assistive technology', () => {
+    act(() => root.render(<BackendLivenessNotice liveness="disconnected" />));
+    expect(alert()?.getAttribute('title')).toBe(BACKEND_DISCONNECTED_MESSAGE);
+    expect(alert()?.querySelector('.backend-liveness-banner__text')?.textContent).toBe(BACKEND_DISCONNECTED_MESSAGE);
+    expect(alert()?.querySelector('.backend-liveness-banner__marker')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('does not promise recovery it cannot guarantee', () => {
+    expect(BACKEND_STALE_MESSAGE).not.toMatch(/automatically/i);
+  });
+
+  it('shrinks to a thin line in a collapsed or narrow window instead of covering the content', () => {
+    const css = readFileSync('../shared/status/backend-liveness-banner.css', 'utf8');
+    const compact = css.slice(css.indexOf('@media (max-height: 140px), (max-width: 240px)'));
+    expect(compact).toContain('height: 4px;');
+    expect(compact).toMatch(/\.backend-liveness-banner__marker\s*\{\s*display: none;/);
+    expect(compact).toMatch(/\.backend-liveness-banner__text\s*\{[^}]*clip: rect\(0 0 0 0\)/);
+    expect(css).toMatch(/\.backend-liveness-banner\s*\{[^}]*pointer-events: none;/);
   });
 });
 

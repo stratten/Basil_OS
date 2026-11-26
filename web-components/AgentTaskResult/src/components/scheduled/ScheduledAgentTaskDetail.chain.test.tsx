@@ -92,7 +92,7 @@ async function render(props: { createMode: boolean; id?: string }) {
 
 function buttonByText(text: string): HTMLButtonElement {
   const match = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(
-    candidate => candidate.textContent?.trim() === text,
+    candidate => candidate.textContent?.trim() === text || candidate.getAttribute('aria-label') === text,
   );
   if (!match) throw new Error(`Expected a "${text}" button.`);
   return match;

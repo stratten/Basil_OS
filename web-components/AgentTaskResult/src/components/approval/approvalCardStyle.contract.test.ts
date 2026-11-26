@@ -37,6 +37,25 @@ describe('the approval card matches the conversation card it later becomes', () 
     expect(rule(OVERLAY_CSS, '.overlay-title--with-badge > .risk-badge')).toMatch(/flex:\s*0 0 auto/);
   });
 
+  it('shows focus on the note and sensitive-value fields as their own one-pixel border, with no outline and no halo', () => {
+    const focus = APPROVAL_CSS.match(/\.approval-note-input:focus,\s*\.approval-note-input:focus-visible,\s*\.approval-sensitive-input:focus,\s*\.approval-sensitive-input:focus-visible\s*\{([^}]*)\}/)?.[1];
+    expect(focus).toBeDefined();
+    expect(declaration(focus as string, 'outline')).toBe('none');
+    expect(declaration(focus as string, 'border-color')).toBe('var(--secondary)');
+    expect(declaration(focus as string, 'box-shadow')).toBe('none');
+  });
+
+  it('keeps a gap between "What this does" and "What will be sent" on the conversation card', () => {
+    const gap = rule(HISTORY_CSS, '.interaction-approval-explanation + .approval-content-preview');
+    expect(declaration(gap, 'margin-top')).toBe('var(--padding-s)');
+  });
+
+  it('lets the text of an approval and of its docked summary be selected, while its buttons are not', () => {
+    const selectable = rule(OVERLAY_CSS, '.overlay-card.approval-card,\n.approval-dock__text');
+    expect(declaration(selectable, 'user-select')).toBe('text');
+    expect(declaration(rule(OVERLAY_CSS, '.overlay-card.approval-card button'), 'user-select')).toBe('none');
+  });
+
   it('keeps the note toggle tight against the note it opens', () => {
     const toggle = rule(APPROVAL_CSS, '.approval-link-button.approval-note-toggle');
     expect(declaration(toggle, 'padding-top')).toBe('0');

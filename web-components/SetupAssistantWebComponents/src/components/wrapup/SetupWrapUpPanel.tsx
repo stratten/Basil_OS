@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import { plainMarkdownText } from '@shared/text/plainMarkdownText'
 import { SetupConversationMarkdown } from '@/components/conversation/SetupConversationMarkdown'
 import { SetupWorkingIndicator } from '@/components/motion/SetupWorkingIndicator'
@@ -136,8 +137,7 @@ export function SetupWrapUpPanel({
           </div>
         )}
 
-        <details className="setup-wrapup-save-copy">
-          <summary>Save a copy</summary>
+        <DisclosureSection className="setup-wrapup-save-copy" summary="Save a copy">
           <div className="setup-wrapup-export-actions">
             <button
               type="button"
@@ -157,7 +157,7 @@ export function SetupWrapUpPanel({
               <p className="setup-wrapup-export-status" role="status">{exportStatus}</p>
             )}
           </div>
-        </details>
+        </DisclosureSection>
 
         {footer}
       </section>

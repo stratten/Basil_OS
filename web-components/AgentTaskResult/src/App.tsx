@@ -16,6 +16,7 @@ import {
 } from './services/bridge';
 import * as api from './services/api';
 import { agentStore, useSelectedAgent } from './store/agentStore';
+import { stepDetailsForLoadedTimeline, useTurnTimelines } from './store/turnTimelineStore';
 import { applyProcessingDefaults } from './app/host/themeBootstrap';
 import { hydrateActiveFollowUpChild, hydrateAgentFromBackend, isInFlightAgentStatus } from './app/agents/agentHydration';
 import { useHostBridge } from './app/host/useHostBridge';
@@ -84,13 +85,17 @@ export default function App() {
     setValidationManagedHistoryRestoreRequestId(requestId);
   }, []);
 
+  const { loaded: loadedTurnTimelines } = useTurnTimelines();
   const displaySource: DisplayableAgentTask | null = selectedAgent ?? viewedDetail ?? null;
   const displaySourceDetached = isDisplaySourceDetached(displaySource, detachedRootsElsewhere);
   const detailCandidates = displaySource
     ? [
-        ...displaySource.agentTaskHistory.flatMap(item =>
-          (item.stepDetails || []).map(detail => ({ ownerTaskId: item.id, detail })),
-        ),
+        ...displaySource.agentTaskHistory.flatMap(item => {
+          // A run that arrived lean has no step details of its own until its complete timeline loads.
+          const loadedTimeline = loadedTurnTimelines.get(item.id);
+          const details = loadedTimeline ? stepDetailsForLoadedTimeline(loadedTimeline) : item.stepDetails;
+          return (details || []).map(detail => ({ ownerTaskId: item.id, detail }));
+        }),
         ...displaySource.stepDetails.map(detail => ({ ownerTaskId: displaySource.agentTaskId, detail })),
       ]
     : [];

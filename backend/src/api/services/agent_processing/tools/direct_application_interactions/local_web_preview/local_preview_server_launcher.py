@@ -17,11 +17,13 @@ import time
 import uuid
 from typing import List, Optional
 
+from api.core.runtime import safe_spawn
 from api.core.runtime.validation_profile import (
     ValidationRuntimeProfile,
     is_validation_runtime,
 )
 from api.services.agent_processing.tools.safety import ExecutionApprovalService
+from api.services.agent_processing.tools.safety.denial_guidance import format_denial_guidance
 from ..shared.cwd_allowlist import detect_repo_root, home_root, resolve_and_validate_cwd
 from .local_preview_session import LocalPreviewSession
 from .local_preview_session_registry import LocalPreviewSessionRegistry
@@ -123,10 +125,12 @@ class LocalPreviewServerLauncher:
             },
         )
         if not approval_outcome.approved:
+            guidance = format_denial_guidance(approval_outcome.user_note)
+            denial_error = f"{approval_outcome.reason.rstrip('.')}. {guidance}" if guidance else approval_outcome.reason
             session = LocalPreviewSession(
                 session_id=session_id, agent_task_id=agent_task_id, artifact_id=artifact_id,
                 command=command, args=args or [], cwd=str(safe_cwd), host=host, port=port,
-                status="denied", last_error=approval_outcome.reason,
+                status="denied", last_error=denial_error,
             )
             self._registry.put(session, None)
             return session
@@ -155,7 +159,7 @@ class LocalPreviewServerLauncher:
             status="starting",
         )
         try:
-            process = await asyncio.create_subprocess_exec(
+            process = await safe_spawn.create_subprocess_exec(
                 *argv, cwd=str(safe_cwd), env=os.environ.copy(),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )

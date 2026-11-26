@@ -133,7 +133,7 @@ describe('CheckpointFlow recovery prompt', () => {
     render(realApproval);
 
     expect(container.querySelector('.checkpoint-recovery-notice')).toBeNull();
-    expect(container.querySelector('details')?.hasAttribute('open')).toBe(true);
+    expect(container.querySelector('.checkpoint-details-summary')?.getAttribute('aria-expanded')).toBe('true');
     expect(container.textContent).toContain('brian@example.com');
   });
 });

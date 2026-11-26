@@ -118,6 +118,50 @@ describe('InteractionExchange', () => {
     expect(markup).toContain('You declined');
   });
 
+  it('shows a command Basil approved by setting as one turn with the command and the reason, never as your answer', () => {
+    const markup = renderToStaticMarkup(
+      <InteractionExchange
+        interaction={{
+          ...answered,
+          kind: 'approval',
+          status: 'approved',
+          automatic: true,
+          prompt: 'git status',
+          purpose: 'Check which files changed',
+          response: 'Read-only command auto-approved',
+        }}
+      />,
+    );
+
+    expect(markup).toContain('class="interaction-exchange is-approved is-automatic"');
+    expect(markup).toContain('Basil asked to run');
+    expect(markup).toContain('Check which files changed');
+    expect(markup).toContain('Show command');
+    expect(markup).toContain('git status');
+    expect(markup).toContain('Approved automatically: Read-only command auto-approved');
+    expect(markup).not.toContain('You approved');
+    expect(markup).not.toContain('interaction-turn is-user');
+    expect(markup.match(/class="interaction-turn /g)).toHaveLength(1);
+  });
+
+  it('still says it was approved automatically when no reason was recorded', () => {
+    const markup = renderToStaticMarkup(
+      <InteractionExchange interaction={{ ...answered, kind: 'approval', status: 'approved', automatic: true, prompt: 'ls', response: undefined }} />,
+    );
+
+    expect(markup).toContain('Approved automatically');
+  });
+
+  it('keeps a manually approved command as an exchange with your answer', () => {
+    const markup = renderToStaticMarkup(
+      <InteractionExchange interaction={{ ...answered, kind: 'approval', status: 'approved', prompt: 'git status', response: undefined }} />,
+    );
+
+    expect(markup).toContain('You approved');
+    expect(markup).toContain('interaction-turn is-user');
+    expect(markup).not.toContain('is-automatic');
+  });
+
   it('shows the option chosen for a provider permission decision', () => {
     const markup = renderToStaticMarkup(
       <InteractionExchange interaction={{ ...answered, kind: 'provider_permission', status: 'denied', prompt: 'Run tests?', response: 'Reject always' }} />,
@@ -133,6 +177,23 @@ describe('InteractionExchange', () => {
     );
 
     expect(markup).toContain('Strategy: Balanced\nBranch: main');
+  });
+
+  it('shows a multi-select answer one selection per line with typed text last', () => {
+    const markup = renderToStaticMarkup(
+      <InteractionExchange interaction={{ ...answered, response: 'Selected: Porting guide; Dockerfile and compose\nOther: Keep it short' }} />,
+    );
+
+    expect(markup).toContain('Selected:\n• Porting guide\n• Dockerfile and compose\n\nOther: Keep it short');
+    expect(markup).not.toContain('Porting guide; Dockerfile');
+  });
+
+  it('does not reformat a command approval response that happens to start with Selected', () => {
+    const markup = renderToStaticMarkup(
+      <InteractionExchange interaction={{ ...answered, kind: 'provider_permission', status: 'approved', response: 'Selected: a; b' }} />,
+    );
+
+    expect(markup).toContain('Selected: a; b');
   });
 
   it('marks a pending question as waiting', () => {
@@ -386,5 +447,56 @@ describe('splitAttachedReferences', () => {
       body: 'Hi',
       paths: ['/Users/me/My Files/report (final) #2.pdf'],
     });
+  });
+});
+
+describe('InteractionExchange with decisions you sent', () => {
+  const intro = "These are my decisions on the proposals you attached to checklist items. Before you act on each one, check that the thread or record is still in the state the proposal assumed.";
+  const sentDecisions: UserInteraction = {
+    ...answered,
+    id: 'decisions',
+    entryId: 'user_interaction_decisions',
+    kind: 'guidance',
+    status: 'resolved',
+    prompt: [
+      intro,
+      'Item 0a1b2c3d: Reply to Dana\nYour question: Send this reply to Dana?\nMy answer: Yes\nIn my own words: Make it warmer\nWhat you proposed:\nHi **Dana**, Thursday works.',
+      'Item 9f8e7d6c: Archive newsletter\nYour question: Archive it?\nMy answer: No',
+    ].join('\n\n'),
+    response: undefined,
+    respondedAt: '2026-10-04T23:44:00+00:00',
+  };
+
+  it('lays the decisions out as cards with the choice made, not as the text Basil reads', () => {
+    const markup = renderToStaticMarkup(<InteractionExchange interaction={sentDecisions} />);
+
+    expect(markup).toContain('You sent Basil your 2 decisions');
+    expect(markup).toContain('class="submitted-decisions"');
+    expect((markup.match(/class="submitted-decision"/g) ?? []).length).toBe(2);
+    expect(markup).toContain('Reply to Dana');
+    expect(markup).toContain('Send this reply to Dana?');
+    expect(markup).toContain('checkpoint-choice-card selected');
+    expect(markup).toContain('>Yes<');
+    expect(markup).toContain('>Other<');
+    expect(markup).toContain('Make it warmer');
+    expect(markup).toContain('checkpoint-details-summary');
+    expect(markup).toContain('<span>What Basil proposed</span>');
+    expect(markup).toContain('<strong>Dana</strong>');
+    expect(markup).not.toContain('These are my decisions');
+    expect(markup).not.toContain('Your question:');
+  });
+
+  it('still shows an ordinary note you sent as a note', () => {
+    const markup = renderToStaticMarkup(<InteractionExchange interaction={{ ...sentDecisions, prompt: 'Also include the `Spotlight` setting' }} />);
+
+    expect(markup).toContain('You sent Basil a note');
+    expect(markup).not.toContain('submitted-decisions');
+  });
+
+  it('falls back to the text when the decisions cannot be read back', () => {
+    const markup = renderToStaticMarkup(<InteractionExchange interaction={{ ...sentDecisions, prompt: `${intro}\n\nItem 0a1b2c3d: Broken` }} />);
+
+    expect(markup).not.toContain('submitted-decisions');
+    expect(markup).toContain('Item 0a1b2c3d: Broken');
   });
 });

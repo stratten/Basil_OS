@@ -1,5 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { AgentTaskHistoryItem, StepDetailEntry } from '../../types';
+import {
+  requestTurnTimeline,
+  stepDetailsForLoadedTimeline,
+  useTurnTimelineEntries,
+  useTurnTimelineStatus,
+} from '../../store/turnTimelineStore';
 import MarkdownRenderer from '../MarkdownRenderer';
 import { CopyButtonGroup } from './CopyButtons';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
@@ -35,9 +41,21 @@ export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSe
     [item.outcome, item.result],
   );
   const histParsed = useMemo(() => parseResult(presentationResult), [presentationResult]);
+  // A run in a long chain arrives with only the part of its timeline that is shown without opening its activity. Its complete timeline loads on demand and replaces that part, and the decisions below read the same either way.
+  const holdsLeanTimeline = item.timelineComplete === false;
+  const loadedTimeline = useTurnTimelineEntries(item.id);
+  const timelineStatus = useTurnTimelineStatus(item.id);
+  const timeline = loadedTimeline ?? item.executionTimeline;
+  const stepDetails = loadedTimeline ? stepDetailsForLoadedTimeline(loadedTimeline) : item.stepDetails;
+  const loadActivity = useCallback(() => requestTurnTimeline(item.id, { priority: true }), [item.id]);
+  const lazyTimeline = holdsLeanTimeline && !loadedTimeline
+    ? { status: timelineStatus === 'error' ? 'error' as const : timelineStatus === 'loading' ? 'loading' as const : 'idle' as const, onRequest: loadActivity }
+    : undefined;
+  const hasTimeline = holdsLeanTimeline || Boolean(timeline && timeline.length > 0);
+  // Only an opened card shows decisions, so a collapsed card in a long chain does no work for them.
   const userInteractions = useMemo(
-    () => userInteractionsFromTimeline(item.executionTimeline, { runEnded: true }),
-    [item.executionTimeline],
+    () => (isExpanded ? userInteractionsFromTimeline(timeline, { runEnded: true }) : []),
+    [isExpanded, timeline],
   );
   const histRunDetails = useMemo(() => splitRunDetails(histParsed.userSummary), [histParsed.userSummary]);
   const plainRequest = useMemo(() => plainMarkdownText(item.agentTaskText), [item.agentTaskText]);
@@ -121,16 +139,16 @@ export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSe
               />
             ) : null}
             {/* Execution timeline from history (interleaved thinking + steps) */}
-            {((item.executionTimeline && item.executionTimeline.length > 0) ||
-              (item.executionSteps && item.executionSteps.length > 0)) && (
+            {(hasTimeline || (item.executionSteps && item.executionSteps.length > 0)) && (
               <div data-run-section="activity">
                 <ProgressStepsSection
                   steps={item.executionSteps || []}
-                  timeline={item.executionTimeline || []}
-                  stepDetails={item.stepDetails}
+                  timeline={timeline || []}
+                  stepDetails={stepDetails}
                   selectedDetailId={selectedDetailId}
                   onSelectDetail={onSelectDetail}
                   isProcessing={false}
+                  lazyTimeline={lazyTimeline}
                 />
               </div>
             )}
@@ -163,7 +181,7 @@ export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSe
               <CopyButtonGroup text={presentationResult} />
             </div>
             {histParsed.technicalSteps.length > 0 &&
-              !(item.executionTimeline?.length || item.executionSteps?.length) && (
+              !(hasTimeline || item.executionSteps?.length) && (
               <ExecutionSteps stepsContent={histParsed.technicalSteps} />
             )}
             <div className="history-card__result">

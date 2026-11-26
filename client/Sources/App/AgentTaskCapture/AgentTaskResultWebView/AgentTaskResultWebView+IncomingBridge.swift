@@ -336,6 +336,19 @@ extension AgentTaskResultWebView {
                 let paths = panel.urls.map { $0.path }
                 self?.callJS("window.basilAgentTask.onFilesPicked", args: paths)
             }
+        case "savePastedImages":
+            // Images pasted into a text box come back as ordinary attachments through the file picker's own callback.
+            let dataUrls = dict["dataUrls"] as? [String] ?? []
+            do {
+                let urls = try ConversationPastedImageAttachmentWriter.writePastedImageDataURLs(
+                    dataUrls,
+                    filenamePrefix: "task_paste"
+                )
+                guard !urls.isEmpty else { return }
+                callJS("window.basilAgentTask.onFilesPicked", args: urls.map(\.path))
+            } catch {
+                callJS("window.basilAgentTask.onPastedImagesFailed", args: error.localizedDescription)
+            }
         case "requestTokenConnect":
             guard let requestId = dict["requestId"] as? String, !requestId.isEmpty,
                   let friendlyName = dict["friendlyName"] as? String else {

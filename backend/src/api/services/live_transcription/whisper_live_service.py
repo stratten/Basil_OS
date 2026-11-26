@@ -20,6 +20,7 @@ from typing import Dict, List, Optional, Any
 
 from api.services.meeting_cloud_asr.planner import cloud_transcription_available, create_cloud_session, normalize_engine_override
 
+from .audio_ack import AudioAcknowledger, audio_ack_requested
 from .live_stream_session import (
     NATIVE_LIVE_TRANSCRIPTION_TYPE,
     NATIVE_STREAM_CLOCK_TYPE,
@@ -27,6 +28,8 @@ from .live_stream_session import (
     LiveStreamSession,
     status_payload,
 )
+
+from api.core.logging.chatter import chatter_logger
 
 logger = logging.getLogger(__name__)
 # After a meeting switches to record-only, the live model stays loaded this long in case live transcription is turned back on.
@@ -419,11 +422,15 @@ class WhisperLiveService:
             else:
                 await send_json(status_payload(RECORDING_ONLY_STATUS))
 
+            audio_acknowledger = AudioAcknowledger(session, send_json) if audio_ack_requested(params) else None
+
             while True:
                 message = await websocket.receive()
 
                 if message["type"] == "websocket.receive" and "bytes" in message:
                     await session.handle_audio(message["bytes"])
+                    if audio_acknowledger is not None:
+                        await audio_acknowledger.maybe_send()
 
                 elif message["type"] == "websocket.receive" and "text" in message:
                     text_data = message["text"]
@@ -437,7 +444,7 @@ class WhisperLiveService:
                         continue
                     control_kind = await session.handle_control(text_data)
                     if control_kind == NATIVE_STREAM_CLOCK_TYPE:
-                        logger.debug(f"Applied native stream clock marker: {text_data}")
+                        chatter_logger.debug(f"Applied native stream clock marker: {text_data}")
                     else:
                         logger.info(f"Received control message: {text_data}")
                     if control_kind == NATIVE_LIVE_TRANSCRIPTION_TYPE and not session.is_live:

@@ -194,3 +194,99 @@ def test_stopping_checks_for_a_chain_with_none_is_a_quiet_no_op(repository, broa
     assert response.status_code == 200
     assert response.json() == {"success": True, "canceled_count": 0}
     assert broadcasts == []
+
+
+@pytest.fixture
+def scheduler_passes(monkeypatch):
+    passes: list[str] = []
+
+    async def _record():
+        passes.append("pass")
+        return {"submitted": 1}
+
+    monkeypatch.setattr(history_routes, "run_agent_follow_up_scheduler_once", _record)
+    return passes
+
+
+def test_check_now_brings_the_soonest_check_forward_tells_the_ui_and_starts_a_scheduler_pass(repository, broadcasts, scheduler_passes):
+    soonest, later, other = _seed(
+        repository,
+        ("root-1", "2099-01-01T00:00:00+00:00"),
+        ("root-1", "2099-01-02T00:00:00+00:00"),
+        ("root-2", "2099-01-01T00:00:00+00:00"),
+    )
+    client = _client(repository)
+
+    response = client.post("/api/v1/agent-tasks/follow-ups/root-1/check-now")
+
+    assert response.status_code == 200
+    assert response.json() == {"success": True, "brought_forward": 1}
+    assert broadcasts == [{"event_type": FOLLOW_UPS_CHANGED_EVENT, "root_task_id": "root-1"}]
+    assert scheduler_passes == ["pass"]
+    pending = client.get("/api/v1/agent-tasks/follow-ups/pending").json()["follow_ups"]
+    due_by_root = {item["root_task_id"]: item["due_at"] for item in pending}
+    assert due_by_root["root-1"] < "2099" and due_by_root["root-2"] == "2099-01-01T00:00:00+00:00"
+
+
+def test_check_now_with_nothing_scheduled_changes_nothing_and_stays_quiet(repository, broadcasts, scheduler_passes):
+    _seed(repository, ("root-2", "2099-01-01T00:00:00+00:00"))
+
+    response = _client(repository).post("/api/v1/agent-tasks/follow-ups/root-1/check-now")
+
+    assert response.status_code == 200
+    assert response.json() == {"success": True, "brought_forward": 0}
+    assert broadcasts == [] and scheduler_passes == []
+
+
+def test_check_now_reports_a_storage_failure_instead_of_claiming_success(repository, broadcasts, scheduler_passes, monkeypatch):
+    async def _explode(root_task_id):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(repository, "bring_soonest_due_now", _explode)
+
+    response = _client(repository).post("/api/v1/agent-tasks/follow-ups/root-1/check-now")
+
+    assert response.status_code == 500 and "database is locked" in response.json()["detail"]
+    assert broadcasts == [] and scheduler_passes == []
+
+
+@pytest.mark.asyncio
+async def test_a_scheduler_pass_on_demand_does_nothing_when_the_scheduler_is_not_running():
+    from api.services.agent_follow_ups import follow_up_scheduler
+
+    await follow_up_scheduler.stop_agent_follow_up_scheduler()
+
+    assert await follow_up_scheduler.run_agent_follow_up_scheduler_once() is None
+
+
+@pytest.mark.asyncio
+async def test_a_scheduler_pass_on_demand_dispatches_a_check_that_was_brought_forward(repository, broadcasts):
+    from api.services.agent_follow_ups import follow_up_scheduler
+
+    row = await repository.create_follow_up(root_task_id="root-1", source_agent_task_id="t", instructions="x", reason="", due_at="2099-01-01T00:00:00+00:00")
+    submitted: list[dict] = []
+
+    class _Chain:
+        async def get_agent_task_chain(self, root_task_id):
+            return [SimpleNamespace(id="turn-0", status="completed")]
+
+        async def list_agent_tasks_by_origin(self, origin_type, origin_id, include_terminal=True):
+            return []
+
+    class _Submission:
+        async def process_agent_task_direct(self, **kwargs):
+            submitted.append(kwargs)
+            return {"success": True}
+
+    await follow_up_scheduler.start_agent_follow_up_scheduler(repository=repository, chain_reader=_Chain(), submission_service=_Submission())
+    try:
+        assert await follow_up_scheduler.run_agent_follow_up_scheduler_once() == {"submitted": 0, "deferred": 0, "failed": 0, "missed": 0, "canceled": 0}
+        assert submitted == []
+
+        assert await repository.bring_soonest_due_now("root-1") == 1
+        counts = await follow_up_scheduler.run_agent_follow_up_scheduler_once()
+
+        assert counts["submitted"] == 1 and len(submitted) == 1 and submitted[0]["root_task_id"] == "root-1"
+        assert (await repository.get_follow_up(row["id"]))["status"] == "submitted"
+    finally:
+        await follow_up_scheduler.stop_agent_follow_up_scheduler()

@@ -34,7 +34,7 @@ describe('checklist styling contract', () => {
       const classNames = new Set(source.match(/\b(?:checklist-[a-z_-]+|agent-run-rail-checklist[a-z_-]*)/g) ?? []);
       for (const token of classNames) {
         // Element ids and aria ids share the prefix; only class selectors need a rule.
-        if (/^checklist-(?:window-title|panel|tab-items|tab-notes|notes-text|notes-count)$/.test(token)) continue;
+        if (/^checklist-(?:window-title|panel|tab-items|tab-decisions|tab-notes|notes-text|notes-count)$/.test(token)) continue;
         // A class built from a template (checklist-glyph--${status}) is checked state by state below.
         if (token.endsWith('--')) continue;
         if (!new RegExp(`\\.${token}(?![\\w-])`).test(CSS)) missing.push(`${file}: ${token}`);
@@ -72,11 +72,12 @@ describe('checklist styling contract', () => {
     for (const rule of pillRules) expect(rule).not.toContain('--error-');
   });
 
-  it('keeps the rail pill inside the 44px rail, wrapping its two halves instead of overflowing at a large text scale', () => {
+  it('keeps the rail pill inside the 44px rail, stacking the decisions badge below the count and wrapping the count instead of overflowing at a large text scale', () => {
     expect(RAIL_CSS).toMatch(/\.agent-run-rail\s*\{[^}]*flex:\s*0 0 44px/);
     expect(CSS).toMatch(/\.agent-run-rail-checklist\s*\{[^}]*padding:\s*0 var\(--padding-xs\)/);
     expect(CSS).toMatch(/\.agent-run-rail-checklist-pill\s*\{[^}]*width:\s*100%/);
-    expect(CSS).toMatch(/\.agent-run-rail-checklist-pill\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(CSS).toMatch(/\.agent-run-rail-checklist-pill\s*\{[^}]*flex-direction:\s*column/);
+    expect(CSS).toMatch(/\.agent-run-rail-checklist-pill__count\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(CSS).toMatch(/\.agent-run-rail-checklist-pill\s*\{[^}]*font-size:\s*var\(--font-size-status-tiny\)/);
     expect(CSS).toMatch(/\.agent-run-rail-checklist\s*\{[^}]*border-bottom:\s*var\(--border-thin\) solid var\(--separator-color\)/);
   });
@@ -122,6 +123,8 @@ describe('checklist styling contract', () => {
   it('imports the stylesheet after the overlay styles it extends', () => {
     const entry = read('../../styles/components.css');
     expect(entry).toContain("@import './components/detail-tray/checklist.css';");
+    expect(entry).toContain("@import './components/detail-tray/checklist-decisions.css';");
+    expect(entry.indexOf('checklist-decisions.css')).toBeGreaterThan(entry.indexOf('checklist.css'));
     expect(entry.indexOf('checklist.css')).toBeGreaterThan(entry.indexOf('overlays-and-approvals.css'));
   });
 

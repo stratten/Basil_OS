@@ -164,6 +164,21 @@ async def startup_event():
             logger.warning(f"Startup: event-loop watchdog could not start: {watchdog_error}")
         global model_manager, model_downloader
 
+        # Detect the hardware profile on a worker thread, in the background. Detection shells out and imports torch, and the profile is shared by default instances, so doing it here means no caller on the event loop is the first to ask.
+        try:
+            import asyncio as _asyncio
+            from .core.runtime.hardware_capability_service import HardwareCapabilityService
+
+            async def _warm_hardware_profile() -> None:
+                try:
+                    await _asyncio.to_thread(HardwareCapabilityService().get_profile)
+                except Exception as warm_error:
+                    logger.warning(f"Startup: hardware profile warm-up failed: {warm_error}")
+
+            app.state.hardware_profile_warmup = _asyncio.create_task(_warm_hardware_profile())
+        except Exception as e:
+            logger.warning(f"Startup: hardware profile warm-up could not start: {e}")
+
         # Reconcile the meeting transcript search index with on-disk meetings so
         # pre-existing recordings are searchable. Best-effort and offloaded to a
         # thread (synchronous disk + SQLite I/O); the indexer swallows its own

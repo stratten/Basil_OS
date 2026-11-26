@@ -1,9 +1,11 @@
 import type { MeetingActionProposalDTO, MeetingAnalysisResultDTO } from '../bridge/types';
 import { useCopiedFlag } from '@shared/useCopyFeedback';
+import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
 import { copyText, retryAnalysisModes } from '../bridge/meetingBridge';
 import { MeetingMarkdown } from '../lib/markdown';
 import { ANALYSIS_MODE_ORDER, formatModeResult, type AnalysisModeId } from '../lib/analysisModes';
+import { describeAnalysisFailure } from '../lib/analysisFailures';
 import SuggestedActionWorkspace from './SuggestedActionWorkspace';
 
 interface AnalysisResultsProps {
@@ -23,23 +25,41 @@ export default function AnalysisResults({ result, mode, proposals }: AnalysisRes
     <div className={`meeting-analysis-results meeting-analysis-results--${mode.replace(/_/g, '-')}`}>
       {(result.failedModes?.length ?? 0) > 0 && (
         <div className="meeting-analysis-failure-banner" role="alert">
-          <div>
-            <strong>Some analyses failed</strong>
-            <ul>
-              {result.failedModes?.map((failure) => (
-                <li key={failure.mode}>
-                  {failure.mode}: {failure.message}
+          <strong className="meeting-analysis-failure-banner__title">Some analyses failed</strong>
+          <ul className="meeting-analysis-failure-banner__list">
+            {result.failedModes?.map((failure) => {
+              const description = describeAnalysisFailure(failure);
+              return (
+                <li key={failure.mode} className="meeting-analysis-failure">
+                  <div className="meeting-analysis-failure__summary">
+                    <p>
+                      <strong>{description.modeName}.</strong> {description.reason}
+                    </p>
+                    {failure.retryable && (
+                      <button
+                        type="button"
+                        aria-label={`Retry ${description.modeName}`}
+                        onClick={() => retryAnalysisModes(filename, [failure.mode])}
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
                   {failure.refusalExplanation && (
-                    <details>
-                      <summary>Provider restriction details</summary>
+                    <DisclosureSection summary="Provider restriction details">
                       <p>{failure.refusalExplanation}</p>
-                    </details>
+                    </DisclosureSection>
+                  )}
+                  {failure.message && (
+                    <DisclosureSection className="meeting-analysis-failure__technical" summary="Technical details">
+                      <p>{failure.message}</p>
+                    </DisclosureSection>
                   )}
                 </li>
-              ))}
-            </ul>
-          </div>
-          {failedModeIds.length > 0 && <button type="button" onClick={() => retryAnalysisModes(filename, failedModeIds)}>Retry failed analyses</button>}
+              );
+            })}
+          </ul>
+          {failedModeIds.length > 1 && <button type="button" className="meeting-analysis-failure-banner__retry-all" onClick={() => retryAnalysisModes(filename, failedModeIds)}>Retry failed analyses</button>}
         </div>
       )}
       {modeOmissions.length > 0 && (

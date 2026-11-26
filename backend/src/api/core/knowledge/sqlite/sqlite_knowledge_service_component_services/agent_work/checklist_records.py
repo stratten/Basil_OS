@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any, Dict, Optional
 
@@ -97,8 +98,21 @@ def row_to_item(row: sqlite3.Row) -> Dict[str, Any]:
         "updated_by_task_id": row["updated_by_task_id"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+        "proposal": _stored_object(row["proposal_json"]),
+        "decision": _stored_object(row["decision_json"]),
         "refs": [],
     }
+
+
+def _stored_object(value: Any) -> Optional[Dict[str, Any]]:
+    """The object kept in a proposal or decision column, or None when the column is empty or damaged."""
+    if not value:
+        return None
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) and parsed else None
 
 
 def row_to_ref(row: sqlite3.Row) -> Dict[str, Any]:
@@ -130,9 +144,22 @@ def row_to_event(row: sqlite3.Row) -> Dict[str, Any]:
     }
 
 
+def _awaits_decision(row: sqlite3.Row) -> bool:
+    """True when the row carries a proposal that the user has not yet submitted an answer to."""
+    keys = row.keys()
+    if "proposal_json" not in keys or not row["proposal_json"]:
+        return False
+    proposal = _stored_object(row["proposal_json"])
+    if not proposal:
+        return False
+    decision = _stored_object(row["decision_json"]) if "decision_json" in keys else None
+    answered = bool(decision) and decision.get("state") == "submitted" and decision.get("proposal_revision") == proposal.get("revision")
+    return not answered
+
+
 def counts_from_rows(rows: list[sqlite3.Row]) -> Dict[str, int]:
-    """Summarize (status, required) rows. The counter excludes archived and dropped items."""
-    counts = {"total": 0, "done": 0, "open": 0, "waiting_user": 0, "waiting_external": 0, "required_open": 0}
+    """Summarize (status, required) rows, plus proposal and decision columns when present. The counter excludes archived and dropped items."""
+    counts = {"total": 0, "done": 0, "open": 0, "waiting_user": 0, "waiting_external": 0, "required_open": 0, "decisions_open": 0}
     for row in rows:
         status = row["status"]
         if status == "dropped":
@@ -142,6 +169,8 @@ def counts_from_rows(rows: list[sqlite3.Row]) -> Dict[str, int]:
             counts["done"] += 1
             continue
         counts["open"] += 1
+        if _awaits_decision(row):
+            counts["decisions_open"] += 1
         if status == "waiting_user":
             counts["waiting_user"] += 1
         elif status == "waiting_external":

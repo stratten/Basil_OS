@@ -39,6 +39,7 @@ async def request_external_catalog_user_approval(
     tool_name: str,
     arguments: Dict[str, Any],
     purpose: Optional[str] = None,
+    details: Optional[str] = None,
 ) -> bool:
     """Use ExecutionApprovalService to gate an always_ask tool call.
 
@@ -89,6 +90,8 @@ async def request_external_catalog_user_approval(
         "arguments": arguments,
         "purpose": purpose,
         "purpose_required": True,
+        # What the agent wants the user to read, such as the text of a draft about to be sent. Shown in the card's details area and never sent to the remote tool.
+        "details": details,
         # Remembering this approval sets this one tool to always_allow on this one connection; it is never a command pattern.
         "remember_tool_policy": build_tool_policy_scope(
             record.id,

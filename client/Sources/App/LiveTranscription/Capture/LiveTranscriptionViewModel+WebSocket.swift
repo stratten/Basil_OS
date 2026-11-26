@@ -54,6 +54,7 @@ extension LiveTranscriptionViewModel {
         if let engine = sessionLiveEngineOverride {
             queryItems.append(URLQueryItem(name: "live_engine", value: engine))
         }
+        queryItems.append(Self.audioAcknowledgmentQueryItem)
         
         // Add meeting information for microphone
         if !meetingName.isEmpty {
@@ -208,6 +209,7 @@ extension LiveTranscriptionViewModel {
                 guard let self else { return }
                 switch result {
                 case .success(let message):
+                    if self.consumeAudioAcknowledgment(message, from: task, source: .microphone) { continue }
                     self.handleMicrophoneMessage(message)
                 case .failure(let error):
                     self.handleError(error, source: .microphone)
@@ -224,6 +226,7 @@ extension LiveTranscriptionViewModel {
                 guard let self else { return }
                 switch result {
                 case .success(let message):
+                    if self.consumeAudioAcknowledgment(message, from: task, source: .systemAudio) { continue }
                     self.handleSystemAudioMessage(message)
                 case .failure(let error):
                     self.handleError(error, source: .systemAudio)
@@ -389,6 +392,11 @@ extension LiveTranscriptionViewModel {
                 #if DEBUG
                 DevLogger.shared.error("Microphone reconnect failed: \(error)", context: "LiveTranscriptionViewModel")
                 #endif
+                // See the matching retry in `recoverSystemAudioWebSocket`: a failed attempt would otherwise leave the microphone silent until the recording ends. Cancellation means a newer recovery or a stop took over, so it is not retried.
+                guard !(error is CancellationError), !Task.isCancelled else { return }
+                Task { @MainActor [weak self] in
+                    self?.recoverMicrophoneWebSocket(reason: "reconnect attempt failed: \(error.localizedDescription)")
+                }
             }
         }
     }
@@ -417,7 +425,7 @@ extension LiveTranscriptionViewModel {
         // Try to establish a new microphone connection
         try await startListening()
         try Task.checkCancellation()
-        try await sendNativeStreamTimingControl(for: .microphone)
+        try await sendNativeStreamTimingControl(for: .microphone, replayingRetainedAudio: true)
         try Task.checkCancellation()
         
         // Update UI on success

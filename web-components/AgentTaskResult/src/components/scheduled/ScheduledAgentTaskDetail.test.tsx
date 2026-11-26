@@ -97,7 +97,7 @@ async function render(props: { createMode: boolean; id?: string; onUpdated?: (id
 
 function buttonByText(text: string): HTMLButtonElement {
   const match = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(
-    candidate => candidate.textContent?.trim() === text,
+    candidate => candidate.textContent?.trim() === text || candidate.getAttribute('aria-label') === text,
   );
   if (!match) throw new Error(`Expected a "${text}" button.`);
   return match;
@@ -553,17 +553,40 @@ describe('ScheduledAgentTaskDetail form layout', () => {
     expect(container.querySelector('.scheduled-meta')).not.toBeNull();
     expect(ownStyled()).toHaveLength(0);
     await act(async () => {
-      Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Edit')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      buttonByText('Edit').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(container.querySelector('.scheduled-form')).not.toBeNull();
     expect(ownStyled()).toHaveLength(0);
+  });
+
+  it('puts Run Now, Edit and Activate in the header beside the state, with icons for the first two', async () => {
+    mocks.getScheduledAgentTask.mockResolvedValue(scheduledTask());
+    await render({ createMode: false, id: 'sched-1' });
+
+    const header = container.querySelector('.scheduled-detail__header') as HTMLElement;
+    const actions = header.querySelector('.scheduled-detail__actions') as HTMLElement;
+    expect(actions).not.toBeNull();
+    expect(Array.from(actions.querySelectorAll('button')).map(button => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Run Now', 'Edit', 'Deactivate']);
+    // The actions come before the state, so they sit to its left.
+    const state = header.querySelector('.scheduled-detail__state') as HTMLElement;
+    expect(actions.compareDocumentPosition(state) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Nothing is left below the details.
+    expect(container.querySelector('.scheduled-actions')).toBeNull();
+
+    // Run Now and Edit are icon-only, with their names as tooltips.
+    for (const name of ['Run Now', 'Edit']) {
+      const button = buttonByText(name);
+      expect(button.textContent).toBe('');
+      expect(button.title).toBe(name);
+      expect(button.querySelector('[aria-hidden="true"]')).not.toBeNull();
+    }
   });
 
   it('gives the read view one primary action and quiet secondary buttons, and shows the state once', async () => {
     mocks.getScheduledAgentTask.mockResolvedValue(scheduledTask());
     await render({ createMode: false, id: 'sched-1' });
 
-    const classOf = (text: string) => Array.from(container.querySelectorAll('button')).find(button => button.textContent === text)!.className;
+    const classOf = (text: string) => buttonByText(text).className;
     expect(classOf('Run Now')).toContain('primary');
     expect(classOf('Edit')).toContain('action-btn--neutral');
     expect(classOf('Deactivate')).toContain('action-btn--neutral');
@@ -577,7 +600,7 @@ describe('ScheduledAgentTaskDetail form layout', () => {
     mocks.getScheduledAgentTask.mockResolvedValue(scheduledTask({ chain_config: { mode: 'chained', max_runs: 5 } }));
     await render({ createMode: false, id: 'sched-1' });
     await act(async () => {
-      Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Edit')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      buttonByText('Edit').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
     const switches = container.querySelectorAll('.basil-switch-input');

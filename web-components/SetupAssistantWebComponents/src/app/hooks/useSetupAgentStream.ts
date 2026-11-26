@@ -104,6 +104,8 @@ export function useSetupAgentStream({
       interaction_style: store.state.interactionStyle,
       // Present only when the user imported something in the optional step. Stable facts from it are proposals awaiting approval in Settings, not yet saved memory.
       ...(store.state.importedContext ? { imported_context: store.state.importedContext } : {}),
+      // Present only on the guided questions path. What the person answered before the conversation, so the interview skips what it already knows.
+      ...(store.state.guidedProfile ? { guided_profile: store.state.guidedProfile } : {}),
     },
     setup_agent_model_override_id: null,
     // Round-trip the current agenda back to the backend on every turn so

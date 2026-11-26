@@ -9,6 +9,7 @@ struct PermissionsCommandSecurityPatch {
     let blockDangerousPatterns: Bool?
     let approvalTimeoutSeconds: Int?
     let timeoutBehavior: String?
+    let approvalPresentation: String?
 
     init?(payload: [String: Any]?) {
         guard let payload else { return nil }
@@ -24,6 +25,7 @@ struct PermissionsCommandSecurityPatch {
             approvalTimeoutSeconds = nil
         }
         timeoutBehavior = payload["timeoutBehavior"] as? String
+        approvalPresentation = payload["approvalPresentation"] as? String
     }
 
     var isEmpty: Bool {
@@ -34,6 +36,7 @@ struct PermissionsCommandSecurityPatch {
             && blockDangerousPatterns == nil
             && approvalTimeoutSeconds == nil
             && timeoutBehavior == nil
+            && approvalPresentation == nil
     }
 
     func updateRequest() -> UpdateApprovalSettingsRequest {
@@ -44,7 +47,8 @@ struct PermissionsCommandSecurityPatch {
             blockDangerousPatterns: blockDangerousPatterns,
             safeExecutionMode: safeExecutionMode,
             approvalTimeoutSeconds: approvalTimeoutSeconds,
-            timeoutBehavior: timeoutBehavior
+            timeoutBehavior: timeoutBehavior,
+            approvalPresentation: approvalPresentation
         )
     }
 }

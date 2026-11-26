@@ -259,13 +259,6 @@
   right: 0;
 }
 
-/* Mirrors the model picker's corner. The window is too narrow for the labeled chip, so only the switch is drawn. */
-.voice-capture-body__auto-approve {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-
 .voice-capture-body__model-picker .capture-model-picker {
   min-width: 14px;
   max-width: 14px;
@@ -341,6 +334,8 @@
 .text-capture-body .text-capture-editor {
   flex: 1 1 auto;
   min-height: 60px;
+  /* This editor fills the capture window by design, so it is exempt from the shared composer's height cap. */
+  max-height: none;
 }
 
 .text-capture-attach-btn {

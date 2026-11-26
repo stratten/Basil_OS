@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type TransitionEvent } from 'react';
 import { settleWhenUntransitioned } from './presenceTransitionSettle';
+import { prefersReducedMotion } from './reducedMotion';
 
 interface CrossfadeStackProps {
   contentKey: string;
@@ -32,7 +33,7 @@ export default function CrossfadeStack({
       previous.current = { key: contentKey, children };
       return;
     }
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (prefersReducedMotion()) {
       previous.current = { key: contentKey, children };
       setOutgoing(null);
       setEntering(false);

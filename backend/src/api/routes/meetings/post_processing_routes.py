@@ -1,5 +1,6 @@
 """Meeting post-processing routes."""
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -141,6 +142,11 @@ async def complete_windowed_retranscription(meeting_id: str) -> Dict[str, str]:
     succeeds. Requiring ``end_time`` prevents an in-recording cadence request
     from being reported as complete.
     """
+    # Reading and rewriting the meeting files and rebuilding its search index are synchronous disk and SQLite work, so they run in a worker thread instead of on the event loop.
+    return await asyncio.to_thread(_complete_windowed_retranscription_blocking, meeting_id)
+
+
+def _complete_windowed_retranscription_blocking(meeting_id: str) -> Dict[str, str]:
     meeting_dir = MeetingRecorder.get_meeting_directory(meeting_id)
     metadata = MeetingRecorder.load_metadata(meeting_id)
     if metadata is None:

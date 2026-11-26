@@ -1,5 +1,19 @@
 /* Checklist: the rail pill, the short list in the Run overview, and the checklist window. Every size, spacing and color comes from a theme or semantic-state token, so the host's appearance and text scale apply. State roles follow semantic-state.css: amber is "waiting on you", green is done, teal is waiting on someone else. */
 
+/* The region the pill eases open in when the chain gets its first item. The pill's own padding and hairline sit inside it, so they open with the pill. */
+.agent-run-rail-checklist-region {
+  flex: 0 0 auto;
+}
+
+/* The region the waiting-decisions badge eases open and closed in. The pill's gap above the badge is padding inside the region, so it opens and closes with the badge, and the negative margin cancels the pill's own gap. */
+.agent-run-rail-checklist-pill__decisions-region {
+  margin-top: -2px;
+}
+
+.agent-run-rail-checklist-pill__decisions-region > .basil-collapsible-region__content {
+  padding-top: 2px;
+}
+
 /* Rail pill: fixed height above the first turn, with a hairline between it and the turns. Shaped like the stop button, built from semantic tokens. */
 .agent-run-rail-checklist {
   box-sizing: border-box;
@@ -13,9 +27,10 @@
 .agent-run-rail-checklist-pill {
   box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   width: 100%;
   min-height: 26px;
   padding: var(--padding-xs) 2px;
@@ -30,7 +45,39 @@
   cursor: pointer;
 }
 
+.agent-run-rail-checklist-pill__count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The one row above the decisions in the checklist window: the way through them on the left, the view and dock controls on the right. */
+.checklist-window__decisions-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-s);
+  margin-bottom: var(--padding-xs);
+}
+
+.checklist-window__decisions-actions {
+  margin-left: auto;
+}
+
 .agent-run-rail-checklist-pill__part {
+  white-space: nowrap;
+}
+
+/* The count of decisions waiting on the reader: an amber-bordered badge on its own line below the done count, so a long count never crowds the rail. It stays legible in both themes and stands apart from the done count. */
+.agent-run-rail-checklist-pill__decisions {
+  min-width: 14px;
+  padding: 0 3px;
+  border: var(--border-thin) solid var(--warning-base);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warning-base) 30%, var(--background-primary));
+  color: var(--text-primary);
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -162,7 +209,9 @@
   font-size: var(--font-size-status-small);
 }
 
+/* Positioned so a row that moves, arrives or leaves can be animated: it is the offset parent the rows' places are measured against. */
 .checklist-overview__rows {
+  position: relative;
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -242,12 +291,27 @@
 }
 
 .checklist-window__items {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--padding-xs);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The list stays in the window when it has no items, so the item that has just left can fade out inside it. An empty list would add a gap of its own between its neighbors, which this takes back. */
+.checklist-window__items.is-empty {
+  margin-top: calc(var(--padding-s) * -1);
+}
+
+/* The empty message eases in on the shared collapsible region. The gap the panel puts above it is padding inside the region, so it opens and closes with the message, and the negative margin cancels the panel's own gap. */
+.checklist-window__quiet-region {
+  margin-top: calc(var(--padding-s) * -1);
+}
+
+.checklist-window__quiet-region > .basil-collapsible-region__content {
+  padding-top: var(--padding-s);
 }
 
 /* A row in the window's list */
@@ -317,6 +381,11 @@
 .checklist-row__tag--quiet {
   border-color: color-mix(in srgb, var(--secondary) 60%, transparent);
   color: var(--text-secondary);
+}
+
+.checklist-row__tag--decision {
+  border-color: var(--warning-base);
+  background: color-mix(in srgb, var(--warning-base) 30%, var(--background-primary));
 }
 
 /* Window */
@@ -668,4 +737,20 @@
   .checklist-row {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The step log, the references and every notice or error on the checklist are evidence and messages worth copying. */
+.checklist-log__actor,
+.checklist-log__text,
+.checklist-refs__system,
+.checklist-refs__label,
+.checklist-refs__status,
+.checklist-detail__quiet,
+.checklist-window__message,
+.checklist-window__failure p,
+.checklist-overview__error,
+.checklist-add__error,
+.checklist-notes__message {
+  -webkit-user-select: text;
+  user-select: text;
 }

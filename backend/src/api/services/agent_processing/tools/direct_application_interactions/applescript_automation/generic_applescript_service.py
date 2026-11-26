@@ -23,9 +23,15 @@ from api.core.security.protected_runtime_paths import (
 )
 from api.services.agent_processing.shared.agent_runtime_context import get_current_agent_context
 from api.services.agent_processing.tools.safety import ExecutionApprovalService
+from api.services.agent_processing.tools.safety.denial_guidance import append_denial_guidance
 from api.services.agent_processing.tools.safety.explanation_gate import (
     EXPLANATION_REQUIRED_MESSAGE,
     EXPLANATION_REQUIRED_STATUS,
+)
+from .browser_window_steering import (
+    build_pinned_window_steer_message,
+    find_pinned_window_to_steer_toward,
+    pinned_window_prompt_note,
 )
 from .script_outcome_review import (
     build_outcome_review_error,
@@ -338,9 +344,32 @@ class GenericAppleScriptService:
         return AppleScriptResult(
             success=False,
             output="",
-            error="Browser foreground control was denied by user",
+            error=append_denial_guidance("Browser foreground control was denied by user"),
             script_content=script_content,
             approval_denied=True,
+        )
+
+    async def _steer_browser_script_to_pinned_window(self, script_content: str) -> Optional[AppleScriptResult]:
+        """Reject a script that drives a browser's frontmost window when this task has its own automation window.
+
+        A script that declares foreground intent is left to the foreground policy, and a script that names a window id is already targeted, so neither is touched. Any trouble finding or checking the pinned window lets the script run.
+        """
+        if self._detect_browser_foreground_control(script_content):
+            return None
+        try:
+            pinned = await find_pinned_window_to_steer_toward(script_content)
+        except Exception as exc:
+            self.logger.warning(f"⚠️ Could not check the pinned browser window; running the script as written: {exc}")
+            return None
+        if pinned is None:
+            return None
+        browser, window_id = pinned
+        self.logger.info(f"🧭 Steering a browser script to the pinned {browser} window id {window_id} instead of the frontmost window")
+        return AppleScriptResult(
+            success=False,
+            output="",
+            error=build_pinned_window_steer_message(browser, window_id),
+            script_content=script_content,
         )
 
     async def execute_applescript(
@@ -396,6 +425,13 @@ class GenericAppleScriptService:
             if foreground_policy_result is not None:
                 foreground_policy_result.execution_duration = time.time() - start_time
                 return foreground_policy_result
+
+            # Scripts that Basil's own code runs are trusted and are not steered; scripts the model wrote are.
+            if not skip_approval_check:
+                steer_result = await self._steer_browser_script_to_pinned_window(script_content)
+                if steer_result is not None:
+                    steer_result.execution_duration = time.time() - start_time
+                    return steer_result
 
             # --- Command approval check ---
             if not skip_approval_check:
@@ -467,7 +503,7 @@ class GenericAppleScriptService:
                             return AppleScriptResult(
                                 success=False,
                                 output="",
-                                error="Script execution was denied by user",
+                                error=append_denial_guidance("Script execution was denied by user"),
                                 script_content=script_content,
                                 execution_duration=time.time() - start_time,
                                 approval_denied=True,
@@ -776,7 +812,7 @@ class GenericAppleScriptService:
         
         prompt = f"""Generate a complete, executable AppleScript{app_info} to accomplish this task:
 
-Task: {task_description}{context_info}
+Task: {task_description}{context_info}{pinned_window_prompt_note()}
 
 Requirements:
 1. Return ONLY the AppleScript code, no explanations or markdown
@@ -865,6 +901,7 @@ return "ERROR: Could not generate AppleScript for this task: {task_description}"
                 "For deferred actions, use 'do shell script' with backgrounded processes rather than blocking waits.",
                 "In a read-only script, declare accumulator variables before the 'tell' block or name them like outText: a plain word such as out set inside a 'tell' looks like an application property and forces an approval prompt.",
                 "In a read-only script, leave 'activate' out on the first attempt: reads work with the app in the background, and 'activate' forces an approval prompt and can bring the app to the front. Add it only on a retry, and only if the first result was empty or stale for data you know exists.",
+                "To drive a browser from a script, address the Basil automation window by id: use the window_id in the browser_automation_target that browser_tabs returned, as `active tab of window id N`. Never navigate or run JavaScript through `window 1`, `front window`, or an unqualified `active tab`: that acts on the user's own window and tab. Such a script is rejected when the task has an automation window.",
             ],
             # Why these slim docs:
             # - applescript_service has only two methods: execute (you wrote
@@ -900,6 +937,10 @@ return "ERROR: Could not generate AppleScript for this task: {task_description}"
                         "with the app in the background); add it only on a "
                         "retry, and only if the first result was empty or "
                         "stale for data you know exists. "
+                        "To drive a browser, address the Basil automation window "
+                        "by id (browser_automation_target.window_id from "
+                        "browser_tabs) as 'active tab of window id N', never "
+                        "'window 1' or the front window, which are the user's own. "
                         "If you need Basil to write the script "
                         "from a natural-language task description, call "
                         "generate_and_execute_applescript instead."

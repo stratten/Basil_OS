@@ -7,7 +7,7 @@ import math
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, Iterable, Mapping, Optional, Sequence
+from typing import Any, Awaitable, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
 from .agent_timeline_contract import build_timeline_event, normalize_timeline_entry, timeline_timestamp
 from .timeline_persistence import persist_timeline_entry
@@ -54,6 +54,8 @@ Broadcast = Callable[[Dict[str, Any]], Awaitable[Any]]
 # Fields that explain an approval to the user and are kept on the recorded request so the transcript card can lead with them. Script text is capped because the timeline is stored with the task.
 SCRIPT_CONTENT_LIMIT = 20000
 _PRESENTATION_TEXT_KEYS = ("purpose", "script_path", "script_notice")
+CONTENT_PREVIEW_MAX_FIELDS = 6
+CONTENT_PREVIEW_VALUE_LIMIT = 8000
 _PURPOSE_SOURCES = ("agent", "basil")
 
 # Requests this process announced and has not yet resolved. The durable timeline is rewritten whole by several
@@ -85,6 +87,8 @@ _RESOLVED_TITLES = {
     "canceled": "The request was canceled",
     "resolved": "You responded",
 }
+
+AUTOMATIC_APPROVAL_TITLE = "Approved automatically"
 
 _RESOLVED_TITLES_BY_KIND = {
     ("guidance", "resolved"): "Basil received your note",
@@ -133,6 +137,28 @@ def checkpoint_interaction_kind(checkpoint_data: Mapping[str, Any]) -> str:
     return "clarification"
 
 
+def normalize_content_preview(value: Any) -> List[Dict[str, Any]]:
+    """The labeled recipient, subject and message values of an approval, re-checked and bounded so a recorded card cannot carry anything else. Safe to apply twice."""
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        return []
+    entries: List[Dict[str, Any]] = []
+    for item in value[:CONTENT_PREVIEW_MAX_FIELDS]:
+        if not isinstance(item, Mapping):
+            continue
+        label, text = item.get("label"), item.get("value")
+        if not isinstance(label, str) or not label.strip() or not isinstance(text, str) or not text.strip():
+            continue
+        entry: Dict[str, Any] = {
+            "label": label.strip()[:40],
+            "value": text[:CONTENT_PREVIEW_VALUE_LIMIT],
+            "truncated": item.get("truncated") is True or len(text) > CONTENT_PREVIEW_VALUE_LIMIT,
+        }
+        if item.get("source") == "agent":
+            entry["source"] = "agent"
+        entries.append(entry)
+    return entries
+
+
 def normalize_interaction_presentation(presentation: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """Keep only the explanation fields of an approval (purpose, script details), with script text capped; safe to apply to an already recorded interaction."""
     if not isinstance(presentation, Mapping):
@@ -146,6 +172,9 @@ def normalize_interaction_presentation(presentation: Optional[Mapping[str, Any]]
         fields["purpose_source"] = presentation["purpose_source"]
     if "purpose" not in fields and presentation.get("purpose_missing") is True:
         fields["purpose_missing"] = True
+    preview = normalize_content_preview(presentation.get("content_preview"))
+    if preview:
+        fields["content_preview"] = preview
     script_content = presentation.get("script_content")
     if isinstance(script_content, str) and script_content:
         fields["script_content"] = script_content[:SCRIPT_CONTENT_LIMIT]
@@ -168,21 +197,26 @@ def build_user_interaction_entry(
     responded_at: Optional[str] = None,
     time_limit: Optional[Mapping[str, Any]] = None,
     presentation: Optional[Mapping[str, Any]] = None,
+    automatic: bool = False,
 ) -> Dict[str, Any]:
     """Return one complete contract entry describing a single ask/response exchange.
 
-    ``presentation`` carries an approval's explanation fields (see ``normalize_interaction_presentation``).
+    ``presentation`` carries an approval's explanation fields (see ``normalize_interaction_presentation``). ``automatic`` marks an approval Basil's own settings granted without asking, so the interface does not present it as the user's decision.
     """
     if kind not in USER_INTERACTION_KINDS:
         raise ValueError(f"Unknown user interaction kind: {kind!r}")
     if status not in USER_INTERACTION_STATUSES:
         raise ValueError(f"Unknown user interaction status: {status!r}")
     asked_at = asked_at or timeline_timestamp()
+    if automatic and (kind != "approval" or status != "approved"):
+        raise ValueError("Only an approved approval can be automatic")
     title = (
         _WAITING_TITLES[kind]
         if status == "waiting"
         else _RESOLVED_TITLES_BY_KIND.get((kind, status), _RESOLVED_TITLES[status])
     )
+    if automatic:
+        title = AUTOMATIC_APPROVAL_TITLE
     interaction: Dict[str, Any] = {
         "interaction_id": interaction_id,
         "kind": kind,
@@ -192,6 +226,8 @@ def build_user_interaction_entry(
     }
     if input_type:
         interaction["input_type"] = input_type
+    if automatic:
+        interaction["automatic"] = True
     normalized_options = [str(option) for option in options or [] if str(option).strip()]
     if normalized_options:
         interaction["options"] = normalized_options
@@ -275,6 +311,9 @@ async def record_user_interaction_entry(
     asked_at: Optional[str] = None,
     response: Optional[str] = None,
     broadcast: Optional[Broadcast] = None,
+    input_type: Optional[str] = None,
+    presentation: Optional[Mapping[str, Any]] = None,
+    automatic: bool = False,
 ) -> None:
     """Persist and announce one exchange in a single step, already in its final status; never raises."""
     if not agent_task_id or not interaction_id:
@@ -286,8 +325,11 @@ async def record_user_interaction_entry(
             prompt=prompt,
             status=status,
             asked_at=asked_at,
+            input_type=input_type,
             response=response,
             responded_at=None if status == "waiting" else timeline_timestamp(),
+            presentation=presentation,
+            automatic=automatic,
         )
         await persist_timeline_entry(agent_task_id, entry, replace_existing=True, preserve_position=True)
         await _broadcast_entry(agent_task_id, entry, broadcast)

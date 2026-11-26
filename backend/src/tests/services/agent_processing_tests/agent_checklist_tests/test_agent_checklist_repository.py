@@ -136,7 +136,7 @@ async def test_counts_exclude_archived_and_dropped_and_closing_reopens_on_new_wo
     state = await repo.get_state(session["id"])
     by_root = await repo.counts_for_roots(["root-task", "no-such-root"])
 
-    assert state["counts"] == {"total": 3, "done": 1, "open": 2, "waiting_user": 1, "waiting_external": 0, "required_open": 0}
+    assert state["counts"] == {"total": 3, "done": 1, "open": 2, "waiting_user": 1, "waiting_external": 0, "required_open": 0, "decisions_open": 0}
     assert by_root == {"root-task": state["counts"]}
     assert len(await repo.list_items(session["id"])) == 4
     assert len(await repo.list_items(session["id"], include_archived=True)) == 5

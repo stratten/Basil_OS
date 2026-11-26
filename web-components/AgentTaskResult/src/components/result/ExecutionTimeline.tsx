@@ -15,6 +15,12 @@ import {
 
 export type ActivityStatusTone = 'live' | 'attention' | 'paused' | 'partial' | 'danger' | 'neutral' | 'success';
 
+/** Passed while a run's step-by-step activity has not been loaded yet. The section then shows a plain "Activity" row instead of a count it cannot know, and asks for the activity when the reader opens it. */
+export interface LazyTimelineState {
+  status: 'idle' | 'loading' | 'error';
+  onRequest: () => void;
+}
+
 /** Run state shown in the dock header; present only when the dock is acting as the run status card. */
 export interface ActivityStatusDisplay {
   tone: ActivityStatusTone;
@@ -41,6 +47,7 @@ export function ProgressStepsSection({
   statusFooter,
   statusActions,
   showTrail = true,
+  lazyTimeline,
 }: {
   steps: ProgressStep[];
   timeline?: TimelineEntry[];
@@ -56,6 +63,7 @@ export function ProgressStepsSection({
   /** Controls drawn in the header row, left of the chevron. They sit beside the header button because a button cannot hold another button. */
   statusActions?: ReactNode;
   showTrail?: boolean;
+  lazyTimeline?: LazyTimelineState;
 }) {
   // The activity trail only opens when the reader opens it, whatever state the run is in.
   const [disclosure, setDisclosure] = useState<ActivityDisclosure>('collapsed');
@@ -113,6 +121,13 @@ export function ProgressStepsSection({
       userScrolledRef.current = false;
     }
   }, [isProcessing]);
+
+  // An open section that is still waiting for its activity asks for it, including when a copy that was dropped to save memory has to be fetched again.
+  const lazyStatus = lazyTimeline?.status;
+  const requestLazyTimeline = lazyTimeline?.onRequest;
+  useEffect(() => {
+    if (lazyStatus === 'idle' && disclosure !== 'collapsed') requestLazyTimeline?.();
+  }, [lazyStatus, disclosure, requestLazyTimeline]);
 
   const handleScroll = () => {
     const el = listRef.current;
@@ -306,6 +321,21 @@ export function ProgressStepsSection({
     );
   }
 
+  if (lazyTimeline) {
+    return (
+      <div style={{ padding: '0 var(--padding-xs)', marginBottom: 'var(--padding-m)' }}>
+        <LazyActivitySection
+          lazyTimeline={lazyTimeline}
+          open={disclosure !== 'collapsed'}
+          onToggle={() => {
+            if (disclosure === 'collapsed') lazyTimeline.onRequest();
+            setDisclosure(current => nextActivityDisclosure(current, 'toggleTrail'));
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: '0 var(--padding-xs)', marginBottom: 'var(--padding-m)' }}>
       {(hasActivityTrail || hasFullDetails) && (
@@ -356,6 +386,38 @@ export function ProgressStepsSection({
         </section>
       )}
     </div>
+  );
+}
+
+function LazyActivitySection({
+  lazyTimeline,
+  open,
+  onToggle,
+}: {
+  lazyTimeline: LazyTimelineState;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <section className="activity-summary">
+      <button type="button" className="activity-summary-header" aria-expanded={open} onClick={onToggle}>
+        <span className="activity-summary-header-count">Activity</span>
+        <ExecutionDisclosureChevron expanded={open} />
+      </button>
+      {open && (
+        <div className="activity-summary-list">
+          {lazyTimeline.status === 'error' ? (
+            <button type="button" className="execution-step-row activity-fulldetails-toggle" onClick={lazyTimeline.onRequest}>
+              <span className="execution-step-text">Could not load this run&apos;s activity. Try again</span>
+            </button>
+          ) : (
+            <div className="execution-step-row" role="status">
+              <span className="execution-step-text">Loading activity…</span>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

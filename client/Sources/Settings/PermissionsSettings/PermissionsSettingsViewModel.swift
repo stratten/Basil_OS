@@ -266,7 +266,8 @@ final class PermissionsSettingsViewModel: ObservableObject {
             safeExecutionMode: settings.safeExecutionMode,
             approvalTimeoutSeconds: settings.approvalTimeoutSeconds,
             timeoutBehavior: settings.timeoutBehavior,
-            modelJudgesCommandSafety: settings.modelJudgesCommandSafety
+            modelJudgesCommandSafety: settings.modelJudgesCommandSafety,
+            approvalPresentation: settings.approvalPresentation
         )
     }
 }

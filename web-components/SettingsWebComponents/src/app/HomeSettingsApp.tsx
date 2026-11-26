@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import { Switch } from '@shared/inputs/Switch'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { HintTooltip } from '../components/HintTooltip'
@@ -312,19 +313,17 @@ export function HomeSettingsApp({ onNavigate }: HomeSettingsAppProps) {
             <button type="button" className="secondary-button home-settings-inline-action" disabled={presetStatus?.tone === 'running'} onClick={() => setConfirmEverything(true)}>
               {HOME_PRESET_LABELS.everything}
             </button>
-            <details className="home-settings-preset-details">
-              <summary>What this does</summary>
+            <DisclosureSection className="home-settings-preset-details" summary="What this does">
               <p>Turns on Voice Listener, Activity Capture, Meeting/Call Detection, Proactive Suggestions, and their startup options.</p>
-            </details>
+            </DisclosureSection>
           </div>
           <div className="home-settings-preset">
             <button type="button" className="secondary-button home-settings-inline-action" disabled={presetStatus?.tone === 'running'} onClick={() => applyPreset('conservative')}>
               {HOME_PRESET_LABELS.conservative}
             </button>
-            <details className="home-settings-preset-details">
-              <summary>What this does</summary>
+            <DisclosureSection className="home-settings-preset-details" summary="What this does">
               <p>Keeps only hotkeys on and turns the rest off.</p>
-            </details>
+            </DisclosureSection>
           </div>
           {confirmEverything && (
             <div className="home-settings-setup-notice" role="alertdialog" aria-labelledby="home-preset-confirm-heading">

@@ -9,6 +9,8 @@ import os
 import signal
 from typing import Any, Mapping, Sequence
 
+from api.core.runtime import safe_spawn
+
 from .protocol import (
     MAX_JSON_RPC_LINE_BYTES,
     MAX_STDERR_BYTES,
@@ -99,7 +101,7 @@ class AcpSessionTransport:
                 raise AcpClientError("ACP session client is already started")
             self._has_started = True
             try:
-                self._process = await asyncio.create_subprocess_exec(
+                self._process = await safe_spawn.create_subprocess_exec(
                     *self._argv,
                     cwd=self._cwd,
                     env=self._env,

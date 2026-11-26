@@ -179,7 +179,7 @@ extension LiveTranscriptionViewModel {
         
         // First, establish a dedicated WebSocket connection for system audio
         try await startSystemAudioWebSocketConnection(processName: processTap.process.name)
-        try await sendNativeStreamTimingControl(for: .systemAudio)
+        try await sendNativeStreamTimingControl(for: .systemAudio, replayingRetainedAudio: true)
         
         // Create a recording directory if needed
         let recordingsDirectory = URL.documentsDirectory.appendingPathComponent("Basil/Recordings/\(UUID().uuidString)", isDirectory: true)
@@ -278,7 +278,7 @@ extension LiveTranscriptionViewModel {
         }
 
         try await startSystemAudioWebSocketConnection(sourceName: "System Audio")
-        try await sendNativeStreamTimingControl(for: .systemAudio)
+        try await sendNativeStreamTimingControl(for: .systemAudio, replayingRetainedAudio: true)
         systemAudioState?.sentSystemAudioChunkCount = 0
 
         let recordingsDirectory = URL.documentsDirectory.appendingPathComponent("Basil/Recordings/\(UUID().uuidString)", isDirectory: true)

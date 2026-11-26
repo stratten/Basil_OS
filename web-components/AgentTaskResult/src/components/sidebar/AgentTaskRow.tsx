@@ -34,6 +34,8 @@ export interface AgentTaskRowProps {
   /** Specific wait copy for an unselected row, such as Token needed or Approval needed. */
   attentionPreview?: string;
   isSelected: boolean;
+  // True while this finished task's content is being fetched after it was clicked. The row shows a spinner and "Opening…" so a long chain does not look unresponsive.
+  isOpening?: boolean;
   onSelect: (id: string) => void;
   onDetach?: (id: string) => void;
   onCancel?: (id: string) => void;
@@ -102,6 +104,7 @@ function AgentTaskRowImpl({
   needsApproval,
   attentionPreview,
   isSelected,
+  isOpening = false,
   onSelect,
   onDetach,
   onCancel,
@@ -146,7 +149,7 @@ function AgentTaskRowImpl({
 
   const isPaused = status === 'paused';
   const followUpDue = nextFollowUpAt && !isActive ? describeFollowUpDue(nextFollowUpAt) : null;
-  const rowPreview = isPaused ? 'Paused' : followUpDue ? followUpDue.rowText : currentStep || preview;
+  const rowPreview = isOpening ? 'Opening…' : isPaused ? 'Paused' : followUpDue ? followUpDue.rowText : currentStep || preview;
 
   const dateDisplayStyle = useDateDisplayStyle();
   const dateStr = timestamp ? formatTimestampForDisplay(timestamp, dateDisplayStyle) : '';
@@ -187,6 +190,7 @@ function AgentTaskRowImpl({
         layout="stacked"
         label={deleteConfirmLabel}
         ariaLabel="Delete task"
+        flipKey={id}
         onCancel={() => onCancelDeleteRequest?.(id)}
         onConfirm={() => onConfirmDelete?.(id)}
       />
@@ -197,6 +201,7 @@ function AgentTaskRowImpl({
     <>
       <div
         className={`sidebar-row agent-task-row ${isSelected ? 'selected' : ''}`}
+        data-flip-key={id}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onContextMenu={onContextMenu ? (event) => onContextMenu(event, id) : undefined}
@@ -234,6 +239,7 @@ function AgentTaskRowImpl({
           tabIndex={0}
           aria-label={`${title}${rowPreview ? `. ${rowPreview}` : ''}`}
           aria-pressed={isSelected}
+          aria-busy={isOpening || undefined}
           onClick={handleClick}
           onKeyDown={handleKeyDown}
           onDoubleClick={handleDoubleClick}
@@ -262,7 +268,9 @@ function AgentTaskRowImpl({
 
           <div className="agent-task-row__main agent-task-row__main--aligned">
             <span className="agent-task-row__status-slot">
-            {needsApproval && !isSelected ? (
+            {isOpening ? (
+              <AgentTaskActiveIndicator status="processing" />
+            ) : needsApproval && !isSelected ? (
               <span className="agent-task-processing-spinner agent-task-processing-spinner--attention approval-attention" />
             ) : isActive ? (
               <AgentTaskActiveIndicator
@@ -335,7 +343,9 @@ function AgentTaskRowImpl({
                   {title}
                 </span>
               </div>
-              {needsApproval && !isSelected ? (
+              {isOpening ? (
+                <div className="row-preview agent-task-row__preview--waiting" role="status">Opening…</div>
+              ) : needsApproval && !isSelected ? (
                 <div className="row-preview agent-task-row__preview--warning">{attentionPreview || 'Approval needed'}</div>
               ) : runNotice ? (
                 <div

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ThinkingSegment, TimelineEntry } from '../../types';
 import {
   interactionAskerSpeaker,
+  interactionResponseLabel,
   interactionResponseSpeaker,
   interactionSummary,
   interactionTranscriptCountdown,
@@ -365,6 +366,53 @@ describe('run-control tone', () => {
     expect(runControlStageClass({ kind: 'interaction', state: 'completed', interaction: { kind: 'pause' } })).toBe('');
     expect(runControlStageClass({ kind: 'interaction', state: 'waiting', interaction: { kind: 'approval' } })).toBe('');
     expect(runControlStageClass({ kind: 'phase', state: 'waiting' })).toBe('');
+  });
+});
+
+describe('commands approved automatically', () => {
+  const automaticEntry = () => interactionEntry('auto-1', {
+    kind: 'approval',
+    status: 'approved',
+    prompt: 'git status',
+    response: 'Read-only command auto-approved',
+    automatic: true,
+    purpose: 'Check which files changed',
+  });
+
+  it('reads the automatic flag, the reason, and the explanation recorded with the command', () => {
+    const [interaction] = userInteractionsFromTimeline([automaticEntry()]);
+
+    expect(interaction.automatic).toBe(true);
+    expect(interaction.status).toBe('approved');
+    expect(interaction.response).toBe('Read-only command auto-approved');
+    expect(interaction.purpose).toBe('Check which files changed');
+  });
+
+  it('ignores the flag on anything but an approved command', () => {
+    const [waiting, answered, manual] = userInteractionsFromTimeline([
+      interactionEntry('w', { kind: 'approval', status: 'waiting', prompt: 'ls', automatic: true }, '2026-10-04T23:40:03+00:00'),
+      interactionEntry('c', { kind: 'clarification', status: 'answered', prompt: 'Which?', automatic: true }, '2026-10-04T23:40:04+00:00'),
+      interactionEntry('m', { kind: 'approval', status: 'approved', prompt: 'ls' }, '2026-10-04T23:40:05+00:00'),
+    ]);
+
+    expect(waiting.automatic).toBeUndefined();
+    expect(answered.automatic).toBeUndefined();
+    expect(manual.automatic).toBeUndefined();
+  });
+
+  it('says it was approved automatically, as Basil rather than as the reader, and keeps the manual wording otherwise', () => {
+    const [automatic] = userInteractionsFromTimeline([automaticEntry()]);
+
+    expect(interactionResponseLabel(automatic)).toBe('Approved automatically');
+    expect(interactionResponseSpeaker(automatic)).toBe('app');
+    expect(interactionResponseLabel({ ...automatic, automatic: undefined })).toBe('You approved');
+    expect(interactionResponseSpeaker({ kind: 'approval', status: 'approved' })).toBe('user');
+  });
+
+  it('keeps the command and the reason in the summary', () => {
+    const [automatic] = userInteractionsFromTimeline([automaticEntry()]);
+
+    expect(interactionSummary(automatic)).toBe('Basil asked to run: git status\nApproved automatically: Read-only command auto-approved');
   });
 });
 

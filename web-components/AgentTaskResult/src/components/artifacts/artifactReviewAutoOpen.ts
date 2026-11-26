@@ -1,4 +1,19 @@
 import type { DerivedAgentTaskArtifact } from './artifactDerivation';
+import { classifyArtifactFileType, type ArtifactFileCategory } from './artifactFileType';
+
+/**
+ * The kinds of file a person asked for and wants to read when it is ready: a finished document, a page, a picture, a written report. Source code, scripts, configuration, data dumps, logs and archives are working files, so they stay in the document list for opening on purpose and never open the sidebar by themselves. The number is the order of preference when several arrive together.
+ */
+const AUTO_OPEN_CATEGORY_RANK: Partial<Record<ArtifactFileCategory, number>> = {
+  pdf: 0,
+  html: 1,
+  image: 2,
+  markdown: 3,
+};
+
+function autoOpenRank(artifact: DerivedAgentTaskArtifact): number | undefined {
+  return AUTO_OPEN_CATEGORY_RANK[classifyArtifactFileType(artifact).category];
+}
 
 /**
  * Deterministic fingerprint of one artifact's review-worthiness. Changes
@@ -16,7 +31,8 @@ export function isAutoOpenEligible(artifact: DerivedAgentTaskArtifact): boolean 
     && artifact.lifecycle !== 'unavailable'
     && typeof artifact.localPath === 'string'
     && artifact.localPath.startsWith('/')
-    && artifact.preview.capability !== 'unsupported';
+    && artifact.preview.capability !== 'unsupported'
+    && autoOpenRank(artifact) !== undefined;
 }
 
 /** Record the initial task state without treating hydrated artifacts as new. */
@@ -47,6 +63,7 @@ export function selectArtifactForAutoOpen(
   dismissedFingerprints: Map<string, string>,
 ): string | undefined {
   let selected: string | undefined;
+  let selectedRank = Number.POSITIVE_INFINITY;
   for (const artifact of artifacts) {
     if (!isAutoOpenEligible(artifact)) continue;
     const fingerprint = artifactReviewFingerprint(artifact);
@@ -54,7 +71,12 @@ export function selectArtifactForAutoOpen(
     seenFingerprints.set(artifact.artifactId, fingerprint);
     if (previouslySeen === fingerprint) continue;
     if (dismissedFingerprints.get(artifact.artifactId) === fingerprint) continue;
-    if (!selected) selected = artifact.artifactId;
+    // The most finished kind wins when several arrive in the same turn; a tie keeps the earlier one.
+    const rank = autoOpenRank(artifact) ?? Number.POSITIVE_INFINITY;
+    if (rank < selectedRank) {
+      selected = artifact.artifactId;
+      selectedRank = rank;
+    }
   }
   return selected;
 }

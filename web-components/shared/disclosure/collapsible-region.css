@@ -21,3 +21,18 @@
     transition: none;
   }
 }
+
+/* A region that also fades its content as it opens and closes. The attribute is set the moment a collapse starts, so the fade runs alongside the height instead of after it. */
+.basil-collapsible-region--fade > .basil-collapsible-region__content {
+  transition: opacity var(--motion-quick, 150ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.basil-collapsible-region--fade[inert] > .basil-collapsible-region__content {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .basil-collapsible-region--fade > .basil-collapsible-region__content {
+    transition: none;
+  }
+}

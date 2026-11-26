@@ -31,6 +31,8 @@ def get_agent_checklist_schema_statements() -> List[str]:
             detail TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT 'pending',
             done_basis TEXT NOT NULL DEFAULT '',
+            proposal_json TEXT NOT NULL DEFAULT '',
+            decision_json TEXT NOT NULL DEFAULT '',
             required INTEGER NOT NULL DEFAULT 0,
             note TEXT NOT NULL DEFAULT '',
             waiting_on TEXT NOT NULL DEFAULT '',

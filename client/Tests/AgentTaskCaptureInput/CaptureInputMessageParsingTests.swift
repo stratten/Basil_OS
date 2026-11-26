@@ -67,25 +67,11 @@ final class AgentTaskCaptureInputMessageParsingTests: XCTestCase {
         XCTAssertEqual(parsed, .submitTextPrompt(text: "hello", modelId: nil))
     }
 
-    func testParsesSetTaskAutoApprove() {
+    func testNoLongerParsesTheRetiredSetTaskAutoApproveMessage() {
         XCTAssertEqual(
             CaptureInputMessage.parse(body: ["type": "setTaskAutoApprove", "enabled": true]),
-            .setTaskAutoApprove(enabled: true)
+            .unknown(rawType: "setTaskAutoApprove")
         )
-        XCTAssertEqual(
-            CaptureInputMessage.parse(body: ["type": "setTaskAutoApprove", "enabled": false]),
-            .setTaskAutoApprove(enabled: false)
-        )
-    }
-
-    func testRejectsSetTaskAutoApproveWithoutABooleanEnabled() {
-        for body: [String: Any] in [
-            ["type": "setTaskAutoApprove"],
-            ["type": "setTaskAutoApprove", "enabled": "true"],
-            ["type": "setTaskAutoApprove", "enabled": NSNull()],
-        ] {
-            XCTAssertEqual(CaptureInputMessage.parse(body: body), .unknown(rawType: "setTaskAutoApprove"))
-        }
     }
 
     func testParsesSelectedModelAndExplicitClear() {
@@ -185,6 +171,16 @@ final class AgentTaskCaptureInputMessageParsingTests: XCTestCase {
     func testParsesFilesDropped() {
         let parsed = CaptureInputMessage.parse(body: ["type": "filesDropped", "paths": ["/tmp/a.pdf", "/tmp/b.pdf"]])
         XCTAssertEqual(parsed, .filesDropped(paths: ["/tmp/a.pdf", "/tmp/b.pdf"]))
+    }
+
+    func testParsesSavePastedImages() {
+        let parsed = CaptureInputMessage.parse(body: ["type": "savePastedImages", "dataUrls": ["data:image/png;base64,AAAA"]])
+        XCTAssertEqual(parsed, .savePastedImages(dataUrls: ["data:image/png;base64,AAAA"]))
+    }
+
+    func testSavePastedImagesWithoutDataUrlsIsUnknown() {
+        let parsed = CaptureInputMessage.parse(body: ["type": "savePastedImages"])
+        XCTAssertEqual(parsed, .unknown(rawType: "savePastedImages"))
     }
 
     func testParsesSetDraggingOver() {

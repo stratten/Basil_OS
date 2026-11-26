@@ -95,6 +95,9 @@ ROUTE_RULES: Tuple[RouteRule, ...] = (
     _rule(r"/api/v1/agent-task-schedules/interpret", EXISTING_TOOL, "Interprets a schedule request as part of creating one.", tool="create_scheduled_agent_task_from_prompt"),
     # Deferred domains an agent should eventually reach.
     _rule(r"/api/v1/agent-task-schedules/\{scheduled_agent_task_id\}(/run-now)?", DEFERRED, "Edit, delete and run-now for a schedule. Pausing is covered by manage_scheduled_agent_tasks; the rest needs an approval path.", domain="agent_and_schedule_audit"),
+    _rule(r"/api/v1/agent-tasks/composer-drafts/\{agent_task_id\}/\{kind\}", RUNTIME_INTERNAL, "The follow-up and note boxes save what the user is typing so it survives a window or app restart."),
+    _rule(r"/api/v1/agent-tasks/sessions/\{agent_task_id\}/message/\{message_id\}", RUNTIME_INTERNAL, "The user takes back a note they queued for a running task, from the follow-up box."),
+    _rule(r"/api/v1/agent-tasks/follow-ups/\{root_task_id\}/check-now", RUNTIME_INTERNAL, "The result window's Check now button brings a task's next scheduled follow-up check forward to now."),
     _rule(r"/api/v1/agent-tasks/\{agent_task_id\}(/archive|/unarchive|/retry|/feedback|/save-as-skill|/clarifications)?", DEFERRED, "Archiving, deleting and retrying agent tasks.", domain="agent_and_schedule_audit"),
     _rule(r"/api/v1/agent-tasks/sessions/\{agent_task_id\}/.*", DEFERRED, "Controlling another running agent task.", domain="agent_and_schedule_audit"),
     _rule(r"/api/v1/agent-tasks/follow-ups/\{root_task_id\}", DEFERRED, "Cancels a task's follow-ups.", domain="agent_and_schedule_audit"),

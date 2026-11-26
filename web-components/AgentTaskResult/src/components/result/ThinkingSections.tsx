@@ -10,9 +10,9 @@ export interface ReasoningFollowState {
   setOpen: (open: boolean) => void;
 }
 
-/** Reasoning starts closed and only the user opens or closes the latest pass. While it is open, each new pass opens in its place, through the response and after the run ends. */
-export function useReasoningFollowState(): ReasoningFollowState {
-  const [open, setOpen] = useState(false);
+/** Reasoning starts closed unless the caller says otherwise, and after that only the user opens or closes the latest pass. A caller that shows a run in progress starts it open, because the latest reasoning is the clearest sign of progress. While it is open, each new pass opens in its place, through the response and after the run ends. */
+export function useReasoningFollowState(initiallyOpen = false): ReasoningFollowState {
+  const [open, setOpen] = useState(initiallyOpen);
   return { open, setOpen };
 }
 
@@ -165,13 +165,10 @@ function ThinkingPill({
   onUserToggle?: (open: boolean) => void;
 }) {
   const isFollowed = followOpen !== undefined;
-  const [localExpanded, setLocalExpanded] = useState(followOpen ?? defaultExpanded);
+  // The latest pass shows the shared follow state, so it opens and closes with it. Every other pass shows only what the reader chose for it, and starts closed. The two are kept apart on purpose: a pass that was open only because it was the latest must close the moment a newer pass takes over, which it could not do if it had copied the follow state into its own.
+  const [localExpanded, setLocalExpanded] = useState(defaultExpanded);
   const previousCollapseForResponseRef = useRef(collapseForResponse);
   const responseCollapseHandledRef = useRef(false);
-
-  useEffect(() => {
-    if (followOpen !== undefined) setLocalExpanded(followOpen);
-  }, [followOpen]);
 
   useEffect(() => {
     const wasStreaming = previousCollapseForResponseRef.current;
@@ -189,8 +186,11 @@ function ThinkingPill({
   const expanded = followOpen ?? localExpanded;
   const toggle = () => {
     const next = !expanded;
-    setLocalExpanded(next);
-    onUserToggle?.(next);
+    if (isFollowed) {
+      onUserToggle?.(next);
+    } else {
+      setLocalExpanded(next);
+    }
   };
 
   return (

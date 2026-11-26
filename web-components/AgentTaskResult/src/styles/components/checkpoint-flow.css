@@ -1,4 +1,5 @@
 /* AgentTask input surface */
+@import '../../../../shared/disclosure/disclosure-section.css';
 .checkpoint-presence-region {
   opacity: 1;
   transform: translateY(0);
@@ -64,6 +65,8 @@
   padding: var(--padding-s) var(--padding-m);
   border-color: var(--warning-base);
   pointer-events: auto;
+  /* The whole docked card brings the question back when clicked, so it reads as one control. */
+  cursor: pointer;
 }
 
 .checkpoint-reopen-card {
@@ -141,6 +144,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: var(--padding-xs);
+  /* Layout heights are fractional but a scroll position is a whole number of pixels, so scrolled to the end the last fraction of a pixel stays under the clip edge, which is enough to hide the bottom border of the details box that ends this region. The padding gives that edge room to sit in. */
+  padding-bottom: var(--padding-xs);
 }
 
 .checkpoint-recovery-notice {
@@ -673,4 +678,10 @@ fieldset.checkpoint-provider-form-field {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+/* The explanation that a question could not be fully loaded. The Try again button stays unselectable. */
+.checkpoint-recovery-notice__text {
+  -webkit-user-select: text;
+  user-select: text;
 }

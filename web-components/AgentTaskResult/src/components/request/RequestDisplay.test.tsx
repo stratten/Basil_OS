@@ -31,6 +31,19 @@ describe('RequestDisplay', () => {
     expect(markup).not.toContain('Plain fallback');
   });
 
+  it('shows a follow-up that carries decisions as the decisions it holds', () => {
+    const markup = renderToStaticMarkup(
+      <RequestDisplay
+        originalPrompt="Plain fallback"
+        displayPromptMarkdown={'These are my decisions on the proposals you attached to checklist items. Check first.\n\nItem 0a1b2c3d: Archive newsletter\nYour question: Archive it?\nMy answer: No'}
+      />
+    );
+
+    expect(markup).toContain('class="submitted-decision"');
+    expect(markup).toContain('Archive newsletter');
+    expect(markup).not.toContain('Your question:');
+  });
+
   it('falls back to the plain prompt when no display Markdown exists', () => {
     const markup = renderToStaticMarkup(
       <RequestDisplay originalPrompt="Voice request transcript" />

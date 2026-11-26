@@ -63,6 +63,7 @@ declare global {
       onConversationVoiceCaptureState?: ConversationVoiceStateHandler;
       onConversationVoiceCaptureFinished?: ConversationVoiceFinishedHandler;
       onConversationAttachmentError?: (payload: { message: string }) => void;
+      onPastedImagesFailed?: (payload: { target: PastedImageTarget; message: string }) => void;
       onStatusIconChanged?: StatusIconHandler;
       onOpenExistingWidgetResult?: WidgetResultHandler;
       onWidgetLaunchFailed?: WidgetFailedHandler;
@@ -243,6 +244,31 @@ export function cancelConversationVoiceCapture(): void {
 
 export function setBoardFileDropTarget(target?: 'home' | 'conversation' | 'todoWorkspace' | 'todoReference'): void {
   postBridgeMessage('setBoardFileDropTarget', { target });
+}
+
+/** The Board text boxes that attach pasted images as files. Each one gets the saved files back through its own picked-files callback, and any failure through onPastedImagesFailed with the same target. */
+export type PastedImageTarget = 'home' | 'todoWorkspace' | 'todoReference';
+
+export function savePastedImages(target: PastedImageTarget, dataUrls: string[]): void {
+  postBridgeMessage('savePastedImages', { target, dataUrls });
+}
+
+const pastedImagesFailedHandlers = new Map<PastedImageTarget, (message: string) => void>();
+
+function enqueuePastedImagesFailed(payload: { target: PastedImageTarget; message: string }): void {
+  if (typeof payload?.message !== 'string') return;
+  pastedImagesFailedHandlers.get(payload.target)?.(payload.message);
+}
+
+export function registerPastedImagesFailedHandler(target: PastedImageTarget, handler: (message: string) => void): () => void {
+  pastedImagesFailedHandlers.set(target, handler);
+  window.basilBoardBridge = {
+    ...window.basilBoardBridge,
+    onPastedImagesFailed: (payload) => enqueuePastedImagesFailed(payload),
+  };
+  return () => {
+    if (pastedImagesFailedHandlers.get(target) === handler) pastedImagesFailedHandlers.delete(target);
+  };
 }
 
 export function saveConversationPastedImages(dataUrls: string[]): void {
@@ -838,6 +864,7 @@ export function registerBridgeHandlers(handlers: {
     onConversationVoiceCaptureState: (payload) => enqueueConversationVoiceCaptureState(payload),
     onConversationVoiceCaptureFinished: (payload) => enqueueConversationVoiceCaptureFinished(payload),
     onConversationAttachmentError: (payload) => enqueueConversationAttachmentError(payload),
+    onPastedImagesFailed: (payload) => enqueuePastedImagesFailed(payload),
     onStatusIconChanged: (payload) => enqueueStatusIconChanged(payload),
     onFilesPicked: (payload) => enqueueHomeFilesPicked(payload),
     onConversationFilesPicked: (payload) => enqueueConversationFilesPicked(payload),

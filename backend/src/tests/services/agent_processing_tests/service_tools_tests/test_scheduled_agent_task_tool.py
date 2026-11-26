@@ -6,7 +6,11 @@ be folded directly into the automated suite as coverage expands.
 """
 
 import json
+from contextvars import ContextVar
+
 import pytest
+from langchain_core.callbacks import AsyncCallbackHandler
+from langchain_core.tracers.context import register_configure_hook
 
 from api.services.agent_processing.tools.internal_basil_tools.checkpoint_tool import CheckpointRequest
 from api.services.agent_processing.tools.internal_basil_tools import scheduled_agent_task_tool as tool_module
@@ -94,6 +98,38 @@ async def test_create_scheduled_agent_task_from_prompt_requests_clarification(mo
     assert checkpoint_data["input_type"] == "text"
     assert "timezone" in checkpoint_data["prompt"].lower()
     assert "ctx-clarify" in checkpoint_data.get("context_summary", "")
+
+
+class _ToolRunRecorder(AsyncCallbackHandler):
+    """Records every tool run LangChain starts, as an agent's own callbacks would see it."""
+
+    def __init__(self) -> None:
+        self.started: list[str] = []
+
+    async def on_tool_start(self, serialized, input_str, **kwargs):
+        self.started.append(str((serialized or {}).get("name")))
+
+
+@pytest.mark.asyncio
+async def test_asking_for_clarification_never_starts_a_nested_tool_run_on_the_event_loop(monkeypatch):
+    """A nested synchronous tool run blocks the event loop thread until its callbacks finish, which froze the whole backend for good on 2026-11-25. The question must be raised without one."""
+    recorder = _ToolRunRecorder()
+    recorder_var: ContextVar = ContextVar("scheduled_tool_test_recorder", default=None)
+    register_configure_hook(recorder_var, True)
+    recorder_var.set(recorder)
+
+    class FakeScheduledAgentTaskService:
+        async def interpret_schedule_prompt(self, user_prompt: str, context_id: str | None = None):
+            raise ValueError("Need clarification (context_id=ctx-clarify): When should this run?")
+
+    monkeypatch.setattr(tool_module, "ScheduledAgentTaskService", FakeScheduledAgentTaskService)
+
+    with pytest.raises(CheckpointRequest) as exc:
+        await tool_module._create_scheduled_agent_task_impl(prompt="Check my email.", context_id=None, is_active=True)
+
+    assert recorder.started == []
+    assert exc.value.checkpoint_data["prompt"] == "When should this run?"
+    assert exc.value.checkpoint_data["input_type"] == "text"
 
 
 

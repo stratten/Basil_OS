@@ -166,7 +166,8 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 60px;
-  max-height: none;
+  /* The editor grows with its text up to this share of the window, then scrolls inside itself, so a long paste cannot push the rest of the window out of view. */
+  max-height: 45vh;
   resize: none;
   overflow-x: hidden;
   overflow-y: auto;

@@ -5,6 +5,8 @@ import RichTextComposer from '../../../shared/text/RichTextComposer';
 import AttachmentDropZone from '../../../shared/attachments/AttachmentDropZone';
 import AttachmentList from '../../../shared/attachments/AttachmentList';
 import { pathEntries } from '../../../shared/attachments/attachmentPaths';
+import { PastedImageError } from '../../../shared/attachments/usePastedImageAttach';
+import { useBoardPastedImages } from '../services/useBoardPastedImages';
 import { getReasoningModels, type ReasoningModel } from '../services/api';
 import ConversationModelPicker from '../capabilities/conversation/ConversationModelPicker';
 import {
@@ -34,6 +36,7 @@ export default function HomeComposer({ disabled = false, voiceState, statusText,
   const [draftContent, setDraftContent] = useState('');
   const [referencePaths, setReferencePaths] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const pastedImages = useBoardPastedImages('home');
   const [availableModels, setAvailableModels] = useState<ReasoningModel[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const [defaultModelId, setDefaultModelId] = useState<string | null>(null);
@@ -109,6 +112,7 @@ export default function HomeComposer({ disabled = false, voiceState, statusText,
           submitDisabled={sendDisabled}
           onDraftChange={setDraftContent}
           onSubmit={() => void submit()}
+          onPaste={pastedImages.onPaste}
           toolbarEnd={(
             <button
               type="button"
@@ -163,6 +167,7 @@ export default function HomeComposer({ disabled = false, voiceState, statusText,
           entries={pathEntries(referencePaths)}
           onRemove={(_entry, index) => setReferencePaths((previous) => previous.filter((_, itemIndex) => itemIndex !== index))}
         />
+        <PastedImageError message={pastedImages.error} />
       </AttachmentDropZone>
     </div>
   );

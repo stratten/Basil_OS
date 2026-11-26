@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import proposal_state
+
 CHARS_PER_TOKEN = 3
 CHECKLIST_BUDGET_SHARE = 0.03
 NOTES_BUDGET_SHARE = 0.02
@@ -22,6 +24,11 @@ WAITING_CLIP_CHARS = 60
 SHORT_ID_CHARS = 8
 LEDGER_HINT_MIN_ITEMS = 3
 
+_PROPOSAL_MARKERS = {
+    "pending": "your proposal is awaiting the user's decision",
+    "staged": "the user is deciding on your proposal",
+    "submitted": "the user's decision was sent to you; check it still holds, then act and update this item",
+}
 _STATUS_PRIORITY = {"waiting_user": 0, "in_progress": 1, "pending": 2, "waiting_external": 3}
 _CARRIED_NOTES_LABEL = "carried from the previous run, verify before relying on it"
 
@@ -85,6 +92,9 @@ def _item_line(item: Dict[str, Any], title_limit: int) -> str:
         line += " required"
     if item["status"] in ("waiting_user", "waiting_external") and item.get("waiting_on"):
         line += f", waiting on: {_clip(item['waiting_on'], WAITING_CLIP_CHARS)}"
+    marker = _PROPOSAL_MARKERS.get(proposal_state(item) or "")
+    if marker:
+        line += f" ({marker})"
     if item.get("last_actor") == "user":
         line += " (edited by the user)"
     return line

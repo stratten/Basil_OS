@@ -43,13 +43,17 @@ interface Props {
   onContinue: (initialMessage: string, interactionStyle?: string[]) => void
   /** The step to open first. Express opens 'model' when it cannot set up the thinking model itself. Defaults to the first step. */
   initialStep?: 'downloads' | 'model'
+  /** The steps to show, in order. Defaults to all five. The shortened flows pass ['downloads', 'model'] and leave learning, hotkeys, and the note to the conversation. */
+  steps?: readonly IntroStepName[]
+  /** When given, the step count reads "Step n of total" as text and continues a count that started on earlier screens, instead of showing dots. */
+  stepNumbering?: { offset: number; total: number }
   /** Returns to the first screen, where the user picks how to set up. When given, Back on the first step goes there. */
   onBackToStart?: () => void
   onContextImported?: (summary: SetupImportedContextSummary) => void
   onContextImportUndone?: () => void
 }
 
-type IntroStepName = 'downloads' | 'model' | 'learning' | 'hotkeys' | 'note'
+export type IntroStepName = 'downloads' | 'model' | 'learning' | 'hotkeys' | 'note'
 type CaptureSettingsLoadState = 'loading' | 'ready' | 'unavailable'
 
 const STEP_ORDER: readonly IntroStepName[] = ['downloads', 'model', 'learning', 'hotkeys', 'note'] as const
@@ -87,6 +91,8 @@ export function IntroAndPrivacy({
   onSelectModelAccess,
   onContinue,
   initialStep = 'downloads',
+  steps = STEP_ORDER,
+  stepNumbering,
   onBackToStart,
   onContextImported,
   onContextImportUndone,
@@ -103,17 +109,21 @@ export function IntroAndPrivacy({
 
   // The local thinking model a validation build's tester picked. Null means the machine's default. Both the downloads step and the model step read it, so a download there is the model chosen here.
   const [chosenLocalModelId, setChosenLocalModelId] = useState<string | null>(null)
-  const [currentStep, setCurrentStep] = useState<IntroStepName>(initialStep)
+  const stepOrder = steps
+  const needsLearningStep = stepOrder.includes('learning')
+  const needsNoteStep = stepOrder.includes('note')
+  const [currentStep, setCurrentStep] = useState<IntroStepName>(stepOrder.includes(initialStep) ? initialStep : stepOrder[0])
   const [pendingStep, setPendingStep] = useState<IntroStepName | null>(null)
   const transitionTimerRef = useRef<number | null>(null)
 
-  const stepIndex = STEP_ORDER.indexOf(currentStep)
+  const stepIndex = stepOrder.indexOf(currentStep)
   const isBackHidden = stepIndex === 0 && !onBackToStart
-  const isFinalStep = currentStep === 'note'
+  const isFinalStep = stepIndex === stepOrder.length - 1
   const isTransitioning = pendingStep !== null
   const isModelAccessResolved = Boolean(selectedModelAccess?.resolved)
 
   useEffect(() => {
+    if (!needsLearningStep) return
     let isCurrent = true
     void fetchMemoryIntelligenceSettings()
       .then((settings) => {
@@ -131,6 +141,7 @@ export function IntroAndPrivacy({
   }, [])
 
   useEffect(() => {
+    if (!needsNoteStep) return
     let isCurrent = true
     // The style statements are optional, so a failed load just hides them and leaves the note.
     void fetchInteractionStyleCatalog()
@@ -168,7 +179,7 @@ export function IntroAndPrivacy({
       void completeAndContinue()
       return
     }
-    advanceTo(STEP_ORDER[stepIndex + 1])
+    advanceTo(stepOrder[stepIndex + 1])
   }
 
   const goBack = () => {
@@ -176,11 +187,11 @@ export function IntroAndPrivacy({
       onBackToStart?.()
       return
     }
-    advanceTo(STEP_ORDER[stepIndex - 1])
+    advanceTo(stepOrder[stepIndex - 1])
   }
 
   const completeAndContinue = async () => {
-    if (isContinuing || captureSettingsLoadState === 'loading' || !isModelAccessResolved) return
+    if (isContinuing || (needsLearningStep && captureSettingsLoadState === 'loading') || !isModelAccessResolved) return
     const finish = (interactionStyle: string[]) => (
       interactionStyle.length > 0
         ? onContinue(freeformNote.trim(), interactionStyle)
@@ -190,7 +201,7 @@ export function IntroAndPrivacy({
     setIsContinuing(true)
     setErrorMessage(null)
     try {
-      if (captureSettingsLoadState !== 'unavailable') {
+      if (needsLearningStep && captureSettingsLoadState !== 'unavailable') {
         await updateMemoryIntelligenceSettings({
           memory_after_task_enabled: memoryAfterTaskEnabled,
           skill_after_task_enabled: skillAfterTaskEnabled,
@@ -282,16 +293,22 @@ export function IntroAndPrivacy({
           ← Back
         </button>
 
-        <div className="intro-step-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${STEP_ORDER.length}`}>
-          {STEP_ORDER.map((step, index) => (
-            <span
-              key={step}
-              className={`intro-step-dot ${
-                index === stepIndex ? 'current' : index < stepIndex ? 'done' : ''
-              }`}
-            />
-          ))}
-        </div>
+        {stepNumbering ? (
+          <p className="intro-step-count" aria-live="polite">
+            Step {stepNumbering.offset + stepIndex + 1} of {stepNumbering.total}
+          </p>
+        ) : (
+          <div className="intro-step-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${stepOrder.length}`}>
+            {stepOrder.map((step, index) => (
+              <span
+                key={step}
+                className={`intro-step-dot ${
+                  index === stepIndex ? 'current' : index < stepIndex ? 'done' : ''
+                }`}
+              />
+            ))}
+          </div>
+        )}
 
         <button
           type="button"

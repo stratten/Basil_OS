@@ -89,6 +89,10 @@ class ToolExecutionSettings(BaseModel):
         default=ApprovalTimeoutBehavior.WAIT_FOREVER,
         description="What happens when a command approval request times out"
     )
+    approval_presentation: Literal["popup", "inline"] = Field(
+        default="popup",
+        description="Where command approvals and questions from Basil appear by default: in a popup over the task (popup) or at the bottom of the task itself (inline). A task keeps whichever place the user last chose for it."
+    )
 
 
 class BehaviorSettings(BaseModel):

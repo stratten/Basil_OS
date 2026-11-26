@@ -15,6 +15,8 @@ from api.services.mcp_connectors.connection_setup_plan import (
 )
 from api.services.mcp_connectors.connection_setup_runner import run_connection_setup
 
+from api.services.agent_processing.tools.safety.denial_guidance import append_denial_guidance
+
 from .envelopes import (
     make_external_catalog_invalid_arguments,
     make_external_catalog_permission_denied,
@@ -113,7 +115,7 @@ async def connect_external_catalog_server(
     if not await request_connection_setup_approval(plan):
         return make_external_catalog_permission_denied(
             "connect_server",
-            "the user did not approve connecting this service",
+            append_denial_guidance("the user did not approve connecting this service"),
         )
 
     try:

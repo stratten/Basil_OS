@@ -39,6 +39,8 @@ interface Props {
   /** Task title kept under the window title while expanded, for windows that have no sidebar to say which task they show (a detached task window). */
   expandedTaskTitle?: string;
   isAwaitingInput?: boolean;
+  /** The task is paused by the user or by a lost model connection. A pause is not a request for input, so the bubble shows it in neutral gray instead of the amber that means "your turn". Work in progress, a recording, or a real request for input still take precedence. */
+  isPaused?: boolean;
 }
 
 export default function Header({
@@ -70,6 +72,7 @@ export default function Header({
   collapsedStatusText,
   expandedTaskTitle,
   isAwaitingInput = false,
+  isPaused = false,
 }: Props) {
   const audioLevel = useCaptureMeter();
   const headerRef = useRef<HTMLDivElement>(null);
@@ -90,6 +93,7 @@ export default function Header({
   // centralized AestheticSystem palette:
   //   - red for recording
   //   - yellow for user input requests
+  //   - gray for a paused task (never yellow: a pause is not waiting on the user)
   //   - Royal Purple for processing
   //   - ready green for the non-capturing/non-processing resting state
   // The variables are defined in theme.css and overridden by App.tsx when
@@ -106,6 +110,8 @@ export default function Header({
       ? 'var(--warning-base)'
       : isProcessing
       ? 'var(--processing-base)'
+      : isPaused
+      ? 'var(--text-tertiary)'
       : 'var(--ready-base)';
 
   const effectiveAccent = isCapturing
@@ -114,6 +120,8 @@ export default function Header({
       ? '#FFFFFF'
       : isProcessing
       ? 'var(--processing-accent)'
+      : isPaused
+      ? '#FFFFFF'
       : 'var(--ready-accent)';
   // Deepen every processing-mode accent toward its semantic base color so purple and amber retain their hue; this stays in JS because WebKit does not resolve color-mix through the getComputedStyle probe.
   const accentDeepenTowardBase = effectiveMode === 'processing' ? 0.55 : 0;

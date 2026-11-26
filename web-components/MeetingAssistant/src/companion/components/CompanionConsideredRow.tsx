@@ -1,3 +1,4 @@
+import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
 import { consideredHeadline, outcomeLabel, parseEvaluationEvent, triggerLabel, waitLabel } from '../audit/companionEvaluations';
 import type { TimelineEvent } from '../types';
@@ -20,8 +21,7 @@ export default function CompanionConsideredRow({ event }: CompanionConsideredRow
       </p>
       <p className="companion-considered-text">{consideredHeadline(record)}</p>
       {hasDetail && (
-        <details className="companion-considered-detail">
-          <summary>Details</summary>
+        <DisclosureSection className="companion-considered-detail" summary="Details">
           {record.discarded !== null && <p className="companion-item-note">The result arrived too late and was thrown away.</p>}
           {record.candidates.length > 0 && (
             <ul>
@@ -35,7 +35,7 @@ export default function CompanionConsideredRow({ event }: CompanionConsideredRow
           {record.gateWaits.length > 0 && (
             <p className="companion-item-note">Before this check: {record.gateWaits.map((wait) => `${waitLabel(wait.reason)} x${wait.count}`).join(', ')}.</p>
           )}
-        </details>
+        </DisclosureSection>
       )}
     </div>
   );

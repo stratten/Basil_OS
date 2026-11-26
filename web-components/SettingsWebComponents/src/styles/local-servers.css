@@ -207,10 +207,14 @@
   display: flex;
   flex-direction: column;
   font-size: calc(12px * var(--text-scale, 1));
-  gap: 8px;
 }
 
-.connections-local-recipe summary {
+/* The space between the summary and the field is padding on the body, because a gap would also leave it while the recipe is folded. */
+.connections-local-recipe .basil-disclosure-section__body {
+  padding-top: 8px;
+}
+
+.connections-local-recipe .basil-disclosure-section__summary {
   cursor: pointer;
   font-family: var(--font-family-medium);
 }

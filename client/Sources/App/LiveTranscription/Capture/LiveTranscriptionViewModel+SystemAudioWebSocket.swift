@@ -30,6 +30,7 @@ extension LiveTranscriptionViewModel {
         if let engine = sessionLiveEngineOverride {
             queryItems.append(URLQueryItem(name: "live_engine", value: engine))
         }
+        queryItems.append(Self.audioAcknowledgmentQueryItem)
 
         if !meetingName.isEmpty {
             queryItems.append(URLQueryItem(name: "meeting_id", value: systemAudioMeetingId))
@@ -161,6 +162,10 @@ extension LiveTranscriptionViewModel {
                 #if DEBUG
                 DevLogger.shared.error("System audio reconnect failed: \(error)", context: "LiveTranscriptionViewModel")
                 #endif
+                // A failed attempt leaves a dead socket behind that nothing else will notice, because it never delivered a message to start the receive loop. Without another attempt the stream stays down for the rest of the recording. The retry runs after this task ends, so `defer` has already cleared the in-flight flag.
+                Task { @MainActor [weak self] in
+                    self?.recoverSystemAudioWebSocket(reason: "reconnect attempt failed: \(error.localizedDescription)")
+                }
             }
         }
     }
@@ -186,6 +191,6 @@ extension LiveTranscriptionViewModel {
         } else {
             throw AudioError.engineSetupFailed
         }
-        try await sendNativeStreamTimingControl(for: .systemAudio)
+        try await sendNativeStreamTimingControl(for: .systemAudio, replayingRetainedAudio: true)
     }
 }

@@ -86,7 +86,8 @@ function hotkeyRow(title: string): HTMLElement {
   return match
 }
 
-const hotkeysSection = () => container.querySelector<HTMLDetailsElement>('.express-hotkeys')
+const sectionOpen = (section: HTMLElement) => section.querySelector('.basil-disclosure-section__summary')?.getAttribute('aria-expanded') === 'true'
+const hotkeysSection = () => container.querySelector<HTMLElement>('.express-hotkeys')
 const agentStatus = () => hotkeyRow('Paprika').querySelector('.intro-hotkey-status')?.textContent
 
 beforeEach(() => {
@@ -116,8 +117,8 @@ describe('Express confirm screen: adjusting hotkeys', () => {
     await mount()
 
     const section = hotkeysSection()!
-    expect(section.open).toBe(true)
-    expect(section.querySelector('summary')?.textContent).toBe('Your hotkeys (1 hotkey clashes with something on this Mac)')
+    expect(sectionOpen(section)).toBe(true)
+    expect(section.querySelector('.basil-disclosure-section__summary')?.textContent).toBe('Your hotkeys (1 hotkey clashes with something on this Mac)')
     expect(section.textContent).toContain('Nothing is saved until you press Do it.')
     expect(hotkeyRow('Paprika').textContent).toContain("Unless you choose otherwise, I'll switch it to ⌃⌥␣ when you press Do it.")
     expect(hotkeyRow('Paprika').querySelector('kbd')?.textContent).toBe('⌥␣')
@@ -128,8 +129,8 @@ describe('Express confirm screen: adjusting hotkeys', () => {
     await mount()
 
     const section = hotkeysSection()!
-    expect(section.open).toBe(false)
-    expect(section.querySelector('summary')?.textContent).toBe('Your hotkeys (none clash, but you can change any of them)')
+    expect(sectionOpen(section)).toBe(false)
+    expect(section.querySelector('.basil-disclosure-section__summary')?.textContent).toBe('Your hotkeys (none clash, but you can change any of them)')
     expect(section.querySelectorAll('.intro-hotkey-row')).toHaveLength(5)
   })
 
@@ -140,7 +141,7 @@ describe('Express confirm screen: adjusting hotkeys', () => {
     expect(bridge.applySetupHotkey).toHaveBeenCalledWith('agent_task', CONTROL_OPTION_SPACE, false, true)
     expect(hotkeyRow('Paprika').querySelector('kbd')?.textContent).toBe('⌃⌥␣')
     expect(agentStatus()).toBe('Will change when you press Do it.')
-    expect(hotkeysSection()!.querySelector('summary')?.textContent).toBe('Your hotkeys (none clash, but you can change any of them)')
+    expect(hotkeysSection()!.querySelector('.basil-disclosure-section__summary')?.textContent).toBe('Your hotkeys (none clash, but you can change any of them)')
     expect(bridge.resolveSetupHotkeys).not.toHaveBeenCalled()
     expect(nativeApplier).not.toHaveBeenCalled()
 

@@ -83,8 +83,12 @@ function render(checkpoint: CheckpointData) {
   });
 }
 
-function disclosure(): HTMLDetailsElement | null {
-  return container.querySelector<HTMLDetailsElement>('details.checkpoint-details');
+function disclosure(): HTMLElement | null {
+  return container.querySelector<HTMLElement>('.checkpoint-details');
+}
+
+function isOpen(): boolean {
+  return summary().getAttribute('aria-expanded') === 'true';
 }
 
 function summary(): HTMLElement {
@@ -96,32 +100,33 @@ function summary(): HTMLElement {
 describe('CheckpointFlow details disclosure', () => {
   it('shows the content open for an approval so the user sees what they are approving', () => {
     render(approval);
-    expect(disclosure()?.open).toBe(true);
+    expect(isOpen()).toBe(true);
     expect(summary().textContent).toBe('Hide details');
     expect(disclosure()?.textContent).toContain('mariam@example.com');
     expect(disclosure()?.textContent).toContain('Hi Mariam, the purge is ready.');
   });
 
-  it('keeps the content one click away for other questions', () => {
-    render(question);
-    expect(disclosure()?.open).toBe(false);
-    expect(summary().textContent).toBe('Show details');
+  it('shows the content open for every other question type too', () => {
+    const otherTypes: CheckpointData['input_type'][] = ['data', 'choice', 'file', 'review'];
+    for (const inputType of otherTypes) {
+      render({ ...question, checkpoint_id: `other-${inputType}`, input_type: inputType, options: [{ id: 'a', label: 'A', value: 'A' }, { id: 'b', label: 'B', value: 'B' }] });
+      expect(isOpen()).toBe(true);
+      expect(summary().textContent).toBe('Hide details');
+    }
   });
 
-  it('follows the native toggle so the label matches the state', () => {
+  it('opens and closes from the summary button, and the label matches the state', () => {
     render(question);
-    const element = disclosure();
-    if (!element) throw new Error('Disclosure missing');
-    act(() => {
-      element.open = true;
-      element.dispatchEvent(new Event('toggle'));
-    });
-    expect(summary().textContent).toBe('Hide details');
-    act(() => {
-      element.open = false;
-      element.dispatchEvent(new Event('toggle'));
-    });
+    const body = container.querySelector<HTMLElement>('.basil-collapsible-region');
+    expect(body?.hasAttribute('inert')).toBe(false);
+    act(() => summary().click());
+    expect(isOpen()).toBe(false);
     expect(summary().textContent).toBe('Show details');
+    expect(body?.hasAttribute('inert')).toBe(true);
+    act(() => summary().click());
+    expect(isOpen()).toBe(true);
+    expect(summary().textContent).toBe('Hide details');
+    expect(body?.hasAttribute('inert')).toBe(false);
   });
 
   it('renders nothing extra when there are no details, and keeps the approval buttons', () => {
@@ -135,7 +140,7 @@ describe('CheckpointFlow details disclosure', () => {
 
   it('keeps the answer controls present alongside long details', () => {
     render({ ...approval, details_markdown: `${'Long paragraph of the message body. '.repeat(400)}` });
-    expect(disclosure()?.open).toBe(true);
+    expect(isOpen()).toBe(true);
     const buttons = Array.from(container.querySelectorAll('button')).map(button => button.textContent);
     expect(buttons).toContain('Yes');
     expect(buttons).toContain('Continue');

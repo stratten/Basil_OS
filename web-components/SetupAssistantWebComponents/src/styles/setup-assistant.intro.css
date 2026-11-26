@@ -58,14 +58,14 @@
   text-align: left;
 }
 
-.welcome-intro-privacy > summary {
+.welcome-intro-privacy > .basil-disclosure-section__summary {
   color: var(--text-primary);
   cursor: pointer;
   font-family: var(--font-family-medium);
   padding: 8px 0;
 }
 
-.welcome-intro-privacy > p {
+.welcome-intro-privacy .basil-disclosure-section__body > p {
   margin: 2px 0 12px;
 }
 

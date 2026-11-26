@@ -16,7 +16,9 @@
   font-size: var(--font-size-footnote);
 }
 
+/* Positioned so a note that is sent or taken back can fade out where it was while the others close up, and a note that arrives can slide in. */
 .run-control-queued {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--padding-xs);
@@ -44,6 +46,7 @@
 }
 
 .run-control-queued-text {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-family-light);
@@ -53,8 +56,46 @@
 
 .run-control-queued-files {
   flex: 0 0 auto;
-  margin-left: auto;
   font-family: var(--font-family-medium);
+}
+
+.run-control-queued-cancel {
+  flex: 0 0 auto;
+  padding: 1px var(--padding-s);
+  border: var(--border-thin) solid var(--secondary);
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--secondary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  cursor: pointer;
+}
+
+.run-control-queued-cancel:hover:not(:disabled) {
+  background: var(--secondary);
+  color: var(--background-primary);
+}
+
+.run-control-queued-cancel:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.run-control-queued-cancel:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The folded note bar says that notes are waiting, so a queued note is never out of sight. */
+.run-control-bar-queued {
+  flex: 0 0 auto;
+  padding: 1px var(--padding-s);
+  border: var(--border-thin) solid var(--secondary);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--secondary) 14%, var(--background-primary));
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
 }
 
 .run-control-status {
@@ -194,8 +235,22 @@
   font-size: var(--font-size-status-small);
 }
 
+.run-control-limit {
+  margin: 0;
+  padding: var(--padding-xs) var(--padding-s);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .text-followup-action-btn.run-control-pause.is-pending {
     animation: none;
   }
+}
+
+/* A failed send or attach message is copied into a report. */
+.run-control-error {
+  -webkit-user-select: text;
+  user-select: text;
 }

@@ -1,10 +1,12 @@
-import { Fragment, useEffect, useReducer, useRef, type CSSProperties } from 'react';
+import { Fragment, useEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import type { AgentRunOverviewPresentation } from './agentRunPresentation';
-import { foldRailStages, isQuietRailStage, isRailFold, MIN_RAIL_FOLD, railFoldTitle, type RailStage } from './railFold';
+import { capRailChips, foldRailStages, isQuietRailStage, isRailFold, MIN_RAIL_FOLD, railFoldTitle, type RailStage } from './railFold';
 import { PausedGlyph, SpeechBubbleGlyph, YourTurnGlyph } from '../interaction/InteractionExchange';
 import { interactionSummary, runControlStageClass, runControlTone } from '../interaction/userInteractions';
 import { isRevisionNumber, type AgentTaskRunFocusSummary } from './agentTaskRunFocus';
 import { presentRunStatus, RUN_STATUS_TONE_CLASS } from './agentRunMapPresentation';
+import { foldEarlierTurns } from './turnFold';
+import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import { scrollVerticallyIntoView } from '../scrollVerticallyIntoView';
 import ChecklistRailPill from '../checklist/ChecklistRailPill';
 import ScheduledCheckGlyph from './ScheduledCheckGlyph';
@@ -56,6 +58,12 @@ interface AgentRunRailProps {
   /** The chain whose checklist counter sits above the first turn. Omitted, the rail shows no checklist. */
   checklistRootId?: string;
 }
+
+const EXPANDED_TURN_KEY = 'expanded';
+/** A turn pushed farther than this by a stretch opening above it takes its place at once instead of sliding. */
+const TURN_SLIDE_LIMIT_PX = 160;
+/** Only this many turns that leave at once, as a stretch folds, fade out as copies. */
+const TURN_LEAVING_COPY_LIMIT = 30;
 
 /** Each chip arrives this much after the one above it. */
 const ENTER_STAGGER_MS = 50;
@@ -167,7 +175,7 @@ export function AgentRunRail({
   checklistRootId,
 }: AgentRunRailProps) {
   const phaseCount = overview.stages.filter(stage => stage.kind === 'phase').length;
-  const interactionCount = overview.stages.filter(stage => stage.kind === 'interaction').length;
+  const interactionCount = overview.stages.filter(stage => stage.kind === 'interaction' && !stage.interaction?.automatic).length;
   const documentLabel = artifactCount === 1 ? 'document' : 'documents';
   const interactionLabel = interactionCount > 0
     ? `, ${interactionCount} ${interactionCount === 1 ? 'exchange' : 'exchanges'} with you`
@@ -175,13 +183,15 @@ export function AgentRunRail({
   const ariaLabel = `Expand ${overview.terminalState} run overview, ${phaseCount} phases${interactionLabel}, ${artifactCount} ${documentLabel}`;
   const stages = overview.stages.length === 0 && isProcessing ? [STARTING_STAGE] : overview.stages;
   const settledStageIds = useSettledRailStageIds(stages, runId ?? 'run');
-  const chips = foldRailStages(stages, settledStageIds);
+  const chips = capRailChips(foldRailStages(stages, settledStageIds));
   const showTurns = runs.length > 1 && Boolean(onNavigateRun);
   const expandedRunId = runs.some(run => run.id === runId)
     ? runId
     : runs.some(run => run.id === locationRunId)
       ? locationRunId
       : undefined;
+  // Earlier turns are folded into a count until the reader opens them, because a long conversation has far more than fit.
+  const [earlierOpen, setEarlierOpen] = useState(false);
   const expandedRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<HTMLSpanElement>(null);
   const followsEndRef = useRef(true);
@@ -266,6 +276,16 @@ export function AgentRunRail({
     </button>
   );
 
+  // The expanded group belongs to exactly one entry. Should two entries ever share an id, only the first becomes the group and the rest stay plain dots, and every key carries the position so repeats cannot collide.
+  const expandedIndex = expandedRunId === undefined ? -1 : runs.findIndex(run => run.id === expandedRunId);
+  // The turn the reader is on, and the one showing its steps, are never folded away.
+  const turnEntries = foldEarlierTurns(runs, new Set([expandedRunId, locationRunId]), earlierOpen);
+  // What each entry is called to the list animation, which fades turns in and out as the earlier ones open and fold and slides their neighbors. The expanded turn is one entry wherever it sits.
+  const turnKeys = turnEntries.map(entry => (entry.kind === 'fold' ? entry.id : entry.index === expandedIndex ? EXPANDED_TURN_KEY : `${entry.run.id}:${entry.index}`));
+  if (expandedRunId === undefined) turnKeys.push(EXPANDED_TURN_KEY);
+  const turnsRef = useRef<HTMLElement>(null);
+  useListReorderAnimation(turnsRef, turnKeys, { maxSlidePx: TURN_SLIDE_LIMIT_PX, maxLeavingCopies: TURN_LEAVING_COPY_LIMIT });
+
   if (!showTurns || !onNavigateRun) {
     return (
       <aside className="agent-run-rail" aria-label="Run overview">
@@ -275,12 +295,10 @@ export function AgentRunRail({
     );
   }
 
-  // The expanded group belongs to exactly one entry. Should two entries ever share an id, only the first becomes the group and the rest stay plain dots, and every key carries the position so repeats cannot collide.
-  const expandedIndex = expandedRunId === undefined ? -1 : runs.findIndex(run => run.id === expandedRunId);
   const expandedRun = expandedIndex >= 0 ? runs[expandedIndex] : undefined;
   const expandedStatus = expandedRun ? presentRunStatus(expandedRun) : undefined;
   const expandedTurn = (
-    <div className="agent-run-rail-turn-expanded" ref={expandedRef}>
+    <div className="agent-run-rail-turn-expanded" ref={expandedRef} data-flip-key={EXPANDED_TURN_KEY}>
       {expandedRun && expandedStatus && (
         <span
           className={`agent-run-rail-turn-number${isRevisionNumber(expandedRun.displayNumber) ? ' is-revision' : ''}`}
@@ -306,8 +324,28 @@ export function AgentRunRail({
       }}
     >
       {checklistRootId && <ChecklistRailPill rootTaskId={checklistRootId} />}
-      <nav className="agent-run-rail-turns" aria-label="Turns" onScroll={event => trackFollowing(event.currentTarget)}>
-        {runs.map((run, index) => {
+      <nav className="agent-run-rail-turns" aria-label="Turns" ref={turnsRef} onScroll={event => trackFollowing(event.currentTarget)}>
+        {turnEntries.map(entry => {
+          if (entry.kind === 'fold') {
+            const noun = entry.count === 1 ? 'turn' : 'turns';
+            const label = entry.open ? `Fold ${entry.count} earlier ${noun}` : `Show ${entry.count} earlier ${noun}`;
+            return (
+              <button
+                type="button"
+                key={entry.id}
+                data-flip-key={entry.id}
+                className={`agent-run-rail-turn agent-run-rail-turn--fold ${RUN_STATUS_TONE_CLASS[entry.tone]}${entry.open ? ' is-open' : ''}`}
+                aria-label={label}
+                aria-expanded={entry.open}
+                data-tooltip={label}
+                data-tooltip-placement="left"
+                onClick={() => setEarlierOpen(open => !open)}
+              >
+                {entry.count > 999 ? '999+' : entry.count}
+              </button>
+            );
+          }
+          const { run, index } = entry;
           if (index === expandedIndex) {
             return <Fragment key={`${run.id}:${index}`}>{expandedTurn}</Fragment>;
           }
@@ -317,6 +355,7 @@ export function AgentRunRail({
             <button
               type="button"
               key={`${run.id}:${index}`}
+              data-flip-key={`${run.id}:${index}`}
               className={`agent-run-rail-turn ${RUN_STATUS_TONE_CLASS[status.tone]}${isLocation ? ' is-location' : ''}${isRevisionNumber(run.displayNumber) ? ' is-revision' : ''}`}
               aria-current={isLocation ? 'location' : undefined}
               aria-label={`Go to ${run.label}, ${status.label}`}

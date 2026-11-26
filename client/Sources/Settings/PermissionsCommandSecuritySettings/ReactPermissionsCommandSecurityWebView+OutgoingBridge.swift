@@ -55,6 +55,7 @@ extension ReactPermissionsCommandSecurityWebView: ReactPermissionsCommandSecurit
             "safeExecutionMode": settings.safeExecutionMode,
             "approvalTimeoutSeconds": settings.approvalTimeoutSeconds,
             "timeoutBehavior": settings.timeoutBehavior.rawValue,
+            "approvalPresentation": settings.approvalPresentation,
         ]
     }
 

@@ -13,6 +13,16 @@ final class BasilBoardNativeTabWindowRegistryTests: XCTestCase {
         XCTAssertTrue(opened)
     }
 
+    func testNotetakerTabInvokesItsNativeOpener() {
+        var opened = false
+
+        XCTAssertTrue(BasilBoardNativeTabWindowRegistry.open(
+            tabId: "meetings",
+            openers: ["meetings": { opened = true }]
+        ))
+        XCTAssertTrue(opened)
+    }
+
     func testUnknownTabIsRejectedWithoutOpeningAnything() {
         var opened = false
 

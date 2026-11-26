@@ -273,6 +273,12 @@ class CancelPendingFollowUpsResponse(BaseModel):
     canceled_count: int = 0
 
 
+class CheckFollowUpNowResponse(BaseModel):
+    """Outcome of the user asking a chain's next scheduled follow-up check to run now."""
+    success: bool = True
+    brought_forward: int = 0
+
+
 class AgentTaskArtifactPreviewResponse(BaseModel):
     """Selected preview capability for one local Agent Task artifact."""
 
@@ -434,6 +440,8 @@ class AgentTaskChainItem(BaseModel):
     chain_sequence_number: int = 0
     error_message: Optional[str] = None
     execution_timeline: Optional[List[Dict[str, Any]]] = None
+    # False when `execution_timeline` holds only the entries needed up front (decisions, commands, final summary, artifacts); the rest is served by GET /{agent_task_id}/execution-timeline.
+    timeline_complete: bool = True
     thinking_history: List[Dict[str, Any]] = []
     reasoning_fallback_model_used: Optional[str] = None
     model_used: Optional[str] = None
@@ -475,15 +483,33 @@ class AgentTaskDetailResponse(BaseModel):
     follow_ups: List[AgentTaskChainItem] = []
     error_message: Optional[str] = None
     execution_timeline: Optional[List[Dict[str, Any]]] = None
+    # False when `execution_timeline` holds only the entries needed up front; see AgentTaskChainItem.timeline_complete.
+    timeline_complete: bool = True
     thinking_history: List[Dict[str, Any]] = []
     checkpoint_data: Optional[Dict[str, Any]] = None
     reasoning_fallback_model_used: Optional[str] = None
     model_used: Optional[str] = None
     model_id: Optional[str] = None
+    # Names the stored state of the chain this response was built from, and is set only once every turn has finished and the chain has settled. GET /{agent_task_id}/chain-version returns the same value while the chain is unchanged.
+    chain_version: Optional[str] = None
 
     @field_serializer('timestamp')
     def serialize_timestamp(self, timestamp: datetime) -> str:
         return serialize_datetime_with_z(timestamp)
+
+
+class AgentTaskExecutionTimelineResponse(BaseModel):
+    """The complete execution timeline of one turn, loaded when the person opens that turn's activity."""
+    agent_task_id: str
+    execution_timeline: List[Dict[str, Any]] = []
+
+
+class AgentTaskChainVersionResponse(BaseModel):
+    """Names the stored state of a chain so a client can tell whether a copy it kept is still current."""
+    agent_task_id: str
+    chain_version: str
+    # True when every turn has finished and the newest write is old enough that the chain will not change under this version.
+    settled: bool
 
 
 class DeleteAgentTaskResponse(BaseModel):

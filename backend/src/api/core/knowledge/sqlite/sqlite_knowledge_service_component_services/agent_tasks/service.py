@@ -323,6 +323,14 @@ class AgentTaskService:
     async def unarchive_agent_task_chain(self, agent_task_id: str) -> str:
         """Return the chain containing the task to the main list ("ok" or "not_found")."""
         return await self._mutations.unarchive_agent_task_chain(agent_task_id)
+
+    async def get_composer_drafts(self, agent_task_id: str) -> Optional[Dict[str, Dict[str, Any]]]:
+        """The unsent follow-up and note drafts for the chain containing the task, or None when the task does not exist."""
+        return await self._mutations.get_composer_drafts(agent_task_id)
+
+    async def set_composer_draft(self, agent_task_id: str, kind: str, html: str, reference_paths: List[str]) -> str:
+        """Replace one box's draft for the chain containing the task ("ok", "not_found" or "invalid_kind"); an empty draft removes it."""
+        return await self._mutations.set_composer_draft(agent_task_id, kind, html, reference_paths)
     
     # === Queries (direct delegation, no events needed) ===
     
@@ -347,6 +355,14 @@ class AgentTaskService:
             List of AgentTask objects ordered by chain_sequence_number.
         """
         return await self._queries.get_agent_task_chain(root_task_id)
+
+    async def get_agent_task_chain_for_detail(self, root_task_id: str) -> List[AgentTask]:
+        """Retrieve a chain for the task page: each task's `accumulated_artifacts` holds only `reference_paths`, `connection_ids` and `model_id`, so the copy of the chain that follow-ups carry is not read."""
+        return await self._queries.get_agent_task_chain_for_detail(root_task_id)
+
+    async def get_agent_task_chain_fingerprint(self, root_task_id: str):
+        """Describe the stored state of a chain cheaply, or return None when it does not exist."""
+        return await self._queries.get_agent_task_chain_fingerprint(root_task_id)
 
     async def get_follow_up_counts(self, agent_task_ids: List[str]) -> Dict[str, int]:
         """Get the count of follow-up agent tasks for a list of parent agent task IDs.

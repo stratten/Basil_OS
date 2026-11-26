@@ -1,5 +1,6 @@
 @import '../../../shared/theme/theme-layout-tokens.css';
 @import '../../../shared/motion/motion-tokens.css';
+@import '../../../shared/motion/presence-motion.css';
 @import '../../../shared/theme/semantic-state.css';
 
 :root {

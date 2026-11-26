@@ -148,7 +148,7 @@ async def test_once_per_call_reuses_the_first_answer_for_the_archive_fallback():
     class _Service:
         async def request_approval_with_outcome(self, command, context):
             calls.append({"command": command, "context": context})
-            return SimpleNamespace(approved=True, status="approved", reason="")
+            return SimpleNamespace(approved=True, status="approved", reason="", user_note="")
 
     set_current_agent_context({"agent_task_id": "task-1"})
     request = gmail_ui_approval.once_per_call(_Service())
@@ -172,7 +172,7 @@ async def test_once_per_call_reuses_the_first_answer_for_the_archive_fallback():
 async def test_each_non_approval_outcome_explains_itself_to_the_agent(status, needle):
     class _Service:
         async def request_approval_with_outcome(self, command, context):
-            return SimpleNamespace(approved=False, status=status, reason="no interactive channel")
+            return SimpleNamespace(approved=False, status=status, reason="no interactive channel", user_note="")
 
     set_current_agent_context({"agent_task_id": "task-1"})
     approved, reason = await gmail_ui_approval.request_mail_ui_approval(
@@ -181,6 +181,36 @@ async def test_each_non_approval_outcome_explains_itself_to_the_agent(status, ne
     assert approved is False
     assert needle in reason
     assert "nothing was changed" in reason or "no interactive" in reason
+    assert "added this guidance" not in reason
+
+
+@pytest.mark.asyncio
+async def test_what_the_user_wrote_with_a_declined_takeover_reaches_the_agent():
+    class _Service:
+        async def request_approval_with_outcome(self, command, context):
+            return SimpleNamespace(approved=False, status="user_denied", reason="denied", user_note="Leave it in the inbox; I will file it myself.")
+
+    set_current_agent_context({"agent_task_id": "task-1"})
+    approved, reason = await gmail_ui_approval.request_mail_ui_approval(
+        _Service(), {"operation": "archive", "message_count": 1, "accounts": ["Work"], "subjects": ["Catalog"], "target_mailboxes": []}
+    )
+
+    assert approved is False
+    assert "nothing was changed. The user added this guidance with the denial: Leave it in the inbox; I will file it myself. Tell the user" in reason
+
+
+@pytest.mark.asyncio
+async def test_guidance_typed_with_a_timeout_or_an_unavailable_channel_is_not_reported():
+    class _Service:
+        async def request_approval_with_outcome(self, command, context):
+            return SimpleNamespace(approved=False, status="approval_timed_out", reason="late", user_note="ignored")
+
+    set_current_agent_context({"agent_task_id": "task-1"})
+    _approved, reason = await gmail_ui_approval.request_mail_ui_approval(
+        _Service(), {"operation": "archive", "message_count": 1, "accounts": ["Work"], "subjects": ["Catalog"], "target_mailboxes": []}
+    )
+
+    assert "added this guidance" not in reason
 
 
 @pytest.mark.asyncio

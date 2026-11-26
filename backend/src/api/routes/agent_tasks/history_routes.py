@@ -1,10 +1,11 @@
 """History and detail routes for agent tasks."""
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from api.core.knowledge.sqlite.sqlite_knowledge_service import SQLiteKnowledgeService  # type: ignore[import-untyped]
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_tasks.list_filters import (  # type: ignore[import-untyped]
@@ -12,36 +13,31 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent
 )
 from api.dependencies import get_sqlite_knowledge_service  # type: ignore[import-untyped]
 from api.services.agent_follow_ups.follow_up_events import notify_follow_ups_changed
+from api.services.agent_follow_ups.follow_up_scheduler import run_agent_follow_up_scheduler_once
 from api.services.agent_processing.lifecycle.delegation.delegated_agent_evidence_service import (
     DelegatedAgentEvidenceService,
 )
-from api.services.agent_processing.lifecycle.finalization.task_state_persistence import (
-    normalize_thinking_history,
-)
 
+from .detail_builder import load_agent_task_detail
+from .detail_cache import CachedAgentTaskDetail
 from .models import (
     ActiveAgentItem,
     ActiveAgentsResponse,
-    AgentTaskChainItem,
+    AgentTaskChainVersionResponse,
     AgentTaskDetailResponse,
+    AgentTaskExecutionTimelineResponse,
     AgentTaskHistoryResponse,
     AgentTaskListItem,
-    AgentTaskPresentationSummaryResponse,
     AgentTaskSearchMatchesResponse,
     CancelPendingFollowUpsResponse,
+    CheckFollowUpNowResponse,
     PendingFollowUpItem,
     PendingFollowUpsResponse,
 )
-from .projections.artifact_presentation import build_agent_task_presentation_summary
 from .utils import (
     derive_result_severity,
-    extract_checkpoint_data,
-    extract_connection_references,
-    extract_model_used,
-    extract_original_model_id,
     extract_result_data,
     extract_result_outcome,
-    extract_suggested_follow_ups,
 )
 
 logger = logging.getLogger(__name__)
@@ -343,6 +339,44 @@ async def cancel_pending_follow_ups(
         raise HTTPException(status_code=500, detail=f"Error stopping scheduled follow-ups: {str(e)}")
 
 
+# Passes started by "check now", held so the event loop does not drop them before they finish.
+_check_now_passes: set = set()
+
+
+async def _run_scheduler_pass() -> None:
+    try:
+        await run_agent_follow_up_scheduler_once()
+    except Exception:
+        logger.exception("The scheduler pass started by Check now failed")
+
+
+@router.post(
+    "/follow-ups/{root_task_id}/check-now",
+    response_model=CheckFollowUpNowResponse,
+    summary="Run the Next Scheduled Follow-Up Check Now",
+)
+async def check_follow_up_now(
+    root_task_id: str,
+    knowledge_service: SQLiteKnowledgeService = Depends(get_sqlite_knowledge_service)
+) -> CheckFollowUpNowResponse:
+    """Make the soonest still-scheduled follow-up check of one chain due now and have the scheduler look straight away.
+
+    Only that one check moves; later checks keep their times. A chain that is still busy defers the check by a minute, as any due check does.
+    """
+    try:
+        brought_forward = await knowledge_service.agent_task_follow_up_repository.bring_soonest_due_now(root_task_id)
+        if brought_forward:
+            await notify_follow_ups_changed([root_task_id])
+            # Not awaited: the pass submits the check as a new turn, which may take a while, and the person only needs to know it was asked for.
+            pass_task = asyncio.create_task(_run_scheduler_pass())
+            _check_now_passes.add(pass_task)
+            pass_task.add_done_callback(_check_now_passes.discard)
+        return CheckFollowUpNowResponse(success=True, brought_forward=int(brought_forward or 0))
+    except Exception as e:
+        logger.error(f"Error bringing forward the follow-up check for {root_task_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Error starting the scheduled follow-up check: {str(e)}")
+
+
 @router.get(
     "/{root_task_id}/search-matches",
     response_model=AgentTaskSearchMatchesResponse,
@@ -364,138 +398,108 @@ async def get_agent_task_search_matches(
     return AgentTaskSearchMatchesResponse(tokens=matches.tokens, matched_turn_ids=matches.matched_turn_ids)
 
 
-@router.get("/{agent_task_id}", response_model=AgentTaskDetailResponse, summary="Get AgentTask Details")
+TimelineMode = Annotated[
+    str,
+    Query(pattern="^(full|lean)$", description="'lean' leaves out the step-by-step activity of older finished turns; load it per turn from /execution-timeline"),
+]
+
+
+async def _load_detail(
+    agent_task_id: str,
+    knowledge_service: SQLiteKnowledgeService,
+    timeline: str,
+) -> CachedAgentTaskDetail:
+    return await load_agent_task_detail(
+        knowledge_service,
+        agent_task_id,
+        lean=timeline == "lean",
+        load_report_cards=lambda task_id: _delegated_provider_report_cards(knowledge_service, task_id),
+    )
+
+
 async def get_agent_task_details(
     agent_task_id: str,
-    knowledge_service: SQLiteKnowledgeService = Depends(get_sqlite_knowledge_service)
+    knowledge_service: SQLiteKnowledgeService = Depends(get_sqlite_knowledge_service),
+    timeline: str = "full",
 ) -> AgentTaskDetailResponse:
-    """
-    Get full details for a specific agent_task by ID.
-    Used when selecting an agent task from the history sidebar to view its full content.
-    Includes any follow-up agent tasks in the chain.
-    """
+    """The detail of an agent task and its follow-up chain, as a model. The HTTP route below serves the same data as pre-encoded JSON."""
     try:
-        # Get the agent_task
-        agent_task_record = await knowledge_service.agent_task_service.get_agent_task(agent_task_id)
-
-        if not agent_task_record:
-            raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
-
-        # Extract main agent-task data
-        result_message, files, ref_paths, error_message, timeline = extract_result_data(agent_task_record)
-        thinking_history = normalize_thinking_history(
-            agent_task_record.result_data.get("thinking_history")
-            if isinstance(agent_task_record.result_data, dict)
-            else None
-        )
-        presentation_summary = build_agent_task_presentation_summary(
-            agent_task_id=agent_task_record.id,
-            lifecycle=agent_task_record.status,
-            result_data=agent_task_record.result_data if isinstance(agent_task_record.result_data, dict) else None,
-            execution_timeline=timeline if isinstance(timeline, list) else None,
-            files=files,
-            delegated_provider_report_cards=await _delegated_provider_report_cards(
-                knowledge_service,
-                agent_task_record.id,
-            ),
-        )
-
-        # Get follow-up chain for this root task.
-        follow_ups = []
-        chain = await knowledge_service.agent_task_service.get_agent_task_chain(agent_task_id)
-        for chain_cmd in chain:
-            if chain_cmd.id == agent_task_id:
-                continue
-
-            chain_result_msg, chain_files, chain_ref_paths, chain_error, chain_timeline = extract_result_data(chain_cmd)
-            chain_thinking_history = normalize_thinking_history(
-                chain_cmd.result_data.get("thinking_history")
-                if isinstance(chain_cmd.result_data, dict)
-                else None
-            )
-            chain_presentation_summary = build_agent_task_presentation_summary(
-                agent_task_id=chain_cmd.id,
-                lifecycle=chain_cmd.status,
-                result_data=chain_cmd.result_data if isinstance(chain_cmd.result_data, dict) else None,
-                execution_timeline=chain_timeline if isinstance(chain_timeline, list) else None,
-                files=chain_files,
-                delegated_provider_report_cards=await _delegated_provider_report_cards(
-                    knowledge_service,
-                    chain_cmd.id,
-                ),
-            )
-            follow_ups.append(AgentTaskChainItem(
-                id=chain_cmd.id,
-                original_prompt=chain_cmd.original_prompt,
-                display_prompt_markdown=chain_cmd.display_prompt_markdown,
-                timestamp=chain_cmd.timestamp,
-                status=chain_cmd.status,
-                outcome=extract_result_outcome(chain_cmd.result_data),
-                suggested_follow_ups=extract_suggested_follow_ups(chain_cmd.result_data),
-                result_severity=derive_result_severity(chain_cmd.status, chain_cmd.result_data),
-                result_message=chain_result_msg,
-                files=chain_files,
-                agent_task_presentation_summary=AgentTaskPresentationSummaryResponse(**chain_presentation_summary),
-                reference_paths=chain_ref_paths,
-                connection_references=extract_connection_references(chain_cmd),
-                root_task_id=chain_cmd.root_task_id,
-                previous_task_id=chain_cmd.previous_task_id,
-                chain_sequence_number=chain_cmd.chain_sequence_number or 0,
-                error_message=chain_error,
-                execution_timeline=chain_timeline,
-                thinking_history=chain_thinking_history,
-                reasoning_fallback_model_used=(
-                    chain_cmd.result_data.get("reasoning_fallback_model_used")
-                    if isinstance(chain_cmd.result_data, dict) else None
-                ),
-                model_used=extract_model_used(chain_cmd.result_data),
-                model_id=extract_original_model_id(chain_cmd),
-                origin_type=chain_cmd.origin_type,
-                origin_id=chain_cmd.origin_id,
-            ))
-
-        # Sort follow-ups by chain sequence number
-        follow_ups.sort(key=lambda x: x.chain_sequence_number)
-
-        logger.info(f"Retrieved agent_task details for {agent_task_id} with {len(follow_ups)} follow-ups")
-
-        return AgentTaskDetailResponse(
-            id=agent_task_record.id,
-            original_prompt=agent_task_record.original_prompt,
-            transcribed_prompt=agent_task_record.transcribed_prompt,
-            display_prompt_markdown=agent_task_record.display_prompt_markdown,
-            title=agent_task_record.title,
-            origin_type=agent_task_record.origin_type,
-            origin_id=agent_task_record.origin_id,
-            timestamp=agent_task_record.timestamp,
-            status=agent_task_record.status,
-            outcome=extract_result_outcome(agent_task_record.result_data),
-            suggested_follow_ups=extract_suggested_follow_ups(agent_task_record.result_data),
-            result_severity=derive_result_severity(agent_task_record.status, agent_task_record.result_data),
-            result_message=result_message,
-            app_name=agent_task_record.app_name,
-            window_title=agent_task_record.window_title,
-            files=files,
-            agent_task_presentation_summary=AgentTaskPresentationSummaryResponse(**presentation_summary),
-            reference_paths=ref_paths,
-            connection_references=extract_connection_references(agent_task_record),
-            root_task_id=agent_task_record.root_task_id,
-            previous_task_id=agent_task_record.previous_task_id,
-            follow_ups=follow_ups,
-            error_message=error_message,
-            execution_timeline=timeline,
-            thinking_history=thinking_history,
-            checkpoint_data=extract_checkpoint_data(agent_task_record),
-            reasoning_fallback_model_used=(
-                agent_task_record.result_data.get("reasoning_fallback_model_used")
-                if isinstance(agent_task_record.result_data, dict) else None
-            ),
-            model_used=extract_model_used(agent_task_record.result_data),
-            model_id=extract_original_model_id(agent_task_record),
-        )
-
+        return (await _load_detail(agent_task_id, knowledge_service, timeline)).detail
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error getting agent_task details: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Error retrieving agent_task: {str(e)}")
+
+
+@router.get("/{agent_task_id}", response_model=AgentTaskDetailResponse, summary="Get AgentTask Details")
+async def get_agent_task_details_route(
+    agent_task_id: str,
+    timeline: TimelineMode = "full",
+    knowledge_service: SQLiteKnowledgeService = Depends(get_sqlite_knowledge_service),
+) -> Response:
+    """
+    Get full details for a specific agent_task by ID.
+    Used when selecting an agent task from the history sidebar to view its full content.
+    Includes any follow-up agent tasks in the chain.
+
+    The response is encoded off the event loop, because a long chain is far too large to encode on it. With `timeline=lean`, finished turns other than the newest few carry only their decisions, commands, final summary and artifacts, and say so in `timeline_complete`.
+    """
+    try:
+        cached = await _load_detail(agent_task_id, knowledge_service, timeline)
+        return Response(content=await cached.json_bytes(), media_type="application/json")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting agent_task details: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Error retrieving agent_task: {str(e)}")
+
+
+@router.get(
+    "/{agent_task_id}/execution-timeline",
+    response_model=AgentTaskExecutionTimelineResponse,
+    summary="Get the complete execution timeline of one turn",
+)
+async def get_agent_task_execution_timeline(
+    agent_task_id: str,
+    knowledge_service: SQLiteKnowledgeService = Depends(get_sqlite_knowledge_service),
+) -> AgentTaskExecutionTimelineResponse:
+    """Serve one turn's whole step-by-step activity, which the lean detail leaves out for older finished turns."""
+    try:
+        record = await knowledge_service.agent_task_service.get_agent_task(agent_task_id)
+        if not record:
+            raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
+        timeline = (await asyncio.to_thread(extract_result_data, record))[4]
+        return AgentTaskExecutionTimelineResponse(
+            agent_task_id=record.id,
+            execution_timeline=timeline if isinstance(timeline, list) else [],
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting execution timeline for agent_task {agent_task_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Error retrieving execution timeline: {str(e)}")
+
+
+@router.get(
+    "/{agent_task_id}/chain-version",
+    response_model=AgentTaskChainVersionResponse,
+    summary="Get a version that changes whenever the chain is written to",
+)
+async def get_agent_task_chain_version(
+    agent_task_id: str,
+    knowledge_service: SQLiteKnowledgeService = Depends(get_sqlite_knowledge_service),
+) -> AgentTaskChainVersionResponse:
+    """Let a client check, without loading the chain, whether a copy it kept is still current."""
+    try:
+        fingerprint = await knowledge_service.agent_task_service.get_agent_task_chain_fingerprint(agent_task_id)
+    except Exception as e:
+        logger.error(f"Error reading chain version for agent_task {agent_task_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Error reading chain version: {str(e)}")
+    if fingerprint is None:
+        raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
+    return AgentTaskChainVersionResponse(
+        agent_task_id=agent_task_id,
+        chain_version=fingerprint.version,
+        settled=fingerprint.is_settled,
+    )

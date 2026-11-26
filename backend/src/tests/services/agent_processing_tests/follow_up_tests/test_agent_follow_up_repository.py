@@ -61,18 +61,81 @@ async def test_pending_limit_is_enforced_per_root(repository):
     assert len(await repository.list_for_root("root-1")) == MAX_PENDING_FOLLOW_UPS_PER_ROOT
 
 
-@pytest.mark.asyncio
-async def test_lifetime_limit_counts_finished_rows(repository, monkeypatch):
+def _add_chain(repository, origins, *, root="root-1"):
+    """Writes a chain whose first turn is the root and whose later turns carry the given origin types, oldest first."""
+    with sqlite3.connect(repository.db_path) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS agent_tasks (id TEXT PRIMARY KEY, root_task_id TEXT, origin_type TEXT, chain_sequence_number INTEGER)")
+        for sequence, origin in enumerate(origins):
+            conn.execute(
+                "INSERT INTO agent_tasks (id, root_task_id, origin_type, chain_sequence_number) VALUES (?, ?, ?, ?)",
+                (root if sequence == 0 else f"{root}-turn-{sequence}", root, origin, sequence),
+            )
+
+
+@pytest.fixture
+def limit_of_two(monkeypatch):
     from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_tasks import follow_up_repository
 
-    monkeypatch.setattr(follow_up_repository, "MAX_TOTAL_FOLLOW_UPS_PER_ROOT", 2)
+    monkeypatch.setattr(follow_up_repository, "MAX_CONSECUTIVE_FOLLOW_UPS_WITHOUT_USER", 2)
+
+
+@pytest.mark.asyncio
+async def test_finished_follow_ups_do_not_count_toward_the_limit_when_the_user_is_in_the_chain(repository, limit_of_two):
+    _add_chain(repository, [None, "scheduled_follow_up", "scheduled_follow_up", None])
     first = await _create(repository)
     await repository.claim_due_follow_ups(now_iso="2026-10-01T12:00:00+00:00")
     await repository.mark_submitted(first["id"], follow_up_agent_task_id="turn-1")
-    await _create(repository)
+
+    assert (await _create(repository))["status"] == "scheduled"
+    assert (await _create(repository))["status"] == "scheduled"
+
+
+@pytest.mark.asyncio
+async def test_consecutive_scheduled_checks_without_the_user_reach_the_limit(repository, limit_of_two):
+    _add_chain(repository, [None, "scheduled_follow_up", "scheduled_follow_up"])
+
+    with pytest.raises(FollowUpLimitExceeded) as raised:
+        await _create(repository)
+
+    assert "2 scheduled checks in a row without hearing from the user" in str(raised.value)
+    assert await repository.list_for_root("root-1") == []
+
+
+@pytest.mark.asyncio
+async def test_a_turn_from_the_user_starts_the_count_again(repository, limit_of_two):
+    _add_chain(repository, [None, "scheduled_follow_up", "scheduled_follow_up", "conversation", "scheduled_follow_up"])
+
+    assert (await _create(repository))["status"] == "scheduled"
+
+
+@pytest.mark.asyncio
+async def test_a_gap_continuation_neither_counts_nor_starts_the_count_again(repository, limit_of_two):
+    _add_chain(repository, [None, "scheduled_follow_up", "agent_follow_up", "scheduled_follow_up"])
 
     with pytest.raises(FollowUpLimitExceeded):
         await _create(repository)
+
+
+@pytest.mark.asyncio
+async def test_the_count_belongs_to_its_own_chain(repository, limit_of_two):
+    _add_chain(repository, [None, "scheduled_follow_up", "scheduled_follow_up"], root="root-1")
+
+    assert (await _create(repository, root="root-2"))["status"] == "scheduled"
+
+
+@pytest.mark.asyncio
+async def test_the_default_limit_is_fifty_in_a_row(repository):
+    from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_tasks.follow_up_repository import (
+        MAX_CONSECUTIVE_FOLLOW_UPS_WITHOUT_USER,
+    )
+
+    assert MAX_CONSECUTIVE_FOLLOW_UPS_WITHOUT_USER == 50
+    _add_chain(repository, [None] + ["scheduled_follow_up"] * 49)
+    assert (await _create(repository))["status"] == "scheduled"
+
+    _add_chain(repository, [None] + ["scheduled_follow_up"] * 50, root="root-2")
+    with pytest.raises(FollowUpLimitExceeded):
+        await _create(repository, root="root-2")
 
 
 @pytest.mark.asyncio
@@ -131,6 +194,39 @@ async def test_cancel_for_root_skips_dispatching_and_other_roots(repository):
     assert (await repository.get_follow_up(dispatching["id"]))["status"] == "dispatching"
     assert (await repository.get_follow_up(other["id"]))["status"] == "scheduled"
     assert await repository.cancel_pending_for_root("root-1", reason="again") == 0
+
+
+@pytest.mark.asyncio
+async def test_bring_soonest_due_now_moves_only_the_soonest_scheduled_check_of_that_chain(repository):
+    later = await _create(repository, due_at="2099-01-02T00:00:00+00:00")
+    soonest = await _create(repository, due_at="2099-01-01T00:00:00+00:00")
+    other_chain = await _create(repository, root="root-2", due_at="2099-01-01T00:00:00+00:00")
+
+    assert await repository.bring_soonest_due_now("root-1") == 1
+
+    moved = await repository.get_follow_up(soonest["id"])
+    assert moved["status"] == "scheduled" and moved["due_at"] < "2099"
+    assert (await repository.get_follow_up(later["id"]))["due_at"] == "2099-01-02T00:00:00+00:00"
+    assert (await repository.get_follow_up(other_chain["id"]))["due_at"] == "2099-01-01T00:00:00+00:00"
+    claimed = await repository.claim_due_follow_ups(now_iso="2099-01-01T12:00:00+00:00")
+    claimed_ids = [row["id"] for row in claimed]
+    assert claimed_ids[0] == soonest["id"] and later["id"] not in claimed_ids
+
+
+@pytest.mark.asyncio
+async def test_bring_soonest_due_now_leaves_dispatching_canceled_and_past_due_checks_alone(repository):
+    assert await repository.bring_soonest_due_now("root-1") == 0
+
+    dispatching = await _create(repository, due_at="2099-01-01T00:00:00+00:00")
+    await repository.claim_due_follow_ups(now_iso="2099-01-01T00:00:00+00:00")
+    canceled = await _create(repository, due_at="2099-01-03T00:00:00+00:00")
+    await repository.cancel_pending_for_root("root-1", reason="stopped")
+    past_due = await _create(repository, due_at="2000-01-01T00:00:00+00:00")
+
+    assert await repository.bring_soonest_due_now("root-1") == 0
+    assert (await repository.get_follow_up(dispatching["id"]))["status"] == "dispatching"
+    assert (await repository.get_follow_up(canceled["id"]))["status"] == "canceled"
+    assert (await repository.get_follow_up(past_due["id"]))["due_at"] == "2000-01-01T00:00:00+00:00"
 
 
 @pytest.mark.asyncio

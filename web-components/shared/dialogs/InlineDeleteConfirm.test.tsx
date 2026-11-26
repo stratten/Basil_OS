@@ -33,6 +33,13 @@ describe('InlineDeleteConfirm', () => {
     return Array.from(container.querySelectorAll<HTMLButtonElement>('.inline-delete-confirm__btn'));
   }
 
+  it('carries the key a list animation follows, and has none unless one is given', () => {
+    render(<InlineDeleteConfirm label="Delete?" onCancel={vi.fn()} onConfirm={vi.fn()} flipKey="task-1" />);
+    expect(container.querySelector('.inline-delete-confirm')?.getAttribute('data-flip-key')).toBe('task-1');
+    render(<InlineDeleteConfirm label="Delete?" onCancel={vi.fn()} onConfirm={vi.fn()} />);
+    expect(container.querySelector('.inline-delete-confirm')?.hasAttribute('data-flip-key')).toBe(false);
+  });
+
   it('renders the label with Cancel first and a danger Delete second', () => {
     render(<InlineDeleteConfirm label="Delete this task?" onCancel={vi.fn()} onConfirm={vi.fn()} />);
     expect(container.querySelector('.inline-delete-confirm__label')?.textContent).toBe('Delete this task?');

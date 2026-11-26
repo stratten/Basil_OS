@@ -120,7 +120,7 @@
   padding-top: var(--padding-s);
 }
 
-.setup-wrapup-save-copy > summary {
+.setup-wrapup-save-copy > .basil-disclosure-section__summary {
   color: var(--primary-text);
   cursor: pointer;
   font-family: var(--font-family-medium);
@@ -128,7 +128,7 @@
   width: fit-content;
 }
 
-.setup-wrapup-save-copy > summary:focus-visible {
+.setup-wrapup-save-copy > .basil-disclosure-section__summary:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }

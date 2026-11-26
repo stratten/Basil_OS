@@ -208,3 +208,36 @@ def test_whitelist_update_confirms_only_broad_pattern_types(client: TestClient, 
     confirmed = client.put(f"{WHITELIST_PATH}/pattern-1", json={"pattern": ".*", "pattern_type": "regex"}, headers=CONFIRMED)
     assert confirmed.status_code == 200
     assert approval_service.updated == ["pattern-1", "pattern-1"]
+
+
+def test_command_approvals_appear_in_a_popup_until_the_user_chooses_otherwise(client: TestClient, preferences_store: _PreferencesStore) -> None:
+    response = client.get(SETTINGS_PATH)
+
+    assert response.status_code == 200
+    assert response.json()["approval_presentation"] == "popup"
+
+
+def test_choosing_where_approvals_appear_is_saved_without_a_confirmation(client: TestClient, preferences_store: _PreferencesStore) -> None:
+    response = client.post(SETTINGS_PATH, json={"approval_presentation": "inline"})
+
+    assert response.status_code == 200
+    assert response.json()["approval_presentation"] == "inline"
+    assert preferences_store.preferences.tool_execution.approval_presentation == "inline"
+    assert preferences_store.save_count == 1
+
+
+def test_other_settings_changes_leave_the_approval_presentation_alone(client: TestClient, preferences_store: _PreferencesStore) -> None:
+    preferences_store.preferences.tool_execution.approval_presentation = "inline"
+
+    response = client.post(SETTINGS_PATH, json={"approval_timeout_seconds": 60})
+
+    assert response.status_code == 200
+    assert response.json()["approval_presentation"] == "inline"
+
+
+def test_an_unknown_approval_presentation_is_rejected_and_nothing_is_saved(client: TestClient, preferences_store: _PreferencesStore) -> None:
+    response = client.post(SETTINGS_PATH, json={"approval_presentation": "floating"})
+
+    assert response.status_code == 422
+    assert preferences_store.save_count == 0
+    assert preferences_store.preferences.tool_execution.approval_presentation == "popup"

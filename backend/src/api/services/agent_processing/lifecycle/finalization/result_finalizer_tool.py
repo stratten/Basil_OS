@@ -146,8 +146,11 @@ async def finalize_agent_task_result(
     agent_final_answer: Optional[str] = None,
     evaluator_timeout_seconds: Optional[float] = None,
     on_verifier_reasoning: Optional[Any] = None,
+    provisional: bool = False,
 ) -> Dict[str, Any]:
     """Assemble summary_text and structured payload from execution context.
+
+    ``provisional=True`` marks the fast first pass that no model has read. Its verdict is only a mechanical check, so the "Partial result: ..." or "Could not complete: ..." sentence is left out of summary_text and carried on the envelope as ``withheld_outcome_prefix``, for ``mark_verification_status(..., "resolved")`` to put back if this pass ends up being the final one.
     
     This is the FINAL CHECKPOINT for agent execution. The agent must reflect on
     whether its results fully match the user's original intent before calling this.
@@ -454,7 +457,23 @@ async def finalize_agent_task_result(
         standardized_messages,
         outcome=outcome,
         outcome_reason=outcome_reason,
+        include_outcome_prefix=not provisional,
     )
+    withheld_outcome_prefix = ""
+    if provisional:
+        # The prefix is always the very start of the full text, so what was left out is exactly the difference in length.
+        full_summary_text = compose_summary(
+            success,
+            active_app,
+            files,
+            steps_completed,
+            steps_total,
+            standardized_messages,
+            outcome=outcome,
+            outcome_reason=outcome_reason,
+        )
+        if full_summary_text != summary_text and full_summary_text.endswith(summary_text):
+            withheld_outcome_prefix = full_summary_text[: len(full_summary_text) - len(summary_text)]
 
     # User-visible text streaming is owned by the backend final-synthesis phase; the
     # finalizer no longer re-chunks summary_text for WebSocket (stream_notifier is
@@ -489,6 +508,8 @@ async def finalize_agent_task_result(
         validation_issues=validation_issues,
         metrics=metrics,
     )
+    if withheld_outcome_prefix:
+        envelope["withheld_outcome_prefix"] = withheld_outcome_prefix
     if pending_work and outcome == "partial":
         # Transient hand-off for the async verifier; it is removed before the envelope is persisted or broadcast.
         envelope["pending_work"] = pending_work

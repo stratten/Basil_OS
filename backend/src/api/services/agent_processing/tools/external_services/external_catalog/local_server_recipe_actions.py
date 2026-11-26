@@ -25,6 +25,11 @@ INSTALL_APPROVAL_SOURCE = "external_catalog_install_requirement"
 APPROVAL_EXECUTION_TYPE = "mcp_connection_setup"
 MAX_STATUS_LOG_CHARS = 1500
 
+NO_PROBE_ADVICE = (
+    "This background program has no probe, so Basil can only tell that it is running, not whether it is connected or usable, and it will not restart the program on its own if it stops being usable. "
+    "If a call fails because the program is not connected, use action='restart_local_server' with this connection_id. To have Basil watch it, call register_local_server again with arguments.replace set to this connection_id and a companion.probe that reads the program's own status page."
+)
+
 RECIPE_SCHEMA = (
     "arguments.install is a recipe: {requirements: [{name, reason, check: [argv], install: [argv] (optional), for_method: any|download|build}], "
     "artifacts: [{name, expects: a path under {install_dir}, methods: [{kind: 'download', url: https address with optional {os} and {arch}, sha256 or sha256_by_arch {arm64, amd64}, archive: tar.gz|zip (optional), strip_components, executable} "
@@ -235,6 +240,7 @@ def local_server_status(record: MCPConnectionRecord) -> Dict[str, Any]:
             "health_phase": health.phase if health is not None else None,
             "health_message": health.message if health is not None else None,
             "needs_you": needs_you,
+            "has_probe": spec.companion.probe is not None,
         }
         log_tail = supervisor.log_tail(record.id)[-MAX_STATUS_LOG_CHARS:]
     return {
@@ -246,6 +252,7 @@ def local_server_status(record: MCPConnectionRecord) -> Dict[str, Any]:
             "program": program,
             "log_tail": log_tail,
             "next_step": _next_step(setup, program),
+            **({"advice": NO_PROBE_ADVICE} if program is not None and not program["has_probe"] else {}),
         },
     }
 
@@ -261,4 +268,32 @@ async def local_server_status_action(connection_id: Optional[str]) -> Dict[str, 
     for record in load_preferences().connections.mcp_connections:
         if record.id == connection_id and record.stdio is not None:
             return local_server_status(record)
+    return make_external_catalog_invalid_arguments("That connection_id is not a local server that is set up. Use action='list_servers' to find the right one.")
+
+
+RESTART_WAIT_SECONDS = 20.0
+
+
+async def restart_local_server_action(connection_id: Optional[str]) -> Dict[str, Any]:
+    """The ``restart_local_server`` action: stop a local server's background program and start it again, then report how it is doing. The definition was already approved, so no new card is shown."""
+    from api.core.preferences.preferences_io import load_preferences
+
+    from .envelopes import make_external_catalog_invalid_arguments
+
+    if not connection_id:
+        return make_external_catalog_invalid_arguments("restart_local_server requires connection_id. Use action='list_servers' to find it.")
+    for record in load_preferences().connections.mcp_connections:
+        if record.id != connection_id or record.stdio is None:
+            continue
+        if record.stdio.companion is None:
+            return make_external_catalog_invalid_arguments("That local server has no background program for Basil to restart.")
+        supervisor = get_companion_supervisor()
+        try:
+            await supervisor.restart(connection_id)
+            await supervisor.wait_until_ready(connection_id, RESTART_WAIT_SECONDS)
+        except CompanionError as exc:
+            return make_external_catalog_invalid_arguments(str(exc))
+        report = local_server_status(record)
+        report["result"]["restarted"] = True
+        return report
     return make_external_catalog_invalid_arguments("That connection_id is not a local server that is set up. Use action='list_servers' to find the right one.")

@@ -11,7 +11,11 @@ from ..infrastructure.connection import run_read_transaction, run_write_transact
 from api.core.utc_time import utc_now_iso_seconds
 
 MAX_PENDING_FOLLOW_UPS_PER_ROOT = 5
-MAX_TOTAL_FOLLOW_UPS_PER_ROOT = 50
+# How many checks a chain may book in a row on its own, with no turn from the user in between. A turn from the user starts the count again, so a chain that is kept alive by its user can check as often as it needs to.
+MAX_CONSECUTIVE_FOLLOW_UPS_WITHOUT_USER = 50
+# The turns Basil starts on its own: a check the agent booked, and a continuation of a gap the outcome check found.
+_SCHEDULED_CHECK_ORIGIN = "scheduled_follow_up"
+_AUTOMATIC_TURN_ORIGINS = frozenset({_SCHEDULED_CHECK_ORIGIN, "agent_follow_up"})
 
 _COLUMNS = (
     "id, root_task_id, source_agent_task_id, instructions, reason, due_at, status, "
@@ -24,6 +28,26 @@ T = TypeVar("T")
 
 class FollowUpLimitExceeded(ValueError):
     """Raised when a task chain already holds the maximum number of follow-ups."""
+
+
+def _consecutive_checks_without_user(conn: sqlite3.Connection, root_task_id: str) -> int:
+    """How many scheduled checks the chain has run since its last turn that did not start on its own.
+
+    The chain's turns are read newest first. Scheduled checks are counted, a continuation that Basil started to close a gap is passed over without counting, and the first turn that is anything else, such as a message from the user, ends the count. A database without the agent task table has no turns to count.
+    """
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_tasks'").fetchone() is None:
+        return 0
+    count = 0
+    for row in conn.execute(
+        "SELECT origin_type FROM agent_tasks WHERE id = ? OR root_task_id = ? ORDER BY chain_sequence_number DESC",
+        (root_task_id, root_task_id),
+    ):
+        origin = row[0]
+        if origin not in _AUTOMATIC_TURN_ORIGINS:
+            break
+        if origin == _SCHEDULED_CHECK_ORIGIN:
+            count += 1
+    return count
 
 
 def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
@@ -63,13 +87,10 @@ class AgentTaskFollowUpRepository:
                 raise FollowUpLimitExceeded(
                     f"This task already has {pending} pending follow-ups (limit {MAX_PENDING_FOLLOW_UPS_PER_ROOT}). Cancel one or ask the user before scheduling more."
                 )
-            total = conn.execute(
-                "SELECT COUNT(*) FROM agent_task_follow_ups WHERE root_task_id = ?",
-                (root_task_id,),
-            ).fetchone()[0]
-            if total >= MAX_TOTAL_FOLLOW_UPS_PER_ROOT:
+            consecutive = _consecutive_checks_without_user(conn, root_task_id)
+            if consecutive >= MAX_CONSECUTIVE_FOLLOW_UPS_WITHOUT_USER:
                 raise FollowUpLimitExceeded(
-                    f"This task has already used {total} follow-ups (limit {MAX_TOTAL_FOLLOW_UPS_PER_ROOT}). Ask the user whether to keep checking."
+                    f"This task has already run {consecutive} scheduled checks in a row without hearing from the user (limit {MAX_CONSECUTIVE_FOLLOW_UPS_WITHOUT_USER}). Ask the user whether to keep checking."
                 )
             conn.execute(
                 """
@@ -105,6 +126,38 @@ class AgentTaskFollowUpRepository:
                 (root_task_id,),
             ).fetchall()
             return [_row_to_dict(row) for row in rows]
+
+        return await self._read(_body)
+
+    async def count_since_last_user_turn(self, root_task_id: str, *, reason: str) -> int:
+        """How many follow-ups with this exact reason were booked by turns since the chain's last turn that did not start on its own.
+
+        This is the count behind the limits on automatic follow-ups, which are per stretch of work with no new request from the user and not for the life of the chain. A turn from the user starts the count again. A follow-up booked by the user's own turn counts toward the new stretch. A follow-up whose booking turn cannot be found counts, so a missing turn never lets the limit be passed. A database without the agent task table counts every follow-up with the reason.
+        """
+
+        def _body(conn: sqlite3.Connection) -> int:
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_tasks'").fetchone() is None:
+                return int(
+                    conn.execute(
+                        "SELECT COUNT(*) FROM agent_task_follow_ups WHERE root_task_id = ? AND reason = ?",
+                        (root_task_id, reason),
+                    ).fetchone()[0]
+                )
+            automatic = sorted(_AUTOMATIC_TURN_ORIGINS)
+            marks = ",".join("?" for _ in automatic)
+            last_user_turn = conn.execute(
+                "SELECT COALESCE(MAX(chain_sequence_number), 0) FROM agent_tasks "
+                f"WHERE (id = ? OR root_task_id = ?) AND (origin_type IS NULL OR origin_type NOT IN ({marks}))",
+                (root_task_id, root_task_id, *automatic),
+            ).fetchone()[0]
+            return int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM agent_task_follow_ups AS f "
+                    "LEFT JOIN agent_tasks AS t ON t.id = f.source_agent_task_id "
+                    "WHERE f.root_task_id = ? AND f.reason = ? AND (t.id IS NULL OR t.chain_sequence_number >= ?)",
+                    (root_task_id, reason, last_user_turn),
+                ).fetchone()[0]
+            )
 
         return await self._read(_body)
 
@@ -213,6 +266,25 @@ class AgentTaskFollowUpRepository:
 
         return await self._write("agent_follow_up_cancel_for_root", _body)
 
+    async def bring_soonest_due_now(self, root_task_id: str) -> int:
+        """Make the soonest still-scheduled check of this chain due right now, so the scheduler picks it up on its next pass.
+
+        Only that one check moves. A chain can hold several, and running them all at once would start turns that find the chain busy and wait. A check that is already past due, or already being dispatched, is left alone. Returns 1 when a check was brought forward and 0 when there was nothing to move.
+        """
+        now = utc_now_iso_seconds()
+
+        def _body(conn: sqlite3.Connection) -> int:
+            return int(
+                conn.execute(
+                    "UPDATE agent_task_follow_ups SET due_at = ?, updated_at = ? WHERE id = ("
+                    "SELECT id FROM agent_task_follow_ups WHERE root_task_id = ? AND status = 'scheduled' AND due_at > ? "
+                    "ORDER BY due_at ASC, id ASC LIMIT 1) AND status = 'scheduled'",
+                    (now, now, root_task_id, now),
+                ).rowcount
+            )
+
+        return await self._write("agent_follow_up_bring_due_now", _body)
+
     async def recover_interrupted_dispatches(self) -> int:
         """Return rows a previous process claimed but never finished to ``scheduled``."""
         now = utc_now_iso_seconds()
@@ -232,6 +304,6 @@ __all__ = [
     "AgentTaskFollowUpRepository",
     "FollowUpLimitExceeded",
     "MAX_PENDING_FOLLOW_UPS_PER_ROOT",
-    "MAX_TOTAL_FOLLOW_UPS_PER_ROOT",
+    "MAX_CONSECUTIVE_FOLLOW_UPS_WITHOUT_USER",
     "utc_now_iso",
 ]

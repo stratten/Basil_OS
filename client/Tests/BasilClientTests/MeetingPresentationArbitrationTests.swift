@@ -122,4 +122,27 @@ final class MeetingPresentationArbitrationTests: XCTestCase {
 
         webView.handleMessage(name: "basilBoardBridge", body: ["type": "deactivateBoardMeetingsSurface"])
     }
+
+    func testShowStandaloneWebMeetingOpensTheStandaloneWindowEvenWhenBoardAuthoritative() {
+        let windowsBefore = Set(NSApp.windows.map { ObjectIdentifier($0) })
+        defer {
+            for window in NSApp.windows where !windowsBefore.contains(ObjectIdentifier(window)) {
+                window.close()
+            }
+        }
+        let (webView, coordinator) = webViewWithStubCoordinator()
+        webView.handleMessage(name: "basilBoardBridge", body: ["type": "activateBoardMeetingsSurface"])
+        XCTAssertEqual(MeetingPresentationCoordinator.shared.activePresenter, .board)
+        XCTAssertNotNil(webView.meetingAssistantEmbeddedHost)
+
+        // The Board's "Open in a separate window" button uses this path. Unlike `showWebMeeting()`, it must not fold back into the Board.
+        coordinator.showStandaloneWebMeeting()
+
+        XCTAssertTrue(MeetingPresentationCoordinator.shared.isStandaloneVisible)
+        XCTAssertEqual(MeetingPresentationCoordinator.shared.activePresenter, .standalone)
+        // A visible standalone window is authoritative, so the Board gives up its embedded copy.
+        XCTAssertNil(webView.meetingAssistantEmbeddedHost)
+
+        webView.handleMessage(name: "basilBoardBridge", body: ["type": "deactivateBoardMeetingsSurface"])
+    }
 }

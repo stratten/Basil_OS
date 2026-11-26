@@ -199,6 +199,7 @@ describe('Settings refresh continuity', () => {
       safeExecutionMode: false,
       approvalTimeoutSeconds: 120,
       timeoutBehavior: 'wait_forever' as const,
+      approvalPresentation: 'popup' as const,
     }
     act(() => {
       window.basilPermissionsCommandSecurity!.onEvent({ type: 'init', protocolVersion: 1, isLoading: false, error: null, approvalSettings: settings, whitelistPatterns: [] })

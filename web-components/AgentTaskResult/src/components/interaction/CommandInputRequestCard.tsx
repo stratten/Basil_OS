@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ExecutionApprovalRequest } from '../../types';
 import * as api from '../../services/api';
 import { agentStore } from '../../store/agentStore';
-import { ContinueCircleIcon, StopCircleIcon } from '@shared/windowChrome/CircleControlIcons';
+import { ContinueCircleIcon, DockCircleIcon, PopOutCircleIcon, StopCircleIcon } from '@shared/windowChrome/CircleControlIcons';
 import { DecisionActions, DecisionButton } from './DecisionButton';
 import ResponseCountdown from './ResponseCountdown';
 import { parseResponseTimeLimit } from './responseTimeLimit';
@@ -11,6 +11,10 @@ interface Props {
   agentTaskId: string;
   approval: ExecutionApprovalRequest;
   embedded?: boolean;
+  /** Draws the card in the flow of the task, with no backdrop and no claim on the window's size, instead of as a popup over it. */
+  inline?: boolean;
+  /** Moves the request between the popup and the task. Absent inside a stack, where the stack's own row has the button. */
+  onChangePresentation?: () => void;
 }
 
 function formatExpiry(expiresAt?: number): string | null {
@@ -18,7 +22,7 @@ function formatExpiry(expiresAt?: number): string | null {
   return new Date(expiresAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-export default function CommandInputRequestCard({ agentTaskId, approval, embedded = false }: Props) {
+export default function CommandInputRequestCard({ agentTaskId, approval, embedded = false, inline = false, onChangePresentation }: Props) {
   const metadata = approval.command_input;
   const [value, setValue] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -65,13 +69,13 @@ export default function CommandInputRequestCard({ agentTaskId, approval, embedde
   };
 
   return (
-    <div className={embedded ? 'approval-set-card' : 'overlay-backdrop'}>
+    <div className={embedded ? 'approval-set-card' : inline ? 'approval-inline' : 'overlay-backdrop'}>
       <form
-        className="overlay-card"
+        className={`overlay-card${inline && !embedded ? ' approval-card--inline' : ''}`}
         aria-label="Command input request"
-        data-agent-desk-interactive-overlay="true"
-        data-preferred-content-width={480}
-        style={{ maxWidth: 'clamp(360px, 60vw, 480px)' }}
+        data-agent-desk-interactive-overlay={inline ? undefined : 'true'}
+        data-preferred-content-width={inline ? undefined : 480}
+        style={inline ? undefined : { maxWidth: 'clamp(360px, 60vw, 480px)' }}
         onSubmit={event => {
           event.preventDefault();
           void submit('answer');
@@ -145,6 +149,17 @@ export default function CommandInputRequestCard({ agentTaskId, approval, embedde
           )}
         </div>
         <DecisionActions>
+          {onChangePresentation && (
+            <DecisionButton
+              tone="neutral"
+              icon={inline ? <PopOutCircleIcon /> : <DockCircleIcon />}
+              label={inline ? 'Show as a popup' : 'Show in the task'}
+              onClick={onChangePresentation}
+              disabled={submitting}
+              lead
+              title={inline ? 'move this request out of the task into a popup' : 'move this request into the task, below the latest turn'}
+            />
+          )}
           <DecisionButton
             tone="deny"
             icon={<StopCircleIcon />}

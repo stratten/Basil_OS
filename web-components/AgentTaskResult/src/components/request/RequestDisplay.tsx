@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import MarkdownRenderer from '../MarkdownRenderer';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
+import { parseDecisionsMessage } from '../interaction/decisionsMessage';
+import SubmittedDecisions from '../interaction/SubmittedDecisions';
 import AgentTaskOriginChip from './AgentTaskOriginChip';
 
 interface Props {
@@ -24,6 +26,8 @@ export default function RequestDisplay({
   const [hasOverflow, setHasOverflow] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const content = displayPromptMarkdown?.trim() || originalPrompt;
+  // A follow-up that carries the user's checklist decisions shows them as the decisions they are.
+  const sentDecisions = parseDecisionsMessage(content);
 
   useEffect(() => {
     setIsExpanded(false);
@@ -56,7 +60,7 @@ export default function RequestDisplay({
         ref={previewRef}
         className={`request-display-content${hasOverflow ? ' has-overflow' : ''}${isExpanded ? ' is-expanded' : ''}`}
       >
-        <MarkdownRenderer content={content} variant="request" />
+        {sentDecisions ? <SubmittedDecisions decisions={sentDecisions} /> : <MarkdownRenderer content={content} variant="request" />}
       </div>
       {hasOverflow && (
         <button

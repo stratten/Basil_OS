@@ -76,11 +76,18 @@ def cancel_pending_verifications() -> int:
 
 
 def mark_verification_status(envelope: Optional[Dict[str, Any]], status: str) -> None:
-    """Tag the envelope's result_payload so the UI can show pending vs resolved."""
+    """Tag the envelope's result_payload so the UI can show pending vs resolved.
+
+    Resolving a provisional envelope makes its mechanical verdict final, so the "Partial result: ..." sentence that the provisional pass held back is put back at the start of the text now. An envelope the verifier produced has nothing withheld, so for it this changes nothing.
+    """
     if isinstance(envelope, dict):
         payload = envelope.get("result_payload")
         if isinstance(payload, dict):
             payload["verification_status"] = status
+        if status == "resolved":
+            withheld = envelope.pop("withheld_outcome_prefix", None)
+            if isinstance(withheld, str) and withheld:
+                envelope["summary_text"] = f"{withheld}{envelope.get('summary_text') or ''}"
 
 
 async def build_provisional_envelope(inputs: FinalizeInputs) -> Optional[Dict[str, Any]]:
@@ -108,6 +115,7 @@ async def build_provisional_envelope(inputs: FinalizeInputs) -> Optional[Dict[st
             synthesis_evidence=inputs.synthesis_evidence,
             context_window_exceeded=inputs.context_window_exceeded,
             stream_notifier=None,
+            provisional=True,
         )
     except Exception as exc:
         logger.error("Provisional finalizer call failed: %s", exc, exc_info=True)

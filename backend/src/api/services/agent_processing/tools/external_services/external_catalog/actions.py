@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from api.services.agent_processing.tools.safety.denial_guidance import take_denial_guidance
+
 from .approval import ExplanationRequired, request_external_catalog_user_approval
 from .audit import record_external_catalog_audit
 from .auth import (
@@ -151,8 +153,9 @@ async def call_external_catalog_tool(
     tool_name: str,
     arguments: Dict[str, Any],
     purpose: Optional[str] = None,
+    details: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Dispatch one remote tool call. ``purpose`` is the agent's explanation for the approval card and is never forwarded to the remote tool."""
+    """Dispatch one remote tool call. ``purpose`` is the agent's explanation and ``details`` is what it wants the user to read (the text being sent, the items affected) for the approval card. Neither is forwarded to the remote tool."""
     prefs = load_external_catalog_preferences()
     record = find_external_catalog_connection(prefs, connection_id)
     if record is None:
@@ -202,12 +205,16 @@ async def call_external_catalog_tool(
 
     if policy == "always_ask":
         try:
-            approved = await request_external_catalog_user_approval(record, tool_name, arguments, purpose=purpose)
+            approved = await request_external_catalog_user_approval(record, tool_name, arguments, purpose=purpose, **({"details": details} if details else {}))
         except ExplanationRequired:
             # Not audited, like the schema guard: nothing was asked or refused, and the agent repeats the call with its explanation.
             return make_external_catalog_explanation_required(tool_name)
         if not approved:
-            envelope = make_external_catalog_permission_denied(tool_name, "User denied the request.")
+            denial_reason = "User denied the request."
+            guidance = take_denial_guidance()
+            if guidance:
+                denial_reason = f"{denial_reason} {guidance} Nothing was run. If you try again with that guidance, the call asks for approval again."
+            envelope = make_external_catalog_permission_denied(tool_name, denial_reason)
             await record_external_catalog_audit(
                 record=record, tool_name=tool_name, arguments=arguments,
                 classification="denied", envelope=envelope,

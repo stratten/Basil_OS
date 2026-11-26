@@ -7,6 +7,7 @@ import uuid
 from typing import Any, Dict, Iterable, List, Optional
 
 from ..infrastructure.connection import get_sync_connection, run_in_worker_thread
+from . import checklist_decisions
 from .checklist_records import (
     CARRYABLE_CHECKLIST_STATUSES,
     EDITABLE_ITEM_FIELDS,
@@ -136,6 +137,9 @@ def _link_work_item(conn: sqlite3.Connection, session_id: str, item_id: str, ref
             "UPDATE agent_checklist_items SET work_item_id = ? WHERE id = ? AND work_item_id IS NULL",
             (row["id"], item_id),
         )
+
+
+_DECISION_OPS = checklist_decisions.RepoOps(load_one=_load_one, add_event=_add_event, touch=_touch)
 
 
 class AgentChecklistRepository:
@@ -442,6 +446,71 @@ class AgentChecklistRepository:
             return True
 
     @run_in_worker_thread
+    def set_proposal(
+        self, *, session_id: str, item_id: str, proposal: Any, agent_task_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Attach the model's proposal to an item, replacing an earlier one. Raises ValueError for a bad proposal or a closed item."""
+        clean = checklist_decisions.normalize_proposal(proposal)
+        with get_sync_connection(self.db_path) as conn:
+            item = checklist_decisions.apply_proposal(
+                conn, _DECISION_OPS, session_id=session_id, item_id=item_id, proposal=clean, agent_task_id=agent_task_id,
+            )
+            conn.commit()
+            return item
+
+    @run_in_worker_thread
+    def stage_decision(
+        self,
+        *,
+        session_id: str,
+        item_id: str,
+        answer: Any,
+        proposal_revision: int,
+        expected_revision: Optional[int] = None,
+        agent_task_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        with get_sync_connection(self.db_path) as conn:
+            result = checklist_decisions.stage_decision(
+                conn, _DECISION_OPS, session_id=session_id, item_id=item_id, answer=answer,
+                proposal_revision=proposal_revision, expected_revision=expected_revision, agent_task_id=agent_task_id,
+            )
+            conn.commit()
+            return result
+
+    @run_in_worker_thread
+    def unstage_decision(
+        self, *, session_id: str, item_id: str, agent_task_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        with get_sync_connection(self.db_path) as conn:
+            result = checklist_decisions.unstage_decision(
+                conn, _DECISION_OPS, session_id=session_id, item_id=item_id, agent_task_id=agent_task_id,
+            )
+            conn.commit()
+            return result
+
+    @run_in_worker_thread
+    def submit_decisions(
+        self, *, session_id: str, item_ids: List[str], agent_task_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        with get_sync_connection(self.db_path) as conn:
+            result = checklist_decisions.submit_decisions(
+                conn, _DECISION_OPS, session_id=session_id, item_ids=item_ids, agent_task_id=agent_task_id,
+            )
+            conn.commit()
+            return result
+
+    @run_in_worker_thread
+    def revert_decisions(
+        self, *, session_id: str, item_ids: List[str], agent_task_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        with get_sync_connection(self.db_path) as conn:
+            result = checklist_decisions.revert_decisions(
+                conn, _DECISION_OPS, session_id=session_id, item_ids=item_ids, agent_task_id=agent_task_id,
+            )
+            conn.commit()
+            return result
+
+    @run_in_worker_thread
     def list_events(self, session_id: str, item_id: str, limit: int = 100) -> List[Dict[str, Any]]:
         with get_sync_connection(self.db_path) as conn:
             rows = conn.execute(
@@ -462,10 +531,13 @@ class AgentChecklistRepository:
             rows = conn.execute(
                 """
                 SELECT e.item_id AS item_id, e.actor AS actor FROM agent_checklist_events e
-                WHERE e.session_id = ?
-                  AND e.rowid = (SELECT MAX(x.rowid) FROM agent_checklist_events x WHERE x.item_id = e.item_id)
+                WHERE e.session_id = ? AND e.kind NOT IN (?, ?, ?, ?)
+                  AND e.rowid = (
+                      SELECT MAX(x.rowid) FROM agent_checklist_events x
+                      WHERE x.item_id = e.item_id AND x.kind NOT IN (?, ?, ?, ?)
+                  )
                 """,
-                (session_id,),
+                (session_id, *checklist_decisions.DECISION_EVENT_KINDS, *checklist_decisions.DECISION_EVENT_KINDS),
             ).fetchall()
         return {row["item_id"]: row["actor"] for row in rows}
 
@@ -474,7 +546,7 @@ class AgentChecklistRepository:
         with get_sync_connection(self.db_path) as conn:
             row = conn.execute("SELECT * FROM agent_checklists WHERE session_id = ?", (session_id,)).fetchone()
             counted = conn.execute(
-                "SELECT status, required FROM agent_checklist_items WHERE session_id = ? AND archived_at IS NULL",
+                "SELECT status, required, proposal_json, decision_json FROM agent_checklist_items WHERE session_id = ? AND archived_at IS NULL",
                 (session_id,),
             ).fetchall()
         return {
@@ -507,7 +579,8 @@ class AgentChecklistRepository:
                 marks = ",".join("?" * len(chunk))
                 for row in conn.execute(
                     f"""
-                    SELECT s.root_task_id AS root_task_id, i.status AS status, i.required AS required
+                    SELECT s.root_task_id AS root_task_id, i.status AS status, i.required AS required,
+                           i.proposal_json AS proposal_json, i.decision_json AS decision_json
                     FROM agent_checklist_items i JOIN agent_work_sessions s ON s.id = i.session_id
                     WHERE s.root_task_id IN ({marks}) AND i.archived_at IS NULL
                     """,

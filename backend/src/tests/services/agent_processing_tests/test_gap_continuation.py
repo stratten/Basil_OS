@@ -118,6 +118,30 @@ async def test_the_chain_cap_stops_further_continuations(repository):
     assert await _schedule(repository, source="task-9") is None
 
 
+def _add_turns(repository, turns, root="root-1"):
+    """Writes chain turns as (id, origin_type) pairs, oldest first, the first being the root."""
+    with sqlite3.connect(repository.db_path) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS agent_tasks (id TEXT PRIMARY KEY, root_task_id TEXT, origin_type TEXT, chain_sequence_number INTEGER)")
+        start = conn.execute("SELECT COUNT(*) FROM agent_tasks WHERE id = ? OR root_task_id = ?", (root, root)).fetchone()[0]
+        for offset, (turn_id, origin) in enumerate(turns):
+            conn.execute(
+                "INSERT INTO agent_tasks (id, root_task_id, origin_type, chain_sequence_number) VALUES (?, ?, ?, ?)",
+                (turn_id, root, origin, start + offset),
+            )
+
+
+@pytest.mark.asyncio
+async def test_a_turn_from_the_user_allows_another_continuation(repository):
+    _add_turns(repository, [("root-1", None), ("turn-1", "agent_follow_up")])
+    assert await _schedule(repository, source="root-1") is not None
+    await repository.cancel_pending_for_root("root-1", reason="done")
+    assert await _schedule(repository, source="turn-1") is None
+
+    _add_turns(repository, [("user-turn", "conversation")])
+
+    assert await _schedule(repository, source="user-turn") is not None
+
+
 @pytest.mark.asyncio
 async def test_a_repository_failure_schedules_nothing():
     def broken():

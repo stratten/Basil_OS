@@ -1,5 +1,6 @@
 import { ContinueCircleIcon, StopCircleIcon } from '@shared/windowChrome/CircleControlIcons';
 import { DecisionActions, DecisionButton } from '../interaction/DecisionButton';
+import { isRowRestoreClick } from '../interaction/dockRowClick';
 
 interface Props {
   /** The count of approvals waiting, so the bar says what it holds. */
@@ -13,12 +14,13 @@ interface Props {
   isStopping?: boolean;
 }
 
-/** The slim bar an approval collapses to while the user looks over the work behind it. The full approval stays mounted and hidden beside it, so a typed note and the Remember tick survive the round trip. */
+/** The slim bar an approval collapses to while the user looks over the work behind it. A click anywhere on the bar except Stop brings the approval back, and the Review now button does the same for the keyboard. The full approval stays mounted and hidden beside it, so a typed note and the Remember tick survive the round trip. */
 export default function ApprovalDock({ count, summary, onRestore, onStopTask, isStopping = false }: Props) {
   const eyebrow = count > 1 ? `${count} approvals required` : 'Approval required';
   return (
     <section
       className="approval-dock"
+      onClick={(event) => { if (isRowRestoreClick(event)) onRestore(); }}
       role="region"
       aria-labelledby="approval-dock-eyebrow"
       data-agent-desk-interactive-overlay="true"

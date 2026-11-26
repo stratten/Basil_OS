@@ -20,6 +20,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Sequence
 
+from api.core.runtime import safe_spawn
+
 logger = logging.getLogger(__name__)
 
 WALL_CLOCK_BOUND_MULTIPLIER = 2.0
@@ -42,13 +44,30 @@ NON_INTERACTIVE_ENV_DEFAULTS: Dict[str, str] = {
     "TERM": "dumb",
 }
 
+# The helper starts the session, changes directory, and takes the controlling terminal itself, so the parent can spawn it with ``posix_spawn``.
+# ``start_new_session`` and ``cwd`` would force Python's fork path, and a fork from the large multi-threaded backend freezes the whole event loop (see ``safe_spawn``).
+# Arguments after ``-c``: working directory (empty for none), resolved executable, argv[0], then the command's arguments.
 PTY_HELPER_SOURCE = (
-    "import fcntl, os, sys, termios\n"
+    "import fcntl, os, signal, sys, termios\n"
+    "for _name in ('SIGPIPE', 'SIGXFZ', 'SIGXFSZ'):\n"
+    "    if hasattr(signal, _name):\n"
+    "        signal.signal(getattr(signal, _name), signal.SIG_DFL)\n"
+    "try:\n"
+    "    os.setsid()\n"
+    "except OSError:\n"
+    "    pass\n"
+    "if sys.argv[1]:\n"
+    "    try:\n"
+    "        os.chdir(sys.argv[1])\n"
+    "    except OSError as error:\n"
+    "        sys.stderr.write('basil: cannot change directory to %s: %s\\n' % (sys.argv[1], error))\n"
+    "        sys.stderr.flush()\n"
+    "        os._exit(126)\n"
     "try:\n"
     "    fcntl.ioctl(0, termios.TIOCSCTTY, 0)\n"
     "except OSError:\n"
     "    pass\n"
-    "os.execv(sys.argv[1], sys.argv[2:])\n"
+    "os.execv(sys.argv[2], sys.argv[3:])\n"
 )
 
 _ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -150,14 +169,28 @@ def _configure_terminal(slave_fd: int) -> None:
         fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
 
 
+def _signal_process_group(pid: int, sig: int) -> None:
+    """Signal the command's process group, falling back to the process itself.
+
+    The helper creates the group a few milliseconds after the spawn, so a stop request that arrives first finds no group yet and must still reach the process.
+    """
+    try:
+        os.killpg(pid, sig)
+        return
+    except PermissionError:
+        return
+    except ProcessLookupError:
+        pass
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.kill(pid, sig)
+
+
 async def _terminate_process_group(process: Any, wait_task: "asyncio.Future[Any]") -> None:
     if process.returncode is not None:
         return
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGTERM)
+    _signal_process_group(process.pid, signal.SIGTERM)
     done, _pending = await asyncio.wait({wait_task}, timeout=_TERMINATE_GRACE_SECONDS)
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGKILL)
+    _signal_process_group(process.pid, signal.SIGKILL)
     if wait_task not in done:
         await asyncio.wait({wait_task}, timeout=_TERMINATE_GRACE_SECONDS)
 
@@ -184,26 +217,32 @@ async def run_shell_process(
     command = str(argv[0])
     args = [str(arg) for arg in argv[1:]]
     resolved = resolve_executable(command, cwd=cwd, env=env)
+    if cwd:
+        # The helper changes directory after the spawn, so report a bad directory here the way ``Popen(cwd=...)`` used to.
+        if not os.path.exists(cwd):
+            raise FileNotFoundError(cwd)
+        if not os.path.isdir(cwd):
+            raise NotADirectoryError(cwd)
 
     master_fd, slave_fd = os.openpty()
     try:
         _configure_terminal(slave_fd)
         os.set_blocking(master_fd, False)
-        process = await asyncio.create_subprocess_exec(
+        # No ``cwd`` or ``start_new_session`` here: either one would make Popen fork instead of using posix_spawn.
+        process = await safe_spawn.create_subprocess_exec(
             sys.executable,
             "-I",
             "-S",
             "-c",
             PTY_HELPER_SOURCE,
+            cwd or "",
             resolved,
             command,
             *args,
-            cwd=cwd,
             env=dict(env),
             stdin=slave_fd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            start_new_session=True,
         )
     except BaseException:
         os.close(master_fd)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { AgentTaskArtifactReviewKind } from '../../artifacts/artifactContract';
 import type { DerivedAgentTaskArtifact } from './artifactDerivation';
 import {
   isAutoOpenEligible,
@@ -37,6 +38,35 @@ describe('isAutoOpenEligible', () => {
 
   it('rejects an artifact marked preview-unsupported', () => {
     expect(isAutoOpenEligible(producedArtifact({ preview: { capability: 'unsupported' } }))).toBe(false);
+  });
+
+  it.each<[string, AgentTaskArtifactReviewKind]>([
+    ['proposal.pdf', 'pdf'],
+    ['page.html', 'html'],
+    ['diagram.png', 'unsupported'],
+    ['notes.md', 'markdown'],
+  ])('accepts %s, a finished deliverable', (name, kind) => {
+    const artifact = producedArtifact({ displayName: name, localPath: `/tmp/${name}`, review: { revision: 1, revisionCount: 1, kind, snapshotStatus: 'available' } });
+    expect(isAutoOpenEligible(artifact)).toBe(true);
+  });
+
+  it.each([
+    'SidebarItem.tsx',
+    'index.tsx',
+    'build.py',
+    'setup.sh',
+    'settings.json',
+    'rows.csv',
+    'config.yaml',
+    'run.log',
+    'bundle.zip',
+    'styles.css',
+  ])('rejects %s, a working file that should wait in the list', (name) => {
+    expect(isAutoOpenEligible(producedArtifact({ displayName: name, localPath: `/tmp/${name}`, review: { revision: 1, revisionCount: 1, kind: 'code', snapshotStatus: 'available' } }))).toBe(false);
+  });
+
+  it('decides by the file extension even when the review kind says markdown', () => {
+    expect(isAutoOpenEligible(producedArtifact({ displayName: 'App.tsx', localPath: '/tmp/App.tsx' }))).toBe(false);
   });
 });
 
@@ -96,6 +126,22 @@ describe('selectArtifactForAutoOpen', () => {
     const second = producedArtifact({ artifactId: 'file-b', displayName: 'summary.md', localPath: '/tmp/summary.md' });
     const selected = selectArtifactForAutoOpen([first, second], seen, dismissed);
     expect(selected).toBe('file-a');
+  });
+
+  it('opens the finished document when it arrives alongside its draft and source files', () => {
+    const seen = new Map<string, string>();
+    const dismissed = new Map<string, string>();
+    const draft = producedArtifact({ artifactId: 'draft', displayName: 'proposal.md', localPath: '/tmp/proposal.md' });
+    const script = producedArtifact({ artifactId: 'script', displayName: 'make_pdf.py', localPath: '/tmp/make_pdf.py' });
+    const pdf = producedArtifact({ artifactId: 'pdf', displayName: 'proposal.pdf', localPath: '/tmp/proposal.pdf', review: { revision: 1, revisionCount: 1, kind: 'pdf', snapshotStatus: 'available' } });
+    expect(selectArtifactForAutoOpen([draft, script, pdf], seen, dismissed)).toBe('pdf');
+  });
+
+  it('never opens the sidebar for a turn that only wrote code', () => {
+    const seen = new Map<string, string>();
+    const dismissed = new Map<string, string>();
+    const files = ['index.tsx', 'SidebarItem.tsx', 'theme.css'].map(name => producedArtifact({ artifactId: name, displayName: name, localPath: `/tmp/${name}` }));
+    expect(selectArtifactForAutoOpen(files, seen, dismissed)).toBeUndefined();
   });
 
   it('ignores retrieved artifacts entirely', () => {

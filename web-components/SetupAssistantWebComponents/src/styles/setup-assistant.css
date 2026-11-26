@@ -1,4 +1,6 @@
 @import '../../../shared/motion/motion-tokens.css';
+@import '../../../shared/disclosure/collapsible-region.css';
+@import '../../../shared/disclosure/disclosure-section.css';
 @import './setup-assistant.shared.css';
 @import './setup-assistant.intro.css';
 @import './setup-assistant.completion.css';
@@ -12,6 +14,7 @@
 @import './setup-assistant.local-model-failure.css';
 @import './setup-assistant.starter-downloads.css';
 @import './setup-assistant.express.css';
+@import './setup-assistant.guided.css';
 @import './setup-assistant.hotkeys.css';
 @import './setup-assistant.model-choice.css';
 @import './setup-assistant.answer-guide.css';

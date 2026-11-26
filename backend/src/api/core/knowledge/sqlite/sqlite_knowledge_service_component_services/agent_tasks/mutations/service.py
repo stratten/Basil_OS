@@ -1,5 +1,6 @@
 """AgentTask mutation facade for SQLite."""
 
+import asyncio
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -10,6 +11,7 @@ from ...infrastructure.connection import get_sync_connection, get_async_connecti
 from .....models import AgentTask
 from . import context_updates, create_update, revision_repository
 from .archive_operations import ArchiveOutcome, set_chain_archived_async
+from .composer_drafts import ComposerDraftOutcome, read_composer_drafts_sync, write_composer_draft_async
 from .delete_operations import delete_agent_task
 from .mappers import (
     build_agent_task_data_dict,
@@ -307,3 +309,13 @@ class AgentTaskMutations:
     async def unarchive_agent_task_chain(self, agent_task_id: str) -> ArchiveOutcome:
         """Un-archive the chain containing the task; returns "ok" or "not_found"."""
         return await set_chain_archived_async(self.db_path, agent_task_id, False)
+
+    async def get_composer_drafts(self, agent_task_id: str) -> Optional[Dict[str, Dict[str, Any]]]:
+        """The unsent drafts for the chain containing the task, keyed by kind, or None when the task does not exist."""
+        return await asyncio.to_thread(read_composer_drafts_sync, self.db_path, agent_task_id)
+
+    async def set_composer_draft(
+        self, agent_task_id: str, kind: str, html: str, reference_paths: List[str]
+    ) -> ComposerDraftOutcome:
+        """Replace one box's draft for the chain containing the task; an empty draft removes it."""
+        return await write_composer_draft_async(self.db_path, agent_task_id, kind, html, reference_paths)

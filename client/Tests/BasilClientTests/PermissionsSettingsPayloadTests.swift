@@ -53,6 +53,28 @@ final class PermissionsSettingsPayloadTests: XCTestCase {
         XCTAssertTrue(try JSONDecoder().decode(ExecutionApprovalSettings.self, from: Data(withIt.utf8)).modelJudgesCommandSafety)
     }
 
+    func testApprovalPresentationTravelsThroughThePatchAndTheUpdateRequest() throws {
+        let patch = PermissionsCommandSecurityPatch(payload: ["approvalPresentation": "inline"])
+        XCTAssertEqual(patch?.approvalPresentation, "inline")
+        XCTAssertFalse(patch!.isEmpty)
+
+        let request = patch!.updateRequest()
+        XCTAssertEqual(request.approvalPresentation, "inline")
+        let encoded = try JSONEncoder().encode(request)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(json["approval_presentation"] as? String, "inline")
+    }
+
+    func testApprovalPresentationIsAPopupWhenAnOlderBackendDoesNotSendIt() throws {
+        let body = """
+        {"approval_mode": "whitelist_only", "show_full_command_in_prompt": true, "remember_choice_option": true, "auto_approve_read_only": true, "block_dangerous_patterns": true, "whitelisted_count": 0}
+        """
+        XCTAssertEqual(try JSONDecoder().decode(ExecutionApprovalSettings.self, from: Data(body.utf8)).approvalPresentation, "popup")
+
+        let withIt = body.replacingOccurrences(of: "\"whitelisted_count\": 0", with: "\"whitelisted_count\": 0, \"approval_presentation\": \"inline\"")
+        XCTAssertEqual(try JSONDecoder().decode(ExecutionApprovalSettings.self, from: Data(withIt.utf8)).approvalPresentation, "inline")
+    }
+
     func testCommandSecurityPatchReturnsNilForMissingPayload() {
         XCTAssertNil(PermissionsCommandSecurityPatch(payload: nil))
     }

@@ -342,7 +342,9 @@
 }
 
 /* Top padding keeps the first turn's hover outline and a leading stage's pulse inside this scroll container's clip edge. */
+/* Positioned so the list animation can measure the turns against it and leave a fading copy of a turn at its old place. */
 .agent-run-rail-turns {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
@@ -442,6 +444,20 @@
 
 .agent-run-rail-turn.is-paused {
   border-color: var(--text-tertiary);
+}
+
+/* The count standing for a stretch of earlier turns. It is a dashed ring, not a solid one, so it reads as a group and not as one turn, and it takes the border color of the worst outcome inside it. It is wide enough for three digits and fills while the stretch is open. */
+.agent-run-rail-turn--fold {
+  width: auto;
+  min-width: 22px;
+  padding: 0 5px;
+  border-style: dashed;
+  border-radius: 999px;
+}
+
+.agent-run-rail-turn--fold.is-open {
+  border-style: solid;
+  background: color-mix(in srgb, var(--secondary) 18%, var(--background-primary));
 }
 
 /* A partial turn keeps the green outline and fills its left half, the same half-filled reading as .outcome-partial-mark. */
