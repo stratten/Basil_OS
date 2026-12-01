@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The app-wide text size steps and the pure arithmetic over them.
@@ -29,6 +30,21 @@ enum TextScaleStep {
     static func smaller(than current: Double) -> Double {
         let snappedCurrent = snapped(current)
         return steps.last { $0 < snappedCurrent } ?? steps[0]
+    }
+
+    /// The factor a window's base size is multiplied by: the step nearest to `scale`, but never below 1. Text above 100% needs a larger window or its last line is cut off and its text overflows sideways; the 90% step already fits the base size, and a smaller window would only crowd the fixed-size controls (icons, buttons) that do not scale with text. Mirrors `windowScaleFor` in `web-components/shared/theme/textScaleExtent.ts`.
+    static func windowScale(for scale: Double) -> Double {
+        max(1, snapped(scale))
+    }
+
+    /// A window extent in points scaled for the text size and rounded to a whole point, mirroring `scaleWindowExtent` on the web side.
+    static func scaledExtent(_ base: CGFloat, scale: Double) -> CGFloat {
+        (base * CGFloat(windowScale(for: scale))).rounded()
+    }
+
+    /// `size` with both extents scaled for the text size.
+    static func scaledSize(_ size: CGSize, scale: Double) -> CGSize {
+        CGSize(width: scaledExtent(size.width, scale: scale), height: scaledExtent(size.height, scale: scale))
     }
 
     /// The label of a step as a whole percentage, such as "125%".

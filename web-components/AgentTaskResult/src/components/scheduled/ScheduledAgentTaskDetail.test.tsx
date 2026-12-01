@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduledAgentTask, ScheduledAgentTaskRun } from '../../types';
+import { taskEditor, typeTaskText } from './scheduledTaskEditorTestUtils';
 
 const mocks = vi.hoisted(() => ({
   getScheduledAgentTask: vi.fn(),
@@ -122,15 +123,6 @@ async function choose(optionLabel: string) {
       option => option.textContent === optionLabel,
     )!,
   );
-}
-
-async function typeTaskText(value: string) {
-  const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea[placeholder="Task text"]')!;
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
-  await act(async () => {
-    setter.call(textarea, value);
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-  });
 }
 
 describe('ScheduledAgentTaskDetail model selection', () => {
@@ -513,7 +505,7 @@ describe('ScheduledAgentTaskDetail when the schedule changes elsewhere', () => {
     await render({ createMode: false, id: 'sched-1', scheduledListVersion: 1 });
 
     expect(mocks.getScheduledAgentTask).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector<HTMLTextAreaElement>('textarea[placeholder="Task text"]')?.value).toBe('A half-typed change');
+    expect(taskEditor().textContent).toBe('A half-typed change');
   });
 
   it('keeps the current view and reports the error when the refresh fails', async () => {
@@ -537,8 +529,9 @@ describe('ScheduledAgentTaskDetail form layout', () => {
 
     const labels = Array.from(container.querySelectorAll('.scheduled-field__label')).map(label => label.textContent);
     expect(labels).toEqual(['Title', 'Task', 'Connections', 'Model', 'Schedule', 'Quiet hours', 'Runs']);
-    // The Task box and the Title box are the form's own field style, not the sidebar search box.
-    expect(container.querySelector('textarea[placeholder="Task text"]')!.className).toContain('scheduled-input');
+    // The Task box is the rich text editor the follow-up box uses, and the Title box is the form's own field style, not the sidebar search box.
+    expect(taskEditor(container).closest('.rich-text-composer')).not.toBeNull();
+    expect(container.querySelector('textarea[placeholder="Task text"]')).toBeNull();
     expect(container.querySelector('.sidebar-search-input')).toBeNull();
     // Labels name their controls.
     const title = container.querySelector<HTMLInputElement>('input[placeholder^="Title"]')!;

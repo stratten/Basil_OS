@@ -141,8 +141,8 @@ class ModelArtifactStore:
                     continue
                 path = self.models_dir / cfg["main_model_file"]
             else:
-                on_disk = cfg.get("on_disk_name", variant)
-                path = disk_files.get(normalize(on_disk)) or disk_files.get(normalize(variant))
+                # Match only the registry's own on-disk name. The loader searches for that name alone, so a file that merely carries the id's variant name (for example an earlier download of a different release) would be listed as installed and then fail to load.
+                path = disk_files.get(normalize(cfg.get("on_disk_name", variant)))
                 if path is None:
                     continue
 

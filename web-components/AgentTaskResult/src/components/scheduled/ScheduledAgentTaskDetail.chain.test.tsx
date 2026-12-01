@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduledAgentTask } from '../../types';
+import { typeTaskText } from './scheduledTaskEditorTestUtils';
 
 const mocks = vi.hoisted(() => ({
   getScheduledAgentTask: vi.fn(),
@@ -115,15 +116,6 @@ async function chooseRunMode(optionLabel: string) {
   await click(
     Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(option => option.textContent === optionLabel)!,
   );
-}
-
-async function typeTaskText(value: string) {
-  const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea[placeholder="Task text"]')!;
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
-  await act(async () => {
-    setter.call(textarea, value);
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-  });
 }
 
 describe('creating a schedule with chain and quiet-hours settings', () => {

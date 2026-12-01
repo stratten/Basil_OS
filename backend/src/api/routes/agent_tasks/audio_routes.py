@@ -14,6 +14,7 @@ from api.services.transcription.backends.parakeet_components import (
     PARAKEET_PROGRESS_CALLBACK_CONTEXT_KEY,
     ParakeetTranscriptionProgress,
 )
+from api.services.transcription.readiness import unavailable_transcription_message
 
 logger = logging.getLogger(__name__)
 
@@ -376,9 +377,10 @@ async def process_agent_task_audio(
     except Exception as e:
         logger.error(f"[AGENT_TASK_AUDIO] Error processing agent-task audio: {e}", exc_info=True)
         _release_transcription_lifecycle("unhandled_exception")
+        # A transcription model that is missing is the reason a first spoken request fails, so say that instead of the raw error.
         raise HTTPException(
             status_code=500,
-            detail=f"Error processing agent-task audio: {str(e)}"
+            detail=unavailable_transcription_message() or f"Error processing agent-task audio: {str(e)}"
         )
 
 @router.post("/{root_task_id}/refine-audio", response_model=AgentTaskRefinementResponse)

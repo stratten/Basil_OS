@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   notifyPanelEmpty: vi.fn(),
   dismissPanel: vi.fn(),
   minimizePanel: vi.fn(),
+  requestResize: vi.fn(),
   fetchActiveScheduledRuns: vi.fn(),
   fetchScheduledRun: vi.fn(),
 }));
@@ -25,7 +26,7 @@ vi.mock('./services/bridge', () => ({
   minimizePanel: mocks.minimizePanel,
   notifyPanelEmpty: mocks.notifyPanelEmpty,
   notifyReady: vi.fn(),
-  requestResize: vi.fn(),
+  requestResize: mocks.requestResize,
 }));
 
 vi.mock('./services/websocket', () => ({
@@ -104,6 +105,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   mocks.initHandler = null;
   mocks.notifyPanelEmpty.mockReset();
+  mocks.requestResize.mockReset();
   mocks.fetchActiveScheduledRuns.mockReset();
   mocks.fetchScheduledRun.mockReset();
   container = document.createElement('div');
@@ -112,6 +114,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  document.documentElement.style.removeProperty('--text-scale');
   act(() => root.unmount());
   container.remove();
   vi.useRealTimers();
@@ -211,5 +214,32 @@ describe('the panel window controls', () => {
 
     expect(mocks.dismissPanel).toHaveBeenCalledTimes(1);
     expect(mocks.minimizePanel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the window size follows the text size', () => {
+  async function openWithTextScale(textScale?: number) {
+    mocks.fetchActiveScheduledRuns.mockResolvedValue([activeItem()]);
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      mocks.initHandler?.({
+        wsUrl: 'ws://localhost/ws',
+        port: 8000,
+        ...(textScale === undefined ? {} : { theme: { backgroundPrimary: '#ffffff', textPrimary: '#000000', textSecondary: '#333333', textScale } }),
+      });
+    });
+    await advance(0);
+  }
+
+  it('keeps the 100% footprint at 100% text size', async () => {
+    await openWithTextScale();
+    expect(mocks.requestResize).toHaveBeenLastCalledWith(320, 88);
+  });
+
+  it('grows the width, header, and row allowance above 100%', async () => {
+    await openWithTextScale(1.25);
+    expect(mocks.requestResize).toHaveBeenLastCalledWith(400, 109);
   });
 });

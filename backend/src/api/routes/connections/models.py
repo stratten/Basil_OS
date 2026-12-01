@@ -164,7 +164,8 @@ class ConnectionDTO(BaseModel):
     last_connection_status_message: Optional[str] = None
     server_name: Optional[str] = None
     server_instructions: Optional[str] = None
-    server_icon_data_url: Optional[str] = None
+    server_icon_data_url: Optional[str] = Field(default=None, description="The icon to draw: the one the person chose when there is one, otherwise the one the server advertises. A client that only draws an icon reads this field.")
+    custom_icon_data_url: Optional[str] = Field(default=None, description="The icon the person chose, on its own, so Settings can tell a chosen icon (which can be removed) from an advertised one.")
     auth_kind: ConnectionAuthKind = "manual_token"
     tools: List[CachedToolDTO] = Field(default_factory=list)
     local_server: Optional[LocalServerDTO] = None
@@ -209,6 +210,12 @@ class InstallRequirementRequest(BaseModel):
 
     name: str
     command: str = Field(..., description="The exact install command the person was shown. The request is refused if it no longer matches the recipe.")
+
+
+class SetConnectionIconRequest(BaseModel):
+    """The person's choice of an icon for one connection."""
+
+    source: str = Field(..., description="An https address that points at an image, or an inline data:image URL. Fetched and checked by the backend; at most 48 KiB, no redirect is followed.")
 
 
 class ConnectionsListResponse(BaseModel):

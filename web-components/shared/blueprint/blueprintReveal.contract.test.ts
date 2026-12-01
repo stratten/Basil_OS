@@ -27,6 +27,7 @@ const REVEAL_ENTRIES = [
   'AgentTaskResult/src/entries/file-preview.tsx',
   'AgentTaskResult/src/entries/local-web-preview.tsx',
   'PowerUserGuidePanel/src/entries/power-user-guide-panel.tsx',
+  'VoiceModePanel/src/entries/voice-mode-panel.tsx',
   // First-run and preferences windows.
   'SetupAssistantWebComponents/src/entries/setup-assistant.tsx',
   'SetupAssistantWebComponents/src/entries/setup-permissions.tsx',

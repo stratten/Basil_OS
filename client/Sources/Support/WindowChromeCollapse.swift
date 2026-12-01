@@ -265,8 +265,13 @@ enum WindowChromeCollapse {
     }
 
     private static func compactSize(_ preferredSize: NSSize, visibleFrame: NSRect) -> NSSize {
+        compactSize(preferredSize, visibleFrame: visibleFrame, textScale: AestheticSystem.textScale)
+    }
+
+    /// The cap on a compact window's width is a 100%-text-size figure like the sizes it limits, so it grows with the text size; otherwise a compact bar scaled for enlarged text would be cut back to the unscaled cap.
+    static func compactSize(_ preferredSize: NSSize, visibleFrame: NSRect, textScale: Double) -> NSSize {
         NSSize(
-            width: min(max(preferredSize.width, 1), compactWidthCap, visibleFrame.width),
+            width: min(max(preferredSize.width, 1), TextScaleStep.scaledExtent(compactWidthCap, scale: textScale), visibleFrame.width),
             height: min(max(preferredSize.height, 1), visibleFrame.height)
         )
     }

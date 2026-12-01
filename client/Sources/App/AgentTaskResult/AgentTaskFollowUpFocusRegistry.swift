@@ -8,12 +8,13 @@ final class AgentTaskFollowUpFocusRegistry {
         var agentTaskId: String?
         var supportsFollowUp = false
         var isProcessing = false
+        /// Answers whether the window hosting this owner is the key window right now. Owners that are their own window report focus through `focus` and `resignFocus` instead; an owner embedded in another window (the Board's Agents view) cannot, so it is asked at hotkey time.
+        var isHostWindowKey: (() -> Bool)?
         let start: (String) -> Void
     }
 
     private var owners: [UUID: Owner] = [:]
     private var keyOwnerID: UUID?
-    private var primaryOwnerID: UUID?
 
     func register(ownerID: UUID, start: @escaping (String) -> Void) {
         owners[ownerID] = Owner(start: start)
@@ -23,9 +24,6 @@ final class AgentTaskFollowUpFocusRegistry {
         owners.removeValue(forKey: ownerID)
         if keyOwnerID == ownerID {
             keyOwnerID = nil
-        }
-        if primaryOwnerID == ownerID {
-            primaryOwnerID = nil
         }
     }
 
@@ -39,14 +37,11 @@ final class AgentTaskFollowUpFocusRegistry {
         keyOwnerID = nil
     }
 
-    func setPrimary(ownerID: UUID) {
-        guard owners[ownerID] != nil else { return }
-        primaryOwnerID = ownerID
-    }
-
-    func clearPrimary(ownerID: UUID) {
-        guard primaryOwnerID == ownerID else { return }
-        primaryOwnerID = nil
+    /// Lets an owner that is embedded in another window say whether that window is key. Evaluated only when the hotkey is pressed, so it never holds stale focus state.
+    func setHostWindowKeyProbe(ownerID: UUID, probe: @escaping () -> Bool) {
+        guard var owner = owners[ownerID] else { return }
+        owner.isHostWindowKey = probe
+        owners[ownerID] = owner
     }
 
     func update(
@@ -67,10 +62,11 @@ final class AgentTaskFollowUpFocusRegistry {
             return startFollowUp(for: owner)
         }
 
-        if let primaryOwnerID, let owner = owners[primaryOwnerID] {
+        if let owner = owners.values.first(where: { $0.isHostWindowKey?() == true }) {
             return startFollowUp(for: owner)
         }
 
+        // No agent task window is key: the user is in another app or another window, so the hotkey starts a new capture instead of continuing a task they are not looking at.
         return false
     }
 

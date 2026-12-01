@@ -90,8 +90,8 @@ describe('plain words in the setup preference steps', () => {
   it('names the model step for what it does and keeps the cards short and free of developer words', async () => {
     await renderFlow({ mode: 'local', local_model_id: 'phi2-2.7b', resolved: true }, { skipDownloads: true })
 
-    expect(container.querySelector('h3')?.textContent).toBe('How I think during setup')
-    expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Where my thinking happens during setup')
+    expect(container.querySelector('h3')?.textContent).toBe('Choose where my thinking happens')
+    expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Where my thinking happens')
     const local = container.querySelector('.choice-option--local')?.textContent ?? ''
     expect(local).toContain('On this Mac')
     expect(local).toContain('Private. Nothing leaves this Mac.')
@@ -120,7 +120,7 @@ describe('plain words in the setup preference steps', () => {
     expect(help).toContain('I think using an AI model stored on this Mac.')
     expect(help).toContain("I think using a stronger model that runs on Basil's servers.")
     expect(help).toContain('I’ll send setup requests straight to the AI company you choose, using the key you enter here.')
-    expect(help).toContain('This only decides how I think during setup.')
+    expect(help).toContain('This stays your choice after setup. You can change it any time in Settings.')
     expect(container.querySelector('[data-testid="model-comparison"]')?.textContent).toContain('The AI company you choose')
     expect(help).toContain('The two options above still apply.')
   })

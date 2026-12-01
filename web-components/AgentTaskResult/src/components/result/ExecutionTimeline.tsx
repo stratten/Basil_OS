@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ProgressStep, StepDetailEntry, TimelineEntry } from '../../types';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import { plainMarkdownText } from '@shared/text/plainMarkdownText';
 import { usePresenceTransition } from '@shared/motion/usePresenceTransition';
@@ -354,7 +355,7 @@ export function ProgressStepsSection({
             <ExecutionDisclosureChevron expanded={disclosure !== 'collapsed'} />
           </button>
 
-          {disclosure !== 'collapsed' && (
+          <CollapsiblePresence visible={disclosure !== 'collapsed'}>
             <div
               ref={listRef}
               onScroll={handleScroll}
@@ -382,7 +383,7 @@ export function ProgressStepsSection({
                 </button>
               )}
             </div>
-          )}
+          </CollapsiblePresence>
         </section>
       )}
     </div>
@@ -404,7 +405,7 @@ function LazyActivitySection({
         <span className="activity-summary-header-count">Activity</span>
         <ExecutionDisclosureChevron expanded={open} />
       </button>
-      {open && (
+      <CollapsiblePresence visible={open}>
         <div className="activity-summary-list">
           {lazyTimeline.status === 'error' ? (
             <button type="button" className="execution-step-row activity-fulldetails-toggle" onClick={lazyTimeline.onRequest}>
@@ -416,7 +417,7 @@ function LazyActivitySection({
             </div>
           )}
         </div>
-      )}
+      </CollapsiblePresence>
     </section>
   );
 }

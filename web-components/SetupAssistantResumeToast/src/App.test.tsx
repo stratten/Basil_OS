@@ -54,6 +54,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  document.documentElement.style.removeProperty('--text-scale')
   act(() => { root.unmount() })
   container.remove()
   vi.restoreAllMocks()
@@ -77,6 +78,22 @@ describe('SetupAssistantResumeToast', () => {
     act(() => state.initHandler!(makeConfig()))
 
     expect(state.requestResize).toHaveBeenCalledOnce()
+  })
+
+  it('widens the window with the text size and reports again when the text size changes', () => {
+    act(() => state.initHandler!({ theme: { ...theme, textScale: 1.25 }, fonts }))
+    expect(state.requestResize).toHaveBeenLastCalledWith(400, 150)
+
+    act(() => state.initHandler!({ theme: { ...theme, textScale: 1.4 }, fonts }))
+    expect(state.requestResize).toHaveBeenLastCalledWith(448, 150)
+    expect(state.requestResize).toHaveBeenCalledTimes(2)
+  })
+
+  it('measures at the scaled width and then restores the frame width', () => {
+    act(() => state.initHandler!({ theme: { ...theme, textScale: 1.25 }, fonts }))
+
+    const frame = container.querySelector<HTMLElement>('.setup-assistant-resume-toast-frame')!
+    expect(frame.style.width).toBe('')
   })
 
   it('requests resume on "Resume now"', () => {

@@ -28,8 +28,8 @@ extension APIClient {
         return "/api/v1/agent-tasks/auto-approve/\(segment)"
     }
 
-    /// Turns a task chain's auto-approve switch on or off. Turning it on needs the user's confirmation, which `postConfirmingExecutionApprovalRisk` asks for in a native alert; declining throws `ExecutionApprovalRiskConfirmationError.declined` and nothing changes.
-    func setTaskAutoApprove(rootTaskId: String, enabled: Bool) async throws -> TaskAutoApproveOutcome {
+    /// Turns a task chain's auto-approve switch on or off. Turning it on needs the user's confirmation, which `postConfirmingExecutionApprovalRisk` asks for in a native alert, or through `confirm` when the surface that asked draws the question itself; declining throws `ExecutionApprovalRiskConfirmationError.declined` and nothing changes.
+    func setTaskAutoApprove(rootTaskId: String, enabled: Bool, confirm: ExecutionApprovalRiskConfirmation.Confirm? = nil) async throws -> TaskAutoApproveOutcome {
         guard isBackendAvailable else {
             throw APIError.backendNotAvailable
         }
@@ -37,7 +37,7 @@ extension APIClient {
             throw APIError.invalidURL
         }
         let body = try JSONSerialization.data(withJSONObject: ["enabled": enabled], options: [])
-        let data = try await postConfirmingExecutionApprovalRisk(endpoint, body: body)
+        let data = try await postConfirmingExecutionApprovalRisk(endpoint, body: body, confirm: confirm)
         return try TaskAutoApproveOutcome.decode(data)
     }
 }

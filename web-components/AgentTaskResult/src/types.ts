@@ -151,6 +151,10 @@ export function normalizePersistedThinkingSegments(
 export interface ConnectionReference {
   id: string;
   name: string | null;
+  /** The connection's server address, which a known service is recognized by. Absent on older records and null once the connection is removed. */
+  server_url?: string | null;
+  /** The icon to draw: the one the person chose, otherwise the one the server advertises, as a checked data URL. */
+  icon_data_url?: string | null;
 }
 
 export interface AgentTaskHistoryItem {
@@ -726,7 +730,10 @@ export interface CaptureStateMessage {
   isCapturing: boolean;
   wordsDetected: string;
   audioLevel: number;
+  /** Seconds left in the end-of-speech countdown while the backend is counting down to end the capture, and 0 when no countdown is running. The name is historical; the value is seconds, not a fraction. */
   silenceProgress: number;
+  /** True on the message that ends a capture because the person finished speaking, as opposed to one they canceled. The window shows its processing state from then until the new turn is registered. Absent or false otherwise. */
+  submitted?: boolean;
 }
 
 // JS → Swift messages
@@ -826,6 +833,7 @@ export type SwiftMessage =
   | { type: 'requestTokenConnect'; requestId: string; friendlyName: string; description?: string; token: string }
   | { type: 'requestTokenConnectCancel'; requestId: string }
   | { type: 'setTaskAutoApprove'; requestId: string; rootTaskId: string; enabled: boolean }
+  | { type: 'confirmTaskAutoApprove'; requestId: string; allow: boolean }
   | { type: 'reportProblem'; source: string; detail?: string }
   | { type: 'showDiagnosticLogs'; source: string; detail?: string };
 
@@ -856,6 +864,14 @@ export interface TaskAutoApproveResult {
   message?: string;
 }
 
+/** The question native puts to the user when a request to turn a task's auto-approve switch on needs their confirmation. The page draws it beside the switch and answers with `confirmTaskAutoApprove`. */
+export interface TaskAutoApproveConfirmationRequest {
+  /** The id of the `setTaskAutoApprove` request that raised the question. */
+  requestId: string;
+  title: string;
+  message: string;
+}
+
 // WebSocket event types from the backend
 export type WSEventType =
   | 'agent_task_progress'
@@ -872,6 +888,7 @@ export type WSEventType =
   | 'agent_task_follow_up_changed'
   | 'agent_tasks_changed'
   | 'agent_checklist_updated'
+  | 'background_jobs_updated'
   | 'agent_wait_started'
   | 'agent_wait_finished'
   | 'step_progress_update'

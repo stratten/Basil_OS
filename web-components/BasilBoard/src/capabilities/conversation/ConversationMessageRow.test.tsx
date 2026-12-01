@@ -32,7 +32,7 @@ function renderRow(message: ConversationMessageItem) {
 }
 
 function bubbleText(container: HTMLElement): string {
-  return (container.querySelector('.chats-message-bubble')?.textContent ?? '').trim();
+  return (container.querySelector('.conversation-message__bubble')?.textContent ?? '').trim();
 }
 
 describe('ConversationMessageRow streaming', () => {
@@ -53,7 +53,7 @@ describe('ConversationMessageRow streaming', () => {
     const content = 'One two three four five six seven eight';
     const { container, rerender } = renderRow(assistantMessage('stream-row-1', content, { streaming: true }));
 
-    expect(container.querySelector('.chats-message')?.classList.contains('is-stream-stable')).toBe(true);
+    expect(container.querySelector('.conversation-message')?.classList.contains('conversation-message--stream-stable')).toBe(true);
     expect(bubbleText(container)).toBe('');
 
     runFrame(0);
@@ -71,14 +71,14 @@ describe('ConversationMessageRow streaming', () => {
     for (let frame = 1; frame <= 30 && frameCallbacks.length > 0; frame += 1) runFrame(frame * 100);
 
     expect(bubbleText(container)).toBe(content);
-    expect(container.querySelector('.chats-message')?.classList.contains('is-stream-stable')).toBe(true);
+    expect(container.querySelector('.conversation-message')?.classList.contains('conversation-message--stream-stable')).toBe(true);
   });
 
   it('renders a reply that was complete at mount immediately and without the stable-width class', () => {
     const { container } = renderRow(assistantMessage('history-row-1', 'Complete history reply'));
 
     expect(bubbleText(container)).toBe('Complete history reply');
-    expect(container.querySelector('.chats-message')?.classList.contains('is-stream-stable')).toBe(false);
+    expect(container.querySelector('.conversation-message')?.classList.contains('conversation-message--stream-stable')).toBe(false);
     expect(frameCallbacks).toHaveLength(0);
   });
 });

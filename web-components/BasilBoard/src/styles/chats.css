@@ -61,7 +61,7 @@
 
 .chats-icon-button,
 .chats-delete-button,
-.chats-message-footer button,
+.conversation-message__footer button,
 .chats-error button,
 .chats-response-error button,
 .chats-attach-button,
@@ -557,8 +557,7 @@
   text-align: center;
 }
 
-.chats-empty-icon,
-.chats-message-icon {
+.chats-empty-icon {
   display: grid;
   place-items: center;
   border-radius: 50%;

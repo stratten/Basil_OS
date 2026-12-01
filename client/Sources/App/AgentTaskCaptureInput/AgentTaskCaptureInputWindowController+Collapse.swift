@@ -12,10 +12,10 @@ extension AgentTaskCaptureInputWindowController {
     /// Narrowest collapsed width. The text area is hidden while collapsed, so this sits below the 280 text-entry minimum yet still fits the close and collapse buttons, the agent name and the two trailing buttons.
     static let collapsedWidth: CGFloat = 200
 
-    /// The collapsed window: a narrow strip tall enough for the header row only.
-    static func collapsedSize(headerExtent: CGFloat) -> NSSize {
+    /// The collapsed window: a narrow strip tall enough for the header row only. The width is a 100%-text-size figure, so pass the current `textScale` when the size is used directly; the header extent is measured from the page and already follows the text size. The window's collapse controller scales its own default, so the default here leaves that one at 100%.
+    static func collapsedSize(headerExtent: CGFloat, textScale: Double = TextScaleStep.defaultScale) -> NSSize {
         NSSize(
-            width: collapsedWidth,
+            width: TextScaleStep.scaledExtent(collapsedWidth, scale: textScale),
             height: max(headerExtent, 1) + collapsedBottomInset
         )
     }
@@ -38,7 +38,7 @@ extension AgentTaskCaptureInputWindowController {
             guard viewModel.isTextEntryMode else { return }
             expandedSizeBeforeCollapse = panel.frame.size
             userExpandedSizeBeforeCollapse = userExpandedSizeValue
-            let compact = Self.collapsedSize(headerExtent: captureHeaderExtent)
+            let compact = Self.collapsedSize(headerExtent: captureHeaderExtent, textScale: AestheticSystem.textScale)
             collapseTransitionTargetSize = NSSize(width: min(panel.frame.width, compact.width), height: compact.height)
             collapseController.setCollapsed(true, preferredCompactSize: compact)
             return

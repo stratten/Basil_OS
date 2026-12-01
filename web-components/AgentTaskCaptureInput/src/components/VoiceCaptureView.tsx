@@ -1,7 +1,9 @@
 import type { CaptureSnapshot } from '../types';
 import { deriveBubbleColors, deriveBubbleMode } from '../types';
 import AnimatedBubble from '../../../shared/bubble/AnimatedBubble';
-import CaptureProgressRing from './CaptureProgressRing';
+import CaptureProgressRing from '../../../shared/bubble/CaptureProgressRing';
+import EndOfSpeechRing from '../../../shared/bubble/EndOfSpeechRing';
+import CaptureTranscript from '../../../shared/capture/CaptureTranscript';
 import CaptureModelPickerMenu from './CaptureModelPickerMenu';
 import { useCaptureAudioLevel } from './useCaptureAudioLevel';
 import { pickReferenceFiles, showNativeModelPicker } from '../services/bridge';
@@ -14,25 +16,27 @@ interface Props {
 
 const BUBBLE_SIZE = 50;
 const RING_SIZE = 56;
-// The backend ends a capture after this many seconds of silence once the person has spoken.
-// Must match WAKE_WORD_SILENCE_SECONDS in backend/src/api/services/wake_word/capture_endpointing.py.
-const SILENCE_COUNTDOWN_SECONDS = 2.5;
 
 export default function VoiceCaptureView({ snapshot, selectedModelId, onModelChange }: Props) {
   const audioLevel = useCaptureAudioLevel();
   const mode = deriveBubbleMode(snapshot);
   const { baseColor, accentColor } = deriveBubbleColors(snapshot);
-  const words = snapshot.wordsDetected.length === 0
-    ? 'Listening...'
-    : snapshot.wordsDetected.slice(-3).join(' ');
+  const words = snapshot.wordsDetected.slice(-3).join(' ');
 
   return (
     <div className="voice-capture-body">
       <div className="voice-capture-body__detected">
         <span className="voice-capture-body__detected-label">Detected:</span>
-        <span className={`voice-capture-body__words${snapshot.wordsDetected.length === 0 ? ' voice-capture-body__words--idle' : ''}`}>{words}</span>
+        <CaptureTranscript
+          words={words}
+          className={`voice-capture-body__words${snapshot.wordsDetected.length === 0 ? ' voice-capture-body__words--idle' : ''}`}
+        />
       </div>
-      <div className="voice-capture-body__bubble-wrap" style={{ width: RING_SIZE, height: RING_SIZE }}>
+      <div
+        className="voice-capture-body__bubble-wrap"
+        style={{ width: RING_SIZE, height: RING_SIZE }}
+        title={snapshot.isCapturing ? 'Red means your microphone is recording.' : undefined}
+      >
         <AnimatedBubble
           size={BUBBLE_SIZE}
           mode={mode}
@@ -41,15 +45,7 @@ export default function VoiceCaptureView({ snapshot, selectedModelId, onModelCha
           audioLevel={audioLevel}
         />
         {snapshot.silenceDetectionActive ? (
-          <CaptureProgressRing
-            size={RING_SIZE}
-            progress={snapshot.silenceRemaining / SILENCE_COUNTDOWN_SECONDS}
-            ratePerSecond={-1 / SILENCE_COUNTDOWN_SECONDS}
-            color="orange"
-            strokeWidth={3}
-            gradientFrom="orange"
-            gradientTo="red"
-          />
+          <EndOfSpeechRing size={RING_SIZE} secondsRemaining={snapshot.silenceRemaining} />
         ) : !snapshot.useIntelligentCapture && snapshot.isCapturing ? (
           <>
             <CaptureProgressRing
@@ -65,6 +61,9 @@ export default function VoiceCaptureView({ snapshot, selectedModelId, onModelCha
       </div>
       <div className="voice-capture-body__status-block">
         <span className="voice-capture-body__status">{snapshot.statusMessage}</span>
+        {snapshot.isCapturing ? (
+          <span className="voice-capture-body__recording-note">Red means recording.</span>
+        ) : null}
         {snapshot.isCapturing && snapshot.agentTaskHotkeyDisplay ? (
           <span className="voice-capture-body__hotkey">Press {snapshot.agentTaskHotkeyDisplay} when done</span>
         ) : null}

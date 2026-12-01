@@ -45,6 +45,12 @@ from .model_error_policy import (
 logger = api_logger.getChild("agent_loop_model_recovery")
 
 EMPTY_GENERATION_MESSAGE = "The agent returned no response after a retry."
+MODEL_DECLINED_MESSAGE = (
+    "The model returned an empty reply (stop reason: {stop_reason}) and did not run any tools, even after Basil shortened the conversation by dropping the older tool results. "
+    "This is the model declining or failing to continue this conversation, not a limit on Basil's tools. "
+    "Providers do this when a conversation holds content their safety checks object to, such as harmful text returned by earlier commands. "
+    "Start a new task that keeps such output in files and shows only counts, or run this one on a different model."
+)
 COMPACTED_TOOL_RESULT = "[Earlier tool result removed to fit the model's context window.]"
 TRANSIENT_RETRIES = 2
 MAX_COMPACTION_LEVEL = 2
@@ -66,17 +72,21 @@ class AgentRunFlags:
     """Terminal conditions the recovery middleware reports back to the runner."""
 
     empty_generation_failure: bool = False
+    # Set when the model returned no text and no tool call twice running; carries the provider's stop reason
+    model_declined: Optional[dict[str, Any]] = None
     context_window_exceeded: Optional[dict[str, Any]] = None
     # Not terminal: the run goes on. It records that the user's own context was cut to fit, or that the fixed prompt alone is over the budget.
     context_trimmed: Optional[dict[str, Any]] = None
 
     def terminal(self) -> bool:
-        return self.empty_generation_failure or self.context_window_exceeded is not None
+        return self.empty_generation_failure or self.model_declined is not None or self.context_window_exceeded is not None
 
     def as_result_fields(self) -> dict[str, Any]:
         fields: dict[str, Any] = {}
         if self.empty_generation_failure:
             fields["empty_generation_failure"] = True
+        if self.model_declined is not None:
+            fields["model_declined"] = dict(self.model_declined)
         if self.context_window_exceeded is not None:
             fields["context_window_exceeded"] = dict(self.context_window_exceeded)
         if self.context_trimmed is not None:
@@ -260,6 +270,23 @@ def _last_ai_message(response: Any) -> Any:
     return None
 
 
+def empty_reply_details(response: Any) -> Optional[dict[str, Any]]:
+    """The provider's stop reason for a reply that has no text and no tool call, or None for a reply that has either."""
+    last_ai = _last_ai_message(response)
+    if last_ai is None or getattr(last_ai, "tool_calls", None):
+        return None
+    if message_text(last_ai.content).strip():
+        return None
+    metadata = getattr(last_ai, "response_metadata", None) or {}
+    usage = getattr(last_ai, "usage_metadata", None) or {}
+    return {
+        "stop_reason": str(metadata.get("stop_reason") or "unknown"),
+        "input_tokens": usage.get("input_tokens"),
+        "output_tokens": usage.get("output_tokens"),
+        "model": metadata.get("model_name"),
+    }
+
+
 def _is_model_unreachable(error: BaseException) -> bool:
     from api.services.model_usage_service import is_model_unreachable_error
 
@@ -280,9 +307,12 @@ class ModelRecoveryMiddleware(AgentMiddleware):
         connection: Optional[ConnectionWait] = None,
         pause_when_connection_lost: bool = False,
         summarize_history: bool = False,
+        empty_reply_is_failure: bool = True,
     ) -> None:
         super().__init__()
         self.flags = flags
+        # A run that ends on a reply with no text and no tool call is retried and then reported as declined. The Voice Mode orchestrator turns this off, because it ends a turn silently on purpose when it has started work without saying anything
+        self.empty_reply_is_failure = empty_reply_is_failure
         # With a connection wait, a run that already made model calls waits out a network outage and then pauses with its progress saved, instead of failing
         self.connection = connection
         self.pause_when_connection_lost = pause_when_connection_lost
@@ -293,6 +323,8 @@ class ModelRecoveryMiddleware(AgentMiddleware):
         self.compaction_level = 0
         self.backoff_base_seconds = 1.0
         self._overflow_tokens: tuple[Optional[int], Optional[int]] = (None, None)
+        # True while the compaction in force came from an empty reply, not an overflow: the user's own request is then left whole
+        self._compaction_for_empty_reply = False
         self._tool_chars_cache: dict[str, int] = {}
         self._previous_prefix: Optional[str] = None
         self._elided_call_ids: set[str] = set()
@@ -453,7 +485,7 @@ class ModelRecoveryMiddleware(AgentMiddleware):
             actual_tokens=actual_tokens,
             max_tokens=max_tokens,
             stored_result_ids=self._stored_result_ids,
-            trim_request=not fixed_over_limit,
+            trim_request=not fixed_over_limit and not self._compaction_for_empty_reply,
             trim_report=trim_report,
         )
         self._note_context_cut(trim_report, fixed_over_limit=fixed_over_limit, fixed_tokens=fixed_tokens, limit=limit)
@@ -595,6 +627,7 @@ class ModelRecoveryMiddleware(AgentMiddleware):
                     return AIMessage(content=EMPTY_GENERATION_MESSAGE)
                 if classification.kind == CONTEXT_OVERFLOW:
                     self._overflow_tokens = (classification.actual_tokens, classification.max_tokens)
+                    self._compaction_for_empty_reply = False
                     token_summary = overflow_token_summary(*self._overflow_tokens)
                     if await self._summarize_after_overflow(request):
                         logger.warning("⚠️ Prompt too long%s; condensed the older steps into a saved record and retrying", token_summary)
@@ -643,6 +676,30 @@ class ModelRecoveryMiddleware(AgentMiddleware):
             if self.connection is not None:
                 await self.connection.restored()
             self.completed_model_calls += 1
+            declined = empty_reply_details(response) if self.empty_reply_is_failure else None
+            if declined is not None:
+                failed_attempt_seconds += successful_attempt_seconds
+                logger.warning(
+                    "⚠️ MODEL RETURNED NO TEXT AND NO TOOL CALL: stop_reason=%s input_tokens=%s output_tokens=%s compaction_level=%s",
+                    declined["stop_reason"],
+                    declined["input_tokens"],
+                    declined["output_tokens"],
+                    self.compaction_level,
+                )
+                max_level = self._max_level(request)
+                if self.compaction_level < max_level:
+                    # Older tool results and earlier turns are what the provider's checks most often object to, so retry once without them
+                    self.compaction_level = max_level
+                    self._compaction_for_empty_reply = True
+                    logger.warning("⚠️ Retrying the empty reply with older tool results removed and earlier turns condensed (level %s)", max_level)
+                    continue
+                if not empty_retried:
+                    empty_retried = True
+                    logger.warning("⚠️ Retrying the empty reply once more as it stands")
+                    continue
+                logger.error("❌ The model returned no text and no tool call after a retry (stop_reason=%s)", declined["stop_reason"])
+                self.flags.model_declined = declined
+                return AIMessage(content=MODEL_DECLINED_MESSAGE.format(stop_reason=declined["stop_reason"]))
             try:
                 last_ai = _last_ai_message(response)
                 prefix = prefix_fingerprint(request)

@@ -20,6 +20,8 @@ export interface InitMessage {
 }
 
 export interface MeetingInfo {
+  /** Names one meeting (a calendar event occurrence or one call in a meeting app); tells the stacked cards apart. */
+  promptKey: string;
   appName: string;
   bundleID: string;
   mode: string;
@@ -35,6 +37,6 @@ export interface MeetingInfo {
 
 export type SwiftMessage =
   | { type: 'reactReady' }
-  | { type: 'startMeeting' }
-  | { type: 'dismissMeeting' }
+  | { type: 'startMeeting'; promptKey: string }
+  | { type: 'dismissMeeting'; promptKey: string }
   | { type: 'requestResize'; width: number; height: number };

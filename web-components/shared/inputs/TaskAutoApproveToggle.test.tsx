@@ -98,4 +98,109 @@ describe('TaskAutoApproveToggle', () => {
     expect(toggle().title).toBe('Basil is not running.');
     expect(toggle().classList.contains('has-error')).toBe(true);
   });
+
+  describe('confirmation', () => {
+    const QUESTION = { title: 'Approve every command for this task?', message: 'Basil will run every command.' };
+
+    function dialog(): HTMLElement | null {
+      return document.body.querySelector<HTMLElement>('[role="alertdialog"]');
+    }
+
+    it('shows no question unless one is waiting', () => {
+      render({ pending: true });
+
+      expect(dialog()).toBeNull();
+    });
+
+    it('draws the waiting question in a popover and marks the switch as confirming', () => {
+      render({ pending: true, confirmation: QUESTION });
+
+      expect(dialog()?.textContent).toContain(QUESTION.title);
+      expect(toggle().classList.contains('is-confirming')).toBe(true);
+      expect(toggle().getAttribute('aria-haspopup')).toBe('dialog');
+    });
+
+    it('stays clickable while the question is open, and the click cancels it instead of asking again', () => {
+      const onChange = vi.fn();
+      const onConfirmationAnswer = vi.fn();
+      act(() => {
+        root.render(<TaskAutoApproveToggle enabled={false} pending confirmation={QUESTION} onChange={onChange} onConfirmationAnswer={onConfirmationAnswer} />);
+      });
+
+      expect(toggle().disabled).toBe(false);
+      act(() => toggle().click());
+
+      expect(onConfirmationAnswer).toHaveBeenCalledTimes(1);
+      expect(onConfirmationAnswer).toHaveBeenCalledWith(false);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    function popoverButton(name: string): HTMLButtonElement {
+      return Array.from(dialog()!.querySelectorAll<HTMLButtonElement>('button')).find((candidate) => candidate.textContent === name)!;
+    }
+
+    function renderConfirming(onConfirmationAnswer: (allow: boolean) => void) {
+      act(() => {
+        root.render(<TaskAutoApproveToggle enabled={false} pending confirmation={QUESTION} onChange={vi.fn()} onConfirmationAnswer={onConfirmationAnswer} />);
+      });
+    }
+
+    it('reports the popover\'s yes', () => {
+      const onConfirmationAnswer = vi.fn();
+      renderConfirming(onConfirmationAnswer);
+
+      act(() => popoverButton('Turn on auto-approve').click());
+
+      expect(onConfirmationAnswer).toHaveBeenCalledWith(true);
+    });
+
+    it('hands focus back to the switch once the answer has been taken and the switch is usable again', () => {
+      renderConfirming(vi.fn());
+      act(() => popoverButton('Cancel').click());
+      render({ pending: true, confirmation: null });
+      (document.activeElement as HTMLElement | null)?.blur();
+
+      render({ pending: false, confirmation: null });
+
+      expect(document.activeElement).toBe(toggle());
+    });
+
+    it('does not take focus from something the user moved to in the meantime', () => {
+      const elsewhere = document.createElement('input');
+      document.body.appendChild(elsewhere);
+      renderConfirming(vi.fn());
+      act(() => popoverButton('Cancel').click());
+      render({ pending: true, confirmation: null });
+      elsewhere.focus();
+
+      render({ pending: false, confirmation: null });
+
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+
+    it('reports the popover\'s no', () => {
+      const onConfirmationAnswer = vi.fn();
+      renderConfirming(onConfirmationAnswer);
+
+      act(() => popoverButton('Cancel').click());
+
+      expect(onConfirmationAnswer).toHaveBeenCalledWith(false);
+    });
+
+    it('closes the popover once the question is gone, and waits on the backend with the switch disabled', () => {
+      render({ pending: true, confirmation: QUESTION });
+
+      render({ pending: true, confirmation: null });
+
+      expect(dialog()).toBeNull();
+      expect(toggle().disabled).toBe(true);
+    });
+
+    it('does not cover the popover with the switch\'s own tooltip', () => {
+      render({ pending: true, confirmation: QUESTION });
+
+      expect(toggle().hasAttribute('title')).toBe(false);
+    });
+  });
 });

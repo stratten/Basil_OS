@@ -1,0 +1,103 @@
+/* The question beside an auto-approve switch (see TaskAutoApproveConfirmPopover.tsx). Tokens only, copied onto the element from the switch it belongs to, with fallbacks for a host that defines none. Turning auto-approve on is a standing risk, so the popover is a shadowed panel with one even amber hairline border (the app's 1px, like every other card) on all four sides and a solid amber action, not a quiet menu. The border is the same width everywhere: a thicker edge on one side of a rounded box tapers into the corners, and this app does not use that treatment. */
+.task-auto-approve-popover {
+  box-sizing: border-box;
+  z-index: 10000;
+  width: 300px;
+  max-width: calc(100vw - 8px);
+  overflow: hidden;
+  border: var(--border-thin, 1px) solid var(--notice-base, #b45309);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  box-shadow: 0 10px 28px rgba(0, 32, 77, 0.24);
+  color: var(--text-primary, #111);
+  font-family: var(--font-family-light, inherit);
+  cursor: default;
+}
+
+.task-auto-approve-popover__header {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s, 8px);
+  padding: var(--padding-s, 8px) var(--padding-m, 12px) 0;
+}
+
+.task-auto-approve-popover__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--notice-base, #b45309);
+  color: var(--background-primary);
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1;
+}
+
+.task-auto-approve-popover__title {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary, #111);
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
+  font-weight: normal;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.task-auto-approve-popover__message {
+  padding: var(--padding-s, 8px) var(--padding-m, 12px) 0;
+  color: var(--text-primary, #111);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.45;
+}
+
+.task-auto-approve-popover__message p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-auto-approve-popover__message p + p {
+  margin-top: var(--padding-s, 8px);
+}
+
+.task-auto-approve-popover__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--padding-s, 8px);
+  padding: var(--padding-m, 12px);
+}
+
+.task-auto-approve-popover__btn {
+  appearance: none;
+  padding: 4px 12px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--text-primary, #111) 30%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary, #111);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.task-auto-approve-popover__btn:hover {
+  background: color-mix(in srgb, var(--text-primary, #111) 8%, var(--background-primary));
+}
+
+.task-auto-approve-popover__btn:focus-visible {
+  outline: 2px solid var(--text-primary, #111);
+  outline-offset: 1px;
+}
+
+.task-auto-approve-popover__btn--allow {
+  border-color: var(--notice-base, #b45309);
+  background: var(--notice-base, #b45309);
+  color: var(--background-primary);
+}
+
+.task-auto-approve-popover__btn--allow:hover {
+  background: color-mix(in srgb, var(--notice-base, #b45309) 88%, var(--text-primary, #111));
+}

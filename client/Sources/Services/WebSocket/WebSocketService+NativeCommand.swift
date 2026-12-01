@@ -3,6 +3,7 @@ import Foundation
 /// A command the backend may ask this app to run for an agent, after it has been checked against the closed list below.
 enum NativeCommandPlan: Equatable {
     case openSettings(tab: String?)
+    case openTask(taskId: String)
 }
 
 /// Why a command was refused. The message goes back to the agent, so it is plain language.
@@ -22,6 +23,14 @@ enum NativeCommandParser {
         // tabs:end
     ]
 
+    /// The shape of a task id the app will open. Keep in step with `TASK_ID_PATTERN` in `native_commands.py`.
+    static func isSafeTaskId(_ value: String) -> Bool {
+        guard (1...80).contains(value.count), let first = value.unicodeScalars.first else { return false }
+        let alphanumeric = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        let allowed = alphanumeric.union(CharacterSet(charactersIn: "_-"))
+        return alphanumeric.contains(first) && value.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
     static func parse(_ json: [String: Any]) -> Result<NativeCommandPlan, NativeCommandFailure> {
         guard let verb = json["verb"] as? String else {
             return .failure(NativeCommandFailure(message: "The command had no verb."))
@@ -38,6 +47,14 @@ enum NativeCommandParser {
                 return .failure(NativeCommandFailure(message: "That is not a Settings tab."))
             }
             return .success(.openSettings(tab: tabName))
+        case "open_task":
+            if let unexpected = params.keys.first(where: { $0 != "task_id" }) {
+                return .failure(NativeCommandFailure(message: "open_task does not take \(unexpected)."))
+            }
+            guard let taskId = params["task_id"] as? String, isSafeTaskId(taskId) else {
+                return .failure(NativeCommandFailure(message: "open_task needs the id of a task."))
+            }
+            return .success(.openTask(taskId: taskId))
         // verbs:end
         default:
             return .failure(NativeCommandFailure(message: "The app does not run a command named \(verb)."))
@@ -72,6 +89,8 @@ extension WebSocketService {
                 } else {
                     SettingsShellWindowController.shared.show()
                 }
+            case .openTask(let taskId):
+                AgentTaskResultPresentationRouter.showExistingAgentTask(agentTaskId: taskId)
             }
             Task { @MainActor in
                 await Self.sendNativeCommandResult(requestId: requestId, success: true, error: nil)

@@ -76,3 +76,19 @@ export function DenyCircleIcon() {
 export function DismissCircleIcon() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M4.2 11.8 11.8 4.2" strokeLinecap="round" /></svg>;
 }
+
+/** The sliders circle for opening a window's settings: two sliders with a knob each, inside the same ring as the other circles. */
+export function SettingsCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M5.2 6.4h5.6M5.2 9.6h5.6" strokeLinecap="round" /><circle cx="6.9" cy="6.4" r="1" fill="currentColor" stroke="none" /><circle cx="9.1" cy="9.6" r="1" fill="currentColor" stroke="none" /></svg>;
+}
+
+/** The microphone circle for listening or capturing audio, and for muting it. */
+export function MicrophoneCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><rect x="6.9" y="4.7" width="2.2" height="3.9" rx="1.1" fill="currentColor" stroke="none" /><path d="M5.9 8.2a2.1 2.1 0 0 0 4.2 0M8 10.3v1" strokeLinecap="round" /></svg>;
+}
+
+/** The microphone circle with a slash through it, for a microphone that is muted. */
+export function MicrophoneMutedCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><rect x="6.9" y="4.7" width="2.2" height="3.9" rx="1.1" fill="currentColor" stroke="none" /><path d="M5.9 8.2a2.1 2.1 0 0 0 4.2 0M8 10.3v1" strokeLinecap="round" /><path d="M4.3 11.7 11.7 4.3" strokeLinecap="round" strokeWidth="1.6" /></svg>;
+}
+

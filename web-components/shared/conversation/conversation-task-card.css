@@ -1,0 +1,131 @@
+/* A task inside a reply. Metrics and tokens are those of the Conversation window's task card (BasilBoard chats-messages.css), so a task looks the same wherever a reply shows one. */
+.conversation-task-card {
+  width: calc(100% - 4px);
+  max-width: 480px;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 14%, transparent);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-secondary);
+  color: var(--text-primary);
+  box-shadow: 0 3px 8px rgba(0, 32, 77, 0.11);
+}
+
+.conversation-task-card__icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: none;
+}
+
+.conversation-task-card__icon--live canvas {
+  width: 44px;
+  height: 44px;
+}
+
+.conversation-task-card__glyph {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--secondary) 12%, transparent);
+  color: var(--secondary, #33559b);
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.conversation-task-card--completed .conversation-task-card__glyph {
+  background: color-mix(in srgb, var(--success-base) 14%, transparent);
+  color: var(--success-base);
+}
+
+.conversation-task-card--failed .conversation-task-card__glyph,
+.conversation-task-card--canceled .conversation-task-card__glyph {
+  background: color-mix(in srgb, var(--error-base) 14%, transparent);
+  color: var(--error-base);
+}
+
+.conversation-task-card--attention {
+  border-color: color-mix(in srgb, var(--warning-base) 70%, transparent);
+  background: color-mix(in srgb, var(--warning-base) 12%, var(--background-primary));
+}
+
+.conversation-task-card--attention .conversation-task-card__glyph {
+  background: color-mix(in srgb, var(--warning-base) 28%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.conversation-task-card--attention .conversation-task-card__link {
+  border-color: var(--warning-base);
+  background: color-mix(in srgb, var(--warning-base) 30%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.conversation-task-card__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.conversation-task-card__label {
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.conversation-task-card__detail {
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.35;
+  color: var(--text-secondary, #33559b);
+  overflow-wrap: anywhere;
+}
+
+.conversation-task-card--failed .conversation-task-card__detail,
+.conversation-task-card--canceled .conversation-task-card__detail {
+  color: var(--error-text, var(--error-base));
+}
+
+.conversation-task-card__steps {
+  margin: 4px 0 0;
+  padding: 6px 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 14%, transparent);
+  color: var(--text-primary);
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.conversation-task-card__link {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--secondary) 30%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--secondary, #33559b);
+  cursor: pointer;
+  font-family: var(--font-family-medium);
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+
+.conversation-task-card__link:hover {
+  background: color-mix(in srgb, var(--secondary) 10%, transparent);
+}
+
+.conversation-task-card__link:focus-visible {
+  outline: 1px solid var(--primary, #003087);
+  outline-offset: 1px;
+}

@@ -550,3 +550,102 @@ def test_tool_result_log_fields_handle_a_request_with_no_tool_results():
     assert tool_result_log_fields(SimpleNamespace()) == (
         "messages=0, tool_result_chars_in_history=0, latest_tool_results=[-]"
     )
+
+
+def _refused_reply(stop_reason="refusal"):
+    return AIMessage(content="", response_metadata={"stop_reason": stop_reason})
+
+
+def _thread_with_a_prior_turn():
+    return [
+        HumanMessage(content="earlier request"),
+        AIMessage(content="earlier answer"),
+        mark_turn_input(HumanMessage(content="Try now")),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_empty_reply_is_retried_with_the_earlier_turns_condensed_and_can_then_succeed():
+    seen_requests = []
+    flags = AgentRunFlags()
+
+    async def handler(request):
+        seen_requests.append(request)
+        return _refused_reply() if len(seen_requests) == 1 else AIMessage(content="ok")
+
+    response = await _middleware(flags).awrap_model_call(StubRequest(_thread_with_a_prior_turn()), handler)
+
+    assert response.content == "ok"
+    assert len(seen_requests) == 2
+    assert len(seen_requests[0].messages) == 3
+    assert len(seen_requests[1].messages) == 1 and is_turn_input(seen_requests[1].messages[0])
+    assert flags.model_declined is None and flags.terminal() is False
+
+
+@pytest.mark.asyncio
+async def test_a_reply_that_stays_empty_ends_with_the_providers_stop_reason_and_a_terminal_flag():
+    attempts = []
+    flags = AgentRunFlags()
+
+    async def handler(_request):
+        attempts.append(1)
+        return _refused_reply("refusal")
+
+    response = await _middleware(flags).awrap_model_call(StubRequest(_thread_with_a_prior_turn()), handler)
+
+    assert len(attempts) == 3
+    assert "stop reason: refusal" in response.content
+    assert "not a limit on Basil's tools" in response.content
+    assert flags.model_declined["stop_reason"] == "refusal"
+    assert flags.terminal() is True
+    assert flags.as_result_fields()["model_declined"]["stop_reason"] == "refusal"
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_opts_out_accepts_an_empty_reply_without_retrying_it():
+    attempts = []
+    flags = AgentRunFlags()
+
+    async def handler(_request):
+        attempts.append(1)
+        return _refused_reply("refusal")
+
+    middleware = ModelRecoveryMiddleware(flags, empty_reply_is_failure=False)
+    response = await middleware.awrap_model_call(StubRequest(_thread_with_a_prior_turn()), handler)
+
+    assert len(attempts) == 1
+    assert response.content == ""
+    assert flags.model_declined is None and flags.terminal() is False
+
+
+@pytest.mark.asyncio
+async def test_an_empty_text_reply_that_calls_a_tool_is_not_treated_as_empty():
+    attempts = []
+    flags = AgentRunFlags()
+    tool_call = {"name": "shell_service_execute_command", "args": {}, "id": "call-1", "type": "tool_call"}
+
+    async def handler(_request):
+        attempts.append(1)
+        return AIMessage(content="", tool_calls=[tool_call])
+
+    response = await _middleware(flags).awrap_model_call(StubRequest(_thread_with_a_prior_turn()), handler)
+
+    assert len(attempts) == 1
+    assert response.tool_calls and flags.model_declined is None
+
+
+@pytest.mark.asyncio
+async def test_the_retry_after_an_empty_reply_leaves_the_users_request_whole_and_reports_no_trim():
+    seen_requests = []
+    flags = AgentRunFlags()
+    messages = _thread_with_a_prior_turn()
+    messages[-1] = mark_turn_input(HumanMessage(content="Try now " + "x" * 20_000))
+
+    async def handler(request):
+        seen_requests.append(request)
+        return _refused_reply() if len(seen_requests) == 1 else AIMessage(content="ok")
+
+    await _middleware(flags).awrap_model_call(StubRequest(messages), handler)
+
+    assert "x" * 20_000 in seen_requests[1].messages[0].content
+    assert flags.context_trimmed is None

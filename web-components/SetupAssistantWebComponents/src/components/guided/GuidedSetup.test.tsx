@@ -63,7 +63,7 @@ describe('GuidedSetup', () => {
     render()
 
     expect(heading()).toBe('What should I call you?')
-    expect(count()).toBe('Step 1 of 7')
+    expect(count()).toBe('Setup Preferences: step 1 of 7')
     expect(primary().textContent).toBe('Skip for now')
 
     type(container.querySelector<HTMLInputElement>('input')!, 'Ada')
@@ -77,7 +77,7 @@ describe('GuidedSetup', () => {
     type(container.querySelector<HTMLInputElement>('input')!, 'Ada')
     click(primary())
     expect(heading()).toBe('What do you do?')
-    expect(count()).toBe('Step 2 of 7')
+    expect(count()).toBe('Setup Preferences: step 2 of 7')
     click(option('Engineer or developer'))
     click(primary())
     expect(heading()).toBe('What would you like help with first?')
@@ -89,7 +89,7 @@ describe('GuidedSetup', () => {
     click(option('Calendar'))
     click(primary())
     expect(heading()).toBe('Want help connecting them?')
-    expect(count()).toBe('Step 5 of 7')
+    expect(count()).toBe('Setup Preferences: step 5 of 7')
     click(option('Walk me through connecting them'))
     expect(primary().textContent).toBe('Continue')
     click(primary())
@@ -100,7 +100,9 @@ describe('GuidedSetup', () => {
       roleId: 'engineer',
       otherRole: '',
       goalIds: ['email', 'research'],
+      otherGoal: '',
       toolIds: ['email', 'calendar'],
+      otherTool: '',
       connectChoice: 'now',
     })
   })
@@ -150,6 +152,58 @@ describe('GuidedSetup', () => {
     expect(onFinished).toHaveBeenCalledWith(expect.objectContaining({ roleId: 'other', otherRole: 'nurse practitioner' }))
   })
 
+  it('puts a product level between everyday admin and coding in the help-first list, and says how they differ', () => {
+    render({ startAtLastQuestion: false })
+    click(primary())
+    click(primary())
+
+    const labels = [...container.querySelectorAll('[role="checkbox"] strong')].map(node => node.textContent)
+    expect(labels.indexOf('Organize my files and notes')).toBeLessThan(labels.indexOf('Product and project work'))
+    expect(labels.indexOf('Product and project work')).toBeLessThan(labels.indexOf('Code and other technical work'))
+    expect(option('Product and project work').textContent).toContain('without writing code')
+    expect(option('Organize my files and notes').textContent).toContain('Everyday admin')
+  })
+
+  it('offers a free-text row for goals, keeps Skip until it is described, and saves what was typed', () => {
+    render({ initial: { ...emptyGuidedAnswers } })
+    click(primary())
+    click(primary())
+    click(option('Something else'))
+
+    expect(primary().textContent).toBe('Skip for now')
+    type(container.querySelector<HTMLInputElement>('input[aria-label="Describe what you would like help with"]')!, '  plan   a launch ')
+    expect(primary().textContent).toBe('Continue')
+    click(primary())
+    click(primary())
+    click(primary())
+
+    expect(onFinished).toHaveBeenCalledWith(expect.objectContaining({ goalIds: ['other'], otherGoal: '  plan   a launch ' }))
+  })
+
+  it('offers a free-text row for tools and shows the typed tool on the connect question', () => {
+    render({ initial: { ...emptyGuidedAnswers } })
+    click(primary())
+    click(primary())
+    click(primary())
+    click(option('Something else'))
+    type(container.querySelector<HTMLInputElement>('input[aria-label="Describe where your work happens"]')!, 'Linear')
+    click(primary())
+
+    expect(heading()).toBe('Want help connecting them?')
+    expect(option('Walk me through connecting them').textContent).toContain('Linear')
+  })
+
+  it('labels the messaging option as not official, next to team chat', () => {
+    render({ initial: { ...emptyGuidedAnswers } })
+    click(primary())
+    click(primary())
+    click(primary())
+
+    const labels = [...container.querySelectorAll('[role="checkbox"] strong')].map(node => node.textContent)
+    expect(labels.indexOf('WhatsApp')).toBe(labels.indexOf('Team chat') + 1)
+    expect(option('WhatsApp').textContent).toContain('Not an official connection. Basil can set it up with you.')
+  })
+
   it('goes back one question with the answer kept, and from the first question returns to the style choice', () => {
     render()
     type(container.querySelector<HTMLInputElement>('input')!, 'Ada')
@@ -170,7 +224,7 @@ describe('GuidedSetup', () => {
     render({ startAtLastQuestion: true, initial: { ...emptyGuidedAnswers, toolIds: ['email'], connectChoice: 'later' } })
 
     expect(heading()).toBe('Want help connecting them?')
-    expect(count()).toBe('Step 5 of 7')
+    expect(count()).toBe('Setup Preferences: step 5 of 7')
     expect(option("I'll do it later").getAttribute('aria-checked')).toBe('true')
   })
 

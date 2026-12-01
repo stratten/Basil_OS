@@ -108,6 +108,33 @@ body {
   min-height: 0;
 }
 
+/* Overlapping meetings stack vertically, one card each. The list caps its
+   height and scrolls so a long stack cannot grow past the screen; the host
+   window sizes itself to this measured height (see App.tsx). */
+.meeting-card-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.meeting-card {
+  padding: 6px 0 4px;
+}
+
+.meeting-card + .meeting-card {
+  margin-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 18%, transparent);
+  padding-top: 12px;
+}
+
+.meeting-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .meeting-copy {
   min-width: 0;
 }
@@ -125,10 +152,10 @@ body {
 }
 
 /* Names the way this meeting was detected (the running app, e.g. "Zoom",
-   or "Calendar" when there's no running call app). Sits in the header row
-   beside "Meeting detected" rather than the title row, using that row's
-   previously-empty right side, and is omitted entirely (see App.tsx's
-   `detectionBadgeLabel`) when it would just repeat the title verbatim. */
+   or "Calendar" when there's no running call app). Sits beside the title on
+   each card, so stacked cards each say which app they came from, and is
+   omitted entirely (see App.tsx's `detectionBadgeLabel`) when it would just
+   repeat the title verbatim. */
 .meeting-detection-badge {
   flex-shrink: 0;
   max-width: 130px;

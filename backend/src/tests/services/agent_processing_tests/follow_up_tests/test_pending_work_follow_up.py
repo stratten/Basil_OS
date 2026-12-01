@@ -223,3 +223,18 @@ def test_evaluation_prompt_asks_for_the_pending_work_fields():
     for field in ("work_still_pending", "pending_check_instructions", "pending_check_delay_minutes"):
         assert f'"{field}"' in prompt
     assert "PENDING WORK" in prompt
+
+
+def test_the_checking_guidance_leans_toward_early_checks_and_the_shortest_default():
+    from api.services.agent_processing.lifecycle.execution_graph.system_prompts import AGENT_SYSTEM_PROMPT_TEMPLATE
+    from api.services.agent_processing.tools.internal_basil_tools.agent_follow_up_tool import ScheduleAgentFollowUpInput
+
+    delay_hint = ScheduleAgentFollowUpInput.model_fields["delay_minutes"].description
+
+    assert "Lean toward checking early" in AGENT_SYSTEM_PROMPT_TEMPLATE
+    assert "start at 1 to 5 minutes" in AGENT_SYSTEM_PROMPT_TEMPLATE
+    assert "Prefer the shorter delay" in delay_hint
+    assert "start at 1 to 5 minutes" in delay_hint
+    assert MIN_PENDING_CHECK_DELAY_MINUTES == 1
+    assert DEFAULT_PENDING_CHECK_DELAY_MINUTES == 5
+    assert parse_pending_work({"work_still_pending": True, "pending_check_instructions": "check"})["delay_minutes"] == 5

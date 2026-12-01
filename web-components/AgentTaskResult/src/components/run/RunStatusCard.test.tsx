@@ -11,6 +11,7 @@ import { deriveRunPhase } from './runPhase';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 vi.mock('../../services/api', () => ({
+  isApiReady: () => false,
   getReasoningModels: vi.fn().mockResolvedValue({ models: [], current_model: 'local-qwen-3.5', api_models_enabled: true }),
 }));
 

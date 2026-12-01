@@ -34,6 +34,8 @@ body,
 }
 
 .transcription-widget-window-frame--minimized {
+  /* The minimized widget is a fixed size at every text size. Its text is pinned to 100% so it always fits that size, and the size must match minimizedWindowSize in TranscriptionWindowController.swift. */
+  --text-scale: 1;
   width: 142px;
   height: 73px;
   flex: 0 0 auto;

@@ -27,13 +27,7 @@ extension AgentTaskResultWidgetController {
             onComplete: { [weak captureVM] in captureVM?.completeCapture() },
             onCancel: { [weak captureVM] in captureVM?.cancelCapture() }
         ) else {
-            webView?.sendCaptureStateChanged(
-                type: "followUp",
-                isCapturing: false,
-                wordsDetected: "Another task window is recording.",
-                audioLevel: 0,
-                silenceProgress: 0
-            )
+            webView?.sendFollowUpCaptureRefused()
             return
         }
         captureVM.preGeneratedAgentTaskId = followUpId
@@ -43,9 +37,11 @@ extension AgentTaskResultWidgetController {
         captureVM.onCaptureComplete = { [weak self, weak captureVM] in
             guard let self = self else { return }
             let attachedPaths = captureVM?.referencePaths ?? []
+            // submitted: the person finished speaking, so the header keeps its processing state until the registered turn below shows as running.
             self.webView?.sendCaptureStateChanged(
                 type: "followUp", isCapturing: false,
-                wordsDetected: "", audioLevel: 0, silenceProgress: 0
+                wordsDetected: "", audioLevel: 0, silenceProgress: 0,
+                submitted: true
             )
             self.followUpCaptureVM = nil
             self.followUpCancellables.removeAll()
@@ -82,21 +78,21 @@ extension AgentTaskResultWidgetController {
             )
         }
 
-        // Forward live transcription AND live audio level to the React inline
-        // recording bar. CombineLatest re-emits whenever either the word list or
-        // the audio level changes, always carrying the latest of both, so one
-        // capture-state message never clobbers a field with a stale value. The
-        // previous words-only sink hardcoded audioLevel: 0, which is why the web
-        // recording bubble never reacted to speech. $audioLevel is already
-        // throttled to ~10 Hz at the source (AudioCaptureService
-        // .audioLevelUpdateInterval).
-        Publishers.CombineLatest(captureVM.$wordsDetected, captureVM.$audioLevel)
+        // Forward live transcription, live audio level, and the end-of-speech
+        // countdown to the React inline recording bar and header bubble. The
+        // snapshot publisher carries the latest of all three on every change, so
+        // one capture-state message never clobbers a field with a stale value.
+        // The previous words-only sink hardcoded audioLevel: 0, which is why the
+        // web recording bubble never reacted to speech, and silenceProgress: 0,
+        // which is why nothing showed that the end of the request was detected.
+        captureVM.followUpCaptureSnapshots
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] words, level in
+            .sink { [weak self] snapshot in
                 self?.webView?.sendCaptureStateChanged(
                     type: "followUp", isCapturing: true,
-                    wordsDetected: words.joined(separator: " "),
-                    audioLevel: level, silenceProgress: 0
+                    wordsDetected: snapshot.words,
+                    audioLevel: snapshot.audioLevel,
+                    silenceProgress: snapshot.silenceSecondsRemaining
                 )
             }
             .store(in: &followUpCancellables)

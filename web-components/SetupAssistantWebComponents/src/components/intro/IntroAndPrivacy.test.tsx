@@ -78,7 +78,7 @@ describe('IntroAndPrivacy', () => {
     expect(container.querySelector('.intro-privacy > .eyebrow')).toBeNull()
     expect(container.querySelector('.intro-step-dots')?.getAttribute('aria-label')).toBe('Step 1 of 5')
     act(() => { continueButton().click() })
-    expect(container.querySelector('h3')?.textContent).toBe('How I think during setup')
+    expect(container.querySelector('h3')?.textContent).toBe('Choose where my thinking happens')
     expect(container.querySelector('.intro-step-dots')?.getAttribute('aria-label')).toBe('Step 2 of 5')
     act(() => { continueButton().click() })
 
@@ -135,7 +135,7 @@ describe('IntroAndPrivacy', () => {
     // The flow opens on the model downloads step, which is skippable.
     expect(container.querySelector('h3')?.textContent).toBe('Model downloads')
     act(() => { continueButton().click() })
-    expect(container.querySelector('h3')?.textContent).toBe('How I think during setup')
+    expect(container.querySelector('h3')?.textContent).toBe('Choose where my thinking happens')
     act(() => { continueButton().click() })
     expect(container.textContent).toContain('continuing will leave them unchanged')
 

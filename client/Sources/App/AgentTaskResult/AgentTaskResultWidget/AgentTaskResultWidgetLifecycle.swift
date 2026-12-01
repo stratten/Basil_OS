@@ -198,11 +198,6 @@ extension AgentTaskResultWidgetController {
 
     func windowDidMiniaturize(_ notification: Notification) {
         AgentTaskFollowUpFocusRegistry.shared.resignFocus(ownerID: followUpCaptureOwnerID)
-        AgentTaskFollowUpFocusRegistry.shared.clearPrimary(ownerID: followUpCaptureOwnerID)
-    }
-
-    func windowDidDeminiaturize(_ notification: Notification) {
-        AgentTaskFollowUpFocusRegistry.shared.setPrimary(ownerID: followUpCaptureOwnerID)
     }
 
     func bringToFront() {

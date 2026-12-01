@@ -144,7 +144,7 @@ describe('IntroAndPrivacy Basil Cloud account flow', () => {
   it('keeps the reasoning step light: one short lede, short card details, and no explainer under the API key option', async () => {
     await renderStep()
 
-    expect(container.querySelector('.intro-step-lede')?.textContent).toBe('Pick how I should think during setup.')
+    expect(container.querySelector('.intro-step-lede')?.textContent).toBe('Pick on this Mac, your own API key, or Basil Cloud. It stays your choice after setup, and you can change it any time in Settings.')
     expect(container.querySelector('.choice-option--provider_key')?.textContent).toContain('Use your own account with an AI company.')
     expect(container.textContent).not.toContain('Select this if you already have your own API key')
     expect(container.querySelector('.choice-option-note')).toBeNull()

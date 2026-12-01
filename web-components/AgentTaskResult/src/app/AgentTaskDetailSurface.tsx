@@ -18,6 +18,7 @@ import InlineCapture from '../components/InlineCapture';
 import TextFollowUp from '../components/followUp/TextFollowUp';
 import ChecklistWindow from '../components/checklist/ChecklistWindow';
 import DecisionsDock from '../components/checklist/DecisionsDock';
+import BackgroundJobsTray from '../components/jobs/BackgroundJobsTray';
 import InlinePromptDock from '../components/interaction/InlinePromptDock';
 import { refreshApprovalPresentationFromBackend, setApprovalPresentationForChat, useApprovalPresentation } from './display/approvalPresentationPreference';
 import { deliverDecisionMessage } from './agents/sendNoteToRun';
@@ -42,6 +43,7 @@ import { AgentRunRail } from '../components/run/AgentRunRail';
 import type { RunNavigationRequest, RunNavigationTarget } from '../components/run/runNavigation';
 import { checkFilePreviewAvailability, reportValidationRunFocused } from '../services/bridge';
 import { usePresenceTransition } from '@shared/motion/usePresenceTransition';
+import CollapsibleRegion from '@shared/disclosure/CollapsibleRegion';
 import { useSearchFocus } from '@shared/search/searchFocusStore';
 import { chainKeyOf } from '../store/chainKey';
 import { getTurnTimelineStatus, requestTurnTimeline, useTurnTimelines } from '../store/turnTimelineStore';
@@ -237,6 +239,12 @@ export function AgentTaskDetailSurface({
         ? 'running'
         : awaitingNoteCheckpoint ? 'awaiting' : null;
   const runControlPresence = usePresenceTransition(runControlMode !== null);
+  // While a voice follow-up records, the listening card takes the place of the text boxes. They fold away rather than unmount, so a half-typed draft and each box's own fold state survive the recording.
+  const listeningForFollowUp = captureState?.isCapturing === true && captureState.type === 'followUp';
+  const capturePresence = usePresenceTransition(captureState?.isCapturing === true);
+  // The card keeps showing the last live state while it eases out, because the incoming state is already "not capturing" by then.
+  const retainedCaptureState = useRef<CaptureStateMessage | null>(null);
+  if (captureState?.isCapturing) retainedCaptureState.current = captureState;
   const retainedRunControlMode = useRef<'running' | 'paused' | 'awaiting'>(runControlMode ?? 'running');
   if (runControlMode) retainedRunControlMode.current = runControlMode;
   const runControlTurnId = displaySource.currentTurnTaskId || displaySource.agentTaskId;
@@ -621,6 +629,7 @@ export function AgentTaskDetailSurface({
             <CheckpointFlow agentTaskId={retainedInteractiveAgentId.current} checkpoint={retainedInlineCheckpoint.current} mode="inline" />
           </div>
         )}
+        <BackgroundJobsTray rootTaskId={checklistRootId} />
         {followUpPresence.shouldRender && (
           <div
             className="text-followup-presence-region"
@@ -631,16 +640,18 @@ export function AgentTaskDetailSurface({
             onTransitionEnd={followUpPresence.completeTransition}
             style={{ flexShrink: 0, padding: '0 var(--padding-l)', paddingBottom: 'var(--padding-s)' }}
           >
-            <TextFollowUp
-              agentTaskId={displaySource.agentTaskId}
-              rootTaskId={chainKey}
-              displaySource={!selectedAgent ? displaySource : undefined}
-              onCancel={onCancelTextFollowUp}
-              isProcessing={isProcessing}
-              exiting={followUpPresence.phase === 'exiting'}
-              alwaysVisible={!textFollowUpMode}
-              onStartVoiceFollowUp={onStartVoiceFollowUp}
-            />
+            <CollapsibleRegion expanded={!listeningForFollowUp}>
+              <TextFollowUp
+                agentTaskId={displaySource.agentTaskId}
+                rootTaskId={chainKey}
+                displaySource={!selectedAgent ? displaySource : undefined}
+                onCancel={onCancelTextFollowUp}
+                isProcessing={isProcessing}
+                exiting={followUpPresence.phase === 'exiting'}
+                alwaysVisible={!textFollowUpMode}
+                onStartVoiceFollowUp={onStartVoiceFollowUp}
+              />
+            </CollapsibleRegion>
           </div>
         )}
         {runControlPresence.shouldRender && (
@@ -653,17 +664,19 @@ export function AgentTaskDetailSurface({
             onTransitionEnd={runControlPresence.completeTransition}
             style={{ flexShrink: 0, padding: '0 var(--padding-l)', paddingBottom: 'var(--padding-s)' }}
           >
-            <RunControlComposer
-              key={runControlTurnId}
-              turnTaskId={runControlTurnId}
-              rootTaskId={chainKey}
-              mode={retainedRunControlMode.current}
-              awaitingCheckpoint={awaitingNoteCheckpoint}
-              deliveredNoteIds={deliveredNoteIds}
-              connectionLost={connectionLost}
-              onCancelRunning={onCancelRunning}
-              isCanceling={isCanceling}
-            />
+            <CollapsibleRegion expanded={!listeningForFollowUp}>
+              <RunControlComposer
+                key={runControlTurnId}
+                turnTaskId={runControlTurnId}
+                rootTaskId={chainKey}
+                mode={retainedRunControlMode.current}
+                awaitingCheckpoint={awaitingNoteCheckpoint}
+                deliveredNoteIds={deliveredNoteIds}
+                connectionLost={connectionLost}
+                onCancelRunning={onCancelRunning}
+                isCanceling={isCanceling}
+              />
+            </CollapsibleRegion>
           </div>
         )}
         {skippedCheckpoint && selectedAgent && (
@@ -680,11 +693,16 @@ export function AgentTaskDetailSurface({
             />
           </div>
         )}
-        {captureState?.isCapturing && (
+        {capturePresence.shouldRender && retainedCaptureState.current && (
           <div
-            className={`inline-capture-region${followUpPresence.shouldRender || runControlPresence.shouldRender || (skippedCheckpoint && selectedAgent) || (questionRecovery && selectedAgent) ? ' inline-capture-region--after-region' : ''}`}
+            className={`inline-capture-region text-followup-presence-region${followUpPresence.shouldRender || runControlPresence.shouldRender || (skippedCheckpoint && selectedAgent) || (questionRecovery && selectedAgent) ? ' inline-capture-region--after-region' : ''}`}
+            ref={capturePresence.regionRef}
+            data-presence-phase={capturePresence.phase}
+            aria-hidden={capturePresence.phase === 'exiting'}
+            inert={capturePresence.phase === 'exiting' ? '' : undefined}
+            onTransitionEnd={capturePresence.completeTransition}
           >
-            <InlineCapture captureState={captureState} />
+            <InlineCapture captureState={retainedCaptureState.current} />
           </div>
         )}
         <ChecklistWindow

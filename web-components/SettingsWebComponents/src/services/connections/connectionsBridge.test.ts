@@ -6,6 +6,9 @@ import {
   requestCancelGitHubDeviceFlow,
   requestCheckConnectionStatus,
   requestChooseWorkspaceFolder,
+  requestChooseConnectionIconFile,
+  requestClearConnectionIcon,
+  requestSetConnectionIcon,
   requestCreateProviderProfile,
   requestCreateWorkspaceGrant,
   requestDeleteConnection,
@@ -84,6 +87,21 @@ describe('connectionsBridge', () => {
   it('sends requestUpdateConnectionMetadata with the new fields', () => {
     const id = requestUpdateConnectionMetadata('conn-1', 'GitHub (work)', 'Work account')
     expect(postMessage).toHaveBeenCalledWith({ type: 'requestUpdateConnectionMetadata', requestId: id, connectionId: 'conn-1', friendlyName: 'GitHub (work)', description: 'Work account' })
+  })
+
+  it('sends requestSetConnectionIcon with the connection and the address', () => {
+    const id = requestSetConnectionIcon('conn-1', 'https://example.test/icon.png')
+    expect(postMessage).toHaveBeenCalledWith({ type: 'requestSetConnectionIcon', requestId: id, connectionId: 'conn-1', source: 'https://example.test/icon.png' })
+  })
+
+  it('sends requestChooseConnectionIconFile with only the connectionId, so no path or image bytes cross the bridge', () => {
+    const id = requestChooseConnectionIconFile('conn-1')
+    expect(postMessage).toHaveBeenCalledWith({ type: 'requestChooseConnectionIconFile', requestId: id, connectionId: 'conn-1' })
+  })
+
+  it('sends requestClearConnectionIcon with the connectionId', () => {
+    const id = requestClearConnectionIcon('conn-1')
+    expect(postMessage).toHaveBeenCalledWith({ type: 'requestClearConnectionIcon', requestId: id, connectionId: 'conn-1' })
   })
 
   it('sends requestCheckConnectionStatus with the connectionId', () => {

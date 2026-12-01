@@ -18,12 +18,16 @@ extension HotkeyService {
     ///    audio capture (see `AgentTaskResultWidgetController.followUpCaptureVM`).
     ///    A second hotkey press while a follow-up is recording finishes
     ///    that follow-up.
-    /// 3. **Result widget visible AND focused row supports follow-up
-    ///    AND row not currently processing** → start an inline follow-up
+    /// 3. **The window showing a follow-up-eligible row is the key window
+    ///    AND the row is not currently processing** → start an inline follow-up
     ///    capture against the focused row's `agentTaskId`. Routes through
     ///    the singleton's public `startFollowUpCapture(rootTaskId:)`
     ///    entry point — same machinery as a click on the React sidebar's
-    ///    follow-up affordance, never spawns a capture widget.
+    ///    follow-up affordance, never spawns a capture widget. A visible but
+    ///    unfocused window (the user is in a browser, another app, or another
+    ///    Basil window, or the widget is collapsed behind them) does NOT
+    ///    qualify: the hotkey then falls through to gate 4 so a new agent can
+    ///    be started without first closing the result window.
     /// 4. **Default** → spawn a fresh capture widget for a new agent task
     ///    via `StatusBarWindowCoordinator.showAgentTaskCaptureWidget()` (by
     ///    way of the existing `startAgentTaskCapture()` HTTP wake-word

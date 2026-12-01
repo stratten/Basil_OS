@@ -215,6 +215,26 @@ async def test_discussion_followup_returns_immediately_before_background_work_co
 
 
 @pytest.mark.asyncio
+async def test_discussion_followup_carries_the_request_fields_the_agent_handoff_needs():
+    service = _FakeDiscussionService()
+    payload = AgentTaskRequest(
+        agent_task="yes, do all of those",
+        root_task_id="root-123",
+        previous_task_id="prev-456",
+        reference_paths=["/tmp/report.md"],
+        display_prompt_markdown="Yes, do all of those",
+    )
+
+    await process_agent_task(payload=payload, service=service, knowledge_service=_FakeKnowledgeServiceForRouting())
+    await service.discussion_finished.wait()
+
+    handoff = service.discussion_calls[0]["escalation_kwargs"]
+    assert handoff["reference_paths"] == ["/tmp/report.md"]
+    assert handoff["display_prompt_markdown"] == "Yes, do all of those"
+    assert handoff["approval_policy_override"] is None
+
+
+@pytest.mark.asyncio
 async def test_discussion_followup_generates_agent_task_id_when_missing():
     """When the client doesn't supply agent_task_id, the route must generate
     one and use that same id both in the immediate response and in the

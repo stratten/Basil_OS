@@ -5,6 +5,7 @@ import {
   RichTextCopyIcon,
 } from '@agent-task/components/result/CopyButtons';
 import AnimatedBubble from '@shared/bubble/AnimatedBubble';
+import ConversationMessage from '@shared/conversation/ConversationMessage';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import type { ConversationMessageItem } from '../../contracts';
 import HomeMarkdown from '../../home/HomeMarkdown';
@@ -50,70 +51,73 @@ function ConversationMessageRowComponent({
   const attachments = conversationAttachments(message);
   const showAgentTaskCard = !isUser && shouldShowAgentTaskStatusCard(message);
 
+  const bubble = !showAgentTaskCard || isLoading || message.content.trim() ? (
+    isLoading ? (
+      <span className="chats-thinking-placeholder" role="status" aria-label="Thinking">
+        <AnimatedBubble
+          size={THINKING_BUBBLE_SIZE}
+          mode="processing"
+          baseColor="var(--processing-base)"
+          accentColor="var(--processing-accent)"
+          accentDeepen={0.55}
+        />
+        Thinking
+      </span>
+    ) : isCanceled && !message.content.trim() ? (
+      <span>Response canceled before content was generated.</span>
+    ) : (
+      <HomeMarkdown
+        content={isUser ? conversationDisplayMarkdown(message) : pacedContent}
+        variant={isUser ? 'user' : 'assistant'}
+      />
+    )
+  ) : undefined;
+
   return (
-    <article
-      className={`chats-message chats-message-${isUser ? 'user' : 'assistant'}${streamedInView ? ' is-stream-stable' : ''}`}
-      data-message-id={message.id}
-      aria-label={`${isUser ? 'You' : 'Basil'} at ${formatConversationTimestamp(message.timestamp)}`}
-    >
-      {!isUser ? <span className="chats-message-icon" aria-hidden="true">B</span> : null}
-      <div className="chats-message-column">
-        {thinking ? (
-          <div className="chats-thinking">
-            <button
-              type="button"
-              className="chats-thinking-toggle"
-              aria-expanded={thinkingExpanded}
-              onClick={() => setThinkingExpanded((prev) => !prev)}
-            >
-              <span className="chats-thinking-chevron" aria-hidden="true">
-                <ExecutionDisclosureChevron expanded={thinkingExpanded} color="var(--secondary, #33559b)" />
-              </span>
-              <span>{isStreaming ? 'Thinking...' : 'View thinking'}</span>
-            </button>
-            {thinkingExpanded ? <p>{thinking}</p> : null}
-          </div>
-        ) : null}
-        {showAgentTaskCard ? (
-          <AgentTaskStatusCard
-            message={message}
-            onPreviewArtifact={onPreviewArtifact}
-            onViewAllArtifacts={onViewAllArtifacts}
-          />
-        ) : null}
-        {!showAgentTaskCard || isLoading || message.content.trim() ? (
-          <div className="chats-message-bubble">
-            {isLoading ? (
-              <span className="chats-thinking-placeholder" role="status" aria-label="Thinking">
-                <AnimatedBubble
-                  size={THINKING_BUBBLE_SIZE}
-                  mode="processing"
-                  baseColor="var(--processing-base)"
-                  accentColor="var(--processing-accent)"
-                  accentDeepen={0.55}
-                />
-                Thinking
-              </span>
-            ) : isCanceled && !message.content.trim() ? (
-              <span>Response canceled before content was generated.</span>
-            ) : (
-              <HomeMarkdown
-                content={isUser ? conversationDisplayMarkdown(message) : pacedContent}
-                variant={isUser ? 'user' : 'assistant'}
-              />
-            )}
-          </div>
-        ) : null}
-        {attachments.length > 0 ? (
-          <div className="chats-attachments" aria-label="Attachments">
-            {attachments.map((file) => (
-              <span key={`${message.id}-${file.path}`} title={file.path}>
-                {file.filename}
-              </span>
-            ))}
-          </div>
-        ) : null}
-        <div className="chats-message-footer">
+    <ConversationMessage
+      role={isUser ? 'user' : 'assistant'}
+      label={`${isUser ? 'You' : 'Basil'} at ${formatConversationTimestamp(message.timestamp)}`}
+      messageId={message.id}
+      streamStable={streamedInView}
+      above={(
+        <>
+          {thinking ? (
+            <div className="chats-thinking">
+              <button
+                type="button"
+                className="chats-thinking-toggle"
+                aria-expanded={thinkingExpanded}
+                onClick={() => setThinkingExpanded((prev) => !prev)}
+              >
+                <span className="chats-thinking-chevron" aria-hidden="true">
+                  <ExecutionDisclosureChevron expanded={thinkingExpanded} color="var(--secondary, #33559b)" />
+                </span>
+                <span>{isStreaming ? 'Thinking...' : 'View thinking'}</span>
+              </button>
+              {thinkingExpanded ? <p>{thinking}</p> : null}
+            </div>
+          ) : null}
+          {showAgentTaskCard ? (
+            <AgentTaskStatusCard
+              message={message}
+              onPreviewArtifact={onPreviewArtifact}
+              onViewAllArtifacts={onViewAllArtifacts}
+            />
+          ) : null}
+        </>
+      )}
+      bubble={bubble}
+      below={attachments.length > 0 ? (
+        <div className="chats-attachments" aria-label="Attachments">
+          {attachments.map((file) => (
+            <span key={`${message.id}-${file.path}`} title={file.path}>
+              {file.filename}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      footer={(
+        <>
           <time dateTime={message.timestamp}>
             {formatConversationTimestamp(message.timestamp)}
             {!isUser && message.model_id ? ` · ${modelDisplayNames.get(message.model_id) ?? message.model_id}` : ''}
@@ -148,17 +152,9 @@ function ConversationMessageRowComponent({
               </span>
             </span>
           ) : null}
-        </div>
-      </div>
-      {isUser ? (
-        <span className="chats-message-icon chats-person-icon" aria-hidden="true">
-          <svg viewBox="0 0 20 20" focusable="false">
-            <circle cx="10" cy="7" r="3" />
-            <path d="M4.5 17c.5-3.3 2.4-5 5.5-5s5 1.7 5.5 5" />
-          </svg>
-        </span>
-      ) : null}
-    </article>
+        </>
+      )}
+    />
   );
 }
 

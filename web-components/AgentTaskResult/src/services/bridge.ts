@@ -9,6 +9,7 @@ import type {
   ValidationRunFocusRequest,
   ValidationRunFocusState,
   TokenConnectResult,
+  TaskAutoApproveConfirmationRequest,
   TaskAutoApproveResult,
 } from '../types';
 import {
@@ -46,6 +47,8 @@ declare global {
       onFilesPicked: (paths: string[]) => void;
       /** Native could not save the images pasted into a text box; the message is shown beside the box. */
       onPastedImagesFailed: (message: string) => void;
+      /** Native refused a follow-up recording the window asked for, because another task window holds the microphone; the message says why. */
+      onFollowUpCaptureRefused: (message: string) => void;
       /** Native mirrors the files dropped while a follow-up is being recorded; the full current list each time. */
       onFollowUpCaptureReferencesChanged: (paths: string[]) => void;
       requestFollowUpCapture: () => void;
@@ -93,6 +96,7 @@ declare global {
       onFilePreviewAvailability: (payload: FilePreviewAvailabilityPayload) => void;
       onTokenConnectResult: (result: TokenConnectResult) => void;
       onTaskAutoApproveResult: (result: TaskAutoApproveResult) => void;
+      onTaskAutoApproveConfirmationRequested: (request: TaskAutoApproveConfirmationRequest) => void;
     };
   }
 }
@@ -114,6 +118,7 @@ let dateStyleCallback: ((style: string) => void) | null = null;
 let detachedRootsCallback: ((rootTaskIds: string[]) => void) | null = null;
 let filesPickedCallback: ((paths: string[]) => void) | null = null;
 let pastedImagesFailedCallback: ((message: string) => void) | null = null;
+let followUpCaptureRefusedCallback: ((message: string) => void) | null = null;
 let requestFollowUpCallback: (() => void) | null = null;
 let expandChromeForTaskCompletionCallback: (() => void) | null = null;
 let registerNewAgentCallback: ((data: RegisterNewAgentMessage) => void) | null = null;
@@ -137,6 +142,7 @@ let filePreviewUpdatedCallback: ((payload: FilePreviewPayload) => void) | null =
 let tokenConnectResultCallback: ((result: TokenConnectResult) => void) | null = null;
 // Several composers can be listening at once (the one on screen and the one a run replaces it with), so these are a set rather than one callback.
 const taskAutoApproveResultListeners = new Set<(result: TaskAutoApproveResult) => void>();
+const taskAutoApproveConfirmationListeners = new Set<(request: TaskAutoApproveConfirmationRequest) => void>();
 
 export const agentTaskArtifactPreviewTransport: ArtifactPreviewTransport = createFilePreviewRequestManager(
   (message) => postToSwift(message),
@@ -215,6 +221,7 @@ function captureStateNonMeterFieldsChanged(state: CaptureStateMessage): boolean 
     || lastNonMeterCaptureState.isCapturing !== state.isCapturing
     || lastNonMeterCaptureState.wordsDetected !== state.wordsDetected
     || lastNonMeterCaptureState.silenceProgress !== state.silenceProgress
+    || Boolean(lastNonMeterCaptureState.submitted) !== Boolean(state.submitted)
   );
 }
 
@@ -252,6 +259,14 @@ export function registerPastedImagesFailedHandler(cb: (message: string) => void)
   pastedImagesFailedCallback = cb;
   return () => {
     if (pastedImagesFailedCallback === cb) pastedImagesFailedCallback = null;
+  };
+}
+
+/** The window as a whole owns this slot (one notice per window), so it is registered once and released on unmount. */
+export function registerFollowUpCaptureRefusedHandler(cb: (message: string) => void): () => void {
+  followUpCaptureRefusedCallback = cb;
+  return () => {
+    if (followUpCaptureRefusedCallback === cb) followUpCaptureRefusedCallback = null;
   };
 }
 
@@ -356,6 +371,7 @@ window.basilAgentTask = {
       isCapturing: state.isCapturing,
       wordsDetected: state.wordsDetected,
       silenceProgress: state.silenceProgress,
+      submitted: state.submitted,
     };
     captureCallback?.(state);
   },
@@ -370,6 +386,7 @@ window.basilAgentTask = {
   },
   onFilesPicked: (paths: string[]) => filesPickedCallback?.(paths),
   onPastedImagesFailed: (message: string) => pastedImagesFailedCallback?.(message),
+  onFollowUpCaptureRefused: (message: string) => followUpCaptureRefusedCallback?.(message),
   onFollowUpCaptureReferencesChanged: (paths: string[]) => publishFollowUpCaptureReferences(paths),
   requestFollowUpCapture: () => requestFollowUpCallback?.(),
   onExpandChromeForTaskCompletion: () => {
@@ -457,6 +474,9 @@ window.basilAgentTask = {
   },
   onTaskAutoApproveResult: (result: TaskAutoApproveResult) => {
     for (const listener of Array.from(taskAutoApproveResultListeners)) listener(result);
+  },
+  onTaskAutoApproveConfirmationRequested: (request: TaskAutoApproveConfirmationRequest) => {
+    for (const listener of Array.from(taskAutoApproveConfirmationListeners)) listener(request);
   },
 };
 
@@ -705,7 +725,7 @@ export function savePastedImages(dataUrls: string[]) {
 /** The source label Swift records with a problem report started from a failed run card. */
 const RUN_CARD_PROBLEM_SOURCE = 'agent_task_run_card';
 
-/** Gathers the diagnostic report and opens a prefilled issue, the same action as Report a Problem in the menu bar. `detail` is the short failure text the person is looking at. */
+/** Gathers the diagnostic report and opens a prefilled email to Basil support, the same action as Report a Problem in the menu bar. `detail` is the short failure text the person is looking at. */
 export function reportProblem(detail?: string) {
   postToSwift({ type: 'reportProblem', source: RUN_CARD_PROBLEM_SOURCE, detail });
 }
@@ -771,9 +791,21 @@ export function requestTokenConnectCancel(requestId: string) {
   postToSwift({ type: 'requestTokenConnectCancel', requestId });
 }
 
-/** Asks native to turn a task's auto-approve switch on or off. Turning it on is a privileged change, so native asks the user to confirm in its own dialog before the backend accepts it; the answer comes back through `onTaskAutoApproveResult`. */
+/** Asks native to turn a task's auto-approve switch on or off. Turning it on is a privileged change, so native has the backend's question put to the user, through `onTaskAutoApproveConfirmationRequested` and `answerTaskAutoApproveConfirmation`, before the backend accepts it; the outcome comes back through `onTaskAutoApproveResult`. */
 export function requestTaskAutoApprove(payload: { requestId: string; rootTaskId: string; enabled: boolean }) {
   postToSwift({ type: 'setTaskAutoApprove', ...payload });
+}
+
+/** Gives native the user's yes or no to the question it raised for a `requestTaskAutoApprove` request. Native ignores an answer to a request that has no question waiting. */
+export function answerTaskAutoApproveConfirmation(payload: { requestId: string; allow: boolean }) {
+  postToSwift({ type: 'confirmTaskAutoApprove', ...payload });
+}
+
+export function registerTaskAutoApproveConfirmationHandler(cb: (request: TaskAutoApproveConfirmationRequest) => void): () => void {
+  taskAutoApproveConfirmationListeners.add(cb);
+  return () => {
+    taskAutoApproveConfirmationListeners.delete(cb);
+  };
 }
 
 export function registerTaskAutoApproveResultHandler(cb: (result: TaskAutoApproveResult) => void): () => void {

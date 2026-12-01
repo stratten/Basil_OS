@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useGlidingProgress } from './useGlidingProgress';
 
 interface Props {
@@ -25,7 +26,8 @@ export default function CaptureProgressRing({
   const drawnProgress = useGlidingProgress(progress, ratePerSecond ?? null);
   const clamped = Math.min(1, Math.max(0, drawnProgress));
   const dashOffset = circumference * (1 - clamped);
-  const gradientId = 'capture-progress-ring-gradient';
+  // Two rings can be on screen at once (the header bubble and the recording bar), so each needs its own gradient id; useId's colons are not valid inside url(#...).
+  const gradientId = `capture-progress-ring-${useId().replace(/:/g, '')}`;
   const stroke = gradientFrom && gradientTo ? `url(#${gradientId})` : color;
   return (
     <svg

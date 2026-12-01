@@ -33,13 +33,25 @@ from api.services.agent_follow_ups.follow_up_events import notify_follow_ups_cha
 
 logger = logging.getLogger(__name__)
 
+FAST_LANE_ESCALATION_TOKEN = "ESCALATE_TO_AGENT"
+
+FAST_LANE_ESCALATION_RULE = (
+    "You cannot call tools in this reply, but the full Basil agent can, and it has every tool, including running commands. "
+    "Hand off instead of declining: if the latest message asks you to do, run, check, retry, continue, or finish anything, "
+    "asks why work was not done, or can only be answered with information that is not in the conversation "
+    "(current state, a command's output, a file's contents), reply with exactly "
+    f"{FAST_LANE_ESCALATION_TOKEN} and nothing else, and Basil will run the full agent on that message. "
+    "Never tell the user that you cannot run commands, that a turn needs a run with commands, or that they must resend the request. "
+    "Otherwise answer from the conversation without guessing."
+)
+
 FAST_LANE_SYSTEM = (
     "You are continuing an ongoing conversation with this user. The conversation "
     "history you're given is the actual exchange so far -- \"You:\" lines are "
     "things you already said, not a report about someone else's work. Answer the "
-    "user's latest follow-up using that history. Do not call tools or invent new "
-    "actions; if the answer isn't already available from the conversation, say so "
-    "plainly rather than guessing. If a WORK_LEDGER section is present, it holds "
+    "user's latest follow-up using that history. "
+    + FAST_LANE_ESCALATION_RULE
+    + " If a WORK_LEDGER section is present, it holds "
     "durable, structured records (scope, discovered entities, operation receipts) "
     "from this task chain's actual tool execution -- prefer it over your own "
     "conversational recollection whenever the user asks about what was found, "
@@ -47,7 +59,58 @@ FAST_LANE_SYSTEM = (
     "than a prior turn's self-reported summary."
 )
 
-FAST_LANE_THREAD_SYSTEM = "You are continuing an ongoing conversation with this user. The earlier messages are the real exchange so far: assistant messages are things you already said or did, and bracketed lines such as [Called tool with ...] and [tool returned: ...] record tools you actually ran and what they returned. Answer the user's latest message using that history. Do not call tools or invent new actions; if the answer isn't already available from the conversation, say so plainly rather than guessing. If a WORK_LEDGER section is present, it holds durable, structured records from this task chain's actual tool execution -- prefer it over your own recollection whenever the user asks about what was found, decided, or verified."
+FAST_LANE_THREAD_SYSTEM = (
+    "You are continuing an ongoing conversation with this user. The earlier messages are the real exchange so far: "
+    "assistant messages are things you already said or did, and bracketed lines such as [Called tool with ...] and "
+    "[tool returned: ...] record tools you actually ran and what they returned. Answer the user's latest message using that history. "
+    + FAST_LANE_ESCALATION_RULE
+    + " If a WORK_LEDGER section is present, it holds durable, structured records from this task chain's actual tool execution -- "
+    "prefer it over your own recollection whenever the user asks about what was found, decided, or verified."
+)
+
+
+class _FastLaneEscalationHold:
+    """Holds a conversation-mode reply back from the screen while it could still turn out to be the handoff marker.
+
+    Streamed chunks are cumulative, so once the text diverges from the marker the latest chunk is enough to catch the screen up.
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self._held: List[tuple] = []
+        self._released = False
+        self._escalating = False
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def send_agent_progress_update(self, **kwargs: Any) -> None:
+        if self._escalating:
+            return
+        await self._inner.send_agent_progress_update(**kwargs)
+
+    async def send_agent_result_streaming_chunk(self, *, token: str, partial_result: str, **kwargs: Any) -> None:
+        if not self._released:
+            seen = (partial_result or "").strip()
+            if FAST_LANE_ESCALATION_TOKEN.startswith(seen) or seen.startswith(FAST_LANE_ESCALATION_TOKEN):
+                self._escalating = seen.startswith(FAST_LANE_ESCALATION_TOKEN)
+                self._held.append(("send_agent_result_streaming_chunk", {"token": token, "partial_result": partial_result, **kwargs}))
+                return
+            await self.release()
+        await self._inner.send_agent_result_streaming_chunk(token=token, partial_result=partial_result, **kwargs)
+
+    async def send_agent_result_streaming_complete(self, **kwargs: Any) -> None:
+        if self._escalating or not self._released:
+            self._held.append(("send_agent_result_streaming_complete", kwargs))
+            return
+        await self._inner.send_agent_result_streaming_complete(**kwargs)
+
+    async def release(self) -> None:
+        """Send everything held, in order, and stop holding."""
+        self._released = True
+        held, self._held = self._held, []
+        for method_name, kwargs in held:
+            await getattr(self._inner, method_name)(**kwargs)
 
 
 class AgentTaskSubmissionService:
@@ -353,12 +416,20 @@ class AgentTaskSubmissionService:
         agent_task_id: str = None,
         previous_task_id: str = None,
         model_id: str = None,
+        escalation_kwargs: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Answer a follow-up directly from conversation context/artifacts, with
         no tool use -- the fast lane. Streams the answer into the result bubble
         via stream_synthesized_final_answer, the same mechanism the main
         pipeline's finalizer synthesis uses, so this reads as a live streamed
         chat reply rather than a spinner-then-blob response.
+
+        The fast lane is a latency convenience, never a limit: when the model
+        decides the message needs more than the history can give, it replies
+        with FAST_LANE_ESCALATION_TOKEN and this same turn runs through the full
+        agent pipeline instead. ``escalation_kwargs`` carries the request
+        fields the fast lane does not use (reference paths, display prompt,
+        approval override) through to that pipeline.
         """
         cmd_id = agent_task_id or f"disc_{root_task_id[:8]}_{int(time.time())}"
         chain_context = await self._build_chain_context(root_task_id, previous_task_id=previous_task_id)
@@ -450,17 +521,38 @@ class AgentTaskSubmissionService:
                         ),
                     },
                 ]
+            escalation_hold = _FastLaneEscalationHold(notifier)
             try:
                 synthesis = await stream_synthesized_final_answer(
                     llm_model=model,
                     messages=messages,
-                    stream_notifier=notifier,
+                    stream_notifier=escalation_hold,
                     stream_source="fast_lane",
                     operation="discussion",
                 )
                 response_text = synthesis.text
             except Exception as exc:
                 logger.error("Fast-lane response generation failed: %s", exc, exc_info=True)
+
+            if response_text.strip().startswith(FAST_LANE_ESCALATION_TOKEN):
+                logger.info(
+                    "Fast lane handed task %s to the full agent: the reply could not be given from the conversation alone",
+                    cmd_id,
+                )
+                try:
+                    return await self.process_agent_task_direct(
+                        agent_task=agent_task,
+                        agent_task_id=cmd_id,
+                        root_task_id=resolved_root_task_id,
+                        previous_task_id=resolved_previous_task_id,
+                        model_id=model_id,
+                        **(escalation_kwargs or {}),
+                    )
+                except Exception as exc:
+                    logger.error("Fast-lane handoff to the full agent failed: %s", exc, exc_info=True)
+                    response_text = ""
+            else:
+                await escalation_hold.release()
 
         generation_succeeded = bool(response_text)
         if not response_text:
@@ -575,7 +667,15 @@ class AgentTaskSubmissionService:
         root_task_id: str,
         agent_task_ids: List[str],
     ) -> None:
-        """Retire approvals and durable follow-ups that a canceled chain can never resume."""
+        """Retire approvals and durable follow-ups that a canceled chain can never resume, and stop the background jobs it started."""
+        try:
+            from api.services.agent_processing.tools.direct_application_interactions.shell.background_job_manager import (
+                get_background_job_manager,
+            )
+
+            await get_background_job_manager().stop_chain(root_task_id)
+        except Exception:
+            logger.exception("Failed to stop background jobs for canceled chain %s", root_task_id)
         approval_repository = getattr(self.db_service, "execution_approval_repository", None)
         if approval_repository is not None:
             from api.services.agent_processing.tools.safety.execution_approval_retirement import (

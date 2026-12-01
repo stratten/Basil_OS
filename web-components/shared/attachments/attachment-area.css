@@ -88,6 +88,32 @@
   color: color-mix(in srgb, var(--secondary) 70%, transparent);
 }
 
+/* A connection's own icon, on the same light tile the icon chips use. */
+.attachment-list__row-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  padding: 1px;
+  border-radius: var(--corner-radius-small, 4px);
+  background: var(--icon-tile-background);
+  overflow: hidden;
+}
+
+.attachment-list__row-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.attachment-list--area .attachment-list__row-icon-tile {
+  width: 16px;
+  height: 16px;
+}
+
 .attachment-list__row-name {
   flex: 1;
   min-width: 0;

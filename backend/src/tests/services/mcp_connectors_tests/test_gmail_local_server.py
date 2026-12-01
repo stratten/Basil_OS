@@ -355,6 +355,8 @@ async def test_create_draft_reply_joins_thread_without_quoting_the_original(gmai
     result = await call("create_draft", {"replyToMessageId": "m1", "body": "Yes, noon works."})
     assert result["ok"] is True, result
     assert result["result"]["structured"]["id"] == "d1"
+    assert result["result"]["structured"]["messageId"] == "m9"
+    assert "trash_message" in result["result"]["text"] and "m9" in result["result"]["text"]
     payload = json.loads(gmail.sent("POST", "/drafts")[0].content)
     assert payload["message"]["threadId"] == "t1"
     parsed = email.message_from_bytes(base64.urlsafe_b64decode(payload["message"]["raw"]))

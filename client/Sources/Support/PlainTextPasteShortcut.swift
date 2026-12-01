@@ -52,7 +52,7 @@ final class PlainTextPasteShortcutMonitor {
         return nil
     }
 
-    /// Sends the pasteboard's plain-text string to the shared rich-editor
+    /// Sends the pasteboard's plain-text string to the shared plain-paste
     /// bridge installed by ``PlainTextPasteWebSupport``. The bridge decides
     /// whether the currently focused element qualifies (see
     /// ``PlainTextPasteWebSupport/scriptSource``), so this call is safe to
@@ -106,15 +106,18 @@ final class PlainTextPasteShortcutMonitor {
 /// unreliability (silently-rejected clipboard-read permission and a
 /// keydown/keyup timing race in WKWebView).
 ///
-/// The insertion primitive only acts on elements matching
+/// The insertion primitive acts on two kinds of focused element. One is
 /// `.rich-text-composer-editor`, the class every editor rendered by the
 /// shared `RichTextComposer` React component carries
-/// (`web-components/shared/text/RichTextComposer.tsx`). Plain
-/// `<input>`/`<textarea>` fields, and any contenteditable surface that does
-/// not use `RichTextComposer`, are left to WebKit's normal paste behavior --
-/// those legacy contenteditable surfaces are being migrated onto
-/// `RichTextComposer` over time and will pick up this behavior automatically
-/// once they do, without further native changes.
+/// (`web-components/shared/text/RichTextComposer.tsx`). The other is an
+/// enabled, writable plain `<textarea>` or text-like `<input>`, which WebKit
+/// does nothing for on this shortcut because it has no Paste and Match Style
+/// binding of its own, so Command-Shift-V used to do nothing there and the
+/// reader had to fall back to Command-V. Any other contenteditable surface
+/// that does not use `RichTextComposer` is left to WebKit's normal paste
+/// behavior; those legacy surfaces are being migrated onto `RichTextComposer`
+/// over time and will pick up this behavior automatically once they do,
+/// without further native changes.
 enum PlainTextPasteWebSupport {
     static func install(in contentController: WKUserContentController) {
         contentController.addUserScript(
@@ -138,6 +141,32 @@ enum PlainTextPasteWebSupport {
                 return target;
             }
 
+            var PLAIN_INPUT_TYPES = ['text', 'search', 'url', 'tel', 'email', 'password'];
+
+            function activePlainField() {
+                var active = document.activeElement;
+                if (!(active instanceof HTMLElement)) return null;
+                var isTextarea = active instanceof HTMLTextAreaElement;
+                var isTextInput = active instanceof HTMLInputElement && PLAIN_INPUT_TYPES.indexOf(active.type) !== -1;
+                if (!isTextarea && !isTextInput) return null;
+                if (active.disabled || active.readOnly) return null;
+                return active;
+            }
+
+            function insertIntoField(field, text) {
+                if (document.execCommand && document.execCommand('insertText', false, text)) return true;
+                try {
+                    var start = field.selectionStart;
+                    var end = field.selectionEnd;
+                    if (typeof start !== 'number' || typeof end !== 'number') return false;
+                    field.setRangeText(text, start, end, 'end');
+                    dispatchInput(field, text);
+                    return true;
+                } catch (_) {
+                    return false;
+                }
+            }
+
             function dispatchInput(target, text) {
                 try {
                     target.dispatchEvent(new InputEvent('input', {
@@ -154,6 +183,8 @@ enum PlainTextPasteWebSupport {
             window.__basilPlainTextPaste = {
                 insert: function(text) {
                     if (typeof text !== 'string' || text.length === 0) return false;
+                    var field = activePlainField();
+                    if (field) return insertIntoField(field, text);
                     var target = activeRichTextComposerEditor();
                     if (!target) return false;
 
@@ -188,7 +219,7 @@ enum PlainTextPasteWebSupport {
                     && !event.altKey
                     && !event.ctrlKey
                     && event.key.toLowerCase() === 'v'
-                    && activeRichTextComposerEditor()
+                    && (activeRichTextComposerEditor() || activePlainField())
                 ) {
                     event.preventDefault();
                 }

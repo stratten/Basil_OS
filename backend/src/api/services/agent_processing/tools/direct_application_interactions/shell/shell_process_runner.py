@@ -209,8 +209,11 @@ async def run_shell_process(
     timeout_seconds: float,
     input_requester: Optional[InputRequester] = None,
     on_started: Optional[Callable[[int], None]] = None,
+    on_output: Optional[Callable[[str], None]] = None,
 ) -> ShellRunOutcome:
     """Run ``argv`` to completion, timeout, input stop, or cancellation.
+
+    ``on_output`` receives each piece of output as text while the command runs, from any of its streams. It is only a preview hook: a failure inside it is ignored and never affects the command.
 
     Raises FileNotFoundError when the executable cannot be resolved, and re-raises CancelledError after killing the process group.
     """
@@ -259,6 +262,14 @@ async def run_shell_process(
     detector = PromptDetector()
     terminal_open = True
 
+    def _preview(chunk: bytes) -> None:
+        if on_output is None:
+            return
+        try:
+            on_output(chunk.decode("utf-8", errors="replace"))
+        except Exception:
+            logger.debug("Live output preview failed", exc_info=True)
+
     def _drain_terminal() -> None:
         nonlocal terminal_open
         while terminal_open:
@@ -276,6 +287,7 @@ async def run_shell_process(
             if room > 0:
                 terminal_buffer.extend(chunk[:room])
             detector.feed(chunk.decode("utf-8", errors="replace"))
+            _preview(chunk)
 
     async def _pump(stream: Any, buffer: bytearray) -> None:
         if stream is None:
@@ -286,6 +298,7 @@ async def run_shell_process(
                 return
             buffer.extend(chunk)
             detector.feed(chunk.decode("utf-8", errors="replace"))
+            _preview(chunk)
 
     pump_tasks = [
         asyncio.ensure_future(_pump(process.stdout, stdout_buffer)),

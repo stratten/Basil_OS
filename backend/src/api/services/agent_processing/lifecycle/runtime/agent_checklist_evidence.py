@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 EVIDENCE_MAX_ITEMS = 30
 EVIDENCE_TITLE_CHARS = 100
-EVIDENCE_MAX_CHARS = 7000
+EVIDENCE_MAX_CHARS = 8000  # Raised from 7000 when the sign-off rules grew by about 1,100 characters, so the same number of item lines still fits.
 
 _EVIDENCE_NOTE = "what Basil tracks for the user and you sign off on. Do not change the outcome, request a retry, or write continuation_instructions because of it."
 
@@ -31,6 +31,8 @@ def _item_line(item: Dict[str, Any]) -> str:
         line += " (required)"
     if item.get("waiting_on") and item["status"] in ("waiting_user", "waiting_external"):
         line += f", waiting on: {_title(item['waiting_on'])}"
+    if item["status"] == "waiting_external" and item.get("recheck_at"):
+        line += f", follow-up due: {_title(item['recheck_at'])}"
     if item["status"] == "done" and item.get("done_basis") == "inferred":
         line += " (inferred done)"
     if item.get("last_actor") == "user":

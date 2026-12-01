@@ -1,3 +1,5 @@
+import { scaleWindowExtent } from '@shared/theme/textScaleExtent';
+
 // The collapsed agent-task widget is a single fixed size. Measuring the header
 // content (title/subject width) previously let the collapsed width drift between
 // tasks, which read as the strip "shifting" whenever a new status arrived. A
@@ -26,9 +28,17 @@ export interface CollapsedHeaderSize {
 }
 
 // The `header` argument is retained so the sizing hook's call site is unchanged,
-// but the collapsed size is fixed and no longer derived from the DOM.
+// but the collapsed size is fixed and no longer derived from the DOM content.
+// It is fixed per text size: above 100% both extents grow by the text scale
+// (see shared/theme/textScaleExtent.ts), so the three stacked lines keep the
+// same proportions they have at 100% instead of the status line being pushed
+// past a window that stayed 100%-sized. The 90% step keeps the base size.
 export function measureCollapsedHeaderSize(
   _header?: HTMLElement | null,
+  textScale?: number,
 ): CollapsedHeaderSize {
-  return { width: AGENT_TASK_COMPACT_WIDTH, height: AGENT_TASK_COMPACT_HEIGHT };
+  return {
+    width: scaleWindowExtent(AGENT_TASK_COMPACT_WIDTH, textScale),
+    height: scaleWindowExtent(AGENT_TASK_COMPACT_HEIGHT, textScale),
+  };
 }

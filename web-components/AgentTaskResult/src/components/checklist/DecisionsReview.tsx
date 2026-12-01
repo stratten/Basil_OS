@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import { BackCircleIcon } from '@shared/windowChrome/CircleControlIcons';
 import { DecisionActions, DecisionButton } from '../interaction/DecisionButton';
+import { isRowRestoreClick } from '../interaction/dockRowClick';
 import { answerLine, type DecisionItem } from './decisionPresentation';
 
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
   onArrived: () => void;
 }
 
-/** What one-at-a-time view shows once every open decision has a staged answer, in place of the last card: each decision as a collapsed row with its answer, so the reader can see what would go to Basil, open a row for the question and the full answer, or go back to a card to change it. The Submit bar below sends them all. */
+/** What one-at-a-time view shows once every open decision has a staged answer, in place of the last card: each decision as a plain row with its name and its answer, so the reader can see what would go to Basil. A click anywhere on a row, or its Change button, goes back to that decision's card to change it; the end of a text selection does not. The Submit bar below sends them all. */
 export default function DecisionsReview({ items, onChange, onSubmit, focusOnArrival, onArrived }: Props) {
   const rootRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -41,31 +41,25 @@ export default function DecisionsReview({ items, onChange, onSubmit, focusOnArri
       {onSubmit && <p className="decisions-review__hint">Press Command-Return to send {items.length === 1 ? 'it' : 'them'}.</p>}
       <ul className="decisions-review__list">
         {items.map(item => (
-          <li key={item.id} className="decisions-review__row">
-            <DisclosureSection
-              className="decisions-review__disclosure"
-              summaryClassName="decisions-review__summary"
-              bodyClassName="decisions-review__detail"
-              summaryWrapped={false}
-              summary={
-                <>
-                  <span className="decisions-review__title">{item.title}</span>
-                  <span className="decisions-review__answer">{answerLine(item.decision?.answer ?? { selected: [], text: '' })}</span>
-                </>
-              }
-            >
-              <p className="decisions-review__prompt">{item.proposal.prompt}</p>
-              <p className="decisions-review__full-answer">Your answer: {answerLine(item.decision?.answer ?? { selected: [], text: '' })}</p>
-              <DecisionActions>
-                <DecisionButton
-                  tone="neutral"
-                  icon={<BackCircleIcon />}
-                  label={`Change the answer to ${item.title}`}
-                  title="go back to this decision to change its staged answer"
-                  onClick={() => onChange(item.id)}
-                />
-              </DecisionActions>
-            </DisclosureSection>
+          <li
+            key={item.id}
+            className="decisions-review__row"
+            title={item.proposal.prompt}
+            onClick={event => { if (isRowRestoreClick(event)) onChange(item.id); }}
+          >
+            <div className="decisions-review__text">
+              <span className="decisions-review__title">{item.title}</span>
+              <span className="decisions-review__answer">{answerLine(item.decision?.answer ?? { selected: [], text: '' })}</span>
+            </div>
+            <DecisionActions>
+              <DecisionButton
+                tone="neutral"
+                icon={<BackCircleIcon />}
+                label={`Change the answer to ${item.title}`}
+                title="go back to this decision to change its staged answer"
+                onClick={() => onChange(item.id)}
+              />
+            </DecisionActions>
           </li>
         ))}
       </ul>

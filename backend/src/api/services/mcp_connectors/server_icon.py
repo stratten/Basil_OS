@@ -184,10 +184,10 @@ async def _fetch_https_icon(src: str, client: httpx.AsyncClient) -> Optional[str
     return _to_data_url(bytes(received))
 
 
-async def resolve_icon_source(src: str, *, client: Optional[httpx.AsyncClient] = None) -> Optional[str]:
-    """One advertised ``src`` as a checked data URL, or ``None``. Never raises."""
+async def resolve_icon_source(src: str, *, client: Optional[httpx.AsyncClient] = None, refresh: bool = False) -> Optional[str]:
+    """One advertised ``src`` as a checked data URL, or ``None``. Never raises. ``refresh`` ignores a remembered result, for an address the person just chose, so a retry is not refused for ten minutes after an earlier failure."""
     now = time.monotonic()
-    cached = _cache.get(src)
+    cached = None if refresh else _cache.get(src)
     if cached and cached[0] > now:
         return cached[1]
     result: Optional[str] = None

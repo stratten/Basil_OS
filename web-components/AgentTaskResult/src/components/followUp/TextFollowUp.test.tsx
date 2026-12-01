@@ -49,6 +49,8 @@ const mocks = vi.hoisted(() => ({
   openChecklistWindow: vi.fn(),
   getTaskAutoApprove: vi.fn().mockResolvedValue({ enabled: false }),
   requestTaskAutoApprove: vi.fn(),
+  answerTaskAutoApproveConfirmation: vi.fn(),
+  confirmationListeners: new Set<(request: { requestId: string; title: string; message: string }) => void>(),
 }));
 
 vi.mock('../../store/checklistViewStore', () => ({
@@ -84,6 +86,13 @@ vi.mock('../../services/bridge', () => ({
   pickFiles: mocks.pickFiles,
   requestResize: mocks.requestResize,
   requestTaskAutoApprove: mocks.requestTaskAutoApprove,
+  answerTaskAutoApproveConfirmation: mocks.answerTaskAutoApproveConfirmation,
+  registerTaskAutoApproveConfirmationHandler: (listener: (request: { requestId: string; title: string; message: string }) => void) => {
+    mocks.confirmationListeners.add(listener);
+    return () => {
+      mocks.confirmationListeners.delete(listener);
+    };
+  },
   registerTaskAutoApproveResultHandler: () => () => {},
 }));
 
@@ -871,5 +880,28 @@ describe('TextFollowUp auto-approve switch', () => {
     expect(autoApproveSwitch()?.getAttribute('aria-checked')).toBe('false');
     expect(autoApproveSwitch()?.disabled).toBe(true);
     expect(autoApproveSwitch()?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it("draws native's question beside the switch, and sends the answer for that request", async () => {
+    await mountFollowUp({ agentTaskId: 'turn-3', rootTaskId: 'root-1' });
+    await act(async () => {
+      autoApproveSwitch()?.click();
+    });
+    const { requestId } = mocks.requestTaskAutoApprove.mock.calls[0][0];
+
+    await act(async () => {
+      for (const listener of Array.from(mocks.confirmationListeners)) {
+        listener({ requestId, title: 'Approve every command for this task?', message: 'Basil will run every command.' });
+      }
+    });
+
+    const dialog = document.body.querySelector('[role="alertdialog"]');
+    expect(dialog?.textContent).toContain('Approve every command for this task?');
+    expect(container.contains(dialog)).toBe(false);
+    await act(async () => {
+      Array.from(dialog!.querySelectorAll('button')).find((button) => button.textContent === 'Turn on auto-approve')!.click();
+    });
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId, allow: true });
+    expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
   });
 });

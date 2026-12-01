@@ -298,6 +298,17 @@
   margin-left: auto;
 }
 
+/* The end-of-speech countdown and the hand-off ring sit just outside the bubble; the ring component positions its own SVG inside this box. */
+.header-bubble-ring {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* A CSS declaration beats the ring's SVG stroke attribute, so the hand-off ring follows the themed processing color; the attribute value is only the fallback. */
+.header-bubble-ring--handoff circle {
+  stroke: var(--processing-base);
+}
+
 .agent-task-stop-action {
   position: absolute;
   left: 0;
@@ -483,6 +494,18 @@
   color: var(--secondary);
   font-size: calc(14px * var(--text-scale, 1));
   padding: var(--padding-xs);
+  border-radius: var(--corner-radius-small);
+}
+
+/* A header toggle that is on, such as the Scheduled or Archived list, reads as pressed in: a tinted fill, a hairline outline on all four sides in the accent color, and the accent color on the glyph. Pressing it again goes back to the task list, so the heading text alone is not a strong enough sign of where the reader is. */
+.sidebar-toggle-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--primary) 16%, var(--background-primary));
+  box-shadow: inset 0 0 0 var(--border-thin) var(--primary);
+  color: var(--primary);
+}
+
+.sidebar-toggle-btn[aria-pressed='true']:hover {
+  background: color-mix(in srgb, var(--primary) 24%, var(--background-primary));
 }
 
 .sidebar-toggle-symbol {

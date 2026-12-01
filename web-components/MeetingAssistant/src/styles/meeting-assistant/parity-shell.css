@@ -463,6 +463,8 @@
 }
 
 .meeting-history-analysis-progress-icon {
+  flex: 0 0 auto;
+  transform-origin: 50% 50%;
   animation: meeting-history-analysis-spin 0.8s linear infinite;
 }
 

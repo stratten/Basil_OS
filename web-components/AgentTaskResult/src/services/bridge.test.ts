@@ -17,6 +17,8 @@ import {
   registerCaptureHandler,
   registerExpandChromeForTaskCompletionHandler,
   registerFilesPickedHandler,
+  answerTaskAutoApproveConfirmation,
+  registerTaskAutoApproveConfirmationHandler,
   registerTaskAutoApproveResultHandler,
   requestTaskAutoApprove,
   registerShowScheduledAgentTaskHandler,
@@ -65,6 +67,35 @@ describe('capture state bridge', () => {
       audioLevel: 0.8,
       wordsDetected: 'Schedule a meeting',
     });
+  });
+
+  it('forwards each end-of-speech countdown value and the submitted hand-off, but not a repeated one', () => {
+    __resetCaptureStateBridgeForTests();
+    const captureHandler = vi.fn();
+    registerCaptureHandler(captureHandler);
+    const recording = {
+      type: 'followUp' as const,
+      isCapturing: true,
+      wordsDetected: 'Schedule a meeting',
+      audioLevel: 0.3,
+      silenceProgress: 0,
+    };
+
+    window.basilAgentTask?.onCaptureStateChanged(recording);
+    window.basilAgentTask?.onCaptureStateChanged({ ...recording, silenceProgress: 2.4 });
+    window.basilAgentTask?.onCaptureStateChanged({ ...recording, audioLevel: 0.6, silenceProgress: 2.4 });
+    window.basilAgentTask?.onCaptureStateChanged({ ...recording, silenceProgress: 1.9 });
+    window.basilAgentTask?.onCaptureStateChanged({ ...recording, isCapturing: false, wordsDetected: '', silenceProgress: 0, submitted: true });
+    window.basilAgentTask?.onCaptureStateChanged({ ...recording, isCapturing: false, wordsDetected: '', silenceProgress: 0, submitted: true });
+    window.basilAgentTask?.onCaptureStateChanged({ ...recording, isCapturing: false, wordsDetected: '', silenceProgress: 0 });
+
+    expect(captureHandler.mock.calls.map(([state]) => [state.silenceProgress, state.isCapturing, Boolean(state.submitted)])).toEqual([
+      [0, true, false],
+      [2.4, true, false],
+      [1.9, true, false],
+      [0, false, true],
+      [0, false, false],
+    ]);
   });
 });
 
@@ -471,6 +502,35 @@ describe('task auto-approve bridge', () => {
 
     stopFirst();
     window.basilAgentTask?.onTaskAutoApproveResult(answer);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+    stopSecond();
+  });
+
+  it("sends the user's answer to native's question with the request it belongs to", () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { agentTaskBridge: { postMessage } } };
+
+    answerTaskAutoApproveConfirmation({ requestId: 'req-1', allow: true });
+    answerTaskAutoApproveConfirmation({ requestId: 'req-2', allow: false });
+
+    expect(postMessage).toHaveBeenNthCalledWith(1, { type: 'confirmTaskAutoApprove', requestId: 'req-1', allow: true });
+    expect(postMessage).toHaveBeenNthCalledWith(2, { type: 'confirmTaskAutoApprove', requestId: 'req-2', allow: false });
+  });
+
+  it("delivers native's question to every listener until each one unsubscribes", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const stopFirst = registerTaskAutoApproveConfirmationHandler(first);
+    const stopSecond = registerTaskAutoApproveConfirmationHandler(second);
+    const question = { requestId: 'req-1', title: 'Approve every command for this task?', message: 'Basil will run every command.' };
+
+    window.basilAgentTask?.onTaskAutoApproveConfirmationRequested(question);
+    expect(first).toHaveBeenCalledWith(question);
+    expect(second).toHaveBeenCalledWith(question);
+
+    stopFirst();
+    window.basilAgentTask?.onTaskAutoApproveConfirmationRequested(question);
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).toHaveBeenCalledTimes(2);
     stopSecond();

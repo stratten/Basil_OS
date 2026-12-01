@@ -18,8 +18,8 @@ AGENT_CONTENT_BRIDGE_FILES = (
     CLIENT_SOURCES_ROOT / "App" / "AgentTaskCapture" / "AgentTaskFilePreviewWindow.swift",
     CLIENT_SOURCES_ROOT / "App" / "AgentTaskCapture" / "LocalWebPreview" / "AgentTaskLocalWebPreviewWindow.swift",
 )
-EXPECTED_VITE_PACKAGE_COUNT = 17
-EXPECTED_WEB_SOCKET_TASK_CALLS = 5
+EXPECTED_VITE_PACKAGE_COUNT = 18
+EXPECTED_WEB_SOCKET_TASK_CALLS = 6
 WEB_SOCKET_TASK_CALL = re.compile(r"webSocketTask\(with:\s*([^\n]*)")
 
 

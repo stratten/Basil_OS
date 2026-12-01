@@ -40,8 +40,10 @@ class MeetingDetectionOperationResponse(BaseModel):
     message: str
 
 
-class CalendarEventIgnoreRequest(BaseModel):
-    event_id: str
+class PromptDismissRequest(BaseModel):
+    prompt_key: str
+    # True when the person joined from a calendar prompt rather than dismissing it.
+    joined: bool = False
 
 
 @router.post("/audio-activity/probe-response", response_model=ProbeResponseAck)
@@ -127,17 +129,17 @@ async def get_meeting_detection_status() -> Dict[str, Any]:
     return runtime.get_status()
 
 
-@router.post("/meeting-detection/calendar-event/ignore", response_model=MeetingDetectionOperationResponse)
-async def ignore_meeting_detection_calendar_event(
-    request: CalendarEventIgnoreRequest,
+@router.post("/meeting-detection/prompt/dismiss", response_model=MeetingDetectionOperationResponse)
+async def dismiss_meeting_detection_prompt(
+    request: PromptDismissRequest,
 ) -> MeetingDetectionOperationResponse:
-    """Suppress future prompts for a specific calendar event."""
-    event_id = request.event_id.strip()
-    if not event_id:
-        raise HTTPException(status_code=400, detail="event_id is required")
+    """Stop prompting for one meeting (a calendar event occurrence or one call in a meeting app) until the app restarts."""
+    prompt_key = request.prompt_key.strip()
+    if not prompt_key:
+        raise HTTPException(status_code=400, detail="prompt_key is required")
     runtime = _get_runtime_or_raise()
-    runtime.ignore_calendar_event(event_id)
+    runtime.dismiss_prompt(prompt_key, joined=request.joined)
     return MeetingDetectionOperationResponse(
         success=True,
-        message="Calendar event ignored for meeting detection",
+        message="Meeting prompt dismissed",
     )

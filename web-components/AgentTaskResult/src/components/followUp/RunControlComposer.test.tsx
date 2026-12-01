@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   pastedImagesFailed: null as ((message: string) => void) | null,
   getTaskAutoApprove: vi.fn().mockResolvedValue({ enabled: false }),
   requestTaskAutoApprove: vi.fn(),
+  answerTaskAutoApproveConfirmation: vi.fn(),
+  confirmationListeners: new Set<(request: { requestId: string; title: string; message: string }) => void>(),
 }));
 
 vi.mock('../../services/api', () => ({
@@ -92,6 +94,13 @@ vi.mock('../../services/bridge', () => ({
     };
   },
   requestTaskAutoApprove: mocks.requestTaskAutoApprove,
+  answerTaskAutoApproveConfirmation: mocks.answerTaskAutoApproveConfirmation,
+  registerTaskAutoApproveConfirmationHandler: (listener: (request: { requestId: string; title: string; message: string }) => void) => {
+    mocks.confirmationListeners.add(listener);
+    return () => {
+      mocks.confirmationListeners.delete(listener);
+    };
+  },
   registerTaskAutoApproveResultHandler: () => () => {},
 }));
 
@@ -991,6 +1000,28 @@ describe('RunControlComposer auto-approve switch', () => {
       rootTaskId: 'root-1',
       enabled: true,
     });
+  });
+
+  it("draws native's question beside the switch, and sends the answer for that request", async () => {
+    render('running');
+    await act(async () => {
+      autoApproveSwitch()?.click();
+    });
+    const { requestId } = mocks.requestTaskAutoApprove.mock.calls[0][0];
+
+    await act(async () => {
+      for (const listener of Array.from(mocks.confirmationListeners)) {
+        listener({ requestId, title: 'Approve every command for this task?', message: 'Basil will run every command.' });
+      }
+    });
+
+    const dialog = document.body.querySelector('[role="alertdialog"]');
+    expect(dialog?.textContent).toContain('Approve every command for this task?');
+    await act(async () => {
+      Array.from(dialog!.querySelectorAll('button')).find((button) => button.textContent === 'Cancel')!.click();
+    });
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId, allow: false });
+    expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
   it('reads the chain\'s switch from the backend so a box that appears later shows it on', async () => {

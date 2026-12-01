@@ -93,6 +93,21 @@ def build_llama_cpp_load_plan(
     prompt_cache_bytes = prompt_cache_capacity_bytes(hardware_profile.total_ram_gb)
 
     if model_bytes is not None:
+        if prompt_cache_bytes > 0 and _prompt_cache_override_gb() is None:
+            # The prompt-state cache lives in the same memory as the weights and context buffers, so on a machine with little to spare it must not squeeze the context below what an agent run needs.
+            kept_cache_bytes = _prompt_cache_that_keeps_context(
+                default_bytes=prompt_cache_bytes,
+                budget_gb=hardware_profile.local_model_memory_budget_gb,
+                model_bytes=model_bytes,
+                kv_bytes_per_token=kv_bytes_per_token,
+                wanted_context=min(n_ctx, USABLE_AGENT_CONTEXT_TOKENS),
+            )
+            if kept_cache_bytes != prompt_cache_bytes:
+                fallback_reasons.append(
+                    f"Prompt cache reduced from {prompt_cache_bytes / _GIBIBYTE:g} GiB to {kept_cache_bytes / _GIBIBYTE:g} GiB "
+                    f"so the context window can reach {min(n_ctx, USABLE_AGENT_CONTEXT_TOKENS)} tokens"
+                )
+                prompt_cache_bytes = kept_cache_bytes
         # The prompt-state cache lives in the same memory as the weights and context buffers.
         memory_ceiling = memory_safe_context_window(
             budget_gb=max(hardware_profile.local_model_memory_budget_gb - prompt_cache_bytes / _GIBIBYTE, 0),
@@ -143,6 +158,8 @@ PROMPT_CACHE_MIN_RAM_GB = 24
 PROMPT_CACHE_RAM_DIVISOR = 6
 PROMPT_CACHE_MIN_GB = 4
 PROMPT_CACHE_MAX_GB = 16
+# The context a local agent run needs to be usable: its fixed prompt and tools take about 15,000 tokens, and the conversation and tool results need the rest. A 24GB Mac with a 4 GiB cache planned only about 37,900 tokens for a 9B model, which the Setup Assistant's prompt alone overflowed.
+USABLE_AGENT_CONTEXT_TOKENS = 65_536
 
 
 def prompt_cache_capacity_bytes(total_ram_gb: int) -> int:
@@ -150,18 +167,55 @@ def prompt_cache_capacity_bytes(total_ram_gb: int) -> int:
 
     The cache lets a short call between two long agent calls leave the long prompt recoverable, instead of forcing the next long call to read its whole prompt again. It takes one sixth of physical memory, between 4 and 16 GiB, and is off below 24 GB of RAM because a machine that small cannot spare room for even one snapshot. ``BASIL_LLAMA_CPP_PROMPT_CACHE_GB`` overrides the size in GiB, and 0 turns the cache off.
     """
-    override = os.environ.get(PROMPT_CACHE_ENVIRONMENT_VARIABLE, "").strip()
-    if override:
-        try:
-            override_gb = float(override)
-        except ValueError:
-            override_gb = None
-        if override_gb is not None and override_gb >= 0:
-            return int(override_gb * _GIBIBYTE)
+    override_gb = _prompt_cache_override_gb()
+    if override_gb is not None:
+        return int(override_gb * _GIBIBYTE)
     if total_ram_gb < PROMPT_CACHE_MIN_RAM_GB:
         return 0
     capacity_gb = min(max(total_ram_gb // PROMPT_CACHE_RAM_DIVISOR, PROMPT_CACHE_MIN_GB), PROMPT_CACHE_MAX_GB)
     return capacity_gb * _GIBIBYTE
+
+
+def _prompt_cache_override_gb() -> Optional[float]:
+    """The size in GiB set by ``BASIL_LLAMA_CPP_PROMPT_CACHE_GB``, or None when it is unset or unusable."""
+    override = os.environ.get(PROMPT_CACHE_ENVIRONMENT_VARIABLE, "").strip()
+    if not override:
+        return None
+    try:
+        override_gb = float(override)
+    except ValueError:
+        return None
+    return override_gb if override_gb >= 0 else None
+
+
+def _prompt_cache_that_keeps_context(
+    *,
+    default_bytes: int,
+    budget_gb: float,
+    model_bytes: int,
+    kv_bytes_per_token: Optional[int],
+    wanted_context: int,
+) -> int:
+    """The largest whole-GiB cache, up to the default, that still leaves room for ``wanted_context`` tokens, or 0 when none does.
+
+    A cache smaller than ``PROMPT_CACHE_MIN_GB`` cannot hold a snapshot, so it is turned off instead of shrunk.
+    """
+
+    def context_with(cache_bytes: int) -> int:
+        return memory_safe_context_window(
+            budget_gb=max(budget_gb - cache_bytes / _GIBIBYTE, 0),
+            model_bytes=model_bytes,
+            kv_bytes_per_token=kv_bytes_per_token,
+        )
+
+    cache_gb = default_bytes // _GIBIBYTE
+    if context_with(default_bytes) >= wanted_context:
+        return default_bytes
+    while cache_gb >= PROMPT_CACHE_MIN_GB:
+        if context_with(cache_gb * _GIBIBYTE) >= wanted_context:
+            return cache_gb * _GIBIBYTE
+        cache_gb -= 1
+    return 0
 
 
 VERBOSE_ENVIRONMENT_VARIABLE = "BASIL_LLAMA_CPP_VERBOSE"

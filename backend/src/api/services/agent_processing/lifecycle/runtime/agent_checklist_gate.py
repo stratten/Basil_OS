@@ -41,7 +41,8 @@ def build_gate_message(items: List[Dict[str, Any]]) -> str:
         + "\n".join(lines)
         + "\n- Finish the work for each one now, then mark it done. "
         "If an item no longer applies, mark it dropped. "
-        "If it is blocked on the user or on someone else, set its status to waiting_user or waiting_external and say what you need in waiting_on. "
+        "If it is blocked on a decision or information only the user can give, set its status to waiting_user and say what you need in waiting_on. "
+        "If your own step is done and only another party's reply remains, mark it done; use waiting_external only for a follow-up you promised, with recheck_at. "
         "Do not mark an item done unless its outcome has really happened; a proposal or draft is not the outcome. Then give your final answer."
     )
 

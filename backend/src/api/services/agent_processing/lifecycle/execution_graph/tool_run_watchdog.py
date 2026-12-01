@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 WAIT_STATUSES = {"approval_waiting", "input_waiting", "waiting"}
@@ -28,6 +29,29 @@ _monotonic = time.monotonic
 
 def _now() -> float:
     return _monotonic()
+
+
+def _wait_message(run: "ActiveToolRun") -> str:
+    """What the strip says during an in-run wait: what is awaited and the clock time of the next check. It stays the same from one heartbeat to the next, so the wait is one step rather than a new one every 20 seconds."""
+    reason = str(run.metadata.get("wait_reason") or "").strip().rstrip(".")
+    text = f"Waiting for {reason}" if reason else "Waiting before checking again"
+    resume_ms = run.metadata.get("resume_at_epoch_ms")
+    if isinstance(resume_ms, (int, float)) and not isinstance(resume_ms, bool):
+        try:
+            text += f"; next check at {datetime.fromtimestamp(resume_ms / 1000).strftime('%-I:%M %p')}"
+        except (OverflowError, OSError, ValueError):
+            pass
+    return text
+
+
+def _with_latest_output(run: "ActiveToolRun", message: str) -> str:
+    """Add the newest line a running command printed, when it has printed any, so a long command reads as progressing rather than as silence."""
+    line = str(run.metadata.get("last_output_line") or "").strip()
+    if not line:
+        return message
+    count = run.metadata.get("output_line_count")
+    suffix = f" ({count} lines so far)" if isinstance(count, int) and not isinstance(count, bool) and count > 1 else ""
+    return f"{message}. Latest output: {line}{suffix}"
 
 
 class ToolRunWatchdogStopped(RuntimeError):
@@ -252,7 +276,7 @@ class ActiveToolRunRegistry:
         if run.status == "waiting":
             return WatchdogAssessment(
                 status="waiting",
-                message=f"Waiting before checking again: {run.description}",
+                message=_wait_message(run),
                 metadata=dict(run.metadata),
             )
 
@@ -290,13 +314,13 @@ class ActiveToolRunRegistry:
         if run.silence_seconds > run.expected_silence_seconds:
             return WatchdogAssessment(
                 status="quiet",
-                message=f"Still working (no progress reported for {_format_quiet_duration(run.silence_seconds)}): {run.description}",
+                message=_with_latest_output(run, f"Still working (no progress reported for {_format_quiet_duration(run.silence_seconds)}): {run.description}"),
                 metadata=dict(run.metadata),
             )
 
         return WatchdogAssessment(
             status=run.status,
-            message=f"Still working: {run.description}",
+            message=_with_latest_output(run, f"Still working: {run.description}"),
             metadata=dict(run.metadata),
         )
 

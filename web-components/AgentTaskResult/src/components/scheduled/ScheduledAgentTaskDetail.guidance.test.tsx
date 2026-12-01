@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { ScheduledAgentTaskRun } from '../../types';
 import { formatRunDuration, scheduleFormBlocker } from './scheduledAgentTaskHelpers';
 import ScheduledRunHistoryList from './ScheduledRunHistoryList';
+import { typeTaskText } from './scheduledTaskEditorTestUtils';
 
 const mocks = vi.hoisted(() => ({
   getScheduledAgentTask: vi.fn(),
@@ -127,12 +128,7 @@ describe('the scheduled form guidance', () => {
     expect(container.querySelector('#schedule-form-blocker')?.textContent).toBe('Describe what the task should do to continue.');
     expect(create.getAttribute('aria-describedby')).toBe('schedule-form-blocker');
 
-    const textarea = container.querySelector('textarea.scheduled-input--text') as HTMLTextAreaElement;
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
-    await act(async () => {
-      setter.call(textarea, 'Summarize new email');
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await typeTaskText('Summarize new email', container);
 
     expect(create.disabled).toBe(false);
     expect(container.querySelector('#schedule-form-blocker')).toBeNull();

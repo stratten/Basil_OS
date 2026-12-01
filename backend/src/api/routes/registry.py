@@ -50,6 +50,7 @@ from api.routes.settings_routes import router as settings_router
 from api.routes.startup_status_router import router as startup_status_router
 from api.routes.transcription import router as transcription_router
 from api.routes.voice_listener_routes import router as voice_listener_router
+from api.routes.voice_mode import router as voice_mode_router
 from api.core.config.api_settings import settings
 from api.services.ios_pairing.ios_pair_router import router as ios_pair_router
 from api.services.assistant_output_history.assistant_output_history_router import (
@@ -86,6 +87,7 @@ def build_ordered_application_routers() -> list[APIRouter]:
         capture_management_router,
         capture_router,
         voice_listener_router,
+        voice_mode_router,
         agent_task_router,
         agent_task_schedule_router,
         agent_task_run_router,

@@ -236,7 +236,7 @@ struct SetupAssistantWebView: NSViewRepresentable {
                 let source = (payload?["source"] as? String) ?? "setup_assistant"
                 let detail = payload?["detail"] as? String
                 Task { @MainActor in
-                    await ProblemReportService.report(source: source, detail: detail, openIssue: false)
+                    await ProblemReportService.report(source: source, detail: detail, openReport: false)
                 }
             case "minimizeSetupAssistant":
                 onMinimizeRequested?()

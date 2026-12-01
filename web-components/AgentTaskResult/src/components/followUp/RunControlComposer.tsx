@@ -364,6 +364,8 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
       pending={autoApprove.pending}
       error={autoApprove.error}
       onChange={autoApprove.setEnabled}
+      confirmation={autoApprove.confirmation}
+      onConfirmationAnswer={autoApprove.answerConfirmation}
     />
   );
   const runControls = (

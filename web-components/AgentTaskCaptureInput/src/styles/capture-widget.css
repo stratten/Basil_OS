@@ -165,22 +165,17 @@
   color: var(--text-secondary);
 }
 
+/* Type treatment (family, color, ellipsis) comes from the shared .capture-transcript; this block is only this window's size and placement. */
 .voice-capture-body__words {
-  font-family: var(--font-family);
   font-size: var(--font-size-status-small);
   line-height: calc(12px * var(--text-scale, 1));
-  color: var(--secondary);
   min-height: 14px;
   text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   width: 100%;
 }
 
 .voice-capture-body__words--idle {
   font-size: var(--font-size-status-tiny);
-  color: var(--text-secondary);
 }
 
 .voice-capture-body__bubble-wrap {
@@ -211,6 +206,13 @@
 }
 
 .voice-capture-body__status {
+  font-family: var(--font-family);
+  font-size: var(--font-size-status-small);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.voice-capture-body__recording-note {
   font-family: var(--font-family);
   font-size: var(--font-size-status-small);
   color: var(--text-secondary);

@@ -338,6 +338,7 @@ export function useHostBridge({
       applyHostDateStyle(style);
     });
     registerDetachedRootsHandler((rootTaskIds) => {
+      agentStore.setDetachedRootsElsewhere(rootTaskIds);
       setDetachedRootsElsewhere(new Set(rootTaskIds));
     });
 

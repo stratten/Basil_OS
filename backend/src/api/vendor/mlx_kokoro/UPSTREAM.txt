@@ -1,0 +1,8 @@
+Vendored from mlx-audio 0.6.8 (MIT License, Copyright (c) 2024 Prince Canuma).
+Upstream SHA-256 of each source file:
+  mlx_audio/tts/models/kokoro/kokoro.py  20eb334e7298d839478c2a8f5f6f26c08fce44ab07b309f73e14baa66e740a1d
+  mlx_audio/tts/models/kokoro/istftnet.py  9540aeb60245527e7b100e6a648d61825a45046e1af81e547c9d3e77393a29ed
+  mlx_audio/tts/models/kokoro/modules.py  cf5069785f051ebc4c213edfcf02283e08e1aa1a2a9021fc4cf29cd08248a426
+  mlx_audio/tts/models/base.py  6fb902515978db0e5024b8fc4c7eea1a25902bf16eb7276170fd6e7cc1fccc70
+  mlx_audio/tts/models/interpolate.py  c9050825d8be7e54801fe80ca26c78eb99aa662c2bdae89500835bf329a7f174
+  mlx_audio/dsp.py  c47da00eea77f3bce396d4eb36c694211f40d9e5571393b685eda77f8978b98c

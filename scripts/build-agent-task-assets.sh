@@ -30,6 +30,8 @@
 #        client/Sources/Resources/TranscriptionWidgetWebAssets/
 #   12. web-components/AgentTaskCaptureInput →
 #        client/Sources/Resources/AgentTaskCaptureInputWebAssets/
+#   13. web-components/VoiceModePanel →
+#        client/Sources/Resources/VoiceModePanelAssets/
 #
 # The Settings, Setup Assistant, profile editor, and Skill Reconciliation bundles
 # are built by their own scripts and are not part of this list.
@@ -255,6 +257,11 @@ build_one_bundle \
     "$PROJECT_ROOT/web-components/PowerUserGuidePanel" \
     "$PROJECT_ROOT/client/Sources/Resources/PowerUserGuidePanelAssets" \
     "src/entries/power-user-guide-panel.html"
+
+build_one_bundle \
+    "$PROJECT_ROOT/web-components/VoiceModePanel" \
+    "$PROJECT_ROOT/client/Sources/Resources/VoiceModePanelAssets" \
+    "src/entries/voice-mode-panel.html"
 
 build_one_bundle \
     "$PROJECT_ROOT/web-components/SetupAssistantResumeToast" \

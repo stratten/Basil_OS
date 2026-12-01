@@ -146,6 +146,12 @@ final class StatusBarMenuBuilder {
         liveTranscriptionItem.target = target
         menu.addItem(liveTranscriptionItem)
 
+        // Voice Mode (optional add-in). Always listed so the download and setup are discoverable; nothing runs until the user starts it.
+        let voiceModeItem = NSMenuItem(title: "Voice Mode…", action: #selector(StatusBarManager.openVoiceMode), keyEquivalent: "")
+        voiceModeItem.target = target
+        voiceModeItem.tag = MenuItemTag.voiceMode.rawValue
+        menu.addItem(voiceModeItem)
+
         /* --- Beta Features Submenu (commented out until we have more beta features) ---
         // Separator before Beta Features submenu
         menu.addItem(NSMenuItem.separator())
@@ -186,6 +192,12 @@ final class StatusBarMenuBuilder {
         reportProblemItem.target = target
         reportProblemItem.tag = MenuItemTag.reportProblem.rawValue
         menu.addItem(reportProblemItem)
+
+        // The GitHub issue stays available for people who prefer a public issue.
+        let reportProblemOnGitHubItem = NSMenuItem(title: "Report a Problem on GitHub…", action: #selector(StatusBarManager.reportProblemOnGitHub), keyEquivalent: "")
+        reportProblemOnGitHubItem.target = target
+        reportProblemOnGitHubItem.tag = MenuItemTag.reportProblemOnGitHub.rawValue
+        menu.addItem(reportProblemOnGitHubItem)
 
         // Quit
         let quitItem = NSMenuItem(title: "Quit", action: #selector(StatusBarManager.quitApp), keyEquivalent: "")

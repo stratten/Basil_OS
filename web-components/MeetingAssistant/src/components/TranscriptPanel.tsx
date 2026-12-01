@@ -7,7 +7,10 @@ import { LINK_FLASH_MS, useCompanionLinks } from '../companion/companionLinks';
 import { KIND_LABELS } from '../companion/components/CompanionItemCard';
 import { chipsByRow, spanRowIds, timedRowFromLine } from '../companion/companionTranscriptLinks';
 import { buildTranscriptRows, formatTranscriptForCopy, formatTranscriptTimestamp, transcriptTextOnColor } from '../lib/transcriptFormatting';
-import { CheckIcon, CloseIcon, CopyIcon } from './MeetingIcons';
+import { CheckIcon, CopyIcon } from './MeetingIcons';
+import { FindBar } from '@shared/find/FindBar';
+import { useFindScope } from '@shared/find/findScopes';
+import { useFindCursor, useFindQuery } from '@shared/find/useFind';
 
 export { buildTranscriptRows };
 
@@ -48,11 +51,10 @@ function sameChips(a: TranscriptChip[], b: TranscriptChip[]): boolean {
 
 function TranscriptPanel({ transcript, ui }: TranscriptPanelProps) {
   const links = useCompanionLinks();
-  const [searchActive, setSearchActive] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
+  const { isOpen: isSearchOpen, query, focusNonce, open: openSearch, close: closeSearch, setQuery } = useFindQuery();
   const [copied, flashCopied] = useCopiedFlag();
   const [isNearBottom, setIsNearBottom] = useState(true);
+  const panelRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const setRowRef = useCallback((id: string, node: HTMLDivElement | null) => {
@@ -114,18 +116,17 @@ function TranscriptPanel({ transcript, ui }: TranscriptPanelProps) {
     ui.isPostProcessing && ui.activePostProcessingMeetingId === ui.displayedMeetingWorkOwnerId,
   );
   const matchIds = useMemo(() => {
-    const needle = searchTerm.trim().toLocaleLowerCase();
+    const needle = query.trim().toLocaleLowerCase();
     return needle ? rows.filter((row) => row.line.text.toLocaleLowerCase().includes(needle)).map((row) => row.line.id) : [];
-  }, [rows, searchTerm]);
+  }, [rows, query]);
+  const { index: currentMatchIndex, next: nextMatch, previous: previousMatch } = useFindCursor(matchIds.length, query);
+  // Command-F opens the transcript search while the transcript has lines to search.
+  useFindScope({ containerRef: panelRef, enabled: rows.length > 0, open: openSearch });
 
   useEffect(() => {
     if (!isNearBottom || ui.isApplyingWindowedRetranscription || !scrollRef.current) return;
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [rows, isNearBottom, ui.isApplyingWindowedRetranscription]);
-
-  useEffect(() => {
-    setCurrentMatchIndex(0);
-  }, [searchTerm]);
 
   useEffect(() => {
     if (matchIds.length === 0) return;
@@ -149,19 +150,8 @@ function TranscriptPanel({ transcript, ui }: TranscriptPanelProps) {
     flashCopied();
   };
 
-  const closeSearch = () => {
-    setSearchActive(false);
-    setSearchTerm('');
-    setCurrentMatchIndex(0);
-  };
-
-  const focusMatch = (direction: -1 | 1) => {
-    if (matchIds.length === 0) return;
-    setCurrentMatchIndex((index) => (index + direction + matchIds.length) % matchIds.length);
-  };
-
   return (
-    <section className="meeting-transcript-panel">
+    <section className="meeting-transcript-panel" ref={panelRef}>
       <div className="meeting-transcript-scroll" ref={scrollRef} onScroll={handleScroll}>
         {rows.length === 0 && (
           <p className="meeting-transcript-empty-state">
@@ -187,7 +177,7 @@ function TranscriptPanel({ transcript, ui }: TranscriptPanelProps) {
             isGroupLeader={row.isGroupLeader}
             label={row.label}
             color={row.color}
-            searchTerm={searchActive ? searchTerm : ''}
+            searchTerm={isSearchOpen ? query : ''}
             setRef={setRowRef}
             chips={chipsForRow.get(row.line.id)}
             isLinked={hoveredRowIds.has(row.line.id) || flashed?.rowIds.has(row.line.id) === true}
@@ -199,18 +189,21 @@ function TranscriptPanel({ transcript, ui }: TranscriptPanelProps) {
       </div>
       {rows.length > 0 && (
         <div className="meeting-transcript-overlay-actions">
-          {searchActive ? (
-            <div className="meeting-transcript-search-overlay">
-              <SearchIcon />
-              <input autoFocus type="text" placeholder="Search transcript..." value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') focusMatch(1); if (event.key === 'Escape') closeSearch(); }} />
-              {searchTerm.trim() && <span className="meeting-transcript-match-count">{matchIds.length === 0 ? 'No results' : `${Math.min(currentMatchIndex + 1, matchIds.length)} of ${matchIds.length}`}</span>}
-              <span className="meeting-transcript-search-divider" />
-              <button type="button" onClick={() => focusMatch(-1)} disabled={matchIds.length === 0} aria-label="Previous match"><ChevronIcon direction="up" /></button>
-              <button type="button" onClick={() => focusMatch(1)} disabled={matchIds.length === 0} aria-label="Next match"><ChevronIcon direction="down" /></button>
-              <button type="button" onClick={closeSearch} aria-label="Close search"><CloseIcon /></button>
-            </div>
+          {isSearchOpen ? (
+            <FindBar
+              query={query}
+              onQueryChange={setQuery}
+              matchCount={matchIds.length}
+              index={currentMatchIndex}
+              focusNonce={focusNonce}
+              onNext={nextMatch}
+              onPrevious={previousMatch}
+              onClose={closeSearch}
+              placeholder="Search transcript..."
+              label="Search transcript"
+            />
           ) : (
-            <button type="button" className="meeting-transcript-icon-button" onClick={() => setSearchActive(true)} aria-label="Search transcript" title="Search transcript">
+            <button type="button" className="meeting-transcript-icon-button" onClick={openSearch} aria-label="Search transcript" title="Search transcript">
               <SearchIcon />
             </button>
           )}
@@ -382,8 +375,4 @@ function sourceIcon(source: AudioSourceKindDTO | null) {
 
 function SearchIcon() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.2" /><path d="m10 10 3.2 3.2" strokeLinecap="round" /></svg>;
-}
-
-function ChevronIcon({ direction }: { direction: 'up' | 'down' }) {
-  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d={direction === 'up' ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'} strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }

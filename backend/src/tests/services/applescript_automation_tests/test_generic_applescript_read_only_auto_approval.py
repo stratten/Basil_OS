@@ -126,3 +126,57 @@ async def test_a_denied_script_without_a_note_reads_as_before(monkeypatch):
     result = await service.execute_applescript(MUTATING_SCRIPT, context={"task_description": "Delete mail"})
 
     assert result.error == "Script execution was denied by user"
+
+
+class _RecordingApproval:
+    def __init__(self) -> None:
+        self.contexts = []
+
+    async def request_approval(self, summary, context=None):
+        self.contexts.append(context)
+        return False, False, None
+
+
+def test_the_assessment_returns_the_reason_for_asking_when_the_check_ran_and_refused(monkeypatch):
+    _preferences(monkeypatch, auto_approve=True)
+    service = GenericAppleScriptService()
+
+    approved, refusal = service._read_only_assessment(MUTATING_SCRIPT)
+    assert approved is None
+    assert "delete" in refusal
+
+    approved, refusal = service._read_only_assessment(READ_ONLY_SCRIPT)
+    assert approved
+    assert refusal is None
+
+
+def test_the_assessment_gives_no_refusal_when_the_check_did_not_run(monkeypatch):
+    _preferences(monkeypatch, auto_approve=False)
+
+    assert GenericAppleScriptService()._read_only_assessment(MUTATING_SCRIPT) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_the_approval_request_carries_the_reason_the_script_was_not_auto_approved(monkeypatch):
+    _preferences(monkeypatch, auto_approve=True)
+    service = GenericAppleScriptService()
+    approval = _RecordingApproval()
+    service._approval_service = approval
+
+    await service.execute_applescript(MUTATING_SCRIPT, context={"task_description": "Delete mail"})
+
+    assert len(approval.contexts) == 1
+    assert "delete" in approval.contexts[0]["script_read_only_refusal"]
+    assert approval.contexts[0]["execution_type"] == "applescript"
+
+
+@pytest.mark.asyncio
+async def test_no_refusal_is_attached_when_read_only_auto_approval_is_off(monkeypatch):
+    _preferences(monkeypatch, auto_approve=False)
+    service = GenericAppleScriptService()
+    approval = _RecordingApproval()
+    service._approval_service = approval
+
+    await service.execute_applescript(MUTATING_SCRIPT, context={"task_description": "Delete mail"})
+
+    assert "script_read_only_refusal" not in approval.contexts[0]

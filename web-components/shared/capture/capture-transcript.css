@@ -1,0 +1,16 @@
+/* The live transcript of a voice capture. Upright regular type: the light face has no italic, so italics would be synthesized and appear nowhere else in the UI. */
+.capture-transcript {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-family);
+  font-style: normal;
+  color: var(--secondary);
+}
+
+/* Nothing heard yet: blue rather than gray, so the prompt stays readable on a white surface. */
+.capture-transcript--idle {
+  color: var(--primary);
+}

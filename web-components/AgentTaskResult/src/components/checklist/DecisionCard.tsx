@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import type { ChecklistAnswer } from '../../services/checklistApi';
 import MarkdownRenderer from '../MarkdownRenderer';
@@ -65,6 +65,7 @@ export default function DecisionCard({
   const editable = state === 'undecided' || state === 'replaced' || state === 'staged';
   const [showDetails, setShowDetails] = useState(editable);
   const groupId = useId();
+  const cardRef = useRef<HTMLLIElement>(null);
   const complete = isAnswerComplete(proposal, answer);
   const stagedAnswer = state === 'staged' ? item.decision?.answer : undefined;
   const changed = stagedAnswer !== undefined && JSON.stringify(stagedAnswer) !== JSON.stringify(answer);
@@ -72,6 +73,15 @@ export default function DecisionCard({
   const textOnly = proposal.input_type === 'text';
   const multiple = !textOnly && proposal.input_type !== 'yes_no' && proposal.allow_multiple;
   const indicator = multiple ? 'checkbox' : 'radio';
+
+  /** Picking a choice or using the suggestion leaves focus on the page, because WebKit does not focus a button when it is clicked, and then Command-Return would never reach the card. The card takes focus instead, unless a text field in it already has it, so the shortcut works without clicking into the Other box. */
+  function keepFocusOnCard() {
+    const card = cardRef.current;
+    if (!card) return;
+    const active = document.activeElement;
+    if (active && card.contains(active) && active.matches('textarea, input')) return;
+    card.focus({ preventScroll: true });
+  }
 
   /** Command-Return, like the other answer boxes, stages what the card shows from wherever focus is on the card. It does nothing when the Stage answer button would be disabled, or when the staged answer is already the one shown. */
   function stageFromKeyboard(event: KeyboardEvent<HTMLLIElement>) {
@@ -82,7 +92,7 @@ export default function DecisionCard({
   }
 
   return (
-    <li className={`decision-card is-${state}${skipped ? ' is-skipped' : ''}`} data-flip-key={item.id} aria-label={`${item.title}: ${stateTag(item, state)}`} onKeyDown={stageFromKeyboard}>
+    <li ref={cardRef} tabIndex={-1} className={`decision-card is-${state}${skipped ? ' is-skipped' : ''}`} data-flip-key={item.id} aria-label={`${item.title}: ${stateTag(item, state)}`} onKeyDown={stageFromKeyboard}>
       <header className="decision-card__header">
         <span className="decision-card__title">{item.title}</span>
         <span className={`decision-card__tag decision-card__tag--${state}`}>{stateTag(item, state)}</span>
@@ -122,7 +132,10 @@ export default function DecisionCard({
                   aria-checked={chosen}
                   className={`checkpoint-choice-card${chosen ? ' selected' : ''}`}
                   disabled={busy}
-                  onClick={() => onAnswerChange(toggleOption(proposal, answer, option))}
+                  onClick={() => {
+                    onAnswerChange(toggleOption(proposal, answer, option));
+                    keepFocusOnCard();
+                  }}
                 >
                   <span className={`checkpoint-choice-indicator checkpoint-choice-indicator--${indicator}`} aria-hidden="true" />
                   <span className="checkpoint-choice-body">
@@ -167,7 +180,10 @@ export default function DecisionCard({
             label="Use suggestion"
             title="fill in Basil's suggested answer without sending it"
             disabled={busy}
-            onClick={() => onAnswerChange(proposal.suggested)}
+            onClick={() => {
+              onAnswerChange(proposal.suggested);
+              keepFocusOnCard();
+            }}
           />
         </div>
       )}

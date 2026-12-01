@@ -2,6 +2,7 @@
 
 from .core_routes import router
 from .audio_routes import router as audio_router
+from .background_job_routes import router as background_job_router
 from .checklist_routes import router as checklist_router
 from .checklist_decision_routes import router as checklist_decision_router
 from .command_input_routes import router as command_input_router
@@ -16,6 +17,7 @@ from .schedule_routes import run_router, schedule_router
 from .task_auto_approve_routes import router as task_auto_approve_router
 
 router.include_router(audio_router)
+router.include_router(background_job_router)
 router.include_router(checklist_router)
 router.include_router(checklist_decision_router)
 router.include_router(execution_approval_router)

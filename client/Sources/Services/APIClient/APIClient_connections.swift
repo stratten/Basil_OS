@@ -58,6 +58,10 @@ extension APIClient {
         let authKind: String?
         let tools: [MCPConnectionTool]
         let localServer: LocalServerDetails?
+        /// The icon to draw, as a checked data URL: the one the person chose when there is one, otherwise the one the server advertises. Absent from an older backend.
+        var serverIconDataUrl: String? = nil
+        /// The icon the person chose, on its own, so Settings can tell it from an advertised one and offer to remove it. Absent from an older backend.
+        var customIconDataUrl: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -76,6 +80,8 @@ extension APIClient {
             case authKind = "auth_kind"
             case tools
             case localServer = "local_server"
+            case serverIconDataUrl = "server_icon_data_url"
+            case customIconDataUrl = "custom_icon_data_url"
         }
     }
 
@@ -254,6 +260,10 @@ extension APIClient {
             case friendlyName = "friendly_name"
             case description
         }
+    }
+
+    private struct ConnectionIconRequest: Codable {
+        let source: String
     }
 
     struct ConnectionStatusResponse: Codable, Hashable {
@@ -439,6 +449,19 @@ extension APIClient {
         )
         let payload = try JSONEncoder().encode(body)
         let data = try await put("/settings/connections/\(connectionId)/metadata", data: payload)
+        return try JSONDecoder().decode(MCPConnection.self, from: data)
+    }
+
+    /// Asks the backend to fetch the image at `source` (an https address or an inline data:image URL), check it, and keep it as this connection's icon. A refused icon comes back with the backend's plain-language reason, which the screen shows.
+    func setMCPConnectionIcon(connectionId: String, source: String) async throws -> MCPConnection {
+        let payload = try JSONEncoder().encode(ConnectionIconRequest(source: source))
+        let data = try await post("/settings/connections/\(connectionId)/icon", body: payload, timeout: 30, surfaceServerDetail: true)
+        return try JSONDecoder().decode(MCPConnection.self, from: data)
+    }
+
+    /// Removes the icon the person chose. The connection falls back to its server's icon, then to the plug glyph.
+    func clearMCPConnectionIcon(connectionId: String) async throws -> MCPConnection {
+        let data = try await post("/settings/connections/\(connectionId)/icon/clear", body: Data(), timeout: 30, surfaceServerDetail: true)
         return try JSONDecoder().decode(MCPConnection.self, from: data)
     }
 

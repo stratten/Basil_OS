@@ -97,6 +97,7 @@ WEB_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/AgentTaskWebAssets"
 MINI_PANEL_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/ScheduledRunMiniPanelAssets"
 MODEL_DOWNLOAD_MINI_PANEL_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/ModelDownloadMiniPanelAssets"
 POWER_USER_GUIDE_PANEL_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/PowerUserGuidePanelAssets"
+VOICE_MODE_PANEL_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/VoiceModePanelAssets"
 MEETING_PANEL_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/MeetingDetectedMiniPanelAssets"
 AMBIENT_SUGGESTIONS_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/AmbientSuggestionsPanelAssets"
 BASIL_BOARD_ASSETS_DEST="$CLIENT_SRC_DIR/Sources/Resources/BasilBoardWebAssets"
@@ -150,6 +151,14 @@ if [ ! -d "$POWER_USER_GUIDE_PANEL_ASSETS_DEST/assets" ] || [ -z "$(ls -A "$POWE
 fi
 if [ ! -f "$POWER_USER_GUIDE_PANEL_ASSETS_DEST/src/entries/power-user-guide-panel.html" ]; then
     log "❌ ERROR: Asset build reported success but $POWER_USER_GUIDE_PANEL_ASSETS_DEST/src/entries/power-user-guide-panel.html is missing."
+    exit 1
+fi
+if [ ! -d "$VOICE_MODE_PANEL_ASSETS_DEST/assets" ] || [ -z "$(ls -A "$VOICE_MODE_PANEL_ASSETS_DEST/assets" 2>/dev/null)" ]; then
+    log "❌ ERROR: Asset build reported success but $VOICE_MODE_PANEL_ASSETS_DEST/assets is empty/missing."
+    exit 1
+fi
+if [ ! -f "$VOICE_MODE_PANEL_ASSETS_DEST/src/entries/voice-mode-panel.html" ]; then
+    log "❌ ERROR: Asset build reported success but $VOICE_MODE_PANEL_ASSETS_DEST/src/entries/voice-mode-panel.html is missing."
     exit 1
 fi
 if [ ! -d "$MEETING_PANEL_ASSETS_DEST/assets" ] || [ -z "$(ls -A "$MEETING_PANEL_ASSETS_DEST/assets" 2>/dev/null)" ]; then
@@ -221,6 +230,7 @@ ls -la "$WEB_ASSETS_DEST/assets" | sed 's/^/   AgentTask:    /'
 ls -la "$MINI_PANEL_ASSETS_DEST/assets" | sed 's/^/   MiniPanel:    /'
 ls -la "$MODEL_DOWNLOAD_MINI_PANEL_ASSETS_DEST/assets" | sed 's/^/   ModelDownloadPanel: /'
 ls -la "$POWER_USER_GUIDE_PANEL_ASSETS_DEST/assets" | sed 's/^/   PowerUserGuidePanel: /'
+ls -la "$VOICE_MODE_PANEL_ASSETS_DEST/assets" | sed 's/^/   VoiceModePanel: /'
 ls -la "$AMBIENT_SUGGESTIONS_ASSETS_DEST/assets" | sed 's/^/   AmbientPanel: /'
 ls -la "$MEETING_ASSISTANT_ASSETS_DEST/assets" | sed 's/^/   MeetingAssistant: /'
 ls -la "$ASSISTANT_SESSION_ASSETS_DEST/assets" | sed 's/^/   AssistantSession: /'

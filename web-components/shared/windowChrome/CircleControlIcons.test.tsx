@@ -8,8 +8,11 @@ import {
   ApproveCircleIcon,
   ContinueCircleIcon,
   DenyCircleIcon,
+  MicrophoneCircleIcon,
+  MicrophoneMutedCircleIcon,
   PauseCircleIcon,
   PlayCircleIcon,
+  SettingsCircleIcon,
   SkipCircleIcon,
   StopCircleIcon,
   ViewWorkCircleIcon,
@@ -68,6 +71,19 @@ describe('circle control icons', () => {
     })
     const markup = svgs.map((svg) => svg.innerHTML)
     expect(new Set(markup).size).toBe(7)
+  })
+
+  it('draws the settings and microphone circles the same way, and the muted microphone differs from the live one', () => {
+    mount(<><SettingsCircleIcon /><MicrophoneCircleIcon /><MicrophoneMutedCircleIcon /></>)
+    const svgs = Array.from(container.querySelectorAll('svg'))
+    expect(svgs).toHaveLength(3)
+    svgs.forEach((svg) => {
+      expect(svg.getAttribute('viewBox')).toBe('0 0 16 16')
+      expect(svg.getAttribute('aria-hidden')).toBe('true')
+      expect(svg.getAttribute('width')).toBeNull()
+      expect(svg.querySelector('circle[r="5.7"]')).not.toBeNull()
+    })
+    expect(new Set(svgs.map((svg) => svg.innerHTML)).size).toBe(3)
   })
 })
 

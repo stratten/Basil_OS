@@ -23,6 +23,7 @@ const sheetProviders: Record<string, { file: string; mustContain: string }> = {
   AgentTaskCaptureInput: { file: 'AgentTaskCaptureInput/src/styles/capture-widget.css', mustContain: "@import '../../../shared/theme/semantic-state.css';" },
   ProfileMemorySkillsEditor: { file: 'ProfileMemorySkillsEditor/src/styles/profile-editor.css', mustContain: "@import '../../../shared/theme/semantic-state.css';" },
   SkillReconciliationWorkspace: { file: 'SkillReconciliationWorkspace/src/styles/theme.css', mustContain: "@import '../../../shared/theme/semantic-state.css';" },
+  VoiceModePanel: { file: 'VoiceModePanel/src/styles/panel.css', mustContain: "@import '../../../shared/theme/semantic-state.css';" },
 };
 
 /** A second bundle entry inside a package listed above that needs its own import. */

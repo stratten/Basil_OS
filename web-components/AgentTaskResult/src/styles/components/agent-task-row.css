@@ -229,6 +229,16 @@
   fill: var(--text-on-primary, var(--background-primary));
 }
 
+/* The processing purple and the selected row's blue fill are nearly the same lightness, so on a selected row the purple dot sits inside a white halo and the turning arc is white. The waiting-for-approval variant keeps its own amber. */
+.sidebar-row.selected .agent-task-processing-spinner:not(.agent-task-processing-spinner--attention)::after {
+  box-shadow: 0 0 0 2px var(--text-on-primary, var(--background-primary));
+}
+
+.sidebar-row.selected .agent-task-processing-spinner:not(.agent-task-processing-spinner--attention)::before {
+  border-top-color: var(--text-on-primary, var(--background-primary));
+  border-right-color: var(--text-on-primary, var(--background-primary));
+}
+
 /* Schedule rows: a solid green dot means the schedule is still firing, a hollow ring means it is inactive. */
 .agent-task-row__schedule-dot {
   display: inline-block;

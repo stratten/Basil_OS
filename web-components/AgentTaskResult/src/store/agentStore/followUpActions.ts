@@ -43,7 +43,9 @@ export class FollowUpAgentStore extends AgentStoreCore {
       this.agents.set(rootId, rootAgent);
     }
     this.agents.delete(followUpId);
-    if (!background) this.selectedAgentId = rootId;
+    // A turn the reader did not start, on a chain that is open in its own window, belongs to that window. Selecting it here would swap this window's displayed task and, with it, reopen a collapsed window the reader had put away.
+    const heldByDetachedWindow = !readerStarted && this.isDetachedElsewhere(rootId);
+    if (!background && !heldByDetachedWindow) this.selectedAgentId = rootId;
 
     this.clearPendingStepTimer(rootId);
     this.stepDisplayTimes.delete(rootId);
@@ -101,6 +103,17 @@ export class FollowUpAgentStore extends AgentStoreCore {
 
   isFollowUp(agentTaskId: string): boolean {
     return this.followUpToParent.has(agentTaskId);
+  }
+
+  // Chain roots that another window currently shows. The host announces them to this window (never to the detached window itself), so a detached window's own set stays empty and its behavior is unchanged.
+  protected detachedRootsElsewhere: ReadonlySet<string> = new Set();
+
+  setDetachedRootsElsewhere(rootTaskIds: Iterable<string>) {
+    this.detachedRootsElsewhere = new Set(rootTaskIds);
+  }
+
+  protected isDetachedElsewhere(rootTaskId: string): boolean {
+    return this.detachedRootsElsewhere.has(rootTaskId);
   }
 
   /**

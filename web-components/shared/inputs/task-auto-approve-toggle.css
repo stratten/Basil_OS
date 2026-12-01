@@ -33,6 +33,11 @@
   cursor: progress;
 }
 
+/* While the question is open the switch is still clickable, and the click cancels. */
+.task-auto-approve-toggle.is-pending.is-confirming {
+  cursor: pointer;
+}
+
 .task-auto-approve-toggle__track {
   position: relative;
   flex: 0 0 auto;

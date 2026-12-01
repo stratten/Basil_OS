@@ -26,6 +26,11 @@ from .calendar_event_bridge import request_swift_calendar_probe
 
 _runtime: Optional["MeetingDetectionRuntime"] = None
 
+# A call is over once its app has missed probes (not both input and output running) for about this long, at least two in a row. Until then the call keeps its identity and whatever the person dismissed stays dismissed, so a brief drop in the audio streams, such as a mute that closes the mic, does not read as a new call. Once the call is over its dismissal and the app's cooldown are cleared, so the next call in that app is offered straight away.
+CALL_END_CONFIRM_SECONDS = 15.0
+MIN_CALL_END_CONFIRM_PROBES = 2
+
+
 class MeetingDetectionRuntime:
     """Owns the mechanical meeting-detection probe loop."""
 
@@ -46,7 +51,19 @@ class MeetingDetectionRuntime:
         # calendar_event_id -> unix timestamp the backing event ends, for
         # backend-driven auto-dismiss of stale calendar-sourced join prompts.
         self._surfaced_calendar_event_end_times: Dict[str, float] = {}
-        self._ignored_calendar_event_ids: set[str] = set()
+        # Prompt keys the person dismissed, joined, or let expire. A key names one meeting: a calendar event occurrence, or one call in a meeting app. Dismissals last until the backend restarts (the app session), so they are not cleared by stop() or by a settings change.
+        self._dismissed_prompt_keys: set[str] = set()
+        # Per meeting app: which call it is in, so a dismissal outlives drops in the audio streams but not the call itself. The entry is removed when the call is confirmed over.
+        self._audio_call_number: Dict[str, int] = {}
+        self._audio_call_prompt_key: Dict[str, str] = {}
+        # Consecutive probes on which an app that is in a call was not in one.
+        self._call_missed_probes: Dict[str, int] = {}
+        # Apps whose call was confirmed over; the next probe that finds one in a call again treats it as a new call even if the inactivity countdown has not removed it from the active set yet.
+        self._call_over_bundle_ids: set[str] = set()
+        # Per meeting app: the calendar occurrence the current call fell inside, so dismissing that call's prompt also silences the calendar prompt for the same meeting.
+        self._audio_call_event_key: Dict[str, str] = {}
+        # Calendar occurrences the person joined from the calendar prompt. The first call that starts inside one is that meeting, so it is not prompted for; dismissing a calendar prompt without joining says nothing about later calls.
+        self._joined_event_keys: set[str] = set()
 
         self.last_probe_time: Optional[datetime] = None
         self.last_status_message: Optional[str] = None
@@ -77,10 +94,11 @@ class MeetingDetectionRuntime:
         # Reset edge state so a restart re-surfaces an in-progress call.
         self._active_bundle_ids.clear()
         self._missing_counts.clear()
+        self._call_missed_probes.clear()
         self._announced_endings.clear()
         self._surfaced_calendar_event_ids.clear()
         self._surfaced_calendar_event_end_times.clear()
-        self._ignored_calendar_event_ids.clear()
+        # Dismissals and the call bookkeeping stay: turning detection off and on again mid-call must not bring back a prompt the person dismissed.
         self.logger.info("Meeting detection loop stopped")
 
     async def apply_settings(self, settings: MeetingDetectionSettings) -> None:
@@ -127,7 +145,9 @@ class MeetingDetectionRuntime:
         eligible_ids = {a.get("bundle_id") for a in eligible_apps if a.get("bundle_id")}
         apps_by_id = {a.get("bundle_id"): a for a in eligible_apps if a.get("bundle_id")}
 
-        rising = eligible_ids - self._active_bundle_ids
+        # An app whose call was confirmed over and that is in a call again has started a new call, whether or not the inactivity countdown has dropped it from the active set.
+        restarted = self._advance_call_end_state(eligible_ids)
+        rising = (eligible_ids - self._active_bundle_ids) | restarted
         still_active = eligible_ids & self._active_bundle_ids
         possibly_gone = self._active_bundle_ids - eligible_ids
 
@@ -138,14 +158,18 @@ class MeetingDetectionRuntime:
                 self._announced_endings.discard(bundle_id)
                 await self._surface_end_canceled(bundle_id)
 
-        # Rising edges: surface (respecting cooldown).
+        # Rising edges: surface, unless the person already dismissed this meeting, or the app is in cooldown.
         for bundle_id in rising:
             app = apps_by_id.get(bundle_id, {})
-            if self._is_in_cooldown(bundle_id):
+            prompt_key = self._prompt_key_for_audio_call(bundle_id, calendar_event)
+            if prompt_key in self._dismissed_prompt_keys:
+                self.last_status_message = f"Dismissed meeting still in progress: {app.get('name', bundle_id)}"
+                self.logger.debug(self.last_status_message)
+            elif self._is_in_cooldown(bundle_id):
                 self.last_status_message = f"Cooldown active for {app.get('name', bundle_id)}"
                 self.logger.debug(self.last_status_message)
             else:
-                await self._surface_detected(app, calendar_event)
+                await self._surface_detected(app, calendar_event, prompt_key)
                 self._last_surfaced[bundle_id] = datetime.now()
             self._active_bundle_ids.add(bundle_id)
             self._missing_counts.pop(bundle_id, None)
@@ -202,12 +226,12 @@ class MeetingDetectionRuntime:
             if event.get("has_call_info") is not True or not event.get("join_url"):
                 continue
 
-            event_id = event.get("event_identifier") or event.get("join_url") or event.get("title")
+            event_id = self._calendar_occurrence_id(event)
             if not event_id:
                 self.logger.debug("Calendar event skipped because it had no stable identifier: %s", event.get("title"))
                 continue
 
-            if event_id in self._ignored_calendar_event_ids:
+            if event_id in self._dismissed_prompt_keys:
                 self.logger.debug("Calendar event suppressed by user action: %s", event_id)
                 continue
 
@@ -224,12 +248,12 @@ class MeetingDetectionRuntime:
     async def _expire_stale_calendar_prompts(self) -> None:
         """Auto-dismiss calendar-sourced join prompts whose event has ended
         with no user action taken. Treated identically to a manual dismiss:
-        the event is added to the ignored set (so it cannot resurface after
-        cooldown) and a `meeting_prompt_expired` event tells any open client
-        panel to hide. Audio-sourced prompts are out of scope here: they have
-        no stable identifier to track and already have a better-suited
-        end-of-life signal in the existing `auto_end`/`_surface_ended`
-        falling-edge path.
+        the event occurrence is added to the dismissed set (so it cannot
+        resurface after cooldown) and a `meeting_prompt_expired` event tells
+        any open client panel to hide the matching card. Audio prompts have
+        their own keys and are out of scope here: they have no event end time and already
+        have a better-suited end-of-life signal in the existing
+        `auto_end`/`_surface_ended` falling-edge path.
         """
         now_ts = datetime.now(timezone.utc).timestamp()
         expired_ids = [
@@ -239,16 +263,16 @@ class MeetingDetectionRuntime:
         ]
         for event_id in expired_ids:
             self._surfaced_calendar_event_end_times.pop(event_id, None)
-            if event_id in self._ignored_calendar_event_ids:
+            if event_id in self._dismissed_prompt_keys:
                 continue
-            self._ignored_calendar_event_ids.add(event_id)
+            self._dismissed_prompt_keys.add(event_id)
             self.last_status_message = f"Calendar meeting prompt expired: {event_id}"
             self.logger.info(
                 "Calendar meeting prompt auto-dismissed (end time passed): event_id=%s",
                 event_id,
             )
             await broadcast_json_text(
-                {"event_type": "meeting_prompt_expired", "calendar_event_id": event_id},
+                {"event_type": "meeting_prompt_expired", "calendar_event_id": event_id, "prompt_key": event_id},
                 log=self.logger,
             )
 
@@ -264,9 +288,93 @@ class MeetingDetectionRuntime:
             return False
         return datetime.now() - last < timedelta(minutes=self.settings.cooldown_minutes)
 
-    def ignore_calendar_event(self, event_id: str) -> None:
-        self._ignored_calendar_event_ids.add(event_id)
-        self.logger.info("Calendar event ignored by user action: %s", event_id)
+    def dismiss_prompt(self, prompt_key: str, joined: bool = False) -> None:
+        """Stop prompting for one meeting: a calendar event occurrence, or one call in a meeting app.
+
+        Dismissing a call's prompt also dismisses the calendar occurrence that call fell inside, so the calendar prompt for the same meeting does not follow it. Dismissing a calendar prompt covers only that prompt: a call that starts later may be a different call, so it is still offered. `joined` says the person joined from the calendar prompt, so the first call that starts inside that occurrence is the meeting they joined and is not prompted for.
+        """
+        self._dismissed_prompt_keys.add(prompt_key)
+        if prompt_key.startswith("audio:"):
+            for bundle_id, call_key in self._audio_call_prompt_key.items():
+                event_key = self._audio_call_event_key.get(bundle_id)
+                if call_key == prompt_key and event_key:
+                    self._dismissed_prompt_keys.add(event_key)
+        elif joined:
+            self._joined_event_keys.add(prompt_key)
+        self.logger.info("Meeting prompt dismissed by user action: %s joined=%s", prompt_key, joined)
+
+    @staticmethod
+    def _calendar_occurrence_id(event: Optional[dict]) -> Optional[str]:
+        """Name one occurrence of a calendar event.
+
+        The identifier EventKit gives is the same for every occurrence of a recurring event, so on its own a dismissal would silence the whole series. The start time tells the occurrences apart.
+        """
+        if not event:
+            return None
+        identifier = event.get("event_identifier") or event.get("join_url") or event.get("title")
+        if not identifier:
+            return None
+        start = event.get("start_timestamp")
+        if start is None:
+            return str(identifier)
+        return f"{identifier}@{int(float(start))}"
+
+    def _call_end_confirm_ticks(self) -> int:
+        """How many consecutive missed probes confirm that a call is over: about CALL_END_CONFIRM_SECONDS, never fewer than two."""
+        poll_seconds = max(self.settings.poll_seconds, 1.0)
+        return max(MIN_CALL_END_CONFIRM_PROBES, math.ceil(CALL_END_CONFIRM_SECONDS / poll_seconds))
+
+    def _advance_call_end_state(self, eligible_ids: set[str]) -> set[str]:
+        """Count missed probes for every app that is in a call, end the calls that have missed enough, and return the apps that have just started a new call after one ended."""
+        ticks = self._call_end_confirm_ticks()
+        for bundle_id in list(self._audio_call_prompt_key):
+            if bundle_id in eligible_ids:
+                self._call_missed_probes.pop(bundle_id, None)
+                continue
+            missed = self._call_missed_probes.get(bundle_id, 0) + 1
+            if missed >= ticks:
+                self._end_call(bundle_id)
+            else:
+                self._call_missed_probes[bundle_id] = missed
+        restarted = eligible_ids & self._call_over_bundle_ids
+        self._call_over_bundle_ids -= eligible_ids
+        return restarted
+
+    def _end_call(self, bundle_id: str) -> None:
+        """A call is over: forget its identity and lift what was held against it, so the next call in this app is offered.
+
+        The call's own dismissal is cleared outright. A calendar occurrence the call fell inside stays dismissed, so the calendar join prompt for that meeting does not come back. The app's cooldown is cleared so it does not hold back the next call.
+        """
+        prompt_key = self._audio_call_prompt_key.pop(bundle_id, None)
+        self._audio_call_event_key.pop(bundle_id, None)
+        self._call_missed_probes.pop(bundle_id, None)
+        self._last_surfaced.pop(bundle_id, None)
+        self._call_over_bundle_ids.add(bundle_id)
+        if prompt_key is not None:
+            self._dismissed_prompt_keys.discard(prompt_key)
+        self.logger.info("Meeting call ended: app=%s key=%s", bundle_id, prompt_key)
+
+    def _prompt_key_for_audio_call(self, bundle_id: str, calendar_event: Optional[dict]) -> str:
+        """Name the call an app is in.
+
+        An app that is still in the call it was in keeps that call's key, whatever the person dismissed. An app with no current call starts a new one, which always gets its own key: a call that begins inside a calendar event's window is not necessarily that meeting, so a dismissed calendar prompt never silences it. The one exception is a calendar occurrence the person joined from its prompt, whose first call is that meeting and starts out dismissed. The calendar occurrence the call falls inside is remembered, so dismissing the call's prompt also dismisses the calendar prompt for the same meeting.
+        """
+        stored_key = self._audio_call_prompt_key.get(bundle_id)
+        if stored_key is not None:
+            return stored_key
+
+        call_number = self._audio_call_number.get(bundle_id, 0) + 1
+        self._audio_call_number[bundle_id] = call_number
+        prompt_key = f"audio:{bundle_id}:{call_number}"
+        self._audio_call_prompt_key[bundle_id] = prompt_key
+        linked_event = calendar_event if calendar_event and calendar_event.get("has_call_info") is True else None
+        event_key = self._calendar_occurrence_id(linked_event)
+        if event_key:
+            self._audio_call_event_key[bundle_id] = event_key
+            if event_key in self._joined_event_keys:
+                self._joined_event_keys.discard(event_key)
+                self._dismissed_prompt_keys.add(prompt_key)
+        return prompt_key
 
     def _end_debounce_ticks(self) -> int:
         poll_seconds = max(self.settings.poll_seconds, 1.0)
@@ -277,9 +385,10 @@ class MeetingDetectionRuntime:
             ticks += 1
         return ticks
 
-    async def _surface_detected(self, app: dict, calendar_event: Optional[dict]) -> None:
+    async def _surface_detected(self, app: dict, calendar_event: Optional[dict], prompt_key: str) -> None:
         meeting = {
             "source": "audio",
+            "prompt_key": prompt_key,
             "app_name": app.get("name"),
             "window_title": app.get("window_title"),
             "bundle_id": app.get("bundle_id"),
@@ -302,6 +411,7 @@ class MeetingDetectionRuntime:
     async def _surface_calendar_detected(self, event: dict, event_id: str) -> None:
         meeting = {
             "source": "calendar",
+            "prompt_key": event_id,
             "app_name": "Calendar",
             "bundle_id": "",
             "pid": None,
@@ -371,7 +481,7 @@ class MeetingDetectionRuntime:
             "require_calendar_match": self.settings.require_calendar_match,
             "auto_end": self.settings.auto_end,
             "active_bundle_ids": sorted(self._active_bundle_ids),
-            "ignored_calendar_event_count": len(self._ignored_calendar_event_ids),
+            "dismissed_prompt_count": len(self._dismissed_prompt_keys),
             "last_probe_time": self.last_probe_time.isoformat() if self.last_probe_time else None,
             "next_probe_time": self.next_probe_time.isoformat() if self.next_probe_time else None,
             "last_status_message": self.last_status_message,

@@ -11,6 +11,7 @@ import ScheduledConnectionsField, { connectionsChanged } from './ScheduledConnec
 import ScheduledModelField from './ScheduledModelField';
 import ScheduledMeta from './ScheduledMeta';
 import ScheduledTextFields from './ScheduledTextFields';
+import ScheduledCard from './ScheduledCard';
 import ScheduledChainField from './ScheduledChainField';
 import ScheduledExclusionWindowsField from './ScheduledExclusionWindowsField';
 import ScheduledFormSection from './ScheduledFormSection';
@@ -481,7 +482,7 @@ export default function ScheduledAgentTaskDetail({
     return (
       <div className="main-content">
         <div className="result-container">
-          <div className="result-header">
+          <div className="result-header scheduled-detail__header">
             <span className="result-label">Create Scheduled Task</span>
           </div>
           <div className="scheduled-form">
@@ -633,10 +634,12 @@ export default function ScheduledAgentTaskDetail({
           </div>
         ) : (
           <>
-            <div className="scheduled-detail__task">
+            <ScheduledCard label="Task" className="scheduled-detail__task">
               <MarkdownRenderer content={item.agent_task_text} />
-            </div>
-            <ScheduledMeta item={item} models={models} connections={connections} connectionsLoaded={connectionsLoaded} />
+            </ScheduledCard>
+            <ScheduledCard label="Details">
+              <ScheduledMeta item={item} models={models} connections={connections} connectionsLoaded={connectionsLoaded} />
+            </ScheduledCard>
             <AttachedFilesDisplay paths={item.reference_paths ?? []} />
           </>
         )}

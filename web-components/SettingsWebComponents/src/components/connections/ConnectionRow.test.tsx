@@ -249,4 +249,110 @@ describe('ConnectionRow', () => {
     act(() => { buttonLabeled('Reconnect')!.click() })
     expect(container.querySelector<HTMLInputElement>('.connections-row-edit-token')!.value).toBe('')
   })
+
+  describe('connection icon', () => {
+    const CHOSEN_ICON = 'data:image/png;base64,AAAA'
+    const OTHER_SERVER: MCPConnection = { ...CONNECTION, serverUrl: 'https://example.test/mcp', authKind: 'manual_token' }
+
+    function beginEditing() {
+      act(() => { buttonLabeled('Edit')!.click() })
+    }
+
+    function iconAddressInput(): HTMLInputElement {
+      return container.querySelector<HTMLInputElement>('.connections-row-icon-edit-address')!
+    }
+
+    it('draws the plug glyph for a server with no known or chosen icon', () => {
+      render(OTHER_SERVER)
+      const tile = container.querySelector('[data-testid="connection-icon"]')!
+      expect(tile.querySelector('img')).toBeNull()
+      expect(tile.querySelector('svg')).not.toBeNull()
+    })
+
+    it('draws the bundled mark for a server Basil already recognizes', () => {
+      render(CONNECTION)
+      expect(container.querySelector('[data-testid="connection-icon"] img')).not.toBeNull()
+    })
+
+    it('draws the icon the backend sends, ahead of any bundled mark', () => {
+      render({ ...CONNECTION, serverIconDataUrl: CHOSEN_ICON })
+      expect(container.querySelector<HTMLImageElement>('[data-testid="connection-icon"] img')!.getAttribute('src')).toBe(CHOSEN_ICON)
+    })
+
+    it('falls back to the plug glyph when the only icon fails to load', () => {
+      render({ ...OTHER_SERVER, serverIconDataUrl: CHOSEN_ICON })
+      const image = container.querySelector<HTMLImageElement>('[data-testid="connection-icon"] img')!
+      act(() => { image.dispatchEvent(new Event('error')) })
+      expect(container.querySelector('[data-testid="connection-icon"] img')).toBeNull()
+      expect(container.querySelector('[data-testid="connection-icon"] svg')).not.toBeNull()
+    })
+
+    it('does not show the icon controls until the row is being edited', () => {
+      render(OTHER_SERVER)
+      expect(iconAddressInput()).toBeNull()
+      beginEditing()
+      expect(iconAddressInput()).not.toBeNull()
+    })
+
+    it('sends the trimmed address and clears the field', () => {
+      render(OTHER_SERVER)
+      beginEditing()
+      expect(buttonLabeled('Set Icon')!.disabled).toBe(true)
+      setInputValue(iconAddressInput(), '   ')
+      expect(buttonLabeled('Set Icon')!.disabled).toBe(true)
+      setInputValue(iconAddressInput(), '  https://example.test/icon.png  ')
+      act(() => { buttonLabeled('Set Icon')!.click() })
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestSetConnectionIcon', connectionId: 'conn-1', source: 'https://example.test/icon.png' }))
+      expect(onTrackRequest).toHaveBeenCalledTimes(1)
+      expect(iconAddressInput().value).toBe('')
+    })
+
+    it('asks the app to open its file chooser and tracks the request', () => {
+      render(OTHER_SERVER)
+      beginEditing()
+      act(() => { buttonLabeled('Choose Image…')!.click() })
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestChooseConnectionIconFile', connectionId: 'conn-1' }))
+      expect(onTrackRequest).toHaveBeenCalledTimes(1)
+    })
+
+    it('disables Choose Image while another request is pending', () => {
+      render(OTHER_SERVER)
+      beginEditing()
+      act(() => { root.render(<ConnectionRow connection={OTHER_SERVER} pendingId="other-request" onTrackRequest={onTrackRequest} />) })
+      expect(buttonLabeled('Choose Image…')!.disabled).toBe(true)
+    })
+
+    it('sends the address when Enter is pressed in the field', () => {
+      render(OTHER_SERVER)
+      beginEditing()
+      setInputValue(iconAddressInput(), 'https://example.test/icon.png')
+      act(() => { iconAddressInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestSetConnectionIcon', source: 'https://example.test/icon.png' }))
+    })
+
+    it('offers Remove Icon only when the person chose an icon, and sends the clear request', () => {
+      render({ ...OTHER_SERVER, serverIconDataUrl: CHOSEN_ICON })
+      beginEditing()
+      expect(buttonLabeled('Remove Icon')).toBeUndefined()
+      act(() => { root.render(<ConnectionRow connection={{ ...OTHER_SERVER, serverIconDataUrl: CHOSEN_ICON, customIconDataUrl: CHOSEN_ICON }} pendingId={null} onTrackRequest={onTrackRequest} />) })
+      act(() => { buttonLabeled('Remove Icon')!.click() })
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestClearConnectionIcon', connectionId: 'conn-1' }))
+    })
+
+    it('disables the icon buttons while another request is pending', () => {
+      render({ ...OTHER_SERVER, customIconDataUrl: CHOSEN_ICON })
+      beginEditing()
+      act(() => { root.render(<ConnectionRow connection={{ ...OTHER_SERVER, customIconDataUrl: CHOSEN_ICON }} pendingId="other-request" onTrackRequest={onTrackRequest} />) })
+      expect(iconAddressInput().disabled).toBe(true)
+      expect(buttonLabeled('Remove Icon')!.disabled).toBe(true)
+    })
+
+    it('does not send an icon request when the row is saved', () => {
+      render(OTHER_SERVER)
+      beginEditing()
+      setInputValue(iconAddressInput(), 'https://example.test/icon.png')
+      act(() => { container.querySelector<HTMLButtonElement>('.connections-row-action-primary')!.click() })
+      expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'requestSetConnectionIcon' }))
+    })
+  })
 })

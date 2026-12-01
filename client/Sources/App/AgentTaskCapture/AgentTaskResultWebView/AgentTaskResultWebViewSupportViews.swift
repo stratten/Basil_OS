@@ -62,8 +62,15 @@ class WindowDragAreaView: NSView {
         return self
     }
     
+    /// Called for a double-click on the strip instead of starting a drag. A borderless window has no title bar for macOS to give double-click zoom to, so a resizable window sets this to fill its screen (see ``WindowFillController``). Left nil, a double-click is an ordinary drag start, as before.
+    var onDoubleClick: (() -> Void)?
+
     override func mouseDown(with event: NSEvent) {
         window?.makeKey()
+        if event.clickCount == 2, let onDoubleClick {
+            onDoubleClick()
+            return
+        }
         window?.performDrag(with: event)
     }
 }

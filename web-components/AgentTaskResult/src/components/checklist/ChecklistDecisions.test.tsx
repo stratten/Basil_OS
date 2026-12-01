@@ -329,6 +329,30 @@ describe('checklist decisions', () => {
     expect(api.stageChecklistDecision).toHaveBeenCalledWith('root-1', 'reply', expect.objectContaining({ answer: { selected: ['Yes'], text: '' } }));
   });
 
+  it('moves focus to the card when a choice is picked, so Command-Return stages it without clicking into the Other box', async () => {
+    api.stageChecklistDecision.mockResolvedValue({ item: reply({ decision: decision() }) });
+    await openWindow([reply()]);
+    const first = card('Reply to Dana');
+    expect(first.getAttribute('tabindex')).toBe('-1');
+
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Yes')!);
+    expect(document.activeElement).toBe(first);
+
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); });
+    expect(api.stageChecklistDecision).toHaveBeenCalledWith('root-1', 'reply', expect.objectContaining({ answer: { selected: ['Yes'], text: '' } }));
+  });
+
+  it('leaves focus in the Other box when a choice is picked while typing there', async () => {
+    await openWindow([reply()]);
+    const first = card('Reply to Dana');
+    const other = first.querySelector('textarea')!;
+    other.focus();
+
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Yes')!);
+
+    expect(document.activeElement).toBe(other);
+  });
+
   it('stages an answer against the proposal revision and the item revision', async () => {
     api.stageChecklistDecision.mockResolvedValue({ item: reply({ decision: decision() }) });
     await openWindow([reply({ revision: 4, proposal: proposal({ revision: 3 }) })]);
@@ -583,6 +607,22 @@ describe('checklist decisions', () => {
       expect(qa('.decisions-dock .decisions-navigator')).toHaveLength(1);
     });
 
+    it('folds and unfolds the dock by clicking anywhere on its header, but not at the end of a text selection', async () => {
+      await renderDock([reply(), archive()]);
+      const folded = () => q('.decisions-dock__collapse').getAttribute('aria-label');
+      expect(folded()).toBe('Hide decisions');
+
+      await click(q('.decisions-dock__title'));
+      expect(folded()).toBe('Show decisions');
+      await click(q('.decisions-dock__count'));
+      expect(folded()).toBe('Hide decisions');
+
+      const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'Decisions' } as Selection);
+      await click(q('.decisions-dock__title'));
+      expect(folded()).toBe('Hide decisions');
+      selection.mockRestore();
+    });
+
     it('offers only the switch to the view that is not showing, in the request', async () => {
       await renderDock([reply(), archive()]);
       const dock = q('.decisions-dock');
@@ -769,7 +809,6 @@ describe('checklist decisions', () => {
       expect(q('.decisions-review__heading').textContent).toContain('All 2 answers are staged');
       expect(qa('.decisions-review__title').map(node => node.textContent)).toEqual(['Reply to Dana', 'Archive newsletter']);
       expect(qa('.decisions-review__answer').map(node => node.textContent)).toEqual(['Yes', 'Yes, archive it']);
-      expect(qa('.decisions-review__summary').map(node => node.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
       expect(q('.decision-submit-bar').textContent).toContain('2 staged');
 
       await click(button('Change the answer to Archive newsletter'));
@@ -778,6 +817,20 @@ describe('checklist decisions', () => {
       await click(button('Back to the staged answers'));
       expect(q('.decisions-review')).not.toBeNull();
       expect(button('Back to the staged answers')).toBeUndefined();
+    });
+
+    it('opens a decision from the list of staged answers by clicking anywhere on its row, but not at the end of a text selection', async () => {
+      await openWindow([reply({ decision: decision() }), archive({ decision: decision({ answer: { selected: [], text: 'Yes, archive it' } }) })]);
+
+      const row = qa('.decisions-review__row')[1];
+      const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'archive' } as Selection);
+      await click(row.querySelector('.decisions-review__answer')!);
+      expect(q('.decisions-review')).not.toBeNull();
+      selection.mockRestore();
+
+      await click(row.querySelector('.decisions-review__answer')!);
+      expect(shownTitles()).toEqual(['Archive newsletter']);
+      expect(q('.decisions-review')).toBeNull();
     });
 
     it('moves focus to the list of staged answers after the last one is staged, and sends them all with Command-Return', async () => {

@@ -7,6 +7,8 @@ import type { DisplayableAgentTask } from '../../types';
 import ResultContent from './ResultContent';
 import { applyHostChainExpansion } from '../../app/display/chainExpansionPreference';
 import { resetPendingFollowUpsForTests } from '../../store/pendingFollowUps';
+import { resetTurnExpansionForTests, useTurnExpansion } from '../../store/turnExpansionStore';
+import { TurnExpansionControls } from '../run/TurnExpansionControls';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -22,6 +24,12 @@ vi.mock('../../services/api', () => ({
   getPendingFollowUps: vi.fn().mockResolvedValue({ follow_ups: [] }),
   getReasoningModels: vi.fn().mockResolvedValue({ models: [], current_model: '', api_models_enabled: false }),
 }));
+
+/** Stands in for the run rail, which draws the controls from what the result content publishes. */
+function RailControls() {
+  const expansion = useTurnExpansion();
+  return expansion ? <TurnExpansionControls {...expansion} /> : null;
+}
 
 function priorTurn(id: string, text: string) {
   return {
@@ -61,7 +69,7 @@ function mountResult(props: Partial<React.ComponentProps<typeof ResultContent>> 
   const root = createRoot(container);
   const render = (next: Partial<React.ComponentProps<typeof ResultContent>> = {}) => {
     act(() => {
-      root.render(<ResultContent agentTask={chainTask} onRetry={() => {}} onContinue={() => {}} {...props} {...next} />);
+      root.render(<><ResultContent agentTask={chainTask} onRetry={() => {}} onContinue={() => {}} {...props} {...next} /><RailControls /></>);
     });
   };
   render();
@@ -91,6 +99,7 @@ function controlButton(container: HTMLElement, label: string): HTMLButtonElement
 describe('ResultContent earlier turn expansion', () => {
   beforeEach(() => {
     resetPendingFollowUpsForTests();
+    resetTurnExpansionForTests();
     applyHostChainExpansion('single');
   });
 
@@ -187,6 +196,31 @@ describe('ResultContent earlier turn expansion', () => {
     }
   });
 
+  it('withdraws the controls from the rail when the result content leaves', () => {
+    applyHostChainExpansion('multiple');
+    const view = mountResult();
+    try {
+      expect(controlButton(view.container, 'Expand all earlier turns')).not.toBeNull();
+      act(() => { view.render({ agentTask: { ...chainTask, agentTaskHistory: [] } as DisplayableAgentTask }); });
+      expect(controlButton(view.container, 'Expand all earlier turns')).toBeNull();
+    } finally {
+      view.cleanup();
+    }
+    resetTurnExpansionForTests();
+  });
+
+  it('draws the controls as two light buttons side by side, expand before collapse', () => {
+    applyHostChainExpansion('multiple');
+    const view = mountResult();
+    try {
+      const group = view.container.querySelector('.turn-expansion-controls')!;
+      expect(Array.from(group.querySelectorAll('button')).map(node => node.getAttribute('aria-label'))).toEqual(['Expand all earlier turns', 'Collapse all earlier turns']);
+      expect(Array.from(group.querySelectorAll('svg')).every(node => node.getAttribute('stroke-width') === '1.25')).toBe(true);
+    } finally {
+      view.cleanup();
+    }
+  });
+
   it('renders no toolbar for a single-turn task', () => {
     applyHostChainExpansion('multiple');
     const view = mountResult({ agentTask: { ...chainTask, agentTaskHistory: [] } as DisplayableAgentTask });
@@ -203,6 +237,7 @@ describe('ResultContent opening a finished task', () => {
 
   beforeEach(() => {
     resetPendingFollowUpsForTests();
+    resetTurnExpansionForTests();
     applyHostChainExpansion('single');
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 1840 });
   });

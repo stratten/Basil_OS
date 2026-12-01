@@ -33,6 +33,8 @@ from .shell_material_operation_receipts import attach_shell_material_operation_r
 from .shell_script_inspection import inspect_command_script, script_changed_since_inspection
 from api.services.agent_processing.shared.workflow_budget_pause import pause_workflow_budget
 from .command_input_broker import CommandInputBroker
+from .shell_background_job_tools import BACKGROUND_JOB_METHOD_CAPABILITIES, BackgroundJobShellMixin
+from .shell_live_output import LiveOutputPreview
 from .shell_process_runner import (
     MAX_INPUT_RELAYS,
     NON_INTERACTIVE_ENV_DEFAULTS,
@@ -57,7 +59,7 @@ _INPUT_STOP_GUIDANCE: Dict[str, str] = {
 }
 
 
-class ShellService:
+class ShellService(BackgroundJobShellMixin):
     """Secure, non-interactive shell execution service.
 
     Provides a single method `execute_command` that executes a command with
@@ -96,7 +98,8 @@ class ShellService:
             "(timers, reminders, calendar events, alarms) - use "
             "applescript_service for those. If a command stops at a prompt, "
             "Basil relays it to the user; prefer non-interactive flags "
-            "(--yes, -y, --no-input) so commands never need to ask."
+            "(--yes, -y, --no-input) so commands never need to ask. "
+            "For work that needs longer than the timeout, use start_background_job instead of nohup, &, or disown."
         )
         return {
             "methods": {
@@ -108,7 +111,7 @@ class ShellService:
                         "max_output_bytes: int = None, file_operations: List[Dict[str,str]] = None, "
                         "purpose: str = None, whitelist_advice: Dict[str,Any] = None) -> Dict"
                     ),
-                    "doc": "Run a non-interactive shell command. Output is captured and size-limited. Commands may require user approval.",
+                    "doc": "Run a non-interactive shell command. Output is captured and size-limited. Commands may require user approval. For work that needs longer than the timeout, use start_background_job instead of nohup, &, or disown.",
                     "slim_doc": slim_doc,
                     "parameters": {
                         "command": {"type": "str", "required": True, "description": "Executable to run (e.g., bash)."},
@@ -126,7 +129,8 @@ class ShellService:
                         },
                     },
                     "returns": "Dict {success, stdout, stderr, exit_code, duration_ms, cwd, command_echo, approval_required?, approval_blocked?, approval_decision?}",
-                }
+                },
+                **BACKGROUND_JOB_METHOD_CAPABILITIES,
             },
             "description": "Secure shell execution service for non-interactive CLI tasks with command approval",
             "features": ["timeout", "output_caps", "cwd_allowlist", "env_allowlist", "execution_approval", "risk_assessment"],
@@ -429,6 +433,18 @@ class ShellService:
                 timeout_seconds=float(eff_timeout),
             )
 
+        def _publish_live_output(latest_line: str, line_count: int) -> None:
+            record_tool_progress(
+                agent_task_id=agent_task_id,
+                tool_name="shell_service_execute_command",
+                status="service_running",
+                progress_kind="output",
+                last_output_line=latest_line,
+                output_line_count=line_count,
+            )
+
+        live_output = LiveOutputPreview(_publish_live_output, redact=self._redact_secrets)
+
         if script_inspection is not None and script_changed_since_inspection(script_inspection):
             logger.warning("Refusing to run %s: the script changed after it was inspected for approval", script_inspection.path)
             record_tool_progress(
@@ -468,6 +484,7 @@ class ShellService:
                     command_echo=command_echo,
                 ),
                 on_started=_record_process_started,
+                on_output=live_output.feed,
             )
             await self._record_managed_history_edits(agent_task_id)
 

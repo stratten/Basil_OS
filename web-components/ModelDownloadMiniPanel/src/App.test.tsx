@@ -57,6 +57,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  document.documentElement.style.removeProperty('--text-scale')
   act(() => { root.unmount() })
   container.remove()
 })
@@ -77,6 +78,24 @@ describe('ModelDownloadMiniPanel', () => {
     expect(container.querySelectorAll('.download-progress')).toHaveLength(2)
     expect(container.textContent).toContain('Queued')
     expect(container.querySelector('[aria-label="Retry unrecognized-model"]')).toBeNull()
+  })
+
+  it('grows the panel and its height cap with the text size and reports the scaled width', () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 200, width: 272, top: 0, left: 0, bottom: 200, right: 272, x: 0, y: 0, toJSON: () => {} } as DOMRect)
+    try {
+      act(() => state.initHandler!({ theme: { ...theme, textScale: 1.25 }, fonts, snapshot: makeSnapshot([]) }))
+
+      const panel = container.querySelector<HTMLElement>('.model-download-panel')!
+      expect(panel.style.width).toBe('340px')
+      expect(panel.style.maxHeight).toBe('525px')
+      expect(state.requestResize).toHaveBeenLastCalledWith(340, 200)
+
+      act(() => state.initHandler!({ theme: { ...theme, textScale: 0.9 }, fonts, snapshot: makeSnapshot([]) }))
+      expect(panel.style.width).toBe('272px')
+      expect(state.requestResize).toHaveBeenLastCalledWith(272, 200)
+    } finally {
+      rect.mockRestore()
+    }
   })
 
   it('says why a download has not moved yet, only until bytes arrive', () => {

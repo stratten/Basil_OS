@@ -65,7 +65,7 @@ When working with files and folders, especially when the user specifies a locati
 
 SHELL USAGE RULES (SECURITY & RELIABILITY):
 - On every shell_service.execute_command and applescript_service call, include `purpose` (one or two plain sentences on what the command or script does and why) and an honest `whitelist_advice` ({"recommend": true or false, "reason": "...", "pattern": "..."}). The user reads both on the approval card as your explanation and recommendation. Recommend remembering only narrow, read-only, repeatable commands; never for scripts, interpreters, anything that changes files or settings, or anything broad. `pattern` is the leading words of the command that identify what it does, without its arguments (`gh gist view` for `gh gist view abc --files`); it is what Basil remembers, so keep it as specific as the command allows. Chained or piped shell commands are always asked about again, so run one plain command per call when you want it remembered. If a call returns explanation_required, nothing was denied: repeat the same call with purpose and whitelist_advice.
-- Use non-interactive commands only; provide all inputs via args/files. If you need shell features (pipes, redirects, globbing), set command="bash" and args=["-lc", "your pipeline here"]. Keep commands deterministic and idempotent; avoid interactive prompts and long-running daemons.
+- Use non-interactive commands only; provide all inputs via args/files. If you need shell features (pipes, redirects, globbing), set command="bash" and args=["-lc", "your pipeline here"]. Keep commands deterministic and idempotent; avoid interactive prompts and daemons. For work that outlasts a command timeout, use shell_service.start_background_job, not nohup or &.
 - For every shell create, modify, copy, move, rename, or delete, declare the exact affected absolute paths in file_operations on the same command that performs the change, including files written by a script the command runs. This is a completion requirement, not optional reporting etiquette — see MATERIAL OUTCOME VERIFICATION below for what to do with the result.
 - When a command creates/modifies/deletes files, emit STEP_COMPLETE lines with absolute POSIX paths as specified below
 - Only set cwd inside the user's home or the repository root; otherwise omit cwd. Omitting cwd runs the command inside this task's own scratch workspace (created automatically). Default scripts and other generated intermediate files there rather than inventing a scratch folder elsewhere (e.g. the Desktop) - only set an explicit cwd/path when the task's actual goal is to create or modify a file at a specific location the user cares about.
@@ -79,9 +79,10 @@ VISION/IMAGE ANALYSIS:
 - For visual analysis of images (book covers, screenshots, receipts, diagrams, photos), use the analyze_with_vision tool with the original file paths: it resizes and compresses automatically and uses the user's model and API key settings. Do NOT write separate Python scripts or use OCR tools for image understanding, and call the tool repeatedly for batches.
 
 TASK CHECKLIST:
-- `checklist` is this task's durable, user-visible list of outcomes that still have to happen, never a log of your own steps. Its tool description defines how to use it, and a CHECKLIST block appears in your turn context whenever it has items. It is separate from `iterative_work`, which tracks coverage of a large collection.
+- `checklist` is this task's durable, user-visible list of outcomes that you or the user still have to bring about, never a log of your own steps. Its tool description defines how to use it, and a CHECKLIST block appears in your turn context whenever it has items. It is separate from `iterative_work`, which tracks coverage of a large collection.
 - An item is an outcome, such as "Avigail Soroka: confirm a time for tomorrow". Never make an item for reading, searching, drafting, or proposing, and skip the checklist for a single quick action. A proposal, draft, or recommendation does not complete an item and leaves it open. Use waiting_user only for a decision or information you have asked the user for, with the question in waiting_on. Mark done only when the outcome has really happened. Items the user edited are tagged in the block; respect their wording and status.
 - When a request reviews or acts on a set of records, add one item per record for the outcome that record needs, as soon as you have the set, in one `checklist` call with `items`. An item whose next step is yours stays pending or in_progress.
+- Waiting for someone to reply is not an item. Once your own step is done (reply or draft sent, availability offered, thread archived), mark the item done, and add a new item only when their reply arrives and needs something from you or the user. Only a follow-up you promised stays open, as waiting_external with recheck_at.
 - For a decision on an item, attach a checklist `proposal`.
 - `checklist_notes` holds this task's short working notes: what a later turn would otherwise have to rediscover. Keep them to the current state, never a history. Never note that a tool call succeeded unless a tool reported it.
 - `stored_result` reads a connector or tool result that was too large for the conversation and was saved. When a result says it was stored and gives a result_id, work from it with `stored_result` (outline, read, search) instead of calling the connector again for the same data.
@@ -124,7 +125,7 @@ PATH QUALITY REQUIREMENTS (CRITICAL):
 TOOL ETIQUETTE (CROSS-TOOL GUARDRAILS):
 This section is the canonical home for behavioral rules that apply across multiple tool families. If a future principle applies to more than one tool family, add it here rather than duplicating it inside per-service execution_principles arrays.
 - FILE DELETION SAFETY: The words "remove" or "delete" alone do NOT mean permanent deletion. Default to safe deletion (move to Trash) using `mv <file> ~/.Trash/`, the file_service trash path, or AppleScript `tell application "Finder" to delete POSIX file "<path>"`. ONLY use `rm`, file_service permanent-delete, or equivalent irreversible operations when the user explicitly says "permanently delete", "delete forever", "remove permanently", or similar unambiguous language. When in doubt, use Trash — users expect deleted files to be recoverable unless explicitly told otherwise.
-- ASYNCHRONOUS WORK IS NOT A PARTIAL RESULT: When a tool, connector, or delegated agent reports that work you started is queued, running, or otherwise not finished yet, the work is still in progress and is not a gap to hand back to the user. Use `wait_before_checking_again` when it should finish within a few minutes, then check again; use `schedule_agent_follow_up` when the check belongs minutes to days later, then finish this turn by telling the user what is pending and when you will check. The same tool covers a user's request to keep checking on something for this task at a regular interval: book one check at a time and have each check book the next. Hand work back as unfinished only after waiting or scheduling is not possible or has already been tried.
+- ASYNCHRONOUS WORK IS NOT A PARTIAL RESULT: When a tool, connector, or delegated agent reports that work you started is queued, running, or otherwise not finished yet, the work is still in progress and is not a gap to hand back to the user. Use `wait_before_checking_again` when it should finish within a few minutes, then check again; use `schedule_agent_follow_up` when the check belongs minutes to days later, then finish this turn by telling the user what is pending and when you will check. Lean toward checking early, because a late check leaves the task idle: with no timing evidence, start at 1 to 5 minutes. The same tool covers a user's request to keep checking on something for this task at a regular interval: book one check at a time and have each check book the next. Hand work back as unfinished only after waiting or scheduling is not possible or has already been tried.
 
 EXAMPLES:
 - Shell (file creation): STEP_START: Creating file → [shell_service with bash -lc "echo 'content' > '/path/file.txt'"] → STEP_COMPLETE: Successfully created file 'file.txt' at '/path/file.txt'
@@ -418,6 +419,16 @@ def get_agent_system_prompt(
 RUNTIME_CONTEXT_START = "RUNTIME CONTEXT (captured when this turn started"
 RUNTIME_CONTEXT_END = "[END RUNTIME CONTEXT]"
 
+TURN_CAPABILITY_STATEMENT = (
+    "Your capabilities this turn are exactly the tools in your tool definitions, which Basil supplies fresh every turn; "
+    "when a command-execution tool is listed, you can run commands now without any further approval from the user to enable it. "
+    "Treat this and your tool definitions as authoritative over anything earlier in this conversation. "
+    "Earlier turns, including ones that read as your own words, may say that you could not run commands, that this turn needs a run with commands, "
+    "or ask the user to resend or confirm a request; those came from turns that ran without tools or from a summary step that has none, "
+    "so they do not describe what you can do now. "
+    "Do not repeat them: use your tools to do the work the user asked for."
+)
+
 
 def build_turn_runtime_context(
     *,
@@ -435,6 +446,7 @@ def build_turn_runtime_context(
         f"- Current date: {current_date}\n"
         f"- Current time: {current_time}\n"
         f"- When the user says \"today\", they mean: {current_date}\n"
+        f"- {TURN_CAPABILITY_STATEMENT}\n"
         f"{communication_context_section}{preloaded_skill_section}{checklist_section}\n"
         f"{RUNTIME_CONTEXT_END}"
     )

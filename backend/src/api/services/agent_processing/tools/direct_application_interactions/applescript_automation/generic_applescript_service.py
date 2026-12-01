@@ -12,7 +12,7 @@ import tempfile
 import os
 import logging
 import time
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
 from dataclasses import asdict, dataclass, field
 
 from api.core.knowledge.sqlite.sqlite_knowledge_service import SQLiteKnowledgeService
@@ -206,27 +206,40 @@ class GenericAppleScriptService:
         return "\n".join(details)
 
     def _read_only_auto_approval_reason(self, script_content: str) -> Optional[str]:
-        """Why this script may run without a prompt (the user enabled read-only auto-approval and the script provably only reads), else None.
+        """Why this script may run without a prompt (the user enabled read-only auto-approval and the script provably only reads), else None."""
+        return self._read_only_assessment(script_content)[0]
+
+    def _read_only_assessment(self, script_content: str) -> Tuple[Optional[str], Optional[str]]:
+        """(reason the script may run without a prompt, reason it needs one), where at most one is set. The second is set only when the check ran and refused, so the approval card can say why.
 
         The dangerous-pattern block has already run before this is called. A prompt-always approval mode, a failed preference read, or any doubt
-        keeps the normal approval prompt.
+        keeps the normal approval prompt. The check reads application dictionaries through ``sdef`` the first time an application is seen, so callers on the event loop run it in a worker thread.
         """
         try:
             from api.core.models.preference_models.execution_and_connections import ExecutionApprovalMode
             from api.core.preferences.preferences_io import load_preferences
+            from api.services.agent_processing.tools.safety.applescript_dictionary import load_vocabulary
             from api.services.agent_processing.tools.safety.applescript_read_only_classifier import (
                 classify_applescript_read_only,
+            )
+            from api.services.agent_processing.tools.safety.javascript_read_only_classifier import (
+                classify_javascript_read_only,
             )
             from api.services.agent_processing.tools.safety.risk_assessment import RiskAssessor
 
             settings = load_preferences().tool_execution
             if not settings.auto_approve_read_only or settings.approval_mode == ExecutionApprovalMode.ALWAYS_PROMPT:
-                return None
-            verdict = classify_applescript_read_only(script_content, RiskAssessor().is_read_only_command)
-            return verdict.reason if verdict.is_read_only else None
+                return None, None
+            verdict = classify_applescript_read_only(
+                script_content,
+                RiskAssessor().is_read_only_command,
+                vocabulary_for=load_vocabulary,
+                javascript_is_read_only=classify_javascript_read_only,
+            )
+            return (verdict.reason, None) if verdict.is_read_only else (None, verdict.reason)
         except Exception as error:
             self.logger.warning(f"Read-only AppleScript check failed, keeping the approval prompt: {error}")
-            return None
+            return None, None
 
     def _extract_embedded_shell_commands(self, script_content: str) -> List[str]:
         """Extract 'do shell script' invocations from AppleScript content for risk scanning."""
@@ -479,7 +492,9 @@ class GenericAppleScriptService:
                         if isinstance(agent_task_id, str) and agent_task_id.strip():
                             approval_context["agent_task_id"] = agent_task_id
 
-                        read_only_reason = self._read_only_auto_approval_reason(script_content)
+                        read_only_reason, read_only_refusal = await asyncio.to_thread(self._read_only_assessment, script_content)
+                        if read_only_refusal:
+                            approval_context["script_read_only_refusal"] = read_only_refusal
                         if read_only_reason:
                             self.logger.info(f"✅ AppleScript auto-approved as read-only: {read_only_reason}")
                             approved, remember, pattern_type = True, False, None

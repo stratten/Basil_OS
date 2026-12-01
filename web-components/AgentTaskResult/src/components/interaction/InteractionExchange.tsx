@@ -6,6 +6,7 @@ import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/displa
 import AttachedFilesDisplay from '../scheduled/AttachedFilesDisplay';
 import { formatCheckpointAnswerForDisplay } from '../checkpoint/checkpointAnswer';
 import ApprovalRequestDetails from './ApprovalRequestDetails';
+import MonitoringRow from './MonitoringRow';
 import { parseDecisionsMessage } from './decisionsMessage';
 import SubmittedDecisions from './SubmittedDecisions';
 import ResponseCountdown from './ResponseCountdown';
@@ -14,6 +15,7 @@ import {
   interactionAskerSpeaker,
   interactionResponseLabel,
   interactionResponseSpeaker,
+  groupRoutineChecks,
   interactionTranscriptCountdown,
   isApprovalLikeInteraction,
   runControlTone,
@@ -208,6 +210,28 @@ function InteractionTurn({
   );
 }
 
+/** Exchanges shown on their own, with no reasoning between them. Routine read-only checks are folded into one Monitoring row, as they are beside reasoning. */
+export function InteractionExchanges({ interactions }: { interactions: UserInteraction[] }) {
+  const blocks = useMemo(
+    () => groupRoutineChecks(interactions.map(interaction => ({ type: 'interaction' as const, key: `interaction-${interaction.entryId}`, interaction }))),
+    [interactions],
+  );
+  return (
+    <>
+      {blocks.map(block => {
+        if (block.type === 'monitoring') {
+          return (
+            <MonitoringRow key={block.key} checks={block.checks}>
+              {block.blocks.map(inner => (inner.type === 'interaction' ? <InteractionExchange key={inner.key} interaction={inner.interaction} /> : null))}
+            </MonitoringRow>
+          );
+        }
+        return block.type === 'interaction' ? <InteractionExchange key={block.key} interaction={block.interaction} /> : null;
+      })}
+    </>
+  );
+}
+
 /** Reasoning passes with any exchanges with the user placed between the passes they interrupted. */
 export function ReasoningWithInteractions({
   segments,
@@ -225,7 +249,7 @@ export function ReasoningWithInteractions({
   runComplete?: boolean;
 }) {
   const blocks = useMemo(
-    () => splitReasoningAroundInteractions(segments, interactions),
+    () => groupRoutineChecks(splitReasoningAroundInteractions(segments, interactions)),
     [segments, interactions],
   );
   // A run in progress starts with its latest reasoning showing, since that is the clearest sign of progress; a run that has already finished starts folded.
@@ -251,6 +275,15 @@ export function ReasoningWithInteractions({
   return (
     <div className="reasoning-with-interactions">
       {blocks.map((block, index) => {
+        if (block.type === 'monitoring') {
+          return (
+            <MonitoringRow key={block.key} checks={block.checks}>
+              {block.blocks.map(inner => (inner.type === 'interaction'
+                ? <InteractionExchange key={inner.key} interaction={inner.interaction} />
+                : <ThinkingSegments key={inner.key} segments={inner.segments} isLive={false} isRunActive={false} collapseForResponse={false} follow={follow} followable={false} />))}
+            </MonitoringRow>
+          );
+        }
         if (block.type === 'interaction') {
           return <InteractionExchange key={block.key} interaction={block.interaction} />;
         }

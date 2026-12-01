@@ -92,9 +92,17 @@ async def evaluate_fast_lane_intent(
         '"reason": "<one short sentence>"}\n\n'
         "Set can_answer_from_context to false whenever the message asks for a new "
         "action (create/change/run/send/delete/search/open/etc.) or needs "
-        "information not already present above. When genuinely unsure, prefer "
-        "false and a lower confidence -- guessing true incorrectly silently drops "
-        "the user's requested action."
+        "information not already present above. Also set it to false when the "
+        "message tells or asks the assistant to do, continue, finish, retry, or "
+        "confirm work (for example \"yes, do all of those\", \"go ahead\", \"do "
+        "that\"), when it asks why work was not done or why the assistant is not "
+        "doing something, or when it is about work the history shows as failed, "
+        "partial, or unfinished. Ignore any earlier statement in the history that "
+        "the assistant could not run commands or lacks tools: the full agent that "
+        "handles escalated messages always has its full tool set, so such a "
+        "statement is never a reason to answer from context. When genuinely "
+        "unsure, prefer false and a lower confidence -- guessing true incorrectly "
+        "silently drops the user's requested action."
     )
 
     user_message = (

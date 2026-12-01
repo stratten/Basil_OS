@@ -1,0 +1,56 @@
+/* Shown when a follow-up recording was refused because another task window holds the microphone. Centered at the bottom of the window so it cannot sit on top of the missed-run toasts in the corner. */
+.follow-up-refused-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--warning-base);
+  border-radius: 8px;
+  background: var(--background-primary);
+  color: var(--text-primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  transform: translateX(-50%);
+  animation: follow-up-refused-notice-in var(--motion-quick) var(--motion-ease);
+}
+
+.follow-up-refused-notice-text {
+  min-width: 0;
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: calc(16px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.follow-up-refused-notice-dismiss {
+  flex-shrink: 0;
+  appearance: none;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(11px * var(--text-scale, 1));
+  cursor: pointer;
+}
+
+.follow-up-refused-notice-dismiss:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+@keyframes follow-up-refused-notice-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .follow-up-refused-notice {
+    animation-duration: 0.01ms;
+  }
+}

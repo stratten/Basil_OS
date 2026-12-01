@@ -76,6 +76,7 @@ final class AgentTaskResultWidgetController: NSObject, NSWindowDelegate, AgentTa
     var panel: NSWindow?
     var webView: AgentTaskResultWebView?
     var collapseController: WindowCollapseController?
+    var fillController: WindowFillController?
     var isWebViewReady = false
     var pendingWebCommands: [PendingWebCommand] = []
     var lastKnownDetachedRoots: [String] = []

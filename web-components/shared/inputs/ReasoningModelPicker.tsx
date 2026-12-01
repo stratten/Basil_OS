@@ -50,6 +50,8 @@ interface ReasoningModelPickerProps {
   placeholder?: string;
   /** Opt-in: adds a first entry with this label that clears the selection (calls `onModelChange(undefined)`), and shows it as the trigger label while nothing is selected. For settings where "no choice" means "use the default". */
   clearOptionLabel?: string;
+  /** Opt-in: the text the trigger shows instead of the selected model's name or the empty label, for a state no single listed model describes, such as one setting holding several different models or a stored model that is no longer listed. Existing consumers omit this and see zero behavior change. */
+  triggerLabel?: string;
   /** Keeps the trigger non-interactive while true, regardless of `disabled`. The label and chevron stay visible. Existing consumers omit this (defaults to false) and see zero behavior change. */
   busy?: boolean;
   /** 'default' (unchanged, existing consumers' behavior) renders the full `<span>{label}</span><span>⌄</span>` trigger. 'miniChevron' renders a bare 14x14 chevron-only trigger for hover-revealed compact placements. Menu, grouping, positioning, and keyboard handling are identical in both variants. */
@@ -71,6 +73,7 @@ export default function ReasoningModelPicker({
   ariaLabel = 'Reasoning model',
   placeholder,
   clearOptionLabel,
+  triggerLabel,
   busy = false,
   variant = 'default',
 }: ReasoningModelPickerProps) {
@@ -83,7 +86,7 @@ export default function ReasoningModelPicker({
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const selected = models.find((model) => model.id === selectedModelId);
   const emptyLabel = clearOptionLabel ?? placeholder ?? 'Choose model';
-  const label = selected?.display_name || selected?.name || (models.length ? emptyLabel : 'No models available');
+  const label = triggerLabel || selected?.display_name || selected?.name || (models.length ? emptyLabel : 'No models available');
   const orderedModels = GROUPS.flatMap(({ category }) => models.filter((model) => model.category === category));
 
   useEffect(() => {

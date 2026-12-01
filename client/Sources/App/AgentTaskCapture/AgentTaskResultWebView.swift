@@ -24,6 +24,10 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
     let webView: WKWebView
     private let userContentController: WKUserContentController
     var dragAreaView: WindowDragAreaView?
+    /// Set by the window that hosts this view when it is a normal resizable window; a double-click on the header strip then calls it, so it can fill its screen. It may be set before or after ``installDragArea()``. While it is nil the strip keeps its plain drag behavior.
+    var onDragAreaDoubleClick: (() -> Void)? {
+        didSet { dragAreaView?.onDoubleClick = onDragAreaDoubleClick }
+    }
     private var dragAreaHeightConstraint: NSLayoutConstraint?
     var hasReceivedReadyAck = false
     var initRetryGeneration = UUID()
@@ -55,6 +59,13 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
     var onUnfocusedAgentTaskCompleted: (() -> Void)?
     var onValidationRunFocused: ((AgentTaskValidationRunFocusState) -> Void)?
     var lastReportedFocusedAgentStatus: (agentTaskId: String?, isProcessing: Bool)?
+    /// The "approve every command?" questions this window's auto-approve switches have asked and not yet had answered. The page draws each one beside its switch; see ``TaskAutoApproveConfirmationBroker``.
+    lazy var taskAutoApproveConfirmations = TaskAutoApproveConfirmationBroker { [weak self] requestId, prompt in
+        self?.callJS(
+            "window.basilAgentTask.onTaskAutoApproveConfirmationRequested",
+            args: ["requestId": requestId, "title": prompt.title, "message": prompt.message]
+        )
+    }
     
     var initiallyProcessing: Bool = false
     var initialAgentTaskId: String?
@@ -158,6 +169,7 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
         let headerHeight: CGFloat = 44
         let dragView = WindowDragAreaView()
         dragView.translatesAutoresizingMaskIntoConstraints = false
+        dragView.onDoubleClick = onDragAreaDoubleClick
         webView.addSubview(dragView)
         let heightConstraint = dragView.heightAnchor.constraint(equalToConstant: headerHeight)
         NSLayoutConstraint.activate([
@@ -225,6 +237,7 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
     }
 
     func tearDown() {
+        taskAutoApproveConfirmations.denyAll()
         filePreviewCoordinator.tearDown()
         initRetryGeneration = UUID()
         hasReceivedReadyAck = true

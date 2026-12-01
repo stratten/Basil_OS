@@ -5,6 +5,7 @@
 @import '../../../shared/search/search-highlight.css';
 @import '../../../shared/search/navigation-flash.css';
 @import './components/shell-and-sidebar.css';
+@import './components/follow-up-capture-refused.css';
 @import './components/detail-tray/agent-run-rail.css';
 @import './components/detail-tray/agent-run-map.css';
 @import './components/detail-tray/execution-detail-tray.css';
@@ -20,6 +21,7 @@
 @import './components/overlays-and-approvals.css';
 @import './components/detail-tray/checklist.css';
 @import './components/detail-tray/checklist-decisions.css';
+@import './components/background-jobs.css';
 @import './components/checkpoint-flow.css';
 @import './components/input-and-followup.css';
 @import './components/run-control-composer.css';

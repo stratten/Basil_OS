@@ -27,4 +27,15 @@ describe('deriveWidgetSize', () => {
       'result',
     )).toEqual({ width: 520, height: 250 });
   });
+
+  it('grows every size with the text size above 100% and keeps the base at 90%', () => {
+    expect(deriveWidgetSize(initialAssistantSessionState, 'recording', 1.25)).toEqual({ width: 325, height: 150 });
+    expect(deriveWidgetSize(initialAssistantSessionState, 'typedInput', 1.4)).toEqual({ width: 770, height: 588 });
+    expect(deriveWidgetSize(
+      { ...initialAssistantSessionState, isResultChromeCollapsed: true },
+      'result',
+      1.1,
+    )).toEqual({ width: 286, height: 96 });
+    expect(deriveWidgetSize(initialAssistantSessionState, 'recording', 0.9)).toEqual({ width: 260, height: 120 });
+  });
 });

@@ -26,4 +26,20 @@ describe('resolveCollapsedPanelSize', () => {
       AMBIENT_COMPACT_MAX_WIDTH,
     );
   });
+
+  it('scales the floor, ceiling, and minimum height above 100% text size', () => {
+    expect(resolveCollapsedPanelSize(0, 44, 1.25)).toEqual({ width: 275, height: 80 });
+    expect(resolveCollapsedPanelSize(900, 52, 1.25).width).toBe(500);
+  });
+
+  it('keeps the base floor and ceiling at 90% text size', () => {
+    expect(resolveCollapsedPanelSize(0, 44, 0.9)).toEqual({
+      width: AMBIENT_COMPACT_MIN_WIDTH,
+      height: 64,
+    });
+  });
+
+  it('uses the measured header height when it exceeds the scaled minimum', () => {
+    expect(resolveCollapsedPanelSize(300, 120, 1.25).height).toBe(120);
+  });
 });

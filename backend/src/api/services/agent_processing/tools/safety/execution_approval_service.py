@@ -285,7 +285,12 @@ class ExecutionApprovalService:
                 reason = CONNECTED_TOOL_ASK_REASON
             else:
                 reason = "Command not in whitelist"
-                if settings.auto_approve_read_only:
+                if scripts_are_reviewed:
+                    # The command here is only the agent's description of an AppleScript, so the shell check says nothing useful about it. The script's own read-only check ran before this approval was requested and handed over its reason.
+                    script_refusal = (context or {}).get("script_read_only_refusal")
+                    if settings.auto_approve_read_only and isinstance(script_refusal, str) and script_refusal.strip():
+                        reason = f"Needs your approval because {script_refusal.strip()}"
+                elif settings.auto_approve_read_only:
                     # The read-only check already ran and said why it refused, so the card says that instead of leaving the reader to guess which part of the command asked.
                     refusal = classify_read_only(command)
                     if not refusal.is_read_only:

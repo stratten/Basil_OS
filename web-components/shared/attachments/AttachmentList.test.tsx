@@ -71,4 +71,34 @@ describe('AttachmentList', () => {
     expect(onOpen).toHaveBeenCalledWith(entries[0]);
     expect(onReveal).toHaveBeenCalledWith(entries[0]);
   });
+
+  it('draws a connection with the first icon source on a tile, then the next after a failure, then the plain glyph', () => {
+    const connection = [{ key: 'c', path: 'conn-1', kind: 'connection' as const, name: 'Bridge', iconSources: ['data:image/png;base64,ONE', 'data:image/png;base64,TWO'] }];
+    act(() => root.render(<AttachmentList entries={connection} />));
+    const image = () => container.querySelector<HTMLImageElement>('img.attachment-list__row-image');
+    expect(container.querySelector('.attachment-list__row-icon-tile')).not.toBeNull();
+    expect(image()!.getAttribute('src')).toBe('data:image/png;base64,ONE');
+    expect(image()!.getAttribute('alt')).toBe('');
+    act(() => { image()!.dispatchEvent(new Event('error')); });
+    expect(image()!.getAttribute('src')).toBe('data:image/png;base64,TWO');
+    act(() => { image()!.dispatchEvent(new Event('error')); });
+    expect(image()).toBeNull();
+    expect(container.querySelector('.attachment-list__row-icon svg')).not.toBeNull();
+  });
+
+  it('starts again from the first source when a connection is given a different icon', () => {
+    const connection = (sources: string[]) => [{ key: 'c', path: 'conn-1', kind: 'connection' as const, name: 'Bridge', iconSources: sources }];
+    act(() => root.render(<AttachmentList entries={connection(['data:image/png;base64,ONE', 'data:image/png;base64,TWO'])} />));
+    act(() => { container.querySelector<HTMLImageElement>('img')!.dispatchEvent(new Event('error')); });
+    expect(container.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,TWO');
+    act(() => root.render(<AttachmentList entries={connection(['data:image/png;base64,THREE'])} />));
+    expect(container.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,THREE');
+  });
+
+  it('keeps the plain glyph for a connection with no icon source, and never draws an image for a file', () => {
+    const rows = [{ key: 'c', path: 'conn-1', kind: 'connection' as const, name: 'Bridge' }, { key: 'f', path: '/tmp/brief.pdf', iconSources: ['data:image/png;base64,ONE'] }];
+    act(() => root.render(<AttachmentList entries={rows} />));
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelectorAll('.attachment-list__row-icon svg')).toHaveLength(2);
+  });
 });

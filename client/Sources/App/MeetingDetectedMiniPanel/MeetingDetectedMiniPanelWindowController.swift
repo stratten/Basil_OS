@@ -4,22 +4,25 @@ import Foundation
 /// Lightweight description of a meeting the backend mechanical loop detected,
 /// decoded from the `meeting_detected` WS payload.
 struct DetectedMeetingInfo: Equatable {
+    /// Names one meeting for the life of the app session: a calendar event occurrence, or one call in a meeting app.
+    /// The backend uses it to keep a dismissed meeting dismissed, and the panel uses it to tell its stacked cards apart.
+    let promptKey: String
     let appName: String
     let bundleID: String
     let pid: Int32?
     let mode: String          // "prompt" | "auto_start"
-    let calendarTitle: String?
-    let calendarName: String?
-    let calendarAttendees: [String]
-    let calendarJoinURL: URL?
-    let calendarHasCallInfo: Bool
-    let calendarEventID: String?
+    private(set) var calendarTitle: String?
+    private(set) var calendarName: String?
+    private(set) var calendarAttendees: [String]
+    private(set) var calendarJoinURL: URL?
+    private(set) var calendarHasCallInfo: Bool
+    private(set) var calendarEventID: String?
     /// Cleaned window/tab title captured by the probe (already run through
     /// `MeetingWindowTitleCleaner` on the client-side probe, so this is used
     /// as-is). Gives audio-only detections with no calendar match a more
     /// specific `displayTitle` than the bare app name, e.g. "Google Meet"
     /// instead of "Microsoft Edge" for an ad-hoc browser call.
-    let windowTitle: String?
+    private(set) var windowTitle: String?
 
     /// Best title for the meeting: the calendar event if enrichment provided
     /// one, otherwise the cleaned window/tab title if the probe captured
@@ -54,6 +57,28 @@ struct DetectedMeetingInfo: Equatable {
         self.calendarEventID = (eventID?.isEmpty == false) ? eventID : nil
         let windowTitleValue = meeting["window_title"] as? String
         self.windowTitle = (windowTitleValue?.isEmpty == false) ? windowTitleValue : nil
+        let promptKeyValue = meeting["prompt_key"] as? String
+        if let promptKeyValue, !promptKeyValue.isEmpty {
+            self.promptKey = promptKeyValue
+        } else if let eventKey = self.calendarEventID {
+            self.promptKey = eventKey
+        } else {
+            self.promptKey = "audio:\(self.bundleID)"
+        }
+    }
+
+    /// This detection with any detail it lacks filled in from an earlier detection of the same meeting.
+    /// A calendar prompt and an audio prompt for one meeting share a prompt key and so share one card, and the audio one can arrive without the calendar detail the calendar one carried.
+    func filledIn(from earlier: DetectedMeetingInfo) -> DetectedMeetingInfo {
+        var result = self
+        if result.calendarTitle == nil { result.calendarTitle = earlier.calendarTitle }
+        if result.calendarName == nil { result.calendarName = earlier.calendarName }
+        if result.calendarAttendees.isEmpty { result.calendarAttendees = earlier.calendarAttendees }
+        if result.calendarJoinURL == nil { result.calendarJoinURL = earlier.calendarJoinURL }
+        if !result.calendarHasCallInfo { result.calendarHasCallInfo = earlier.calendarHasCallInfo }
+        if result.calendarEventID == nil { result.calendarEventID = earlier.calendarEventID }
+        if result.windowTitle == nil { result.windowTitle = earlier.windowTitle }
+        return result
     }
 }
 
@@ -67,9 +92,10 @@ final class MeetingDetectedMiniPanelWindowController: NSObject, NSWindowDelegate
     /// Whether the page has resized the panel since it was last shown. The first resize after a show jumps when the blueprint reveal is on, so the reveal measures a panel that is not mid-animation.
     private var hasResizedSinceShown = false
     private var webViewHost: MeetingDetectedMiniPanelWebView?
-    private var currentMeeting: DetectedMeetingInfo?
+    /// The prompts on screen, oldest first. Overlapping meetings each get a card; a prompt that arrives again for a meeting already shown updates that card in place.
+    private var meetings: [DetectedMeetingInfo] = []
 
-    /// Invoked when the user clicks "Start transcription". The AppDelegate wires
+    /// Invoked when the user clicks "Join call" on a card. The AppDelegate wires
     /// this through to the armed live-transcription start.
     var onStart: ((DetectedMeetingInfo) -> Void)?
     var onDismissMeeting: ((DetectedMeetingInfo) -> Void)?
@@ -94,14 +120,18 @@ final class MeetingDetectedMiniPanelWindowController: NSObject, NSWindowDelegate
 
     // MARK: - Public API
 
-    /// Show the panel for a freshly detected meeting (or update it in place if
-    /// already visible).
+    /// Add a card for a freshly detected meeting, below any already showing, or
+    /// update the card for the same meeting in place.
     func present(meeting: DetectedMeetingInfo) {
-        currentMeeting = meeting
+        if let index = meetings.firstIndex(where: { $0.promptKey == meeting.promptKey }) {
+            meetings[index] = meeting.filledIn(from: meetings[index])
+        } else {
+            meetings.append(meeting)
+        }
 
         if panel == nil { createPanel() }
         guard let panel = panel else { return }
-        webViewHost?.sendMeeting(meeting)
+        webViewHost?.sendMeetings(meetings)
 
         if !panel.isVisible {
             positionBottomRight(panel)
@@ -115,6 +145,7 @@ final class MeetingDetectedMiniPanelWindowController: NSObject, NSWindowDelegate
     }
 
     func hide(immediate: Bool = false) {
+        meetings.removeAll()
         guard let panel = panel else { return }
         if immediate {
             panel.alphaValue = 0
@@ -132,24 +163,44 @@ final class MeetingDetectedMiniPanelWindowController: NSObject, NSWindowDelegate
     }
 
     /// Hide the panel because a recording actively started elsewhere (any
-    /// meeting, not necessarily the one this prompt is for). Unlike a manual
-    /// dismiss, this does not suppress the calendar event: starting a different
+    /// meeting, not necessarily one of these prompts). Unlike a manual
+    /// dismiss, this does not suppress the meetings: starting a different
     /// recording says nothing about whether the user still wants to be prompted
-    /// for this meeting later.
+    /// for them later.
     func hideForActiveRecording() {
-        guard isVisible else { return }
+        guard isVisible else {
+            meetings.removeAll()
+            return
+        }
         hide()
     }
 
-    /// Hide the panel because the backend determined the calendar event backing
-    /// the current prompt has ended with no user action taken. The backend has
-    /// already suppressed the event server-side (added to its ignored set), so
-    /// unlike a manual dismiss this does not call `onDismissMeeting` again -- it
-    /// only needs to update what's on screen, and only if it's still showing the
-    /// meeting the expired event_id refers to.
-    func hideForExpiredCalendarEvent(eventID: String) {
-        guard let meeting = currentMeeting, meeting.calendarEventID == eventID else { return }
-        hide(immediate: true)
+    /// Drop the card for a prompt the backend expired because its calendar event
+    /// ended with no user action taken. The backend has already suppressed the
+    /// prompt key server-side, so unlike a manual dismiss this does not call
+    /// `onDismissMeeting` -- it only updates what is on screen, and only if a
+    /// card for that prompt is showing.
+    func hideForExpiredPrompt(promptKey: String) {
+        guard meetings.contains(where: { $0.promptKey == promptKey }) else { return }
+        removeCard(promptKey: promptKey)
+    }
+
+    /// Whether a card for this prompt is on screen.
+    func isShowing(promptKey: String) -> Bool {
+        meetings.contains { $0.promptKey == promptKey }
+    }
+
+    /// Take one card off the stack, and close the panel when it was the last.
+    @discardableResult
+    private func removeCard(promptKey: String) -> DetectedMeetingInfo? {
+        guard let index = meetings.firstIndex(where: { $0.promptKey == promptKey }) else { return nil }
+        let removed = meetings.remove(at: index)
+        if meetings.isEmpty {
+            hide(immediate: true)
+        } else {
+            webViewHost?.sendMeetings(meetings)
+        }
+        return removed
     }
 
     // MARK: - Private
@@ -167,20 +218,15 @@ final class MeetingDetectedMiniPanelWindowController: NSObject, NSWindowDelegate
         let host = MeetingDetectedMiniPanelWebView()
         self.webViewHost = host
 
-        host.onStartMeeting = { [weak self] in
-            guard let self, let meeting = self.currentMeeting else { return }
-            // Order out before launch side effects so the prompt cannot linger
+        host.onStartMeeting = { [weak self] promptKey in
+            guard let self, let meeting = self.removeCard(promptKey: promptKey) else { return }
+            // Take the card off before launch side effects so the prompt cannot linger
             // over the browser/live-transcription activation path.
-            self.hide(immediate: true)
             self.onStart?(meeting)
         }
-        host.onDismissMeeting = { [weak self] in
-            guard let self else { return }
-            let meeting = self.currentMeeting
-            self.hide(immediate: true)
-            if let meeting {
-                self.onDismissMeeting?(meeting)
-            }
+        host.onDismissMeeting = { [weak self] promptKey in
+            guard let self, let meeting = self.removeCard(promptKey: promptKey) else { return }
+            self.onDismissMeeting?(meeting)
         }
         host.onRequestResize = { [weak self] width, height in
             self?.resize(to: NSSize(width: width, height: height))
@@ -224,9 +270,10 @@ final class MeetingDetectedMiniPanelWindowController: NSObject, NSWindowDelegate
     private func resize(to newSize: NSSize) {
         guard let panel = panel else { return }
         let currentFrame = panel.frame
+        let screenHeightLimit = (panel.screen ?? NSScreen.main).map { $0.visibleFrame.height - 32 } ?? .greatestFiniteMagnitude
         let paddedSize = NSSize(
             width: newSize.width + chromeInset * 2,
-            height: newSize.height + chromeInset * 2
+            height: min(newSize.height + chromeInset * 2, screenHeightLimit)
         )
         let newOriginY = currentFrame.origin.y
         let newOriginX = currentFrame.origin.x + (currentFrame.width - paddedSize.width)

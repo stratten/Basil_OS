@@ -143,6 +143,7 @@ async def finalize_agent_task_result(
     read_file_artifacts: Optional[List[Dict[str, Any]]] = None,
     stream_notifier: Optional[Any] = None,
     context_window_exceeded: Optional[Dict[str, Any]] = None,
+    model_declined: Optional[Dict[str, Any]] = None,
     agent_final_answer: Optional[str] = None,
     evaluator_timeout_seconds: Optional[float] = None,
     on_verifier_reasoning: Optional[Any] = None,
@@ -438,6 +439,15 @@ async def finalize_agent_task_result(
             "The agent loop stopped on a context-window overflow after "
             f"{context_window_exceeded.get('compaction_attempts', 0)} compaction level(s)."
         )
+    if isinstance(model_declined, dict):
+        success = False
+        outcome = "failure"
+        outcome_reason = (
+            f"The model declined to continue this conversation (stop reason: {model_declined.get('stop_reason') or 'unknown'}): "
+            "it returned an empty reply and ran no tools. Basil's tools were available, so this is not a command-access problem. "
+            "Start a new task that keeps harmful output in files and shows only counts, or run this one on a different model."
+        )
+        technical_reason = "The model returned no text and no tool call after Basil shortened the conversation and retried."
     outcome, outcome_reason = normalize_outcome_after_content(
         outcome=outcome,
         success=success,

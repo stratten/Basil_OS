@@ -47,58 +47,6 @@
   background: color-mix(in srgb, var(--primary) 4%, transparent);
 }
 
-.home-markdown {
-  font-family: var(--font-family-light);
-  font-size: var(--font-size-body, calc(15px * var(--text-scale, 1)));
-  color: var(--text-primary, #00204d);
-  line-height: 1.55;
-}
-
-.home-markdown-assistant,
-.home-markdown-task {
-  line-height: normal;
-}
-
-.home-markdown p,
-.home-markdown ul,
-.home-markdown ol,
-.home-markdown pre,
-.home-markdown blockquote {
-  margin: 0 0 0.75rem;
-}
-
-.home-markdown p:last-child,
-.home-markdown ul:last-child,
-.home-markdown ol:last-child,
-.home-markdown pre:last-child,
-.home-markdown blockquote:last-child {
-  margin-bottom: 0;
-}
-
-.home-markdown code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  padding: 0.1rem 0.35rem;
-  border-radius: 4px;
-}
-
-.home-markdown pre {
-  overflow: auto;
-  padding: 0.75rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-}
-
-.home-markdown pre code {
-  background: transparent;
-  padding: 0;
-}
-
-.home-markdown a {
-  color: var(--primary, #003087);
-  text-decoration: underline;
-}
-
 .home-front-door {
   align-items: center;
   justify-content: center;

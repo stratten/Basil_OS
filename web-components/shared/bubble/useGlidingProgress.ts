@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { prefersReducedMotion } from '@shared/motion/reducedMotion';
+import { prefersReducedMotion } from '../motion/reducedMotion';
 import { anchorGlide, sampleGlide, type GlideState } from './glidingProgress';
 
 /**

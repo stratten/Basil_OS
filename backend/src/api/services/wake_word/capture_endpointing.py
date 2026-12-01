@@ -77,7 +77,7 @@ def create_speech_probability() -> SpeechProbability:
         return EnergySpeechProbability()
 
 
-# How long a wake word request may stay silent after you speak before it is submitted. The countdown ring in web-components/AgentTaskCaptureInput (SILENCE_COUNTDOWN_SECONDS in VoiceCaptureView.tsx) draws against the same number, so change them together.
+# How long a wake word request may stay silent after you speak before it is submitted. The countdown rings in the web components (END_OF_SPEECH_COUNTDOWN_SECONDS in web-components/shared/bubble/captureCountdown.ts) draw against the same number, so change them together.
 WAKE_WORD_SILENCE_SECONDS = 2.5
 
 

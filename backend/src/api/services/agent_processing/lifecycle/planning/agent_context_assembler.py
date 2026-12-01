@@ -360,9 +360,12 @@ class AgentContextAssembler:
                     else "You: (paused, waiting on the user's reply)"
                 )
             else:
-                summary = self._extract_result_summary(result)
+                fell_short_without_tools = self._turn_ran_no_tools_and_fell_short(result)
+                summary = None if fell_short_without_tools else self._extract_result_summary(result)
                 if summary:
                     lines.append(f"You: {self._truncate(summary, summary_chars or self.MAX_CHAIN_TURN_SUMMARY_CHARS)}")
+                elif fell_short_without_tools:
+                    lines.append(self.NO_TOOLS_TURN_NOTE)
                 elif status == "failed":
                     reason = self._extract_failure_reason(result)
                     lines.append(
@@ -419,7 +422,7 @@ class AgentContextAssembler:
         last_agent_task = self._redact_value(chain_agentTasks[-1])
         result = last_agent_task.get("result")
         files = self._extract_files(result)
-        summary = self._extract_result_summary(result)
+        summary = None if self._turn_ran_no_tools_and_fell_short(result) else self._extract_result_summary(result)
 
         if not files and not summary:
             return None
@@ -496,6 +499,28 @@ class AgentContextAssembler:
     def _is_sensitive_key(self, key: str) -> bool:
         key_lower = key.lower()
         return any(part in key_lower for part in SENSITIVE_KEY_PARTS)
+
+    NO_TOOLS_TURN_NOTE = (
+        "(This turn ran no tools and did not finish, so nothing was done in it. That was not a limit on your tools: "
+        "you have your full tool set. The request above is still outstanding.)"
+    )
+
+    def _turn_ran_no_tools_and_fell_short(self, result: Any) -> bool:
+        """True for an agent turn that recorded zero tool calls and ended partial or failed.
+
+        Its saved summary describes a run that never used tools, often as "I couldn't run commands", so replaying it as the model's own words teaches the next turn that it lacks capabilities it has.
+        """
+        if not isinstance(result, dict):
+            return False
+        tool_calls = result.get("tool_calls")
+        if isinstance(tool_calls, bool) or not isinstance(tool_calls, int) or tool_calls != 0:
+            return False
+        finalizer = result.get("finalizer_result")
+        if not isinstance(finalizer, dict):
+            return False
+        payload = finalizer.get("result_payload")
+        outcome = str((payload.get("outcome") if isinstance(payload, dict) else None) or finalizer.get("outcome") or "").lower()
+        return outcome in {"partial", "failure"} or finalizer.get("success") is False
 
     def _extract_result_summary(self, result: Any) -> Optional[str]:
         if not isinstance(result, dict):

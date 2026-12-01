@@ -1,0 +1,116 @@
+/* Markdown content as the Conversation window draws it: type, spacing, code, links, headings, quotes, rules and tables, under the .home-markdown container. Every surface that renders chat Markdown (the Conversation window, Home, and the Voice Mode pane) imports this one file, so the same text reads the same everywhere. Table shape comes from markdown-table.css, which each importing surface also loads. */
+.home-markdown {
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-body, calc(15px * var(--text-scale, 1)));
+  color: var(--text-primary, #00204d);
+  line-height: 1.55;
+}
+
+.home-markdown-assistant,
+.home-markdown-task {
+  line-height: normal;
+}
+
+.home-markdown p,
+.home-markdown ul,
+.home-markdown ol,
+.home-markdown pre,
+.home-markdown blockquote {
+  margin: 0 0 0.75rem;
+}
+
+.home-markdown p:last-child,
+.home-markdown ul:last-child,
+.home-markdown ol:last-child,
+.home-markdown pre:last-child,
+.home-markdown blockquote:last-child {
+  margin-bottom: 0;
+}
+
+.home-markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.home-markdown pre {
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.home-markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.home-markdown a {
+  color: var(--primary, #003087);
+  text-decoration: underline;
+}
+
+.home-markdown h1,
+.home-markdown h2,
+.home-markdown h3,
+.home-markdown h4,
+.home-markdown h5,
+.home-markdown h6 {
+  color: inherit;
+  font-family: var(--font-family-medium);
+  line-height: 1.25;
+  margin: 0.75em 0 0.4em;
+}
+
+.home-markdown h1:first-child,
+.home-markdown h2:first-child,
+.home-markdown h3:first-child,
+.home-markdown h4:first-child,
+.home-markdown h5:first-child,
+.home-markdown h6:first-child {
+  margin-top: 0;
+}
+
+.home-markdown h1 { font-size: 1.35em; }
+.home-markdown h2 { font-size: 1.2em; }
+.home-markdown h3 { font-size: 1.1em; }
+.home-markdown h4,
+.home-markdown h5,
+.home-markdown h6 { font-size: 1em; }
+
+.home-markdown blockquote {
+  border-left: 3px solid color-mix(in srgb, currentColor 55%, transparent);
+  padding-left: 10px;
+}
+
+.home-markdown hr {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  margin: 0.75em 0;
+}
+
+.home-markdown del,
+.home-markdown s {
+  text-decoration: line-through;
+}
+
+/* Table shape, borders, rounded corners, and column minimums come from shared/text/markdown-table.css, the same as every other Markdown surface. Here the table scrolls sideways when it is wider than the bubble, and its box shrinks to its content so the rounded border does not stretch across the bubble. The line color follows the bubble's text color because these tables sit on both light and colored backgrounds. */
+.home-markdown {
+  --markdown-table-line: color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.home-markdown table {
+  display: block;
+  width: fit-content;
+  margin: 0 0 0.75em;
+  overflow-x: auto;
+}
+
+.home-markdown table:last-child {
+  margin-bottom: 0;
+}
+
+.home-markdown th {
+  font-family: var(--font-family-medium);
+}

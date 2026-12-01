@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react';
 import './rich-text-followup.css';
+import ComposerSendButton from './ComposerSendButton';
 import {
   applyCodeBlockKey,
   editorSelectionRange,
@@ -534,18 +535,7 @@ export default function RichTextComposer({
           {bottomEnd}
           {sendReplacement ?? (
             <div className="rich-text-composer-send-control">
-              <button
-                type="button"
-                className="rich-text-composer-send-button"
-                onClick={onSubmit}
-                disabled={submitDisabled}
-                title="Send message (⌘↩)"
-                aria-label="Send"
-              >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <path d="M14.7 1.3a.75.75 0 0 0-.8-.16L1.55 6.2a.75.75 0 0 0 .03 1.4l5.46 1.8 1.8 5.46a.75.75 0 0 0 1.4.03l5.06-12.35a.75.75 0 0 0-.16-.8ZM8.1 8.7 3.9 7.32l8.79-3.6L8.1 8.7Zm.6-.8 4.98-4.98-3.6 8.79L8.7 7.9Z" />
-                </svg>
-              </button>
+              <ComposerSendButton onClick={onSubmit} disabled={submitDisabled} title="Send message (⌘↩)" />
               <span className="rich-text-composer-send-shortcut chats-send-shortcut" title="Command-Return sends" aria-label="Command-Return sends">
                 <span>⌘</span>
                 <span>↩</span>

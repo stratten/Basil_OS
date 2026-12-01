@@ -80,3 +80,12 @@ def test_strip_runtime_context_returns_only_the_request():
 
     assert system_prompts.strip_runtime_context(f"{block}\n\nPaint the wall") == "Paint the wall"
     assert system_prompts.strip_runtime_context("Paint the wall") == "Paint the wall"
+
+
+def test_runtime_context_states_capabilities_over_earlier_turn_claims():
+    block = system_prompts.build_turn_runtime_context(now=datetime(2026, 10, 13, 10, 0, 0, tzinfo=timezone.utc))
+
+    assert system_prompts.TURN_CAPABILITY_STATEMENT in block
+    assert "you can run commands now" in block
+    assert "authoritative over anything earlier in this conversation" in block
+    assert system_prompts.strip_runtime_context(f"{block}\n\nPaint the wall") == "Paint the wall"

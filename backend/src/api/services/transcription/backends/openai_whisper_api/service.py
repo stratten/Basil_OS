@@ -359,6 +359,18 @@ class OpenAIWhisperAPITranscriptionService(BaseTranscriptionService):
         )
         return merged_segments
 
+    async def transcribe_without_history(self, audio_data: bytes, language: Optional[str] = None) -> str:
+        """Transcribe one short clip through the same request path as `transcribe()`, but without adding a Transcription history row or a recording file. A caller that sends many short clips, such as Voice Mode, would otherwise fill the history with one entry per clip. `audio_data` takes the same formats as `transcribe()`, including raw float32 PCM."""
+        if not self._model_loaded:
+            self.load_model()
+        context_info = {"language": language} if language else None
+        wav_bytes, suffix = self._prepare_audio(audio_data, context_info)
+        if should_route_through_auth_service():
+            text = await self._transcribe_via_auth_proxy(wav_bytes, suffix, language)
+        else:
+            text = await self._transcribe_direct(wav_bytes, suffix, language)
+        return text.strip()
+
     async def transcribe(
         self, audio_data: bytes, context_info: Optional[Dict[str, Any]] = None
     ) -> str:

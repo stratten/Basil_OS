@@ -97,11 +97,13 @@ struct MeetingDetectionOperationResponse: Codable {
     let message: String
 }
 
-struct MeetingDetectionCalendarEventIgnoreRequest: Codable {
-    let eventId: String
+struct MeetingDetectionPromptDismissRequest: Codable {
+    let promptKey: String
+    let joined: Bool
 
     enum CodingKeys: String, CodingKey {
-        case eventId = "event_id"
+        case promptKey = "prompt_key"
+        case joined
     }
 }
 
@@ -145,12 +147,13 @@ extension APIClient {
         try await postMeetingDetectionOperation("/meeting-detection/toggle")
     }
 
-    func ignoreMeetingDetectionCalendarEvent(eventID: String) async throws -> MeetingDetectionOperationResponse {
+    /// Stops prompts for one meeting (a calendar event occurrence, or one call in a meeting app) until the app restarts. `joined` says the person joined from a calendar prompt rather than dismissing it, so the first call inside that event is the meeting they joined.
+    func dismissMeetingDetectionPrompt(promptKey: String, joined: Bool = false) async throws -> MeetingDetectionOperationResponse {
         guard isBackendAvailable else {
             throw APIError.backendNotAvailable
         }
-        let requestData = try JSONEncoder().encode(MeetingDetectionCalendarEventIgnoreRequest(eventId: eventID))
-        let responseData = try await post("/meeting-detection/calendar-event/ignore", body: requestData)
+        let requestData = try JSONEncoder().encode(MeetingDetectionPromptDismissRequest(promptKey: promptKey, joined: joined))
+        let responseData = try await post("/meeting-detection/prompt/dismiss", body: requestData)
         return try JSONDecoder().decode(MeetingDetectionOperationResponse.self, from: responseData)
     }
 

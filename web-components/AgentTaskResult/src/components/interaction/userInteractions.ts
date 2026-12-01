@@ -56,6 +56,8 @@ export interface UserInteraction {
   scriptTruncated?: boolean;
   /** For an approved command: Basil's own settings approved it without asking, so `response` holds the reason and nothing here was the reader's decision. */
   automatic?: boolean;
+  /** For an automatically approved command: the backend's read-only check proved it only looks at things. Set only together with `automatic`. */
+  readOnly?: boolean;
 }
 
 export type ReasoningBlock =
@@ -120,6 +122,7 @@ function recordedInteraction(entry: TimelineEntry): UserInteraction | null {
     scriptContent: text(record.script_content),
     scriptTruncated: record.script_truncated === true ? true : undefined,
     automatic: record.automatic === true && kind === 'approval' && status === 'approved' ? true : undefined,
+    readOnly: record.read_only === true && record.automatic === true && kind === 'approval' && status === 'approved' ? true : undefined,
   };
 }
 
@@ -206,6 +209,54 @@ export function splitReasoningAroundInteractions(
     if (interaction) blocks.push({ type: 'interaction', key: `interaction-${interaction.entryId}`, interaction });
   });
   return blocks;
+}
+
+/** A run of routine checks folded into one row: the reasoning and the automatically approved read-only commands between the first check and the last. */
+export type MonitoringBlock = { type: 'monitoring'; key: string; blocks: ReasoningBlock[]; checks: UserInteraction[] };
+
+export type DisplayBlock = ReasoningBlock | MonitoringBlock;
+
+/** Fewer checks than this are shown as the ordinary cards; a single read-only command is not yet a pattern worth folding. */
+export const MIN_MONITORING_CHECKS = 2;
+
+/** A command that needed no answer and that the backend proved read-only. This is the only signal used, so an automatically approved action that changes something is never folded away. */
+export function isRoutineCheck(interaction: UserInteraction): boolean {
+  return interaction.kind === 'approval' && interaction.status === 'approved' && interaction.automatic === true && interaction.readOnly === true;
+}
+
+/** Fold each uninterrupted run of routine checks into one monitoring block. Reasoning between two checks goes inside the fold, while reasoning after the last check stays outside, because it is the latest thing the run did. Any other exchange, such as a question, a manual approval, or an automatic command that changes something, ends the run and stays visible. */
+export function groupRoutineChecks(blocks: ReasoningBlock[]): DisplayBlock[] {
+  const grouped: DisplayBlock[] = [];
+  let run: ReasoningBlock[] = [];
+  let heldReasoning: ReasoningBlock[] = [];
+  let checks: UserInteraction[] = [];
+
+  const flush = () => {
+    if (checks.length >= MIN_MONITORING_CHECKS) {
+      grouped.push({ type: 'monitoring', key: `monitoring-${checks[0].entryId}`, blocks: run, checks });
+    } else {
+      grouped.push(...run);
+    }
+    grouped.push(...heldReasoning);
+    run = [];
+    heldReasoning = [];
+    checks = [];
+  };
+
+  for (const block of blocks) {
+    if (block.type === 'interaction' && isRoutineCheck(block.interaction)) {
+      run.push(...heldReasoning, block);
+      heldReasoning = [];
+      checks.push(block.interaction);
+    } else if (block.type === 'reasoning' && checks.length > 0 && heldReasoning.length === 0) {
+      heldReasoning.push(block);
+    } else {
+      if (checks.length > 0) flush();
+      grouped.push(block);
+    }
+  }
+  if (checks.length > 0) flush();
+  return grouped;
 }
 
 /** These requests show their own countdown on the card you answer them with, so the transcript does not run a second clock beside it. */

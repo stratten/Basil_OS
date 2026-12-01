@@ -5,12 +5,14 @@ import {
   GUIDED_ROLES,
   GUIDED_TOOLS,
   MAX_GUIDED_GOALS,
+  MAX_OTHER_CHOICE_LENGTH,
   MAX_OTHER_ROLE_LENGTH,
   MAX_PREFERRED_NAME_LENGTH,
+  OTHER_CHOICE_ID,
   OTHER_ROLE_ID,
   type GuidedOption,
 } from './guidedCatalog'
-import type { GuidedConnectChoice } from './guidedAnswers'
+import { guidedToolLabels, type GuidedConnectChoice, type GuidedProfileAnswers } from './guidedAnswers'
 
 function toggled(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter(existing => existing !== id) : [...ids, id]
@@ -109,15 +111,25 @@ export function RoleQuestion({ roleId, otherRole, onRoleChange, onOtherRoleChang
   )
 }
 
+interface OtherText {
+  /** What the person typed for the "Something else" row. */
+  value: string
+  ariaLabel: string
+  placeholder: string
+  onChange: (value: string) => void
+}
+
 interface MultiChoiceProps {
   label: string
   options: readonly GuidedOption[]
   selectedIds: readonly string[]
   limit?: number
   onChange: (ids: string[]) => void
+  /** When set, selecting the "Something else" row reveals a text box for the person's own words. */
+  otherText?: OtherText
 }
 
-function MultiChoice({ label, options, selectedIds, limit, onChange }: MultiChoiceProps) {
+function MultiChoice({ label, options, selectedIds, limit, onChange, otherText }: MultiChoiceProps) {
   const atLimit = limit !== undefined && selectedIds.length >= limit
   return (
     <div className="choice-list" role="group" aria-label={label}>
@@ -142,47 +154,76 @@ function MultiChoice({ label, options, selectedIds, limit, onChange }: MultiChoi
           </button>
         )
       })}
+      {otherText && selectedIds.includes(OTHER_CHOICE_ID) && (
+        <input
+          className="guided-input"
+          type="text"
+          aria-label={otherText.ariaLabel}
+          autoFocus
+          maxLength={MAX_OTHER_CHOICE_LENGTH}
+          placeholder={otherText.placeholder}
+          value={otherText.value}
+          onChange={event => otherText.onChange(event.target.value)}
+        />
+      )}
     </div>
   )
 }
 
 interface GoalsQuestionProps {
   goalIds: readonly string[]
+  otherGoal: string
   onChange: (ids: string[]) => void
+  onOtherGoalChange: (value: string) => void
 }
 
-export function GoalsQuestion({ goalIds, onChange }: GoalsQuestionProps) {
+export function GoalsQuestion({ goalIds, otherGoal, onChange, onOtherGoalChange }: GoalsQuestionProps) {
   return (
     <div className="intro-step-body">
       <p className="guided-count-hint" aria-live="polite">{goalIds.length} of {MAX_GUIDED_GOALS} chosen</p>
-      <MultiChoice label="What would you like help with first?" options={GUIDED_GOALS} selectedIds={goalIds} limit={MAX_GUIDED_GOALS} onChange={onChange} />
+      <MultiChoice
+        label="What would you like help with first?"
+        options={GUIDED_GOALS}
+        selectedIds={goalIds}
+        limit={MAX_GUIDED_GOALS}
+        onChange={onChange}
+        otherText={{ value: otherGoal, ariaLabel: 'Describe what you would like help with', placeholder: 'For example, planning a product launch', onChange: onOtherGoalChange }}
+      />
     </div>
   )
 }
 
 interface ToolsQuestionProps {
   toolIds: readonly string[]
+  otherTool: string
   onChange: (ids: string[]) => void
+  onOtherToolChange: (value: string) => void
 }
 
-export function ToolsQuestion({ toolIds, onChange }: ToolsQuestionProps) {
+export function ToolsQuestion({ toolIds, otherTool, onChange, onOtherToolChange }: ToolsQuestionProps) {
   return (
     <div className="intro-step-body">
-      <MultiChoice label="Where does your work happen?" options={GUIDED_TOOLS} selectedIds={toolIds} onChange={onChange} />
+      <MultiChoice
+        label="Where does your work happen?"
+        options={GUIDED_TOOLS}
+        selectedIds={toolIds}
+        onChange={onChange}
+        otherText={{ value: otherTool, ariaLabel: 'Describe where your work happens', placeholder: 'For example, Linear or Figma', onChange: onOtherToolChange }}
+      />
     </div>
   )
 }
 
 interface ConnectQuestionProps {
-  toolIds: readonly string[]
+  answers: GuidedProfileAnswers
   choice: GuidedConnectChoice | null
   onChange: (choice: GuidedConnectChoice) => void
 }
 
 const TRUST_LINE = 'Basil asks your permission before it connects anything, and you can disconnect any tool from Settings at any time.'
 
-export function ConnectQuestion({ toolIds, choice, onChange }: ConnectQuestionProps) {
-  const toolLabels = GUIDED_TOOLS.filter(tool => toolIds.includes(tool.id)).map(tool => tool.label)
+export function ConnectQuestion({ answers, choice, onChange }: ConnectQuestionProps) {
+  const toolLabels = guidedToolLabels(answers)
 
   if (toolLabels.length === 0) {
     return (

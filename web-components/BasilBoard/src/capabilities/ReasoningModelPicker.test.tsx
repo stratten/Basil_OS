@@ -23,6 +23,17 @@ describe('ReasoningModelPicker', () => {
     expect(onModelChange).toHaveBeenCalledWith('local-1');
   });
 
+  it('shows a caller-supplied trigger label instead of the selected model, and defaults to the selected model without one', () => {
+    const models = [{ id: 'local-1', name: 'Local one', category: 'local' as const }];
+    const { rerender } = render(
+      <ReasoningModelPicker models={models} selectedModelId="local-1" disabled={false} onModelChange={vi.fn()} triggerLabel="Different for each" />,
+    );
+    expect(screen.getByRole('button', { name: 'Reasoning model' })).toHaveTextContent('Different for each');
+
+    rerender(<ReasoningModelPicker models={models} selectedModelId="local-1" disabled={false} onModelChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Reasoning model' })).toHaveTextContent('Local one');
+  });
+
   it('anchors an upward menu four pixels above the measured menu height', () => {
     const originalInnerHeight = window.innerHeight;
     const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;

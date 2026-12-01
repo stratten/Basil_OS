@@ -23,6 +23,8 @@ internal enum MenuItemTag: Int {
     case meetingDetection = 115
     case reportProblem = 116
     case backendStarting = 117
+    case voiceMode = 118
+    case reportProblemOnGitHub = 119
 }
 
 @MainActor
@@ -173,6 +175,7 @@ final class StatusBarManager: StatusBarServiceProtocol {
         await loadInitialActivityCaptureState()
         await refreshAmbientSuggestionState()
         await refreshMeetingDetectionState()
+        await startVoiceModeIntegration()
     }
     
     deinit {
@@ -354,6 +357,12 @@ final class StatusBarManager: StatusBarServiceProtocol {
     @objc func reportProblem() {
         Task { @MainActor in
             await ProblemReportService.report(source: "status_bar", detail: nil)
+        }
+    }
+
+    @objc func reportProblemOnGitHub() {
+        Task { @MainActor in
+            await ProblemReportService.report(source: "status_bar", detail: nil, destination: .githubIssue)
         }
     }
 

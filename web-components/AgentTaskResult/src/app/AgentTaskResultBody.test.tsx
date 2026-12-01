@@ -7,8 +7,15 @@ import type { DisplayableAgentTask } from '../types';
 import { AgentTaskResultBody } from './AgentTaskResultBody';
 
 vi.mock('../components/header/Header', () => ({
-  default: ({ expandedTaskTitle }: { expandedTaskTitle?: string }) => (
-    <header className="widget-header" data-expanded-task-title={expandedTaskTitle ?? ''}>Header</header>
+  default: ({ expandedTaskTitle, endOfSpeechSecondsRemaining, handingOff }: { expandedTaskTitle?: string; endOfSpeechSecondsRemaining?: number; handingOff?: boolean }) => (
+    <header
+      className="widget-header"
+      data-expanded-task-title={expandedTaskTitle ?? ''}
+      data-end-of-speech={String(endOfSpeechSecondsRemaining)}
+      data-handing-off={String(handingOff)}
+    >
+      Header
+    </header>
   ),
 }));
 vi.mock('../components/sidebar/Sidebar', () => ({
@@ -105,6 +112,38 @@ function bodyProps(overrides: Partial<ComponentProps<typeof AgentTaskResultBody>
     ...overrides,
   };
 }
+
+describe('AgentTaskResultBody header capture state', () => {
+  const capture = (overrides: Partial<NonNullable<ComponentProps<typeof AgentTaskResultBody>['captureState']>>) => ({
+    type: 'followUp' as const,
+    isCapturing: false,
+    wordsDetected: '',
+    audioLevel: 0,
+    silenceProgress: 0,
+    ...overrides,
+  });
+  const header = (props: Partial<ComponentProps<typeof AgentTaskResultBody>>) =>
+    renderToStaticMarkup(<AgentTaskResultBody {...bodyProps(props)} />);
+
+  it('hands the header the end-of-speech countdown only while the recording is running', () => {
+    expect(header({ isCapturing: true, captureState: capture({ isCapturing: true, silenceProgress: 1.2 }) })).toContain('data-end-of-speech="1.2"');
+    expect(header({ captureState: capture({ isCapturing: false, silenceProgress: 1.2 }) })).toContain('data-end-of-speech="0"');
+    expect(header({ captureState: null })).toContain('data-end-of-speech="0"');
+  });
+
+  it('marks the hand-off from the submitted message until the displayed task is running or verifying', () => {
+    const submitted = capture({ submitted: true });
+    expect(header({ captureState: submitted })).toContain('data-handing-off="true"');
+    expect(header({ captureState: submitted, isProcessing: true })).toContain('data-handing-off="false"');
+    expect(header({ captureState: submitted, isVerifying: true })).toContain('data-handing-off="false"');
+  });
+
+  it('does not mark a hand-off for a canceled recording or when nothing was captured', () => {
+    expect(header({ captureState: capture({ submitted: false }) })).toContain('data-handing-off="false"');
+    expect(header({ captureState: capture({}) })).toContain('data-handing-off="false"');
+    expect(header({ captureState: null })).toContain('data-handing-off="false"');
+  });
+});
 
 describe('AgentTaskResultBody', () => {
   it('keeps the result subtree mounted but inert while the window is collapsed', () => {

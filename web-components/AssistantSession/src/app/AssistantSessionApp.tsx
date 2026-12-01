@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { setBlueprintExpectedSize } from '@shared/blueprint/blueprintController';
+import { useTextScale } from '@shared/theme/useTextScale';
 import { onAssistantSessionEvent, reportReady, requestResize, toggleResultCollapse } from '../bridge/assistantSessionBridge';
 import { applyAssistantSessionEvent, initialAssistantSessionState, resolveTheme } from '../state/assistantSessionReducer';
 import type { AssistantSessionState } from '../state/assistantSessionReducer';
@@ -39,7 +40,8 @@ export function AssistantSessionApp() {
   const theme = resolveTheme(state);
   const phase = deriveWidgetPhase(state);
   useCollapseShortcut(toggleResultCollapse, phase === 'result');
-  const widgetSize = deriveWidgetSize(state, phase);
+  const textScale = useTextScale();
+  const widgetSize = deriveWidgetSize(state, phase, textScale);
   // The window is resized once after it opens; the blueprint reveal waits for that so its drawing is not cut off at the edges.
   useLayoutEffect(() => {
     setBlueprintExpectedSize(phase === 'result' ? null : { width: widgetSize.width, height: widgetSize.height });

@@ -243,3 +243,50 @@ async def test_a_command_that_needs_approval_is_not_recorded_by_this_path(knowle
     assert outcome.approved is False
     assert outcome.status == "approval_unavailable"
     assert knowledge.interactions() == []
+
+
+@pytest.mark.asyncio
+async def test_a_command_that_only_reads_is_flagged_read_only_even_when_always_approve_granted_it(knowledge, monkeypatch):
+    _use_mode(monkeypatch, ExecutionApprovalMode.ALWAYS_APPROVE)
+    service = ExecutionApprovalService()
+
+    await _run(service, "tail -n 5 /tmp/suite.log", {"agent_task_id": "task-1", "execution_type": "shell"})
+
+    [interaction] = knowledge.interactions()
+    assert interaction["read_only"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["touch /tmp/suite.flag", "git push origin main", "curl -X POST https://example.com/run"])
+async def test_a_command_that_changes_something_is_never_flagged_read_only(knowledge, monkeypatch, command):
+    _use_mode(monkeypatch, ExecutionApprovalMode.ALWAYS_APPROVE)
+    service = ExecutionApprovalService()
+
+    await _run(service, command, {"agent_task_id": "task-1", "execution_type": "shell"})
+
+    [interaction] = knowledge.interactions()
+    assert "read_only" not in interaction
+
+
+@pytest.mark.asyncio
+async def test_an_applescript_is_never_flagged_read_only_by_the_shell_check(knowledge, monkeypatch):
+    _use_mode(monkeypatch, ExecutionApprovalMode.ALWAYS_APPROVE)
+    service = ExecutionApprovalService()
+
+    await _run(service, "ls", {"agent_task_id": "task-1", "execution_type": "applescript"})
+
+    [interaction] = knowledge.interactions()
+    assert "read_only" not in interaction
+
+
+def test_read_only_survives_normalization_only_when_true():
+    entry = build_user_interaction_entry(
+        interaction_id="auto-2", kind="approval", prompt="ls", status="approved", automatic=True, presentation={"read_only": True}
+    )
+    assert entry["metadata"]["user_interaction"]["read_only"] is True
+
+    for value in (False, "true", 1, None):
+        entry = build_user_interaction_entry(
+            interaction_id="auto-3", kind="approval", prompt="ls", status="approved", automatic=True, presentation={"read_only": value}
+        )
+        assert "read_only" not in entry["metadata"]["user_interaction"]

@@ -259,9 +259,9 @@ def extract_result_data(cmd):
 
 
 def extract_connection_references(cmd) -> List[Dict[str, Any]]:
-    """The connections this run was told to use, as ``{"id", "name"}`` pairs, in the order given.
+    """The connections this run was told to use, as ``{"id", "name", "server_url", "icon_data_url"}`` entries, in the order given.
 
-    The ids are kept in the task's accumulated artifacts when it is submitted. The name is looked up now, so a renamed connection shows its current name and a removed one has a null name. Empty for runs that were not tied to any connection, and when the connection list cannot be read the names are null rather than the list being dropped.
+    The ids are kept in the task's accumulated artifacts when it is submitted. The rest is looked up now, so a renamed connection shows its current name, a newly chosen icon shows at once, and a removed connection has null for all three. Empty for runs that were not tied to any connection, and when the connection list cannot be read the details are null rather than the list being dropped.
     """
     artifacts = getattr(cmd, "accumulated_artifacts", None)
     if not isinstance(artifacts, dict):
@@ -272,14 +272,25 @@ def extract_connection_references(cmd) -> List[Dict[str, Any]]:
     ids = [item for item in raw if isinstance(item, str) and item]
     if not ids:
         return []
-    names: Dict[str, str] = {}
+    details: Dict[str, Dict[str, Any]] = {}
     try:
         from api.services.scheduled_agent_tasks.scheduled_agent_task_service_components import scheduled_connection_tags
 
-        names = scheduled_connection_tags.connection_names_by_id()
+        details = scheduled_connection_tags.connection_display_by_id()
     except Exception:
-        names = {}
-    return [{"id": connection_id, "name": names.get(connection_id)} for connection_id in ids]
+        details = {}
+    references: List[Dict[str, Any]] = []
+    for connection_id in ids:
+        known = details.get(connection_id) or {}
+        references.append(
+            {
+                "id": connection_id,
+                "name": known.get("name"),
+                "server_url": known.get("server_url"),
+                "icon_data_url": known.get("icon_data_url"),
+            }
+        )
+    return references
 
 
 def extract_checkpoint_data(cmd) -> Optional[Dict[str, Any]]:

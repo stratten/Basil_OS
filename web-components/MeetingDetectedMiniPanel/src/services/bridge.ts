@@ -6,17 +6,17 @@ declare global {
     basilMeetingDetectedPanel?: {
       onInit: (config: InitMessage) => void;
       onThemeChanged: (theme: ThemeConfig, fonts: FontConfig) => void;
-      onMeetingChanged: (meeting: MeetingInfo) => void;
+      onMeetingsChanged: (meetings: MeetingInfo[]) => void;
     };
   }
 }
 
 let initCallback: ((config: InitMessage) => void) | null = null;
 let themeCallback: ((theme: ThemeConfig, fonts: FontConfig) => void) | null = null;
-let meetingCallback: ((meeting: MeetingInfo) => void) | null = null;
+let meetingsCallback: ((meetings: MeetingInfo[]) => void) | null = null;
 
 let pendingInit: InitMessage | null = null;
-let pendingMeeting: MeetingInfo | null = null;
+let pendingMeetings: MeetingInfo[] | null = null;
 
 export function registerInitHandler(cb: (config: InitMessage) => void) {
   initCallback = cb;
@@ -30,11 +30,11 @@ export function registerThemeHandler(cb: (theme: ThemeConfig, fonts: FontConfig)
   themeCallback = cb;
 }
 
-export function registerMeetingHandler(cb: (meeting: MeetingInfo) => void) {
-  meetingCallback = cb;
-  if (pendingMeeting) {
-    cb(pendingMeeting);
-    pendingMeeting = null;
+export function registerMeetingsHandler(cb: (meetings: MeetingInfo[]) => void) {
+  meetingsCallback = cb;
+  if (pendingMeetings) {
+    cb(pendingMeetings);
+    pendingMeetings = null;
   }
 }
 
@@ -47,11 +47,11 @@ window.basilMeetingDetectedPanel = {
     }
   },
   onThemeChanged: (theme: ThemeConfig, fonts: FontConfig) => themeCallback?.(theme, fonts),
-  onMeetingChanged: (meeting: MeetingInfo) => {
-    if (meetingCallback) {
-      meetingCallback(meeting);
+  onMeetingsChanged: (meetings: MeetingInfo[]) => {
+    if (meetingsCallback) {
+      meetingsCallback(meetings);
     } else {
-      pendingMeeting = meeting;
+      pendingMeetings = meetings;
     }
   },
 };
@@ -64,16 +64,16 @@ function postToSwift(message: SwiftMessage) {
   swiftBridge.post(message);
 }
 
-export function startMeeting() {
-  postToSwift({ type: 'startMeeting' });
+export function startMeeting(promptKey: string) {
+  postToSwift({ type: 'startMeeting', promptKey });
 }
 
 export function notifyReady() {
   postToSwift({ type: 'reactReady' });
 }
 
-export function dismissMeeting() {
-  postToSwift({ type: 'dismissMeeting' });
+export function dismissMeeting(promptKey: string) {
+  postToSwift({ type: 'dismissMeeting', promptKey });
 }
 
 export function requestResize(width: number, height: number) {

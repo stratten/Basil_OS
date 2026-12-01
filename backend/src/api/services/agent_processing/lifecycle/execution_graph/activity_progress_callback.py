@@ -28,6 +28,10 @@ _TOOL_TITLE_DESCRIPTORS = {
 }
 
 
+# The name of the in-run wait tool (WAIT_TOOL_NAME in agent_follow_up_tool). Spelled out here so this module does not import the tool package.
+_WAIT_TOOL_NAME = "wait_before_checking_again"
+
+
 class ActivityProgressCallbackHandler(LiveProgressCallbackHandler):
     """Emit safe, correlated lifecycle activity without changing legacy callbacks."""
 
@@ -70,6 +74,11 @@ class ActivityProgressCallbackHandler(LiveProgressCallbackHandler):
             connection_step = describe_external_catalog_step(tool_inputs)
             if connection_step:
                 return connection_step
+        if normalized_name == _WAIT_TOOL_NAME:
+            reason = (tool_inputs or {}).get("reason")
+            if isinstance(reason, str) and reason.strip():
+                return f"Waiting for {sanitize_timeline_title(reason, fallback='the next check')[:120]}"
+            return "Waiting before checking again"
         title = next(
             (descriptor for token, descriptor in _TOOL_TITLE_DESCRIPTORS.items() if token in normalized_name),
             "Executing approved tool",

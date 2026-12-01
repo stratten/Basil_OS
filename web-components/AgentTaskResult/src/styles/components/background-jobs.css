@@ -1,0 +1,218 @@
+/* The commands a task chain runs in the background, pinned above the follow-up box (see components/jobs/BackgroundJobsTray.tsx). One even outline on the tertiary background, like the decisions dock beside it; how a job is doing shows in its tag text and the tag's fill, never in a heavier edge. */
+.background-jobs-region.basil-collapsible-region {
+  flex-shrink: 0;
+  overflow: clip;
+}
+
+/* Spacing that belongs to the region is padding on its content, so the eased height includes it. */
+.background-jobs-region > .basil-collapsible-region__content {
+  padding: 0 var(--padding-l) var(--padding-s);
+}
+
+.background-jobs {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--padding-xs) var(--padding-m);
+  border: var(--border-thin) solid var(--primary);
+  border-radius: var(--corner-radius-medium);
+  background: var(--background-tertiary);
+  color: var(--text-primary);
+}
+
+.background-jobs__header {
+  display: flex;
+  align-items: center;
+}
+
+.background-jobs__toggle {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--padding-s);
+  padding: var(--padding-xs) 0;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.background-jobs__toggle:focus-visible {
+  outline: var(--border-thin) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.background-jobs__chevron {
+  flex: 0 0 auto;
+  width: 1em;
+  text-align: center;
+}
+
+.background-jobs__title {
+  flex: 0 0 auto;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+}
+
+.background-jobs__summary {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A job that ended while the tray was folded: the count line is briefly set in a solid pill, so the change is seen without opening the tray. */
+.background-jobs__summary.is-announcing {
+  padding: 0 var(--padding-s);
+  border-radius: var(--corner-radius-small);
+  background: var(--primary);
+  color: var(--background-primary);
+}
+
+.background-jobs__fold.basil-collapsible-region {
+  overflow: clip;
+}
+
+.background-jobs__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  max-height: 220px;
+  margin: 0;
+  padding: 0 0 var(--padding-xs);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.background-job {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--padding-xs) var(--padding-s);
+  border: var(--border-thin) solid color-mix(in srgb, var(--text-primary) 35%, transparent);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+}
+
+/* The tag, clock and button drop under the purpose when the window is too narrow for one row, instead of pushing the button out of the card. */
+.background-job__line {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: var(--padding-xs) var(--padding-s);
+}
+
+.background-job__label {
+  min-width: 0;
+  flex: 1 1 10em;
+  overflow: hidden;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.background-job__tag {
+  flex: 0 0 auto;
+  padding: 0 var(--padding-s);
+  border: var(--border-thin) solid var(--text-primary);
+  border-radius: var(--corner-radius-small);
+  font-size: var(--font-size-status-tiny, var(--font-size-footnote));
+  white-space: nowrap;
+}
+
+.background-job--running .background-job__tag {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--background-primary);
+}
+
+.background-job--ok .background-job__tag {
+  border-color: var(--success-base);
+  background: var(--success-base);
+  color: var(--background-primary);
+}
+
+.background-job--failed .background-job__tag {
+  border-color: var(--error-base);
+  background: var(--error-base);
+  color: var(--background-primary);
+}
+
+.background-job__elapsed {
+  flex: 0 0 auto;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.background-job__action {
+  flex: 0 0 auto;
+  padding: 0 var(--padding-s);
+  border: var(--border-thin) solid var(--text-primary);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-footnote);
+  cursor: pointer;
+}
+
+.background-job__action:hover:not(:disabled) {
+  background: var(--text-primary);
+  color: var(--background-primary);
+}
+
+.background-job__action--stop {
+  border-color: var(--error-base);
+  color: var(--error-base);
+}
+
+.background-job__action--stop:hover:not(:disabled) {
+  background: var(--error-base);
+  color: var(--background-primary);
+}
+
+.background-job__action:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.background-job__action:focus-visible {
+  outline: var(--border-thin) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.background-job__output {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--padding-s);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-status-tiny, var(--font-size-footnote));
+}
+
+.background-job__output-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.background-job__output-count {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.background-job__error {
+  color: var(--error-base);
+  font-size: var(--font-size-footnote);
+  overflow-wrap: anywhere;
+}

@@ -114,7 +114,8 @@ def test_one_hundred_twenty_eight_gb_mac_keeps_the_registry_context():
 
 
 def test_prompt_cache_reservation_lowers_the_ceiling_on_a_24_gb_mac(monkeypatch):
-    monkeypatch.delenv("BASIL_LLAMA_CPP_PROMPT_CACHE_GB", raising=False)
+    # An explicit size is never reduced, so this still shows what a 4 GiB cache costs the window; the default size gives way instead (see test_llama_cpp_load_plan.py).
+    monkeypatch.setenv("BASIL_LLAMA_CPP_PROMPT_CACHE_GB", "4")
     common = {
         "registry_config": {"context_window": 262144},
         "gguf_context_window": 262144,

@@ -98,6 +98,29 @@ describe('TranscriptPanel', () => {
     expect(screen.getByText('Beta')).toBeInTheDocument();
   });
 
+  it('opens the search on Command-F, steps with Enter and Shift-Enter, and closes on Escape', async () => {
+    const user = userEvent.setup();
+    render(<TranscriptPanel transcript={[line('1', 'Alpha one', 'Microphone'), line('2', 'Beta', 'SystemAudio'), line('3', 'Alpha two', 'Microphone')]} ui={{ transcriptionState: 'idle', isApplyingWindowedRetranscription: false }} />);
+    await user.keyboard('{Meta>}f{/Meta}');
+    const input = screen.getByPlaceholderText('Search transcript...');
+    expect(input).toHaveFocus();
+    await user.type(input, 'alpha');
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByPlaceholderText('Search transcript...')).not.toBeInTheDocument();
+  });
+
+  it('does not open the search on Command-F while the transcript has no lines', async () => {
+    const user = userEvent.setup();
+    render(<TranscriptPanel transcript={[]} ui={{ transcriptionState: 'idle', isApplyingWindowedRetranscription: false }} />);
+    await user.keyboard('{Meta>}f{/Meta}');
+    expect(screen.queryByPlaceholderText('Search transcript...')).not.toBeInTheDocument();
+  });
+
   it('copies grouped transcript text with an indented, legible layout', async () => {
     const user = userEvent.setup();
     render(<TranscriptPanel transcript={[line('1', 'First', 'Microphone'), line('2', 'Second', 'Microphone')]} ui={{ transcriptionState: 'idle', isApplyingWindowedRetranscription: false }} />);

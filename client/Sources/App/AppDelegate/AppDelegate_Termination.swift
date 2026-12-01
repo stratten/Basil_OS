@@ -10,6 +10,9 @@ extension AppDelegate {
         DevLogger.shared.info("📢 Application will terminate - performing comprehensive cleanup", context: "AppDelegate")
         #endif
 
+        // Stop Voice Mode's microphone and socket without changing its saved on/off choice, so the next launch resumes it.
+        VoiceModeCoordinator.shared.stopForTermination()
+
         // Create a dispatch group to coordinate shutdown tasks
         let group = DispatchGroup()
 

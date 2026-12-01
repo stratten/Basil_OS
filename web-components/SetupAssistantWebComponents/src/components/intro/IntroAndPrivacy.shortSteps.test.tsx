@@ -70,7 +70,7 @@ describe('IntroAndPrivacy with the shortened steps', () => {
     expect(container.querySelector('h3')?.textContent).toBe('Model downloads')
     expect(container.querySelector('.intro-step-dots')?.getAttribute('aria-label')).toBe('Step 1 of 2')
     act(() => { continueButton().click() })
-    expect(container.querySelector('h3')?.textContent).toBe('How I think during setup')
+    expect(container.querySelector('h3')?.textContent).toBe('Choose where my thinking happens')
     expect(container.querySelector('.intro-step-dots')?.getAttribute('aria-label')).toBe('Step 2 of 2')
     expect(container.querySelectorAll('.intro-capture-toggle')).toHaveLength(0)
 
@@ -101,19 +101,19 @@ describe('IntroAndPrivacy with the shortened steps', () => {
     await renderIntro({ steps: ['downloads', 'model'], stepNumbering: { offset: 5, total: 7 } })
 
     expect(container.querySelector('.intro-step-dots')).toBeNull()
-    expect(container.querySelector('.intro-step-count')?.textContent).toBe('Step 6 of 7')
+    expect(container.querySelector('.intro-step-count')?.textContent).toBe('Setup Preferences: step 6 of 7')
     act(() => { continueButton().click() })
-    expect(container.querySelector('.intro-step-count')?.textContent).toBe('Step 7 of 7')
+    expect(container.querySelector('.intro-step-count')?.textContent).toBe('Setup Preferences: step 7 of 7')
   })
 
   it('opens on the model step when asked to and the step is shown, and on the first step when it is not', async () => {
     await renderIntro({ steps: ['downloads', 'model'], initialStep: 'model' })
-    expect(container.querySelector('h3')?.textContent).toBe('How I think during setup')
+    expect(container.querySelector('h3')?.textContent).toBe('Choose where my thinking happens')
 
     act(() => { root.unmount() })
     root = createRoot(container)
     await renderIntro({ steps: ['model'], initialStep: 'downloads' })
-    expect(container.querySelector('h3')?.textContent).toBe('How I think during setup')
+    expect(container.querySelector('h3')?.textContent).toBe('Choose where my thinking happens')
   })
 
   it('goes back to the first screen from the first shortened step', async () => {

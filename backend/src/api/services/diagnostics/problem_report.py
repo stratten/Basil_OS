@@ -28,7 +28,7 @@ README_TEXT = (
     "report.json holds the app version, macOS version, memory size, the models you selected, which models are installed (ids only), and how Basil planned to load the local model.\n"
     "backend_log_excerpt.txt holds only recent lines from model, runtime and download code, with paths, email addresses and secrets removed.\n"
     "It does not contain your conversations, prompts, captured screens or files.\n"
-    "Nothing has been sent anywhere. Attach this zip to the GitHub issue if you are comfortable sharing it.\n"
+    "Nothing has been sent anywhere. Attach this zip to your problem report email (or the GitHub issue) if you are comfortable sharing it.\n"
 )
 
 

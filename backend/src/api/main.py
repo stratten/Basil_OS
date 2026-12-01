@@ -547,6 +547,18 @@ async def startup_event():
             app.state.agent_task_submission_service = None
             await _update_startup_status_file(f"Error initializing voice listener: {str(e)[:50]}...")
         
+        # Archive finished ad-hoc tasks created by Voice Mode (a no-op when Voice Mode was never used)
+        try:
+            from .dependencies import get_knowledge_service as _voice_knowledge_service
+            from .services.voice_mode.ephemeral_tasks import sweep_ephemeral_tasks
+            from .services.voice_mode.settings_store import get_state_store as _voice_state_store
+
+            archived_voice_tasks = await sweep_ephemeral_tasks(_voice_state_store(), _voice_knowledge_service())
+            if archived_voice_tasks:
+                logger.info("Startup: Archived %s finished ad-hoc Voice Mode task(s)", archived_voice_tasks)
+        except Exception as voice_sweep_err:
+            logger.warning("Startup: Voice Mode ad-hoc task sweep failed: %s", voice_sweep_err)
+
         # Initialize Automatic Activity Services
         logger.info("Startup: Initializing Automatic Activity Services...")
         try:
@@ -882,6 +894,12 @@ async def startup_event():
 async def shutdown_event():
     """Perform cleanup tasks on application shutdown."""
     logger.info("💤 Shutdown event: beginning cleanup")
+    voice_services_module = sys.modules.get("api.services.voice_mode.services")
+    if voice_services_module is not None:
+        try:
+            await voice_services_module.release_voice_services()
+        except Exception as exc:
+            logger.warning("Shutdown: Error releasing Voice Mode services: %s", exc)
     reindex_stop = getattr(app.state, "search_reindex_stop", None)
     if reindex_stop is not None:
         reindex_stop.set()
@@ -912,6 +930,15 @@ async def shutdown_event():
         logger.info("Shutdown: Local web preview sessions terminated")
     except Exception as exc:
         logger.error("Shutdown: Error terminating local web preview sessions: %s", exc, exc_info=True)
+    try:
+        from .services.agent_processing.tools.direct_application_interactions.shell.background_job_manager import (
+            get_background_job_manager,
+        )
+
+        stopped_jobs = await get_background_job_manager().stop_all()
+        logger.info("Shutdown: %d background job(s) stopped", stopped_jobs)
+    except Exception as exc:
+        logger.error("Shutdown: Error stopping background jobs: %s", exc, exc_info=True)
     try:
         from .dependencies import get_conversation_service
 
@@ -1228,6 +1255,16 @@ async def shutdown() -> ShutdownResponse:
     )
 
     if IS_BUNDLED:
+        # The bundled backend exits without running shutdown_event, and a background job runs in its own session, so it would outlive the app unless it is killed here.
+        try:
+            from .services.agent_processing.tools.direct_application_interactions.shell.background_job_manager import (
+                get_background_job_manager,
+            )
+
+            killed_jobs = get_background_job_manager().kill_all_now()
+            logger.info("Shutdown: %d background job(s) killed before exit", killed_jobs)
+        except Exception as exc:
+            logger.error("Shutdown: Error killing background jobs: %s", exc, exc_info=True)
         asyncio.get_event_loop().call_later(0.1, lambda: os._exit(0))
         return ShutdownResponse(message="Shutdown initiated. Application will terminate.")
 

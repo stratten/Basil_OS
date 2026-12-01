@@ -242,57 +242,6 @@
   height: 13px;
 }
 
-.meeting-transcript-search-overlay {
-  display: flex;
-  max-width: 380px;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 1px solid var(--field-border);
-  border-radius: 6px;
-  background: var(--background-tertiary);
-  box-shadow: var(--shadow-medium);
-}
-
-.meeting-transcript-search-overlay > svg {
-  width: 13px;
-  height: 13px;
-}
-
-.meeting-transcript-search-overlay input {
-  min-width: 110px;
-  flex: 1;
-  border: 0;
-  outline: 0;
-  background: transparent;
-}
-
-.meeting-transcript-search-overlay button {
-  width: 18px;
-  height: 18px;
-  padding: 2px;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-}
-
-.meeting-transcript-search-overlay button svg {
-  width: 14px;
-  height: 14px;
-}
-
-.meeting-transcript-match-count {
-  color: var(--text-secondary);
-  font-size: var(--font-size-status-tiny);
-  white-space: nowrap;
-}
-
-.meeting-transcript-search-divider {
-  width: 1px;
-  height: 14px;
-  background: var(--separator-color);
-}
-
 .meeting-recording-controls {
   display: flex;
   flex: 0 0 auto;

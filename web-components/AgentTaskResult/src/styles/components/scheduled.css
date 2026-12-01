@@ -1,15 +1,22 @@
 /* Scheduled tasks: the create and edit form, the detail view, and the run history. Tokens only. */
 
-/* Detail header: the title, with the schedule's state pinned to the right. */
+/* Detail header: the title, with the schedule's state pinned to the right, and a thin rule under it that separates it from the content. */
 .scheduled-detail__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--padding-s);
+  margin-bottom: var(--padding-m);
+  padding: 0 2px var(--padding-s);
+  border-bottom: var(--border-thin) solid var(--separator-color);
 }
 
+/* The title is the one thing in the header that names the schedule, so it is set a size larger and heavier than the body text beside it. */
 .scheduled-detail__header .result-label {
   min-width: 0;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-headline);
+  overflow-wrap: anywhere;
 }
 
 /* Run now, Edit and Activate sit together in the header, to the left of the schedule's state. */
@@ -56,8 +63,39 @@
   flex: 1;
 }
 
-.scheduled-detail__task {
+/* A bordered panel with a small label, the way the Settings sections frame their content. The page behind it is the tertiary background, so the primary-colored panel stands out from it. */
+.scheduled-card {
   margin-bottom: var(--padding-m);
+  padding: var(--padding-m);
+  border: var(--border-thin) solid color-mix(in srgb, var(--secondary) 25%, transparent);
+  border-radius: var(--corner-radius-medium);
+  background: var(--background-primary);
+}
+
+.scheduled-card__label {
+  margin: 0 0 var(--padding-s);
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-caption);
+  font-weight: normal;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The task's text can run long, so it is not allowed to widen the panel. */
+.scheduled-detail__task {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The attached files list sits under the panels with the same gap between them. */
+.attachment-list.scheduled-detail__attachments {
+  margin-bottom: var(--padding-m);
+}
+
+/* The task's editor in the create and edit forms: a few lines tall before there is any text. */
+.rich-text-composer-editor.scheduled-task-editor {
+  min-height: 92px;
 }
 
 /* Labeled facts under the task text: schedule, model, quiet hours, runs, next run, connections. */
@@ -65,7 +103,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--padding-xs);
-  margin-bottom: var(--padding-m);
 }
 
 .scheduled-meta__row {
@@ -110,6 +147,12 @@
   gap: var(--padding-m);
   padding-top: var(--padding-m);
   border-top: 1px solid var(--separator-color);
+}
+
+/* In the edit form the first section follows the header's rule directly, so it needs no rule of its own above it. */
+.scheduled-form > .scheduled-section:first-child {
+  padding-top: 0;
+  border-top: none;
 }
 
 .scheduled-section__heading {

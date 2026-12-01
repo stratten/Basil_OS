@@ -129,6 +129,20 @@ describe('MeetingHistorySidebar', () => {
     expect(screen.getByRole('button', { name: 'Open latest analysis for Stand Up' })).toBeInTheDocument();
   });
 
+  it('draws the analysis spinner as a fixed ring with a short arc on it, so its center does not appear to swing', () => {
+    const { container } = render(<MeetingHistorySidebar history={[meeting]} selectedMeetingId={null} searchText="" searchFilters={filters} isLoading={false} isLoadingMore={false} hasMore={false} loadMoreError={null} activeAnalysisMeetingId={meeting.id} />);
+
+    const icon = container.querySelector('.meeting-history-analysis-progress-icon');
+    expect(icon).not.toBeNull();
+    // The ring is centered on the middle of the 16-unit viewBox, which is the point the icon rotates about.
+    const ring = icon!.querySelector('circle');
+    expect(ring?.getAttribute('cx')).toBe('8');
+    expect(ring?.getAttribute('cy')).toBe('8');
+    // The moving arc stays well short of the ring, so the ring stays visible all the way around.
+    expect(icon!.querySelectorAll('path')).toHaveLength(1);
+    expect(icon!.querySelector('path')?.getAttribute('d')).toBe('M8 2.8A5.2 5.2 0 0 1 13.2 8');
+  });
+
   it('renders a backend full-text result even when its title does not match the query', () => {
     render(<MeetingHistorySidebar history={[meeting]} selectedMeetingId={null} searchText="participant-only-match" searchFilters={filters} isLoading={false} isLoadingMore={false} hasMore={false} loadMoreError={null} activeAnalysisMeetingId={null} />);
 

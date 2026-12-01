@@ -15,8 +15,11 @@ import {
 } from './services/bridge'
 import type { FontConfig, InitMessage, PanelSnapshot, ThemeConfig } from './types'
 import { applyHostTheme } from './app/themeBootstrap'
+import { scaleWindowExtent } from '@shared/theme/textScaleExtent'
+import { useTextScale } from '@shared/theme/useTextScale'
 
 const panelWidth = 272
+const panelMaxHeight = 420
 
 function toCssFontFamily(fontName: string) {
   const trimmed = fontName.trim()
@@ -39,10 +42,15 @@ export default function App() {
   const panelRef = useRef<HTMLDivElement>(null)
   const rendererReadyWasSent = useRef(false)
 
+  // The panel is a fixed size that grows with the text size, so enlarged text wraps as it does at 100% and the panel keeps the same proportions.
+  const textScale = useTextScale()
+  const scaledWidth = scaleWindowExtent(panelWidth, textScale)
+  const scaledMaxHeight = scaleWindowExtent(panelMaxHeight, textScale)
+
   const reportContentHeight = useCallback(() => {
     const height = panelRef.current?.getBoundingClientRect().height
-    if (height && Number.isFinite(height)) requestResize(panelWidth, Math.ceil(height))
-  }, [])
+    if (height && Number.isFinite(height)) requestResize(scaledWidth, Math.ceil(height))
+  }, [scaledWidth])
 
   useEffect(() => {
     registerInitHandler((config: InitMessage) => {
@@ -65,7 +73,7 @@ export default function App() {
 
   useEffect(() => {
     requestAnimationFrame(reportContentHeight)
-  }, [reportContentHeight, snapshot])
+  }, [reportContentHeight, snapshot, textScale])
 
   const handleRetry = useCallback((modelId: string) => {
     setPendingActionIds(previous => new Set(previous).add(modelId))
@@ -83,7 +91,7 @@ export default function App() {
 
   return (
     <div className="basil-webkit-window-frame model-download-panel-frame">
-      <div className="model-download-panel basil-webkit-window-surface" ref={panelRef} role="region" aria-label="Model download progress">
+      <div className="model-download-panel basil-webkit-window-surface" ref={panelRef} role="region" aria-label="Model download progress" style={{ width: scaledWidth, maxHeight: scaledMaxHeight }}>
       <header className="model-download-header">
         <WindowControlButton kind="close" label="Dismiss model download panel" className="model-download-dismiss" onClick={dismissPanel} />
         <span>Model Downloads</span>

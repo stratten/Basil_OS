@@ -3,6 +3,7 @@ import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { setDecisionsHandledOpen, useDecisionsHandledOpen } from '../../store/checklistViewStore';
+import { isRowRestoreClick } from '../interaction/dockRowClick';
 import { handledSummary, type DecisionItem } from './decisionPresentation';
 
 /** How many handled decisions are drawn at first, and how many more each press of the older button adds, so a task with hundreds of finished decisions does not draw them all at once. */
@@ -28,7 +29,10 @@ export default function DecisionsHandled({ items, renderCard }: Props) {
 
   return (
     <section className="decisions-handled" aria-label="Handled decisions" data-flip-key="handled">
-      <header className="decisions-handled__header">
+      <header
+        className="decisions-handled__header"
+        onClick={event => { if (isRowRestoreClick(event)) setDecisionsHandledOpen(!open); }}
+      >
         <h3 className="decisions-handled__title">Handled</h3>
         <span className="decisions-handled__count">{items.length}</span>
         <span className="decisions-handled__summary">{handledSummary(items)}</span>

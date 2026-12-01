@@ -345,6 +345,8 @@ export default function TextFollowUp({
                     error={autoApprove.error}
                     disabled={exiting}
                     onChange={autoApprove.setEnabled}
+                    confirmation={autoApprove.confirmation}
+                    onConfirmationAnswer={autoApprove.answerConfirmation}
                   />
                 </>
               )}

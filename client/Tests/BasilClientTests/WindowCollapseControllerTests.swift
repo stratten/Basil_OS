@@ -102,4 +102,63 @@ final class WindowCollapseControllerTests: XCTestCase {
         XCTAssertEqual(window.frame.width, 500, accuracy: 0.5)
         XCTAssertEqual(window.frame.height, 450, accuracy: 0.5)
     }
+
+    func testConstructorCompactSizeIsScaledForEnlargedText() {
+        let window = makeWindow(frame: NSRect(x: 100, y: 100, width: 700, height: 600))
+        let controller = WindowCollapseController(
+            window: window,
+            compactSize: NSSize(width: 300, height: 64),
+            fallbackExpandedSize: NSSize(width: 700, height: 600),
+            textScaleProvider: { 1.25 }
+        )
+
+        controller.setCollapsed(true, animated: false)
+
+        XCTAssertEqual(window.frame.width, 375, accuracy: 0.5)
+        XCTAssertEqual(window.frame.height, 80, accuracy: 0.5)
+    }
+
+    func testConstructorCompactSizeKeepsTheBaseSizeAtNinetyPercent() {
+        let window = makeWindow(frame: NSRect(x: 100, y: 100, width: 700, height: 600))
+        let controller = WindowCollapseController(
+            window: window,
+            compactSize: NSSize(width: 300, height: 64),
+            fallbackExpandedSize: NSSize(width: 700, height: 600),
+            textScaleProvider: { 0.9 }
+        )
+
+        controller.setCollapsed(true, animated: false)
+
+        XCTAssertEqual(window.frame.width, 300, accuracy: 0.5)
+        XCTAssertEqual(window.frame.height, 64, accuracy: 0.5)
+    }
+
+    func testAnAlreadyCollapsedWindowCanGrowWhenTheRequestedSizeGrows() {
+        let window = makeWindow(frame: NSRect(x: 100, y: 100, width: 700, height: 600))
+        let controller = WindowCollapseController(
+            window: window,
+            compactSize: NSSize(width: 300, height: 64),
+            fallbackExpandedSize: NSSize(width: 700, height: 600)
+        )
+
+        controller.setCollapsed(true, preferredCompactSize: NSSize(width: 300, height: 78), animated: false)
+        controller.setCollapsed(true, preferredCompactSize: NSSize(width: 375, height: 98), animated: false)
+
+        XCTAssertEqual(window.frame.width, 375, accuracy: 0.5)
+        XCTAssertEqual(window.frame.height, 98, accuracy: 0.5)
+    }
+
+    func testACollapseFromExpandedStillNeverBecomesWiderThanTheWindowWas() {
+        let window = makeWindow(frame: NSRect(x: 100, y: 100, width: 250, height: 600))
+        let controller = WindowCollapseController(
+            window: window,
+            compactSize: NSSize(width: 300, height: 64),
+            fallbackExpandedSize: NSSize(width: 700, height: 600),
+            textScaleProvider: { 1.4 }
+        )
+
+        controller.setCollapsed(true, animated: false)
+
+        XCTAssertEqual(window.frame.width, 250, accuracy: 0.5)
+    }
 }

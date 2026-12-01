@@ -425,6 +425,47 @@
   min-width: 0;
 }
 
+.connections-row-icon-tile {
+  align-items: center;
+  background: #FFFFFF;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 28px;
+  justify-content: center;
+  overflow: hidden;
+  padding: 4px;
+  width: 28px;
+}
+
+.connections-row-icon-image {
+  display: block;
+  height: 100%;
+  object-fit: contain;
+  width: 100%;
+}
+
+.connections-row-icon-edit {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.connections-row-icon-edit-address {
+  box-sizing: border-box;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.connections-row-icon-edit-hint {
+  color: var(--text-secondary);
+  font-size: calc(11px * var(--text-scale, 1));
+  margin: 0;
+}
+
 .connections-row-name {
   color: var(--text-primary);
   font-family: var(--font-family-medium);

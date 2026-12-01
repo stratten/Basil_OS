@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import '../icons/icon-chip.css';
 import './attachment-area.css';
 import { ConnectionGlyph, DocGlyph, FolderGlyph, PaperclipGlyph, RevealGlyph } from './attachmentGlyphs';
 import { ATTACHMENTS_LABEL, attachmentBasename, attachmentIsDirectory, type AttachmentEntry } from './attachmentPaths';
@@ -19,6 +21,18 @@ export interface AttachmentListProps {
   groupLabel?: string;
 }
 
+// A connection's icon: the first image source that loads, on a light tile so a dark mark stays legible on a dark appearance. With no source, or once every source has failed, the plain connection glyph.
+function ConnectionRowIcon({ sources }: { sources: readonly string[] }) {
+  const [failedCount, setFailedCount] = useState(0);
+  const source = sources[failedCount];
+  if (!source) return <ConnectionGlyph />;
+  return (
+    <span className="attachment-list__row-icon-tile">
+      <img className="attachment-list__row-image" src={source} alt="" onError={() => setFailedCount(count => count + 1)} />
+    </span>
+  );
+}
+
 /** The one attachment chip list: icon, name, optional open and reveal, optional remove. Renders nothing when empty. */
 export default function AttachmentList({ entries, onRemove, removeDisabled = false, onOpen, onReveal, showHeading = true, className, groupLabel = ATTACHMENTS_LABEL }: AttachmentListProps) {
   if (entries.length === 0) return null;
@@ -38,7 +52,7 @@ export default function AttachmentList({ entries, onRemove, removeDisabled = fal
           return (
             <div key={entry.key} className={entry.pending ? 'attachment-list__row is-pending' : 'attachment-list__row'} data-attachment-kind={isConnection ? 'connection' : undefined}>
               <span className="attachment-list__row-icon" aria-hidden="true">
-                {isConnection ? <ConnectionGlyph /> : attachmentIsDirectory(entry) ? <FolderGlyph /> : <DocGlyph />}
+                {isConnection ? <ConnectionRowIcon key={(entry.iconSources ?? []).join('\n')} sources={entry.iconSources ?? []} /> : attachmentIsDirectory(entry) ? <FolderGlyph /> : <DocGlyph />}
               </span>
               {onOpen && !isConnection ? (
                 <button

@@ -21,4 +21,15 @@ describe('the question area of the input dialog does not clip the edge of what e
     expect(region).toMatch(/overflow-y:\s*auto/);
     expect(region).toMatch(/padding-bottom:\s*var\(--padding-xs\)/);
   });
+
+  it('keeps the space above the divider inside the scrolling answer area, so the answer box and its focus ring are not clipped and the space is not dead', () => {
+    const region = rule('.checkpoint-flow-content--overlay .checkpoint-response-scroll-region');
+    expect(region).toMatch(/overflow-y:\s*auto/);
+    expect(region).toMatch(/padding-bottom:\s*var\(--padding-m\)/);
+    expect(rule('.checkpoint-flow-content--overlay .checkpoint-response-controls')).toMatch(/gap:\s*0\s*;/);
+  });
+
+  it('leaves the inline card, which has no scrolling answer area, with its normal gap', () => {
+    expect(rule('.checkpoint-response-controls')).toMatch(/gap:\s*var\(--padding-m\)/);
+  });
 });

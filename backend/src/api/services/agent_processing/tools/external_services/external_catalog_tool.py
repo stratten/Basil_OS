@@ -49,6 +49,7 @@ from .external_catalog.token_connect import connect_external_catalog_server_with
 from .external_catalog.local_server_recipe_actions import local_server_status_action as _local_server_status
 from .external_catalog.local_server_recipe_actions import restart_local_server_action as _restart_local_server
 from .external_catalog.local_server_register import register_external_catalog_local_server as _register_local_server
+from .external_catalog.set_connection_icon import set_connection_icon_action as _set_connection_icon
 from .external_catalog.descriptions import (
     SLIM_DESCRIPTION,
     build_full_external_catalog_description,
@@ -78,6 +79,7 @@ ACTION_CONNECT_WITH_TOKEN = "connect_with_token"
 ACTION_REGISTER_LOCAL_SERVER = "register_local_server"
 ACTION_LOCAL_SERVER_STATUS = "local_server_status"
 ACTION_RESTART_LOCAL_SERVER = "restart_local_server"
+ACTION_SET_CONNECTION_ICON = "set_connection_icon"
 
 
 class ExternalCatalogInput(BaseModel):
@@ -89,7 +91,7 @@ class ExternalCatalogInput(BaseModel):
     the model can correct itself from a clear error rather than a
     Pydantic stack trace.
     """
-    action: Literal["list_servers", "describe_server", "call_tool", "connect_server", "connect_with_token", "register_local_server", "local_server_status", "restart_local_server"] = Field(
+    action: Literal["list_servers", "describe_server", "call_tool", "connect_server", "connect_with_token", "register_local_server", "local_server_status", "restart_local_server", "set_connection_icon"] = Field(
         description=(
             "Which catalog operation to perform: "
             f"'{ACTION_LIST}' (no other fields), "
@@ -99,12 +101,13 @@ class ExternalCatalogInput(BaseModel):
             f"'{ACTION_CONNECT_WITH_TOKEN}' (requires server_url; optional friendly_name; shows an overlay in Paprika where the user types the service's token and can edit the connection's name and description; optional description), "
             f"'{ACTION_REGISTER_LOCAL_SERVER}' (requires friendly_name and arguments with command, args, cwd, env, secret_env, source_url, companion; sets up a program on this Mac as a server after the user approves it; name credentials in secret_env, never put their values in arguments; install is an optional recipe of programs to install and files to download or build, replace is the connection_id of a local server to rewrite), "
             f"'{ACTION_LOCAL_SERVER_STATUS}' (requires connection_id; reports a local server's setup step, whether its background program needs the user, and recent output), "
-            f"'{ACTION_RESTART_LOCAL_SERVER}' (requires connection_id; stops and starts again the background program of a local server that stopped working, for example a messaging bridge that reports it is not connected, then reports its status; use it before telling the user to restart anything)."
+            f"'{ACTION_RESTART_LOCAL_SERVER}' (requires connection_id; stops and starts again the background program of a local server that stopped working, for example a messaging bridge that reports it is not connected, then reports its status; use it before telling the user to restart anything), "
+            f"'{ACTION_SET_CONNECTION_ICON}' (requires connection_id and icon_source; after the user approves the exact address, Basil fetches that image, checks it and shows it as the connection's icon; offer it for a connection that shows no icon of its own)."
         )
     )
     connection_id: Optional[str] = Field(
         default=None,
-        description="Connection id from list_servers; required for describe_server, call_tool, local_server_status and restart_local_server."
+        description="Connection id from list_servers; required for describe_server, call_tool, local_server_status, restart_local_server and set_connection_icon."
     )
     tool_name: Optional[str] = Field(
         default=None,
@@ -150,6 +153,13 @@ class ExternalCatalogInput(BaseModel):
         default=None,
         description="connect_with_token and register_local_server: optional one-line note about what this connection is for, such as 'Work account, read and write'. For connect_with_token it is only a suggestion the user can change in the overlay.",
     )
+    icon_source: Optional[str] = Field(
+        default=None,
+        description=(
+            "set_connection_icon: required. An https address that points straight at a PNG, JPEG, GIF, WebP or plain SVG image under 48 KiB, or an inline data:image URL. "
+            "Basil does not follow redirects, so give the final address. Take it from the project's own repository or the service's own site; never guess one. The user approves the exact address before anything is fetched."
+        ),
+    )
 
 
 def create_external_catalog_tool(profile=None, max_output_chars: Optional[int] = None) -> StructuredTool:
@@ -175,6 +185,7 @@ def create_external_catalog_tool(profile=None, max_output_chars: Optional[int] =
         description: Optional[str] = None,
         purpose: Optional[str] = None,
         details: Optional[str] = None,
+        icon_source: Optional[str] = None,
     ) -> str:
         encoded = await _external_catalog_impl(
             action=action,
@@ -186,6 +197,7 @@ def create_external_catalog_tool(profile=None, max_output_chars: Optional[int] =
             description=description,
             purpose=purpose,
             details=details,
+            icon_source=icon_source,
         )
         capped = cap_external_catalog_result(encoded, max_output_chars, spill=spill_result)
         if capped is not encoded:
@@ -255,6 +267,7 @@ async def _external_catalog_impl(
     description: Optional[str] = None,
     purpose: Optional[str] = None,
     details: Optional[str] = None,
+    icon_source: Optional[str] = None,
 ) -> str:
     """Dispatch the catalog action and return a JSON-encoded envelope.
 
@@ -288,6 +301,8 @@ async def _external_catalog_impl(
             return _encode(await _local_server_status(connection_id))
         if action == ACTION_RESTART_LOCAL_SERVER:
             return _encode(await _restart_local_server(connection_id))
+        if action == ACTION_SET_CONNECTION_ICON:
+            return _encode(await _set_connection_icon(connection_id, icon_source))
         return _encode(_envelope_invalid(f"Unknown action '{action}'"))
     except Exception as exc:
         logger.exception("external_catalog dispatch crashed")

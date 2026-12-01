@@ -304,6 +304,8 @@ export function AgentTaskResultBody({
         <Header
           isProcessing={(displaySourceDetached ? detachedFocusActive : isProcessing || isVerifying) || otherTaskProcessing}
           isCapturing={isCapturing}
+          endOfSpeechSecondsRemaining={captureState?.isCapturing ? captureState.silenceProgress : 0}
+          handingOff={captureState?.submitted === true && !isProcessing && !isVerifying}
           bubbleMode={displaySourceDetached ? 'ambient' : bubbleMode}
           baseColor={getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#33559B'}
           accentColor="#FFFFFF"

@@ -13,6 +13,9 @@ type OutgoingConnectionsMessage =
   | { type: 'requestDeleteConnection'; requestId: string; connectionId: string }
   | { type: 'requestRefreshTools'; requestId: string; connectionId: string }
   | { type: 'requestUpdateConnectionMetadata'; requestId: string; connectionId: string; friendlyName: string; description: string }
+  | { type: 'requestSetConnectionIcon'; requestId: string; connectionId: string; source: string }
+  | { type: 'requestChooseConnectionIconFile'; requestId: string; connectionId: string }
+  | { type: 'requestClearConnectionIcon'; requestId: string; connectionId: string }
   | { type: 'requestCheckConnectionStatus'; requestId: string; connectionId: string }
   | { type: 'requestReconnectConnection'; requestId: string; connectionId: string }
   | { type: 'requestReplaceConnectionToken'; requestId: string; connectionId: string; bearerToken: string }
@@ -140,6 +143,26 @@ export function requestRefreshTools(connectionId: string): string {
 export function requestUpdateConnectionMetadata(connectionId: string, friendlyName: string, description: string): string {
   const id = requestId('updateConnectionMetadata')
   postMessage({ type: 'requestUpdateConnectionMetadata', requestId: id, connectionId, friendlyName, description })
+  return id
+}
+
+/** Asks Basil to fetch the image at `source` (an https address) and keep it as this connection's icon. */
+export function requestSetConnectionIcon(connectionId: string, source: string): string {
+  const id = requestId('setConnectionIcon')
+  postMessage({ type: 'requestSetConnectionIcon', requestId: id, connectionId, source })
+  return id
+}
+
+/** Opens the native file chooser. Basil shrinks the chosen image to icon size on this Mac before keeping it. */
+export function requestChooseConnectionIconFile(connectionId: string): string {
+  const id = requestId('chooseConnectionIconFile')
+  postMessage({ type: 'requestChooseConnectionIconFile', requestId: id, connectionId })
+  return id
+}
+
+export function requestClearConnectionIcon(connectionId: string): string {
+  const id = requestId('clearConnectionIcon')
+  postMessage({ type: 'requestClearConnectionIcon', requestId: id, connectionId })
   return id
 }
 

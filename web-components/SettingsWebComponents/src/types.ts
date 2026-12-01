@@ -1705,6 +1705,10 @@ export interface MCPConnection {
   tools: MCPConnectionTool[]
   /** Present only for a connection that is a program on this Mac. */
   localServer?: LocalServerInfo | null
+  /** The icon to draw, as a checked data URL: the one the person chose, otherwise the one the server advertises. */
+  serverIconDataUrl?: string | null
+  /** The icon the person chose, on its own, so the row can offer to remove it. */
+  customIconDataUrl?: string | null
 }
 
 export interface MCPCallLogEntry {

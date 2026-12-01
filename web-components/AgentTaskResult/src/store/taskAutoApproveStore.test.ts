@@ -1,16 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TaskAutoApproveResult } from '../types';
+import type { TaskAutoApproveConfirmationRequest, TaskAutoApproveResult } from '../types';
 
 const mocks = vi.hoisted(() => ({
   getTaskAutoApprove: vi.fn(),
   requestTaskAutoApprove: vi.fn(),
+  answerTaskAutoApproveConfirmation: vi.fn(),
   resultListeners: new Set<(result: TaskAutoApproveResult) => void>(),
+  confirmationListeners: new Set<(request: TaskAutoApproveConfirmationRequest) => void>(),
 }));
 
 vi.mock('../services/api', () => ({ getTaskAutoApprove: mocks.getTaskAutoApprove }));
 
 vi.mock('../services/bridge', () => ({
   requestTaskAutoApprove: mocks.requestTaskAutoApprove,
+  answerTaskAutoApproveConfirmation: mocks.answerTaskAutoApproveConfirmation,
+  registerTaskAutoApproveConfirmationHandler: (listener: (request: TaskAutoApproveConfirmationRequest) => void) => {
+    mocks.confirmationListeners.add(listener);
+    return () => {
+      mocks.confirmationListeners.delete(listener);
+    };
+  },
   registerTaskAutoApproveResultHandler: (listener: (result: TaskAutoApproveResult) => void) => {
     mocks.resultListeners.add(listener);
     return () => {
@@ -20,6 +29,8 @@ vi.mock('../services/bridge', () => ({
 }));
 
 import {
+  answerTaskAutoApproveConfirmation,
+  getTaskAutoApproveConfirmation,
   getTaskAutoApproveState,
   loadTaskAutoApprove,
   resetTaskAutoApproveStore,
@@ -29,6 +40,10 @@ import {
 function nativeAnswers(result: Partial<TaskAutoApproveResult> & Pick<TaskAutoApproveResult, 'requestId' | 'rootTaskId'>) {
   const full: TaskAutoApproveResult = { status: 'applied', enabled: true, ...result };
   for (const listener of Array.from(mocks.resultListeners)) listener(full);
+}
+
+function nativeAsks(request: TaskAutoApproveConfirmationRequest) {
+  for (const listener of Array.from(mocks.confirmationListeners)) listener(request);
 }
 
 function lastRequest(): { requestId: string; rootTaskId: string; enabled: boolean } {
@@ -41,7 +56,9 @@ beforeEach(() => {
   mocks.getTaskAutoApprove.mockReset();
   mocks.getTaskAutoApprove.mockResolvedValue({ enabled: false });
   mocks.requestTaskAutoApprove.mockReset();
+  mocks.answerTaskAutoApproveConfirmation.mockReset();
   mocks.resultListeners.clear();
+  mocks.confirmationListeners.clear();
 });
 
 describe('taskAutoApproveStore', () => {
@@ -179,5 +196,99 @@ describe('taskAutoApproveStore', () => {
     expect(getTaskAutoApproveState('root-1')).toEqual({ enabled: false, pending: true, error: null });
     nativeAnswers({ requestId: lastRequest().requestId, rootTaskId: 'root-1', enabled: true });
     expect(getTaskAutoApproveState('root-1').enabled).toBe(true);
+  });
+});
+
+describe('taskAutoApproveStore confirmation', () => {
+  const QUESTION = { title: 'Approve every command for this task?', message: 'Basil will run every command.' };
+
+  it('has no question until native asks one', () => {
+    expect(getTaskAutoApproveConfirmation('root-1')).toBeNull();
+    setTaskAutoApprove('root-1', true);
+    expect(getTaskAutoApproveConfirmation('root-1')).toBeNull();
+  });
+
+  it('holds the question native asks for the chain that made the request, and leaves the switch pending', () => {
+    setTaskAutoApprove('root-1', true);
+    const { requestId } = lastRequest();
+
+    nativeAsks({ requestId, ...QUESTION });
+
+    expect(getTaskAutoApproveConfirmation('root-1')).toEqual({ requestId, ...QUESTION });
+    expect(getTaskAutoApproveConfirmation('root-2')).toBeNull();
+    expect(getTaskAutoApproveState('root-1')).toEqual({ enabled: false, pending: true, error: null });
+  });
+
+  it('sends native a yes for the request and closes the question, keeping the switch pending until native reports', () => {
+    setTaskAutoApprove('root-1', true);
+    const { requestId } = lastRequest();
+    nativeAsks({ requestId, ...QUESTION });
+
+    answerTaskAutoApproveConfirmation('root-1', true);
+
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId, allow: true });
+    expect(getTaskAutoApproveConfirmation('root-1')).toBeNull();
+    expect(getTaskAutoApproveState('root-1')).toEqual({ enabled: false, pending: true, error: null });
+
+    nativeAnswers({ requestId, rootTaskId: 'root-1', enabled: true });
+    expect(getTaskAutoApproveState('root-1')).toEqual({ enabled: true, pending: false, error: null });
+  });
+
+  it('sends native a no, and the switch stays off without an error once native reports the decline', () => {
+    setTaskAutoApprove('root-1', true);
+    const { requestId } = lastRequest();
+    nativeAsks({ requestId, ...QUESTION });
+
+    answerTaskAutoApproveConfirmation('root-1', false);
+    nativeAnswers({ requestId, rootTaskId: 'root-1', status: 'declined', enabled: false });
+
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId, allow: false });
+    expect(getTaskAutoApproveState('root-1')).toEqual({ enabled: false, pending: false, error: null });
+  });
+
+  it('sends one answer however many times it is answered', () => {
+    setTaskAutoApprove('root-1', true);
+    nativeAsks({ requestId: lastRequest().requestId, ...QUESTION });
+
+    answerTaskAutoApproveConfirmation('root-1', true);
+    answerTaskAutoApproveConfirmation('root-1', true);
+    answerTaskAutoApproveConfirmation('root-1', false);
+
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when there is no question to answer', () => {
+    answerTaskAutoApproveConfirmation('root-1', true);
+
+    expect(mocks.answerTaskAutoApproveConfirmation).not.toHaveBeenCalled();
+  });
+
+  it('tells native no, and shows nothing, for a question about a request it did not make', () => {
+    setTaskAutoApprove('root-1', true);
+
+    nativeAsks({ requestId: 'someone-elses-request', ...QUESTION });
+
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId: 'someone-elses-request', allow: false });
+    expect(getTaskAutoApproveConfirmation('root-1')).toBeNull();
+  });
+
+  it('drops an open question when native reports that the request ended', () => {
+    setTaskAutoApprove('root-1', true);
+    const { requestId } = lastRequest();
+    nativeAsks({ requestId, ...QUESTION });
+
+    nativeAnswers({ requestId, rootTaskId: 'root-1', status: 'declined', enabled: false });
+
+    expect(getTaskAutoApproveConfirmation('root-1')).toBeNull();
+  });
+
+  it('forgets a question when the store is reset', () => {
+    setTaskAutoApprove('root-1', true);
+    nativeAsks({ requestId: lastRequest().requestId, ...QUESTION });
+
+    resetTaskAutoApproveStore();
+
+    expect(getTaskAutoApproveConfirmation('root-1')).toBeNull();
+    expect(mocks.confirmationListeners.size).toBe(0);
   });
 });

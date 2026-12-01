@@ -254,3 +254,57 @@
     animation: none;
   }
 }
+
+/* A run of routine read-only checks, such as polling a background job, folded into one row that opens to the original cards. */
+.monitoring-row {
+  margin: 0 var(--padding-xs) var(--padding-m);
+  border: var(--border-thin) solid var(--secondary);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--secondary) 14%, transparent);
+}
+
+.monitoring-row__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s);
+  width: 100%;
+  min-width: 0;
+  padding: var(--padding-s) var(--padding-m);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-status-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.monitoring-row__title {
+  flex: none;
+  font-family: var(--font-family-medium);
+  color: var(--secondary);
+}
+
+.monitoring-row__count,
+.monitoring-row__time {
+  flex: none;
+  color: var(--text-primary);
+}
+
+.monitoring-row__summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.monitoring-row__body {
+  display: flex;
+  flex-direction: column;
+  padding: var(--padding-s) 0 0;
+  border-top: var(--border-thin) solid var(--secondary);
+}

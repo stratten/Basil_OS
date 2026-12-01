@@ -21,7 +21,7 @@ describe('Conversation window surface finish', () => {
     for (const container of ['.basil-board-detached-header', '.chats-tab', '.chats-sidebar', '.chats-tab > .chats-sidebar.chats-sidebar-collapsed', '.chats-sidebar-header', '.chats-main-header', '.chats-main', '.chats-message-viewport', '.chats-composer-region']) {
       expect(finishCss).toContain(container);
     }
-    for (const solidSurface of ['.chats-message-bubble', '.chats-composer,', '.chats-composer\n']) {
+    for (const solidSurface of ['.conversation-message__bubble', '.chats-composer,', '.chats-composer\n']) {
       expect(finishCss).not.toContain(solidSurface);
     }
     expect(finishCss.match(/html\[data-surface-finish=/g)).toHaveLength(1);

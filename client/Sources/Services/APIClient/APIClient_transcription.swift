@@ -94,4 +94,27 @@ extension APIClient {
             throw error
         }
     }
+
+    /// Asks the backend whether the saved transcription model is installed, before the person starts speaking.
+    /// Returns a message for the person only when speech cannot be transcribed. Any failure to ask, such as the backend still starting, returns nil so a check that could not run never blocks recording.
+    func transcriptionUnavailableMessage() async -> String? {
+        guard let data = try? await get("/transcription/readiness", quiet: true),
+              let readiness = try? JSONDecoder().decode(TranscriptionReadinessResponse.self, from: data) else {
+            return nil
+        }
+        return readiness.blockingMessage
+    }
+}
+
+/// The backend's answer to `/transcription/readiness`. Only the fields the capture widget shows are decoded.
+struct TranscriptionReadinessResponse: Decodable, Equatable {
+    let ready: Bool
+    let message: String?
+
+    /// The plain-language reason speech cannot be transcribed, or nil when it can or no reason was given.
+    var blockingMessage: String? {
+        guard !ready else { return nil }
+        let trimmed = (message ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
 }

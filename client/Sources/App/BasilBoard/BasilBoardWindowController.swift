@@ -164,8 +164,19 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
         }
     }
 
+    /// The screen a detached tab opens on: the one under the mouse, because the person just clicked Detach in the Board there. `NSScreen.main` is the screen of the key window, and the Board panel is not reliably key, so it fell back to the primary monitor. The main Board window keeps `NSScreen.main`.
+    static func screenFrame(forDetachedTabId detachedTabId: String?, mouseLocation: NSPoint, screenFrames: [(frame: NSRect, visibleFrame: NSRect)]) -> NSRect? {
+        guard detachedTabId != nil else { return nil }
+        return screenFrames.first { NSMouseInRect(mouseLocation, $0.frame, false) }?.visibleFrame
+    }
+
     private func centerPanel(_ panel: NSWindow, size: NSSize) {
-        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let pointerScreenFrame = Self.screenFrame(
+            forDetachedTabId: detachedTabId,
+            mouseLocation: NSEvent.mouseLocation,
+            screenFrames: NSScreen.screens.map { (frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        )
+        let screenFrame = pointerScreenFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let origin = NSPoint(
             x: screenFrame.midX - size.width / 2,
             y: screenFrame.midY - size.height / 2

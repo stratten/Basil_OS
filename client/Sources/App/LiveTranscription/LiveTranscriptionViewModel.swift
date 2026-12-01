@@ -10,7 +10,14 @@ class LiveTranscriptionViewModel: ObservableObject {
         didSet {
             systemAudioSender.updateGate { $0.isRecording = isRecording }
             // `isRecording` is assigned true more than once while a recording starts, so only a real change may reset the retained audio.
-            if isRecording != oldValue { recordingStateDidChangeForAudioRetention(isRecording: isRecording) }
+            if isRecording != oldValue {
+                recordingStateDidChangeForAudioRetention(isRecording: isRecording)
+                NotificationCenter.default.post(
+                    name: .liveTranscriptionRecordingStateDidChange,
+                    object: self,
+                    userInfo: ["isRecording": isRecording]
+                )
+            }
             if !isRecording {
                 autoEndCountdown = nil
                 isAutoEndDismissed = false

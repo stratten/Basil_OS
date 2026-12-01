@@ -267,6 +267,18 @@ class PendingFollowUpsResponse(BaseModel):
     follow_ups: List[PendingFollowUpItem] = []
 
 
+class ActiveWaitItem(BaseModel):
+    """One Agent Task that is waiting inside its running turn before it checks again."""
+    agent_task_id: str
+    resume_at_epoch_ms: int
+    reason: str = ""
+
+
+class ActiveWaitsResponse(BaseModel):
+    """Every in-run wait in progress, so a window that missed the start event can still show the countdown."""
+    waits: List[ActiveWaitItem] = []
+
+
 class CancelPendingFollowUpsResponse(BaseModel):
     """Outcome of the user stopping a chain's scheduled follow-up checks."""
     success: bool = True
@@ -412,10 +424,12 @@ class RetryAgentTaskRequest(BaseModel):
 
 
 class ConnectionReferenceResponse(BaseModel):
-    """A connection a run was told to use. ``name`` is the connection's current name, or null when it has since been removed."""
+    """A connection a run was told to use. ``name`` is the connection's current name, or null when it has since been removed. ``server_url`` and ``icon_data_url`` let the chip draw the connection's icon: the icon the person chose or the server advertises, as a checked data URL, and the address a client recognizes a known service by."""
 
     id: str
     name: Optional[str] = None
+    server_url: Optional[str] = None
+    icon_data_url: Optional[str] = None
 
 
 class AgentTaskChainItem(BaseModel):

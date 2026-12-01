@@ -7,6 +7,7 @@ import { isInFlightAgentStatus } from '../agents/agentHydration';
 import { measureCollapsedHeaderSize } from './collapsedHeaderSizing';
 import { measureExpandedWidgetContentHeight, measureOverlayDialogIntrinsicHeight } from './resultWidgetSizing';
 import { WEBKIT_WINDOW_CHROME_FRAME_INSET_PX } from '../../../../shared/windowChrome/webkitWindowChrome';
+import { useTextScale } from '@shared/theme/useTextScale';
 import {
   clampDetailTrayWidth,
   detailTrayPreferredWidth,
@@ -184,6 +185,15 @@ export function useResultWidgetSizing({
 
   useEffect(() => {
     // TEMPORARY DIAGNOSTIC LOGGING: this reset silently un-collapses the window whenever the displayed task identity changes, with no expand trace. Logging it so a "collapsed widget reopened by itself" report can be tied to this effect (or ruled out). Remove once root-caused.
+    // A collapsed window stays collapsed when the displayed task changes to one that is open in a detached window. The reader cannot click a sidebar row while the window is collapsed, so a change in this state is never a deliberate selection; it is Basil moving the display, and the detached window owns that task's attention.
+    if (displaySourceDetached && isChromeCollapsedRef.current) {
+      previousDisplayRootTaskIdRef.current = displayRootTaskId;
+      logResizeTrace('collapse kept: display identity changed to a task open in a detached window', {
+        displayRootTaskId: displayRootTaskId ?? null,
+        embedded,
+      });
+      return;
+    }
     if (isChromeCollapsedRef.current) {
       logResizeTrace('collapse reset by display identity change', {
         previousDisplayRootTaskId: previousDisplayRootTaskIdRef.current ?? null,
@@ -223,6 +233,8 @@ export function useResultWidgetSizing({
     setConfiguredDetailTrayWidth(clampDetailTrayWidth(width));
   }, []);
 
+  // A new text size changes the collapsed window's size, so it joins the signature that re-runs the measurement.
+  const textScale = useTextScale();
   const sizingAgent = liveSelectedAgent ?? liveViewedDetail;
   const sizingSignature = [
     sizingAgent?.agentTaskId ?? '',
@@ -249,6 +261,7 @@ export function useResultWidgetSizing({
     String(initialized),
     String(initiallyProcessing),
     String(displaySourceDetached),
+    String(textScale),
   ].join('|');
 
   // Measure laid-out flex children in the content pane. Using

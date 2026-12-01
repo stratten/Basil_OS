@@ -24,6 +24,7 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
     private var panel: NSWindow?
     private var webView: AgentTaskResultWebView?
     private var collapseController: WindowCollapseController?
+    private var fillController: WindowFillController?
     private var keyboardShortcuts: WindowKeyboardShortcuts?
     private let captureOwnerID = UUID()
     private let presentationOwnerID = UUID()
@@ -141,6 +142,13 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
             compactSize: NSSize(width: 300, height: 64),
             fallbackExpandedSize: initialFrame.size
         )
+        let fillController = WindowFillController(window: panel)
+        self.fillController = fillController
+        // A collapsed window is a compact bar, so a double-click only fills the expanded window.
+        webView.onDragAreaDoubleClick = { [weak self] in
+            guard self?.collapseController?.isCollapsed != true else { return }
+            fillController.performDoubleClickAction()
+        }
         AgentTaskFollowUpFocusRegistry.shared.register(ownerID: presentationOwnerID) { [weak self] rootTaskId in
             self?.startFollowUpCapture(rootTaskId: rootTaskId, previousTaskId: rootTaskId)
         }
@@ -215,13 +223,7 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
             onComplete: { [weak captureVM] in captureVM?.completeCapture() },
             onCancel: { [weak captureVM] in captureVM?.cancelCapture() }
         ) else {
-            webView?.sendCaptureStateChanged(
-                type: "followUp",
-                isCapturing: false,
-                wordsDetected: "Another task window is recording.",
-                audioLevel: 0,
-                silenceProgress: 0
-            )
+            webView?.sendFollowUpCaptureRefused()
             return
         }
 
@@ -231,7 +233,7 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
         captureVM.onCaptureComplete = { [weak self, weak captureVM] in
             guard let self else { return }
             let attachedPaths = captureVM?.referencePaths ?? []
-            self.finishFollowUpCapture()
+            self.finishFollowUpCapture(submitted: true)
             self.webView?.sendRegisterAndSelectAgent(
                 agentTaskId: followUpId,
                 rootTaskId: rootTaskId,
@@ -242,19 +244,19 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
         captureVM.onCaptureCanceled = { [weak self] in
             self?.finishFollowUpCapture()
         }
-        // Merge the word stream with the live audio level so the detached
-        // window's inline recording bubble reacts to speech instead of sitting
-        // at audioLevel 0. See AgentTaskResultWidgetFollowUpCapture for the full
-        // rationale.
-        Publishers.CombineLatest(captureVM.$wordsDetected, captureVM.$audioLevel)
+        // Merge the word stream, the live audio level, and the end-of-speech
+        // countdown so the detached window's recording bubble reacts to speech
+        // and shows when the request will be taken. See
+        // AgentTaskResultWidgetFollowUpCapture for the full rationale.
+        captureVM.followUpCaptureSnapshots
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] words, level in
+            .sink { [weak self] snapshot in
                 self?.webView?.sendCaptureStateChanged(
                     type: "followUp",
                     isCapturing: true,
-                    wordsDetected: words.joined(separator: " "),
-                    audioLevel: level,
-                    silenceProgress: 0
+                    wordsDetected: snapshot.words,
+                    audioLevel: snapshot.audioLevel,
+                    silenceProgress: snapshot.silenceSecondsRemaining
                 )
             }
             .store(in: &followUpCancellables)
@@ -279,7 +281,8 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
         finishFollowUpCapture()
     }
 
-    private func finishFollowUpCapture() {
+    /// `submitted` is true only when the person finished speaking, so the window shows its processing state until the registered turn is running; a canceled capture leaves it false.
+    private func finishFollowUpCapture(submitted: Bool = false) {
         followUpCaptureVM = nil
         followUpCancellables.removeAll()
         AgentTaskFollowUpCaptureLease.shared.release(ownerID: captureOwnerID)
@@ -288,7 +291,8 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
             isCapturing: false,
             wordsDetected: "",
             audioLevel: 0,
-            silenceProgress: 0
+            silenceProgress: 0,
+            submitted: submitted
         )
     }
 

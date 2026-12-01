@@ -352,6 +352,16 @@ if [ ! -f "$STAGED_POWER_USER_GUIDE_PANEL_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_POWER_USER_GUIDE_PANEL_ENTRY is missing."
     exit 1
 fi
+STAGED_VOICE_MODE_PANEL_DIR="Sources/Resources/VoiceModePanelAssets/assets"
+if [ ! -d "$STAGED_VOICE_MODE_PANEL_DIR" ] || [ -z "$(ls -A "$STAGED_VOICE_MODE_PANEL_DIR" 2>/dev/null)" ]; then
+    echo "❌ ERROR: Asset build reported success but $STAGED_VOICE_MODE_PANEL_DIR is empty/missing."
+    exit 1
+fi
+STAGED_VOICE_MODE_PANEL_ENTRY="Sources/Resources/VoiceModePanelAssets/src/entries/voice-mode-panel.html"
+if [ ! -f "$STAGED_VOICE_MODE_PANEL_ENTRY" ]; then
+    echo "❌ ERROR: Asset build reported success but $STAGED_VOICE_MODE_PANEL_ENTRY is missing."
+    exit 1
+fi
 STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR="Sources/Resources/SetupAssistantResumeToastAssets/assets"
 if [ ! -d "$STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR" ] || [ -z "$(ls -A "$STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR is empty/missing."

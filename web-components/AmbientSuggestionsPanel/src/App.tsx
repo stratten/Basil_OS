@@ -33,6 +33,8 @@ import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
+import { scaleWindowExtent } from '@shared/theme/textScaleExtent';
+import { useTextScale } from '@shared/theme/useTextScale';
 
 const PANEL_WIDTH = 360;
 const HEADER_HEIGHT = 116;
@@ -104,6 +106,7 @@ export default function App() {
   const [panelMessage, setPanelMessage] = useState<string | null>(null);
   const [countdownNow, setCountdownNow] = useState(Date.now());
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const textScale = useTextScale();
   const isContentCollapsed = useSettledExpand(isCollapsed);
   const modelPickerButtonRef = useRef<HTMLButtonElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -417,10 +420,13 @@ export default function App() {
   }, [applyRuntimeStatus, applyTheme, handleInit, selectModel]);
 
   useLayoutEffect(() => {
+    // Every extent here is a 100% estimate; each grows with the text size so enlarged text keeps the room it has at 100%.
     const cardCount = Math.min(suggestions.length, MAX_VISIBLE_CARDS);
-    const contentHeight = isEmpty ? EMPTY_HEIGHT : cardCount * CARD_ESTIMATED_HEIGHT + 16;
-    requestResize(PANEL_WIDTH, HEADER_HEIGHT + contentHeight);
-  }, [isEmpty, suggestions.length, status?.is_running, status?.is_evaluating, models.length]);
+    const contentHeight = isEmpty
+      ? scaleWindowExtent(EMPTY_HEIGHT, textScale)
+      : cardCount * scaleWindowExtent(CARD_ESTIMATED_HEIGHT, textScale) + scaleWindowExtent(16, textScale);
+    requestResize(scaleWindowExtent(PANEL_WIDTH, textScale), scaleWindowExtent(HEADER_HEIGHT, textScale) + contentHeight);
+  }, [isEmpty, suggestions.length, status?.is_running, status?.is_evaluating, models.length, textScale]);
 
   const capabilityLabel = (capability: AmbientSuggestion['capability']) => (
     capability === 'agent_task' ? 'Paprika' : 'Dill'
@@ -429,10 +435,10 @@ export default function App() {
   const confidenceLabel = (confidence: number) => `${Math.round(confidence * 100)}%`;
 
   const toggleCollapsed = useCallback(() => {
-    const compactSize = isCollapsed ? undefined : measureCollapsedPanelSize(headerRef.current);
+    const compactSize = isCollapsed ? undefined : measureCollapsedPanelSize(headerRef.current, textScale);
     setIsCollapsed((current) => !current);
     toggleCollapsePanel(compactSize);
-  }, [isCollapsed]);
+  }, [isCollapsed, textScale]);
 
   useCollapseShortcut(toggleCollapsed);
 

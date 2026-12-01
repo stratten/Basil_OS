@@ -1,22 +1,6 @@
 import SwiftUI
 @preconcurrency import WebKit
 
-private final class ProfileEditorDragAreaView: NSView {
-    private let leftControlWidth: CGFloat = 70
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(point), point.x >= leftControlWidth else { return nil }
-        return self
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeKey()
-        window?.performDrag(with: event)
-    }
-}
-
 struct ProfileEditorWebView: NSViewRepresentable {
     let request: ProfileEditorRequest
     var onClosed: ((Bool) -> Void)?
@@ -42,7 +26,8 @@ struct ProfileEditorWebView: NSViewRepresentable {
         context.coordinator.webView = webView
         onCoordinatorReady?(context.coordinator)
 
-        let dragView = ProfileEditorDragAreaView()
+        // The leading 70 points keep the close and minimize controls clickable.
+        let dragView = WindowDragAreaView(leadingInteractiveWidth: 70, trailingInteractiveWidth: 0)
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
         NSLayoutConstraint.activate([

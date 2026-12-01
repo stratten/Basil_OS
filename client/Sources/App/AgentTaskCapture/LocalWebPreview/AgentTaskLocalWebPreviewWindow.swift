@@ -168,7 +168,7 @@ private final class AgentTaskLocalWebPreviewWindowHost: NSObject, WKScriptMessag
     private let displayName: String?
     private let webView: WKWebView
     private let fileSchemeHandler: LocalPreviewFileSchemeHandler?
-    private var dragAreaView: FilePreviewDragAreaView?
+    private var dragAreaView: WindowDragAreaView?
     private var window: NSWindow?
     private var appShellURL: URL?
     private var keyboardShortcuts: WindowKeyboardShortcuts?
@@ -337,7 +337,8 @@ private final class AgentTaskLocalWebPreviewWindowHost: NSObject, WKScriptMessag
 
     private func installDragArea() {
         let headerHeight: CGFloat = 54
-        let dragView = FilePreviewDragAreaView()
+        // The leading 96 and trailing 270 points keep the window controls and the header actions clickable.
+        let dragView = WindowDragAreaView(leadingInteractiveWidth: 96, trailingInteractiveWidth: 270)
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
         NSLayoutConstraint.activate([

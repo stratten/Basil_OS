@@ -82,3 +82,42 @@ async def test_manifest_download_promotes_only_verified_complete_root(
     assert primary.is_file()
     assert store.artifact_manifest_is_complete(config, store.models_dir) is True
     assert any(kwargs.get("status") == "completed" for _, kwargs in progress)
+
+
+def _store_with_registry(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, registry: dict) -> ModelArtifactStore:
+    monkeypatch.setattr("api.core.models.model_download.artifacts.get_downloadable_models", lambda: registry)
+    store = ModelArtifactStore(tmp_path / "models", tmp_path / "legacy")
+    store.models_dir.mkdir()
+    return store
+
+
+def test_a_file_with_the_variant_name_is_not_the_model_when_the_registry_names_another_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    registry = {"Qwen-qwen3-30b-a3b-q4km": {"handler": "llama_cpp", "capabilities": ["reasoning"], "display_name": "Instruct 2507", "on_disk_name": "qwen3-30b-a3b-instruct-2507-q4km"}}
+    store = _store_with_registry(monkeypatch, tmp_path, registry)
+    (store.models_dir / "qwen3-30b-a3b-q4km.gguf").write_bytes(b"earlier hybrid download")
+
+    assert store.get_installed_models() == {}
+
+
+def test_the_file_the_registry_names_is_installed_with_or_without_an_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    registry = {
+        "Qwen-qwen3-30b-a3b-q4km": {"handler": "llama_cpp", "capabilities": ["reasoning"], "display_name": "Instruct 2507", "on_disk_name": "qwen3-30b-a3b-instruct-2507-q4km"},
+        "NVIDIA-parakeet-folder": {"handler": "onnx", "capabilities": ["transcription"], "display_name": "Parakeet", "on_disk_name": "parakeet-onnx"},
+    }
+    store = _store_with_registry(monkeypatch, tmp_path, registry)
+    (store.models_dir / "qwen3-30b-a3b-instruct-2507-q4km.gguf").write_bytes(b"model")
+    (store.models_dir / "parakeet-onnx").mkdir()
+
+    installed = store.get_installed_models()
+
+    assert installed["Qwen"]["variants"]["qwen3-30b-a3b-q4km"]["path"] == str(store.models_dir / "qwen3-30b-a3b-instruct-2507-q4km.gguf")
+    assert installed["Qwen"]["variants"]["qwen3-30b-a3b-q4km"]["valid"] is True
+    assert installed["NVIDIA"]["variants"]["parakeet-folder"]["path"] == str(store.models_dir / "parakeet-onnx")
+
+
+def test_an_entry_without_an_on_disk_name_is_still_found_by_its_variant(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    registry = {"Qwen-plain-model": {"handler": "llama_cpp", "capabilities": ["reasoning"], "display_name": "Plain"}}
+    store = _store_with_registry(monkeypatch, tmp_path, registry)
+    (store.models_dir / "plain-model.gguf").write_bytes(b"model")
+
+    assert store.get_installed_models()["Qwen"]["variants"]["plain-model"]["model_id"] == "Qwen-plain-model"

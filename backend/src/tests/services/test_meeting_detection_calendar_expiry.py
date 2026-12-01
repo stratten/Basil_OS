@@ -51,11 +51,11 @@ async def test_expire_stale_calendar_prompts_broadcasts_and_ignores(runtime, mon
 
     await runtime._expire_stale_calendar_prompts()
 
-    assert "evt-past" in runtime._ignored_calendar_event_ids
+    assert "evt-past" in runtime._dismissed_prompt_keys
     assert "evt-past" not in runtime._surfaced_calendar_event_end_times
     broadcast.assert_awaited_once()
     (payload,), _ = broadcast.call_args
-    assert payload == {"event_type": "meeting_prompt_expired", "calendar_event_id": "evt-past"}
+    assert payload == {"event_type": "meeting_prompt_expired", "calendar_event_id": "evt-past", "prompt_key": "evt-past"}
 
 
 @pytest.mark.asyncio
@@ -81,7 +81,7 @@ async def test_expire_stale_calendar_prompts_leaves_future_event_untouched(runti
 
     await runtime._expire_stale_calendar_prompts()
 
-    assert "evt-future" not in runtime._ignored_calendar_event_ids
+    assert "evt-future" not in runtime._dismissed_prompt_keys
     assert runtime._surfaced_calendar_event_end_times["evt-future"] == future_ts
     broadcast.assert_not_awaited()
 
@@ -92,7 +92,7 @@ async def test_expire_stale_calendar_prompts_skips_already_ignored_event(runtime
     broadcast = _patch_broadcast(monkeypatch)
     past_ts = (datetime.now(timezone.utc) - timedelta(minutes=5)).timestamp()
     runtime._surfaced_calendar_event_end_times["evt-dismissed"] = past_ts
-    runtime.ignore_calendar_event("evt-dismissed")
+    runtime.dismiss_prompt("evt-dismissed")
 
     await runtime._expire_stale_calendar_prompts()
 

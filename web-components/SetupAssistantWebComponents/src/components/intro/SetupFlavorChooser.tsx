@@ -16,12 +16,12 @@ const FLAVOR_OPTIONS: readonly FlavorOption[] = [
   {
     id: 'conversation_first',
     title: 'Talk it through',
-    detail: 'Choose how I think, then we finish setting up together in conversation, with a checklist you can watch fill in.',
+    detail: 'We set up Basil by chatting, with a checklist you can watch fill in. First you choose how I think.',
   },
   {
     id: 'guided_questions',
     title: 'Answer a few questions',
-    detail: 'One short question at a time about you and your work, then choose how I think. I use your answers to start in the right place.',
+    detail: 'I use your answers to start in the right place. You get one short question at a time about you and your work, then you choose how I think.',
   },
 ]
 

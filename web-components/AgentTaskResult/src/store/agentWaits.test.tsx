@@ -7,6 +7,12 @@ import type { WSEvent } from '../types';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const getActiveAgentWaits = vi.fn();
+vi.mock('../services/api', () => ({
+  isApiReady: () => true,
+  getActiveAgentWaits: (...args: unknown[]) => getActiveAgentWaits(...args),
+}));
+
 const wsHandlers: Array<(event: WSEvent) => void> = [];
 const connectHandlers: Array<() => void> = [];
 vi.mock('../services/websocket', () => ({
@@ -35,6 +41,8 @@ describe('useAgentWait', () => {
 
   beforeEach(() => {
     resetAgentWaitsForTests();
+    getActiveAgentWaits.mockReset();
+    getActiveAgentWaits.mockResolvedValue({ waits: [] });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -76,12 +84,59 @@ describe('useAgentWait', () => {
     expect(probeText()).toBe('none');
   });
 
-  it('drops every countdown after a reconnect', () => {
+  it('drops every countdown after a reconnect until the backend confirms it is still running', async () => {
     act(() => root.render(<Probe taskId="task-1" />));
+    await act(async () => { await Promise.resolve(); });
     send({ event_type: 'agent_wait_started', wait_task_id: 'task-1', resume_at_epoch_ms: 777, reason: 'x' });
     expect(probeText()).toBe('777|x');
 
-    act(() => connectHandlers.forEach(handler => handler()));
+    await act(async () => connectHandlers.forEach(handler => handler()));
     expect(probeText()).toBe('none');
+  });
+
+  it('shows a wait that began before this window opened, from the backend list', async () => {
+    getActiveAgentWaits.mockResolvedValue({ waits: [{ agent_task_id: 'task-1', resume_at_epoch_ms: 4242, reason: 'the suite (28 of 76 done)' }] });
+
+    await act(async () => { root.render(<Probe taskId="task-1" />); });
+
+    expect(probeText()).toBe('4242|the suite (28 of 76 done)');
+  });
+
+  it('restores the countdown after a reconnect when the wait is still running', async () => {
+    getActiveAgentWaits.mockResolvedValue({ waits: [{ agent_task_id: 'task-1', resume_at_epoch_ms: 9000, reason: 'still going' }] });
+    await act(async () => { root.render(<Probe taskId="task-1" />); });
+    expect(probeText()).toBe('9000|still going');
+
+    await act(async () => connectHandlers.forEach(handler => handler()));
+
+    expect(probeText()).toBe('9000|still going');
+  });
+
+  it('keeps a start event that arrives while the reload is in flight and honors a finish that arrives during it', async () => {
+    let resolveReload: (value: unknown) => void = () => {};
+    getActiveAgentWaits.mockReturnValue(new Promise(resolve => { resolveReload = resolve; }));
+    act(() => root.render(<Probe taskId="task-1" />));
+
+    send({ event_type: 'agent_wait_started', wait_task_id: 'task-1', resume_at_epoch_ms: 111, reason: 'new' });
+    send({ event_type: 'agent_wait_started', wait_task_id: 'task-2', resume_at_epoch_ms: 222, reason: 'gone' });
+    send({ event_type: 'agent_wait_finished', wait_task_id: 'task-2' });
+    await act(async () => {
+      resolveReload({ waits: [
+        { agent_task_id: 'task-1', resume_at_epoch_ms: 1, reason: 'stale copy' },
+        { agent_task_id: 'task-2', resume_at_epoch_ms: 2, reason: 'ended meanwhile' },
+      ] });
+    });
+
+    expect(probeText()).toBe('111|new');
+  });
+
+  it('keeps what it has when the backend cannot be reached', async () => {
+    getActiveAgentWaits.mockRejectedValue(new Error('offline'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await act(async () => { root.render(<Probe taskId="task-1" />); });
+    send({ event_type: 'agent_wait_started', wait_task_id: 'task-1', resume_at_epoch_ms: 5, reason: 'live' });
+
+    expect(probeText()).toBe('5|live');
+    warn.mockRestore();
   });
 });

@@ -28,6 +28,8 @@ import {
   withStepText,
 } from './activeRuns';
 import { finishedRowPatch, rowEndedCleanly } from './runPresentation';
+import { scaleWindowExtent } from '@shared/theme/textScaleExtent';
+import { useTextScale } from '@shared/theme/useTextScale';
 
 const ROW_HEIGHT = 52;
 const HEADER_HEIGHT = 32;
@@ -114,6 +116,7 @@ function toCssFontFamily(rawName: string | null | undefined): string {
  */
 export default function App() {
   const [rows, setRows] = useState<MiniPanelRow[]>([]);
+  const textScale = useTextScale();
   const [initialized, setInitialized] = useState(false);
   const [hydrationSettled, setHydrationSettled] = useState(false);
   const rowsRef = useRef<MiniPanelRow[]>([]);
@@ -475,11 +478,14 @@ export default function App() {
   // shows a slab of empty whitespace under the last row.
   useLayoutEffect(() => {
     if (!initialized) return;
+    // Every extent is a 100% figure; each grows with the text size so a row's two text lines keep the room they have at 100%.
+    const headerHeight = scaleWindowExtent(HEADER_HEIGHT, textScale);
+    const rowHeight = scaleWindowExtent(ROW_HEIGHT, textScale);
     const visibleRowCount = Math.min(rows.length, MAX_VISIBLE_ROWS);
     const overflow = rows.length > MAX_VISIBLE_ROWS;
-    const contentHeight = HEADER_HEIGHT + visibleRowCount * ROW_HEIGHT + ROWS_BOTTOM_GUTTER + (overflow ? 4 : 0);
-    requestResize(PANEL_WIDTH, Math.max(HEADER_HEIGHT + ROW_HEIGHT, contentHeight));
-  }, [rows.length, initialized]);
+    const contentHeight = headerHeight + visibleRowCount * rowHeight + ROWS_BOTTOM_GUTTER + (overflow ? 4 : 0);
+    requestResize(scaleWindowExtent(PANEL_WIDTH, textScale), Math.max(headerHeight + rowHeight, contentHeight));
+  }, [rows.length, initialized, textScale]);
 
   // Coalesced "panel empty" notification. Avoids spamming Swift if rows
   // briefly drop to zero between events; if a new row appears within

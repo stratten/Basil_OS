@@ -262,6 +262,48 @@ def test_context_assembler_renders_failed_turn_as_narrator_note():
     assert "You: Try now?" not in rendered
 
 
+def _no_tools_partial_turn(summary_text, tool_calls=0):
+    return {
+        "sequence": 1,
+        "text": "Yes. Do all of those things.",
+        "status": "failed",
+        "result": {
+            "tool_calls": tool_calls,
+            "finalizer_result": {
+                "success": False,
+                "summary_text": summary_text,
+                "result_payload": {"outcome": "partial"},
+            },
+        },
+    }
+
+
+def test_context_assembler_does_not_replay_a_no_tools_turn_as_the_models_own_words():
+    chain = {"chain_agentTasks": [_no_tools_partial_turn("I couldn't run any commands in this turn.")]}
+
+    rendered = AgentContextAssembler()._format_chain_context(chain)
+
+    assert "I couldn't run any commands" not in rendered
+    assert "You: I couldn't" not in rendered
+    assert AgentContextAssembler.NO_TOOLS_TURN_NOTE in rendered
+    assert "User: Yes. Do all of those things." in rendered
+
+
+def test_context_assembler_keeps_the_summary_of_a_partial_turn_that_did_run_tools():
+    chain = {"chain_agentTasks": [_no_tools_partial_turn("Ran the audit; two files are still missing.", tool_calls=3)]}
+
+    rendered = AgentContextAssembler()._format_chain_context(chain)
+
+    assert "You: Ran the audit; two files are still missing." in rendered
+    assert AgentContextAssembler.NO_TOOLS_TURN_NOTE not in rendered
+
+
+def test_context_assembler_pinned_context_omits_a_no_tools_turns_summary():
+    chain = {"chain_agentTasks": [_no_tools_partial_turn("I couldn't run any commands in this turn.")]}
+
+    assert AgentContextAssembler()._format_pinned_context(chain) is None
+
+
 def test_context_assembler_renders_awaiting_user_input_turn():
     rendered = AgentContextAssembler()._format_chain_context({
         "chain_agentTasks": [
@@ -527,6 +569,135 @@ async def test_handle_discussion_followup_persists_failure_outcome_when_generati
     assert payload["outcome_reason"]
     broadcasted = service.broadcast.call_args.args[0]
     assert broadcasted["success"] is False
+
+
+class _RecordingNotifier:
+    def __init__(self, *args, **kwargs):
+        self.events = []
+
+    async def send_agent_progress_update(self, **kwargs):
+        self.events.append(("progress", kwargs.get("message")))
+
+    async def send_agent_result_streaming_chunk(self, *, token, partial_result, **kwargs):
+        self.events.append(("chunk", partial_result))
+
+    async def send_agent_result_streaming_complete(self, *, final_result, **kwargs):
+        self.events.append(("complete", final_result))
+
+
+def _fast_lane_service_with_reply(monkeypatch, reply_text):
+    from api.services.agent_processing.lifecycle.submission import agent_task_submission_service as submission_module
+
+    notifiers = []
+
+    def _make_notifier(*args, **kwargs):
+        notifiers.append(_RecordingNotifier())
+        return notifiers[-1]
+
+    monkeypatch.setattr(submission_module, "WorkflowStatusNotifier", _make_notifier)
+    chain = [FakeAgentTask(task_id="root", text="Run the audit", sequence=0)]
+    service = AgentTaskSubmissionService(
+        agent_task_orchestrator=SimpleNamespace(websocket_manager=None),
+        db_service=FakeDbService(chain),
+    )
+    service.db_service.store_agent_task = AsyncMock()
+    service.db_service.update_agent_task_status = AsyncMock()
+    service.broadcast = AsyncMock()
+    service.process_agent_task_direct = AsyncMock(return_value={"success": True, "operation": "multi_step_workflow"})
+
+    class FakeModel:
+        async def chat_completion(self, messages):
+            return {"content": reply_text}
+
+    service._resolve_fast_lane_model = AsyncMock(return_value=FakeModel())
+    return service, notifiers
+
+
+@pytest.mark.asyncio
+async def test_fast_lane_hands_the_same_turn_to_the_full_agent_when_it_cannot_satisfy_the_request(monkeypatch):
+    service, notifiers = _fast_lane_service_with_reply(monkeypatch, "ESCALATE_TO_AGENT")
+
+    result = await service.handle_discussion_followup(
+        "Yes. Do all of those things.",
+        root_task_id="root",
+        agent_task_id="task-fast",
+        model_id="m-1",
+        escalation_kwargs={"reference_paths": ["/tmp/a.txt"]},
+    )
+
+    assert result == {"success": True, "operation": "multi_step_workflow"}
+    call = service.process_agent_task_direct.call_args.kwargs
+    assert call["agent_task"] == "Yes. Do all of those things."
+    assert call["agent_task_id"] == "task-fast"
+    assert call["root_task_id"] == "root"
+    assert call["model_id"] == "m-1"
+    assert call["reference_paths"] == ["/tmp/a.txt"]
+    assert all(kind not in {"chunk", "complete"} for kind, _ in notifiers[0].events)
+    service.db_service.update_agent_task_status.assert_not_called()
+    service.broadcast.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_fast_lane_answer_that_does_not_escalate_streams_and_never_starts_the_agent(monkeypatch):
+    service, notifiers = _fast_lane_service_with_reply(monkeypatch, "Yes, confirmed.")
+
+    result = await service.handle_discussion_followup("So can you use it?", root_task_id="root")
+
+    assert result["success"] is True
+    service.process_agent_task_direct.assert_not_called()
+    kinds = [kind for kind, _ in notifiers[0].events]
+    assert "chunk" in kinds and kinds[-1] != "chunk"
+    assert ("complete", "Yes, confirmed.") in notifiers[0].events
+
+
+@pytest.mark.asyncio
+async def test_fast_lane_reports_failure_when_the_handoff_to_the_agent_fails(monkeypatch):
+    service, _ = _fast_lane_service_with_reply(monkeypatch, "ESCALATE_TO_AGENT")
+    service.process_agent_task_direct = AsyncMock(side_effect=RuntimeError("pipeline down"))
+
+    result = await service.handle_discussion_followup("Run it", root_task_id="root")
+
+    assert result["success"] is False
+    assert "wasn't able to generate" in result["message"]
+    service.broadcast.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_escalation_hold_releases_held_text_in_order_once_the_reply_diverges_from_the_marker():
+    from api.services.agent_processing.lifecycle.submission.agent_task_submission_service import _FastLaneEscalationHold
+
+    inner = _RecordingNotifier()
+    hold = _FastLaneEscalationHold(inner)
+
+    await hold.send_agent_result_streaming_chunk(token="ES", partial_result="ES", operation="discussion")
+    assert inner.events == []
+    await hold.send_agent_result_streaming_chunk(token="CAPE", partial_result="ESCAPE hatches are", operation="discussion")
+
+    assert [text for kind, text in inner.events if kind == "chunk"] == ["ES", "ESCAPE hatches are"]
+
+
+@pytest.mark.asyncio
+async def test_escalation_hold_drops_progress_after_the_marker_is_complete():
+    from api.services.agent_processing.lifecycle.submission.agent_task_submission_service import _FastLaneEscalationHold
+
+    inner = _RecordingNotifier()
+    hold = _FastLaneEscalationHold(inner)
+
+    await hold.send_agent_progress_update(message="Checking the work")
+    await hold.send_agent_result_streaming_chunk(token="x", partial_result="ESCALATE_TO_AGENT", operation="discussion")
+    await hold.send_agent_progress_update(message="Reviewing the result")
+    await hold.send_agent_result_streaming_complete(final_result="ESCALATE_TO_AGENT")
+
+    assert inner.events == [("progress", "Checking the work")]
+
+
+def test_fast_lane_prompts_offer_the_handoff_and_forbid_claiming_no_command_ability():
+    from api.services.agent_processing.lifecycle.submission import agent_task_submission_service as submission_module
+
+    for prompt in (submission_module.FAST_LANE_SYSTEM, submission_module.FAST_LANE_THREAD_SYSTEM):
+        assert submission_module.FAST_LANE_ESCALATION_TOKEN in prompt
+        assert "Never tell the user that you cannot run commands" in prompt
+        assert "Do not call tools" not in prompt
 
 
 class InMemoryThreadRepository:

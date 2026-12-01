@@ -238,6 +238,14 @@
         "value": "1px solid rgba(255, 255, 255, 0.6)"
       }
     ],
+    "web-components/SettingsWebComponents/src/styles/connections-settings.css": [
+      {
+        "property": "background",
+        "reason": "A connection's icon is a site-supplied image, often with a transparent background and dark artwork, so its tile keeps a fixed white backing to stay legible in every theme.",
+        "selector": ".connections-row-icon-tile",
+        "value": "#FFFFFF"
+      }
+    ],
     "web-components/SettingsWebComponents/src/styles/custom-models.css": [
       {
         "property": "background",
@@ -270,20 +278,20 @@
         "value": "var(--background-primary, #fff)"
       }
     ],
-    "web-components/shared/dialogs/basil-modal-dialog.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6). The dim backdrop moved from checkpoint-flow.css into the shared modal stylesheet unchanged.",
-        "selector": ".basil-modal-backdrop",
-        "value": "rgba(0, 0, 0, 0.18)"
-      }
-    ],
     "web-components/shared/contextImport/context-import-panel.css": [
       {
         "property": "background",
         "reason": "The moving highlight on the import progress bar is white at partial opacity over the bar fill in both themes. It is a light sweep, not a surface color, so no theme token applies.",
         "selector": ".context-import-progress-fill::after",
         "value": "linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent)"
+      }
+    ],
+    "web-components/shared/dialogs/basil-modal-dialog.css": [
+      {
+        "property": "background",
+        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6). The dim backdrop moved from checkpoint-flow.css into the shared modal stylesheet unchanged.",
+        "selector": ".basil-modal-backdrop",
+        "value": "rgba(0, 0, 0, 0.18)"
       }
     ],
     "web-components/shared/disclosure/expandable-list.css": [
@@ -308,20 +316,20 @@
         "value": "var(--background-primary, #fff)"
       }
     ],
-    "web-components/shared/text/rich-text-followup.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".rich-text-composer",
-        "value": "var(--background-primary, #ffffff)"
-      }
-    ],
     "web-components/shared/inputs/switch.css": [
       {
         "property": "background",
         "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
         "selector": ".basil-switch-input::after",
         "value": "#fff"
+      }
+    ],
+    "web-components/shared/text/rich-text-followup.css": [
+      {
+        "property": "background",
+        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
+        "selector": ".rich-text-composer",
+        "value": "var(--background-primary, #ffffff)"
       }
     ]
   },

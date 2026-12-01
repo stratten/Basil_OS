@@ -21,6 +21,8 @@ export interface AttachmentEntry {
   title?: string;
   /** A connection (MCP) tied to the host rather than a file: drawn with a connection glyph, with no open or Reveal in Finder. Its `path` is not a file path; it only has to be non-empty (hosts pass the connection id). */
   kind?: 'connection';
+  /** For a connection: image sources tried in order, drawn on a light tile in place of the connection glyph. A source that fails to load is skipped, and the connection glyph is drawn when none is left. */
+  iconSources?: readonly string[];
 }
 
 export function attachmentBasename(path: string): string {

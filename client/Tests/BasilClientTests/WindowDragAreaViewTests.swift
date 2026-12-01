@@ -35,6 +35,22 @@ final class WindowDragAreaViewTests: XCTestCase {
         XCTAssertTrue(dragArea.hitTest(NSPoint(x: 399, y: 22)) === dragArea)
     }
 
+    func testVoiceModeWindowControlsPassThroughAndTheRestOfTheStripStillDrags() {
+        let dragArea = WindowDragAreaView(
+            leadingInteractiveWidth: VoiceModeWindowController.dragStripLeadingPassThrough,
+            trailingInteractiveWidth: VoiceModeWindowController.dragStripTrailingPassThrough
+        )
+        dragArea.frame = NSRect(x: 0, y: 0, width: 620, height: WebKitWindowChromeAppearance.frameInset + 44)
+
+        // Close, minimize and collapse were measured at x 20 to 88 in the running window: every point across them must reach the page.
+        for x in stride(from: 20.0, through: 88.0, by: 4.0) {
+            XCTAssertNil(dragArea.hitTest(NSPoint(x: x, y: 26)), "a click at x=\(x) must reach the window controls")
+        }
+        XCTAssertTrue(dragArea.hitTest(NSPoint(x: 120, y: 26)) === dragArea)
+        XCTAssertTrue(dragArea.hitTest(NSPoint(x: 400, y: 26)) === dragArea)
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 590, y: 26)))
+    }
+
     func testMeetingAssistantHeaderControlsPassThrough() {
         let dragArea = WindowDragAreaView(leadingInteractiveWidth: 90, trailingInteractiveWidth: 76)
         dragArea.frame = NSRect(x: 0, y: 0, width: 400, height: 56)

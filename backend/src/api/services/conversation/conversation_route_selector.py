@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from api.core.models.model_invocation import call_model_with_schema
 from api.core.models.model_types import ModelCapability
+from api.core.models.structured_call_budget import structured_call_seconds, structured_output_tokens
 
 from .conversation_turn_contract import (
     ConversationTaskContinuationCandidate,
@@ -21,8 +22,6 @@ from .conversation_turn_contract import (
 
 logger = logging.getLogger(__name__)
 
-CLASSIFICATION_TIMEOUT_SECONDS = 12.0
-CLASSIFICATION_MAX_TOKENS = 96
 
 
 class ConversationRouteClassification(BaseModel):
@@ -51,8 +50,9 @@ class ConversationRouteSelector:
         model_usage_service: Any,
         configured_reasoning_model_id: str | None,
         call_with_schema: Callable[..., Awaitable[Any]] = call_model_with_schema,
-        classification_timeout_seconds: float = CLASSIFICATION_TIMEOUT_SECONDS,
+        classification_timeout_seconds: float | None = None,
     ) -> None:
+        """`classification_timeout_seconds` overrides the time one classification may take. Left as None, the time and the token budget both follow the model that classifies."""
         self._model_usage_service = model_usage_service
         self._configured_reasoning_model_id = configured_reasoning_model_id
         self._call_with_schema = call_with_schema
@@ -75,6 +75,8 @@ class ConversationRouteSelector:
         model = await self._resolve_classifier_model(selected_model_id)
         if model is None:
             return ConversationRouteDecision(route=ConversationTurnRoute.AGENT_TASK)
+        output_tokens = structured_output_tokens(model)
+        timeout_seconds = self._classification_timeout_seconds or structured_call_seconds(output_tokens)
         try:
             response = await asyncio.wait_for(
                 self._call_with_schema(
@@ -85,9 +87,9 @@ class ConversationRouteSelector:
                         continuation_candidates,
                     ),
                     response_model=ConversationRouteClassification,
-                    max_tokens=CLASSIFICATION_MAX_TOKENS,
+                    max_tokens=output_tokens,
                 ),
-                timeout=self._classification_timeout_seconds,
+                timeout=timeout_seconds,
             )
         except asyncio.TimeoutError:
             logger.warning("Conversation route classification timed out")

@@ -10,6 +10,8 @@ import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation'
 import { scrollVerticallyIntoView } from '../scrollVerticallyIntoView';
 import ChecklistRailPill from '../checklist/ChecklistRailPill';
 import ScheduledCheckGlyph from './ScheduledCheckGlyph';
+import { TurnExpansionControls } from './TurnExpansionControls';
+import { useTurnExpansion } from '../../store/turnExpansionStore';
 
 function RailGlyph({ stage }: { stage: AgentRunOverviewPresentation['stages'][number] }) {
   if (stage.kind === 'interaction') {
@@ -174,6 +176,7 @@ export function AgentRunRail({
   onNavigateRun,
   checklistRootId,
 }: AgentRunRailProps) {
+  const turnExpansion = useTurnExpansion();
   const phaseCount = overview.stages.filter(stage => stage.kind === 'phase').length;
   const interactionCount = overview.stages.filter(stage => stage.kind === 'interaction' && !stage.interaction?.automatic).length;
   const documentLabel = artifactCount === 1 ? 'document' : 'documents';
@@ -369,6 +372,7 @@ export function AgentRunRail({
         })}
         {expandedRunId === undefined && expandedTurn}
       </nav>
+      {turnExpansion && <TurnExpansionControls {...turnExpansion} />}
     </aside>
   );
 }

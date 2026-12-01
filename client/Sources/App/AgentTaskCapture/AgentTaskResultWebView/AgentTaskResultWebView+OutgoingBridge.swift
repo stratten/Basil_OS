@@ -44,15 +44,25 @@ extension AgentTaskResultWebView {
         callJS("window.basilAgentTask?.onInit", args: config)
     }
     
-    func sendCaptureStateChanged(type: String, isCapturing: Bool, wordsDetected: String, audioLevel: Float, silenceProgress: Float) {
+    /// `silenceProgress` is the seconds left in the end-of-speech countdown while the backend is counting down to end the capture, and 0 when no countdown is running. `submitted` is true only on the message that ends a capture because the person finished speaking, so the window can show its processing state until the new turn is registered; a canceled capture leaves it false.
+    func sendCaptureStateChanged(type: String, isCapturing: Bool, wordsDetected: String, audioLevel: Float, silenceProgress: Float, submitted: Bool = false) {
         let state: [String: Any] = [
             "type": type,
             "isCapturing": isCapturing,
             "wordsDetected": wordsDetected,
             "audioLevel": audioLevel,
             "silenceProgress": silenceProgress,
+            "submitted": submitted,
         ]
         callJS("window.basilAgentTask.onCaptureStateChanged", args: state)
+    }
+
+    /// The text the window shows when a follow-up recording was asked for while a different task window already holds the microphone.
+    nonisolated static let followUpCaptureBusyMessage = "Another task window is recording."
+
+    /// Tell the window that a follow-up recording it asked for was refused, so it can say so and drop the follow-up it was waiting to start. This is separate from the capture state because nothing started recording, and the recording bar only shows while one is.
+    func sendFollowUpCaptureRefused(message: String = AgentTaskResultWebView.followUpCaptureBusyMessage) {
+        callJS("window.basilAgentTask.onFollowUpCaptureRefused", args: message)
     }
     
     /// Tell the React result widget that a new agent has just been

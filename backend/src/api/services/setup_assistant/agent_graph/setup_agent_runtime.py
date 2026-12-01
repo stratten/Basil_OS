@@ -20,7 +20,11 @@ from api.routes.setup_assistant.models import (
     SetupAgentRequest,
     SetupAssistantPhase,
 )
-from api.services.setup_assistant.agent_graph.setup_agent_errors import setup_error_payload
+from api.services.setup_assistant.agent_graph.setup_agent_errors import (
+    SetupContextWindowExceeded,
+    SetupRunFlags,
+    setup_error_payload,
+)
 from api.services.setup_assistant.agent_graph.agenda_catalog import (
     applicable_catalog_seed,
 )
@@ -36,6 +40,18 @@ from api.services.agent_processing.lifecycle.execution_graph.agent_loop_messages
 from api.services.agent_processing.lifecycle.execution_graph.agent_loop_model_recovery import (
     AgentRunFlags,
     ModelRecoveryMiddleware,
+)
+from api.services.agent_processing.lifecycle.execution_graph.context_window_budget import (
+    model_display_label,
+    prompt_budget_tokens,
+    resolve_context_window_tokens,
+)
+from api.services.setup_assistant.agent_graph.setup_agent_prompt_profile import (
+    CompactSetupToolMiddleware,
+    build_compact_setup_agent_system_prompt,
+    create_setup_guidance_tool,
+    select_prompt_topics,
+    use_compact_profile,
 )
 from api.services.setup_assistant.agent_graph.setup_agent_nudges import (
     SetupPresentationNudgeMiddleware,
@@ -94,8 +110,9 @@ class SetupAgentRuntime:
         async def run_agent_turn() -> None:
             try:
                 await emit_event(SetupAgentEvent(kind=SetupAgentEventKind.turn_started))
+                run_flags = SetupRunFlags()
                 agent = await self._build_setup_agent(
-                    emit_event, request, finalize_mode=finalize_mode
+                    emit_event, request, finalize_mode=finalize_mode, run_flags=run_flags
                 )
                 messages = [
                     *self._build_setup_chat_history(request),
@@ -116,6 +133,11 @@ class SetupAgentRuntime:
                     raise RuntimeError(
                         "The setup agent did not finish this turn within 10 minutes."
                     ) from timeout_error
+                if run_flags.context_window_exceeded is not None:
+                    raise SetupContextWindowExceeded(
+                        run_flags.context_window_exceeded,
+                        model_is_local=run_flags.model_is_local,
+                    )
                 result_messages = result.get("messages") if isinstance(result, dict) else None
                 output = final_agent_output(result_messages or [])
                 if (
@@ -154,6 +176,7 @@ class SetupAgentRuntime:
         event_emitter: Any,
         request: SetupAgentRequest,
         finalize_mode: bool = False,
+        run_flags: Optional[SetupRunFlags] = None,
     ) -> Any:
         model_selection = self.context_catalog_service.resolve_setup_agent_model(
             request.setup_agent_model_override_id,
@@ -168,24 +191,66 @@ class SetupAgentRuntime:
             phase=request.phase,
         ).create_setup_agent_tools()
         capture_state = self._load_current_capture_state()
-        system_prompt = build_setup_agent_system_prompt(
-            capture_state, finalize_mode=finalize_mode
+        run_flags = run_flags if run_flags is not None else SetupRunFlags()
+        run_flags.model_is_local = model_selection.is_local
+        recovery_middleware = await self._build_recovery_middleware(
+            langchain_model, model_selection, run_flags
         )
+        nudge_middleware = SetupPresentationNudgeMiddleware(
+            phase=request.phase,
+            agenda_owed=bool(self._resolve_agenda_items_for_turn(request))
+            and not request.session_goals,
+            finalize_mode=finalize_mode,
+        )
+        if use_compact_profile(recovery_middleware.prompt_budget_tokens):
+            topics = select_prompt_topics(request, finalize_mode=finalize_mode)
+            loaded_topics = set(topics)
+            logger.info(
+                "[SetupAgent] compact profile (prompt budget %s tokens, topics %s)",
+                recovery_middleware.prompt_budget_tokens,
+                sorted(topic.value for topic in topics),
+            )
+            system_prompt = build_compact_setup_agent_system_prompt(
+                capture_state, topics, finalize_mode=finalize_mode
+            )
+            middleware = [
+                CompactSetupToolMiddleware(
+                    phase=request.phase,
+                    loaded_topics=loaded_topics,
+                    finalize_mode=finalize_mode,
+                ),
+                recovery_middleware,
+                nudge_middleware,
+            ]
+            tools = [*tools, create_setup_guidance_tool(loaded_topics, capture_state)]
+        else:
+            system_prompt = build_setup_agent_system_prompt(
+                capture_state, finalize_mode=finalize_mode
+            )
+            middleware = [recovery_middleware, nudge_middleware]
         return create_agent(
             langchain_model,
             tools=tools,
             system_prompt=system_prompt,
-            middleware=[
-                ModelRecoveryMiddleware(AgentRunFlags()),
-                SetupPresentationNudgeMiddleware(
-                    phase=request.phase,
-                    agenda_owed=bool(self._resolve_agenda_items_for_turn(request))
-                    and not request.session_goals,
-                    finalize_mode=finalize_mode,
-                ),
-            ],
+            middleware=middleware,
             checkpointer=False,
             name="basil_setup_loop",
+        )
+
+    async def _build_recovery_middleware(
+        self,
+        langchain_model: Any,
+        model_selection: SetupAgentModelSelection,
+        run_flags: Optional[AgentRunFlags] = None,
+    ) -> ModelRecoveryMiddleware:
+        """Give the recovery middleware the model's real window, so it compacts before an overflow and names the numbers when it cannot."""
+        recovery_context = {"model_id": model_selection.model_id}
+        window_tokens = await resolve_context_window_tokens(langchain_model, recovery_context)
+        return ModelRecoveryMiddleware(
+            run_flags if run_flags is not None else AgentRunFlags(),
+            prompt_budget_tokens=prompt_budget_tokens(langchain_model, window_tokens),
+            context_window_tokens=window_tokens,
+            model_label=model_display_label(langchain_model, recovery_context),
         )
 
     async def _create_setup_langchain_model(self, model_selection: SetupAgentModelSelection) -> Any:

@@ -226,6 +226,23 @@ final class WindowChromeCollapseGeometryTests: XCTestCase {
         XCTAssertNil(state)
     }
 
+    func testCompactWidthCapGrowsWithTheTextSize() {
+        let visibleFrame = NSRect(x: 0, y: 0, width: 1600, height: 1000)
+        let request = NSSize(width: 520, height: 90)
+
+        XCTAssertEqual(WindowChromeCollapse.compactSize(request, visibleFrame: visibleFrame, textScale: 1.0).width, 400)
+        XCTAssertEqual(WindowChromeCollapse.compactSize(request, visibleFrame: visibleFrame, textScale: 0.9).width, 400)
+        XCTAssertEqual(WindowChromeCollapse.compactSize(request, visibleFrame: visibleFrame, textScale: 1.25).width, 500)
+        XCTAssertEqual(WindowChromeCollapse.compactSize(request, visibleFrame: visibleFrame, textScale: 1.4).width, 520)
+    }
+
+    func testScaledCompactSizeStillFitsTheVisibleFrame() {
+        let visibleFrame = NSRect(x: 0, y: 0, width: 360, height: 70)
+        let size = WindowChromeCollapse.compactSize(NSSize(width: 420, height: 109), visibleFrame: visibleFrame, textScale: 1.4)
+
+        XCTAssertEqual(size, NSSize(width: 360, height: 70))
+    }
+
     @MainActor
     func testCollapseHonorsRequested280PointHeaderWidthBelowSharedCap() {
         let window = NSWindow(

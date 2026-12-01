@@ -10,7 +10,15 @@ import { DecisionButton } from '../interaction/DecisionButton';
 import { normalizeProgressStepText } from '../result/progressStepText';
 import { ProgressStepsSection, type ActivityStatusDisplay } from '../result/ExecutionTimeline';
 import { statusToneOfPhase, type RunPhase } from './runPhase';
-import { activitySignature, formatQuietNotice, useQuietSeconds } from './quietActivity';
+import { useAgentWait, type AgentWait } from '../../store/agentWaits';
+import {
+  activitySignature,
+  formatClockTime,
+  formatLastResultNotice,
+  formatQuietNotice,
+  useLastResultAgeSeconds,
+  useQuietSeconds,
+} from './quietActivity';
 
 interface RunStatusCardProps {
   agentTask: DisplayableAgentTask;
@@ -78,17 +86,42 @@ function reasonFor(agentTask: DisplayableAgentTask, phase: RunPhase): string {
   return '';
 }
 
+/** What lets a reader tell a patient run from a stuck one: the wait the run is in the middle of, and how long since a tool last returned. */
+export interface RunLiveness {
+  wait?: AgentWait;
+  lastResultAgeSeconds?: number | null;
+}
+
+function joinDetail(parts: Array<string | undefined>): string | undefined {
+  const present = parts.filter((part): part is string => Boolean(part));
+  return present.length > 0 ? present.join(' · ') : undefined;
+}
+
 export function statusFor(
   agentTask: DisplayableAgentTask,
   phase: RunPhase,
   elapsedSeconds: number,
   quietSeconds = 0,
+  liveness: RunLiveness = {},
 ): ActivityStatusDisplay {
   const fallbackSummary = agentTask.currentStep ? normalizeProgressStepText(agentTask.currentStep) : undefined;
   const quietNotice = quietSeconds > 0 ? formatQuietNotice(quietSeconds) : undefined;
+  const lastResultNotice = formatLastResultNotice(liveness.lastResultAgeSeconds ?? null);
   switch (phase.kind) {
-    case 'working':
-      return { tone: statusToneOfPhase(phase), label: phase.label, detail: quietNotice, fallbackSummary };
+    case 'working': {
+      if (liveness.wait) {
+        // The run chose to wait, so a silent strip is expected; it says what for, when it looks again, and that the last result is not new.
+        const reason = liveness.wait.reason.trim().replace(/\.$/, '');
+        return {
+          tone: statusToneOfPhase(phase),
+          label: 'Waiting',
+          detail: joinDetail([`next check at ${formatClockTime(liveness.wait.resumeAtMs)}`, lastResultNotice]),
+          summary: reason ? `Waiting for ${reason}` : 'Waiting before checking again',
+          fallbackSummary,
+        };
+      }
+      return { tone: statusToneOfPhase(phase), label: phase.label, detail: joinDetail([quietNotice, lastResultNotice]), fallbackSummary };
+    }
     case 'verifying':
       return {
         tone: statusToneOfPhase(phase),
@@ -219,7 +252,9 @@ export function RunStatusCard({
 }: RunStatusCardProps) {
   const elapsedSeconds = useElapsedSeconds(phase.kind === 'verifying', agentTask.agentTaskId);
   const quietSeconds = useQuietSeconds(phase.isBusy, activitySignature(agentTask));
-  const status = statusFor(agentTask, phase, elapsedSeconds, quietSeconds);
+  const wait = useAgentWait(phase.kind === 'working' ? agentTask.agentTaskId : undefined);
+  const lastResultAgeSeconds = useLastResultAgeSeconds(phase.kind === 'working', agentTask.executionTimeline);
+  const status = statusFor(agentTask, phase, elapsedSeconds, quietSeconds, { wait, lastResultAgeSeconds });
   const reason = reasonFor(agentTask, phase);
   const showRecovery = phase.offersRecovery && !agentTask.isStreaming;
   const retryModel = useRetryModel(agentTask, showRecovery);

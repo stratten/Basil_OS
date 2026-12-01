@@ -78,7 +78,7 @@ def _refuse_protected_labels(label_ids: List[str]) -> None:
     if protected:
         raise ToolArgumentError(
             f"Adding {', '.join(protected)} through a label tool is not allowed. "
-            "Use trash_thread or trash_message to delete, and mark_thread_spam or mark_message_spam for Spam."
+            "Use trash_thread or trash_message to delete (trash_message with a draft's messageId deletes a draft), and mark_thread_spam or mark_message_spam for Spam."
         )
 
 
@@ -199,6 +199,7 @@ async def handle_create_draft(api: GmailApiClient, args: dict) -> dict:
     message = draft.get("message") or {}
     structured = {
         "id": draft.get("id"),
+        "messageId": message.get("id"),
         "threadId": message.get("threadId"),
         "viewUrl": f"https://mail.google.com/mail/u/0/#drafts?compose={message.get('id', '')}",
         "to": to,
@@ -211,7 +212,7 @@ async def handle_create_draft(api: GmailApiClient, args: dict) -> dict:
     if attached_names:
         recipients_note += f" Attached: {', '.join(attached_names)}."
     return {
-        "text": f"Created draft {structured['id']}.{recipients_note} It is saved in Drafts and has not been sent.",
+        "text": f"Created draft {structured['id']}.{recipients_note} It is saved in Drafts and has not been sent. To delete it, pass its messageId ({structured['messageId']}) to trash_message.",
         "structured": structured,
     }
 

@@ -80,13 +80,13 @@ _TOOL_REGISTRY: List[_ToolDescriptor] = [
     ),
     _read(
         "list_drafts",
-        "Lists the user's draft emails, optionally filtered by a Gmail query. DRAFT_VIEW_FULL adds subject and body.",
+        "Lists the user's draft emails, optionally filtered by a Gmail query. DRAFT_VIEW_FULL adds subject and body. Each draft has an id (for get_draft and send_draft) and a messageId. To delete a draft, pass its messageId, not its id, to trash_message.",
         schemas.ListDraftsInput,
         handlers_read.handle_list_drafts,
     ),
     _read(
         "get_draft",
-        "Retrieves one draft by id, with a link to open and edit it in Gmail.",
+        "Retrieves one draft by id, with a link to open and edit it in Gmail. The result also has the draft's messageId: pass it to trash_message to delete the draft.",
         schemas.GetDraftInput,
         handlers_read.handle_get_draft,
     ),
@@ -98,7 +98,7 @@ _TOOL_REGISTRY: List[_ToolDescriptor] = [
     ),
     _write(
         "create_draft",
-        "Creates a draft email in the user's Gmail account. It is saved in Drafts and is NOT sent; the user reviews and edits it in Gmail, or you can send it with send_draft after the user approves. Give plain recipient addresses, a subject, and a plain-text body without Markdown (htmlBody for rich text). To answer an email pass replyToMessageId and leave to and cc out: the draft joins that thread and goes to everyone on the original, as Reply All does (the user is never added). Reply to everyone unless the user asked to reply to the sender alone, in which case set replyAll to false. The result lists the To and Cc addresses it chose; send_draft needs exactly those. Write only the new reply text: the original message and the earlier thread are not quoted into the draft, so never paste or summarize them into the body. To attach a file, pass attachments with each file's path (an absolute path such as /Users/name/Documents/report.pdf, including files you saved or created in this task); Basil reads the file itself, so never base64-encode a file into the call. The combined attachments may total 25 MB. Returns the draft id, threadId, and a link." + _SUMMARY_NOTE,
+        "Creates a draft email in the user's Gmail account. It is saved in Drafts and is NOT sent; the user reviews and edits it in Gmail, or you can send it with send_draft after the user approves. Give plain recipient addresses, a subject, and a plain-text body without Markdown (htmlBody for rich text). To answer an email pass replyToMessageId and leave to and cc out: the draft joins that thread and goes to everyone on the original, as Reply All does (the user is never added). Reply to everyone unless the user asked to reply to the sender alone, in which case set replyAll to false. The result lists the To and Cc addresses it chose; send_draft needs exactly those. The result includes the draft's messageId: to delete the draft, pass it to trash_message; no browser is needed. Write only the new reply text: the original message and the earlier thread are not quoted into the draft, so never paste or summarize them into the body. To attach a file, pass attachments with each file's path (an absolute path such as /Users/name/Documents/report.pdf, including files you saved or created in this task); Basil reads the file itself, so never base64-encode a file into the call. The combined attachments may total 25 MB. Returns the draft id, threadId, and a link." + _SUMMARY_NOTE,
         schemas.CreateDraftInput,
         handlers_write.handle_create_draft,
     ),
@@ -134,7 +134,7 @@ _TOOL_REGISTRY: List[_ToolDescriptor] = [
     ),
     _write(
         "trash_thread",
-        "Moves an entire thread to Trash. This is the tool for 'delete', 'remove' or 'get rid of' an email conversation. Trash is recoverable for 30 days (untrash_thread restores it); Basil has no permanent delete." + _SUMMARY_NOTE,
+        "Moves an entire thread to Trash. This is the tool for 'delete', 'remove' or 'get rid of' an email conversation. To delete a draft, use trash_message with the draft's messageId instead, because this would also trash the messages the draft answers. Trash is recoverable for 30 days (untrash_thread restores it); Basil has no permanent delete." + _SUMMARY_NOTE,
         schemas.ThreadActionInput,
         handlers_write.handle_trash_thread,
     ),
@@ -182,7 +182,7 @@ _TOOL_REGISTRY: List[_ToolDescriptor] = [
     ),
     _write(
         "trash_message",
-        "Moves one message to Trash. For a whole conversation prefer trash_thread. Trash is recoverable for 30 days (untrash_message restores it); Basil has no permanent delete." + _SUMMARY_NOTE,
+        "Moves one message to Trash. It is also the tool to delete a draft: pass the draft's messageId (from get_draft or list_drafts, not the draft id), and the draft leaves Drafts. For a whole conversation of received mail prefer trash_thread, but never use trash_thread for a draft, because a reply draft shares its thread with the conversation it answers and the whole conversation would go to Trash. Trash is recoverable for 30 days (untrash_message restores it); Basil has no permanent delete." + _SUMMARY_NOTE,
         schemas.MessageActionInput,
         handlers_write.handle_trash_message,
     ),

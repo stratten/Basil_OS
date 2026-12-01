@@ -295,7 +295,7 @@ export function IntroAndPrivacy({
 
         {stepNumbering ? (
           <p className="intro-step-count" aria-live="polite">
-            Step {stepNumbering.offset + stepIndex + 1} of {stepNumbering.total}
+            Setup Preferences: step {stepNumbering.offset + stepIndex + 1} of {stepNumbering.total}
           </p>
         ) : (
           <div className="intro-step-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${stepOrder.length}`}>
@@ -727,8 +727,8 @@ function IntroModelStep({
 
   return (
     <div className="intro-step-body">
-      <h3>How I think during setup</h3>
-      <p className="intro-step-lede">Pick how I should think during setup.</p>
+      <h3>Choose where my thinking happens</h3>
+      <p className="intro-step-lede">Pick on this Mac, your own API key, or Basil Cloud. It stays your choice after setup, and you can change it any time in Settings.</p>
 
       <SmoothReveal open={loadState === 'loading'} className="intro-step-reveal">
         <div className="intro-step-reveal-body">
@@ -743,7 +743,7 @@ function IntroModelStep({
         </div>
       </SmoothReveal>
       <SmoothReveal open={loadState === 'ready'} className="intro-step-reveal">
-        <div className="intro-step-reveal-body choice-list" role="radiogroup" aria-label="Where my thinking happens during setup">
+        <div className="intro-step-reveal-body choice-list" role="radiogroup" aria-label="Where my thinking happens">
           {options.map(option => {
             const choice = modelChoices[option.mode]
             const selected = selectedModelAccess?.mode === option.mode
@@ -1002,7 +1002,7 @@ function IntroModelStep({
             </dl>
             {isHelpOpen && <ModelComparison />}
             <p className="intro-help-footnote">
-              This only decides how I think during setup.
+              This stays your choice after setup. You can change it any time in Settings.
             </p>
           </div>
         </SmoothReveal>

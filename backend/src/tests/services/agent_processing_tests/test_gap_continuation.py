@@ -77,6 +77,7 @@ def test_evaluation_prompt_asks_for_the_continuation_field():
     )
     assert '"continuation_instructions"' in prompt
     assert "CONTINUATION:" in prompt
+    assert "never tell the agent to keep the answer short, to refer to results already delivered, or to give only the amendment" in prompt
 
 
 @pytest.mark.asyncio
@@ -174,6 +175,22 @@ def test_continuation_prompt_and_display_name_the_gap_not_a_scheduled_check():
     assert GAP in prompt
     assert "outcome check found a gap" in prompt
     assert build_follow_up_display_markdown(follow_up) == f"**Continuing task:** {GAP}"
+
+
+def test_continuation_prompt_demands_the_full_corrected_result_not_only_the_amendment():
+    prompt = build_follow_up_prompt({"reason": GAP_CONTINUATION_REASON, "instructions": GAP})
+
+    assert "replaces your previous reply" in prompt
+    assert "read only this reply" in prompt
+    assert "Write the complete corrected result" in prompt
+    assert "Do not reply with only the amendment" in prompt
+
+
+def test_scheduled_check_prompt_keeps_its_short_no_change_behavior():
+    prompt = build_follow_up_prompt({"reason": "Check the build", "instructions": "Look at the build"})
+
+    assert "say so in one short line" in prompt
+    assert "Write the complete corrected result" not in prompt
 
 
 class _ChainReader:

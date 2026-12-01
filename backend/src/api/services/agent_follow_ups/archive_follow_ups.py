@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 async def cancel_scheduled_follow_ups_for_archived_chain(knowledge_service: Any, agent_task_id: str) -> None:
-    """Archiving ends the chain's automatic checks so a follow-up cannot fire later and pull the archived task back into the main list; a failure here must never fail the archive itself."""
+    """Archiving ends the chain's automatic checks so a follow-up cannot fire later and pull the archived task back into the main list, and stops any background job the chain started; a failure here must never fail the archive itself."""
     try:
         def resolve_root_task_id() -> Optional[str]:
             connection = get_sync_connection(knowledge_service.db_path, operation_name="agent_task_archive_follow_up_root")
@@ -36,5 +36,10 @@ async def cancel_scheduled_follow_ups_for_archived_chain(knowledge_service: Any,
         )
         if canceled:
             await notify_follow_ups_changed([root_task_id])
+        from api.services.agent_processing.tools.direct_application_interactions.shell.background_job_manager import (
+            get_background_job_manager,
+        )
+
+        await get_background_job_manager().stop_chain(root_task_id)
     except Exception as follow_up_error:
         logger.warning("Could not cancel scheduled follow-ups while archiving %s: %s", agent_task_id, follow_up_error)

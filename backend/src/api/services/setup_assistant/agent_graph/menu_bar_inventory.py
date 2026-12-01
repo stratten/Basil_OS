@@ -231,11 +231,27 @@ MENU_BAR_INVENTORY: List[MenuBarItem] = [
         ),
     ),
     MenuBarItem(
+        title="Voice Mode\u2026",
+        description=(
+            "Opens Voice Mode, an optional add-in that lets the user talk with "
+            "Basil by voice and hear spoken summaries of finished tasks. It "
+            "needs a one-time download and does nothing until it is started."
+        ),
+    ),
+    MenuBarItem(
         title="Report a Problem\u2026",
         description=(
             "Saves a diagnostics bundle with Basil's logs on this Mac, shows "
-            "it in Finder, and opens a pre-filled GitHub issue. Nothing is "
-            "sent until the user submits the issue."
+            "it in Finder, and opens a pre-filled email to Basil support. "
+            "Nothing is sent until the user sends the email."
+        ),
+    ),
+    MenuBarItem(
+        title="Report a Problem on GitHub\u2026",
+        description=(
+            "The same report as Report a Problem, but it opens a pre-filled "
+            "public GitHub issue instead of an email. Nothing is sent until "
+            "the user submits the issue."
         ),
     ),
     MenuBarItem(

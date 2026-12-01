@@ -297,7 +297,7 @@ describe('ChatsTab', () => {
     }));
     expect(consumeChatHandoff).toHaveBeenCalledWith('handoff-1');
     expect(await screen.findByRole('status', { name: /Thinking/ })).toBeTruthy();
-    expect(document.querySelector('.chats-message-user')?.textContent).toContain('Summarize my week');
+    expect(document.querySelector('.conversation-message--user')?.textContent).toContain('Summarize my week');
     expect(mocks.getConversationMessages).not.toHaveBeenCalledWith('home-conversation');
   });
 
@@ -433,7 +433,7 @@ describe('ChatsTab', () => {
     await selectConversation();
 
     expect(await screen.findByText('Formatted')).toBeTruthy();
-    const bubble = document.querySelector('.chats-message-user .chats-message-bubble');
+    const bubble = document.querySelector('.conversation-message--user .conversation-message__bubble');
     expect(bubble).toBeTruthy();
     expect(bubble?.querySelector('strong')?.textContent).toBe('Formatted');
     expect(screen.queryByText('Hidden system prompt')).toBeNull();
@@ -951,7 +951,7 @@ describe('ChatsTab', () => {
     await selectConversation();
     expect(await screen.findByText(/Long content Long content/)).toBeTruthy();
     expect(view.container.querySelector('.chats-message-viewport')).toBeTruthy();
-    expect(view.container.querySelector('.chats-message-bubble pre')).toBeTruthy();
+    expect(view.container.querySelector('.conversation-message__bubble pre')).toBeTruthy();
   });
 
   it('serializes Stop and disables a second Stop while cancellation is pending', async () => {
@@ -1146,7 +1146,7 @@ describe('ChatsTab', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
     });
-    expect(document.querySelectorAll('.chats-message')).toHaveLength(2);
+    expect(document.querySelectorAll('.conversation-message')).toHaveLength(2);
   });
 
   it('recovers a durable Agent Task status card from persisted history after reload', async () => {

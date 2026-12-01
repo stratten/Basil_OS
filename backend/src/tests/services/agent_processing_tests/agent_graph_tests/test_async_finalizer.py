@@ -297,7 +297,7 @@ async def test_schedule_outcome_verification_skips_when_canceled():
     ws_manager.broadcast.assert_not_awaited()
 
 
-async def _run_verification_with(refined, *, follow_up, gap_follow_up=None):
+async def _run_verification_with(refined, *, follow_up, gap_follow_up=None, inputs=None):
     mock_finalize = AsyncMock(return_value=refined)
     mock_update = AsyncMock()
     mock_get_task = AsyncMock(return_value=SimpleNamespace(result_data={}, execution_timeline=[]))
@@ -321,7 +321,7 @@ async def _run_verification_with(refined, *, follow_up, gap_follow_up=None):
         new=schedule.gap,
     ), patch("api.dependencies.get_sqlite_knowledge_service", return_value=mock_knowledge):
         schedule_outcome_verification(
-            inputs=_sample_inputs(),
+            inputs=inputs or _sample_inputs(),
             llm_model=MagicMock(),
             ws_manager=ws_manager,
             agent_task_id="task-123",
@@ -485,3 +485,19 @@ async def test_a_verdict_without_a_checklist_review_never_touches_the_checklist(
         await _run_verification_with(refined, follow_up=None)
 
     apply_review.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_declined_model_run_schedules_no_follow_up_and_no_gap_continuation():
+    inputs = _sample_inputs()
+    inputs.model_declined = {"stop_reason": "refusal"}
+    refined = _pending_partial_envelope()
+    refined["continuation"] = "Run the check now."
+
+    schedule, mock_update, ws_manager = await _run_verification_with(
+        refined, follow_up={"due_at": "2026-10-12T12:30:00+00:00"}, gap_follow_up={"id": "gap-1", "instructions": "x"}, inputs=inputs,
+    )
+
+    schedule.assert_not_awaited()
+    schedule.gap.assert_not_awaited()
+    mock_update.assert_awaited()

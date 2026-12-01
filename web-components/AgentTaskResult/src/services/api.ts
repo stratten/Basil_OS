@@ -151,6 +151,15 @@ export async function getPendingFollowUps(): Promise<PendingFollowUpsResponse> {
   return request('GET', '/api/v1/agent-tasks/follow-ups/pending');
 }
 
+export interface ActiveAgentWaitsResponse {
+  waits: Array<{ agent_task_id: string; resume_at_epoch_ms: number; reason: string }>;
+}
+
+/** The waits a running task is in the middle of, for a window that opened or reconnected after the start event went by. */
+export async function getActiveAgentWaits(): Promise<ActiveAgentWaitsResponse> {
+  return request('GET', '/api/v1/agent-tasks/waits/active');
+}
+
 /** The user's default for where approvals and questions from Basil appear, as Settings under Permissions stores it. Reading is open to this window; changing it happens in Settings. */
 export async function getApprovalPresentationSetting(): Promise<{ approval_presentation: string }> {
   return request('GET', '/api/v1/agent-tasks/approval/settings');

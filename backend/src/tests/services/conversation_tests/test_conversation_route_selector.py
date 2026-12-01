@@ -289,3 +289,40 @@ def test_route_schema_rejects_legacy_or_extra_values():
         ConversationRouteClassification.model_validate(
             {"route": "direct", "confidence": 0.99}
         )
+
+
+@pytest.mark.asyncio
+async def test_the_classification_budget_and_time_follow_the_classifying_model_not_a_fixed_number(monkeypatch):
+    from api.core.models.structured_call_budget import structured_call_seconds, structured_output_tokens
+
+    thinking_model = SimpleNamespace(max_output_tokens=16000)
+    call_with_schema = AsyncMock(
+        return_value=SimpleNamespace(value=ConversationRouteClassification(route=ConversationTurnRoute.DIRECT))
+    )
+    seen_timeouts = []
+    real_wait_for = asyncio.wait_for
+
+    async def recording_wait_for(awaitable, timeout):
+        seen_timeouts.append(timeout)
+        return await real_wait_for(awaitable, timeout)
+
+    monkeypatch.setattr(asyncio, "wait_for", recording_wait_for)
+    route_selector = selector(models_by_id={"selected-model": thinking_model}, call_with_schema=call_with_schema)
+    await route_selector.select_route(content="What did we decide?", bounded_recent_messages=[], selected_model_id="selected-model", delegation_opt_out=False)
+    assert call_with_schema.await_args.kwargs["max_tokens"] == structured_output_tokens(thinking_model) == 16000
+    assert seen_timeouts == [structured_call_seconds(16000)] and seen_timeouts[0] > 15.0
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_classification_timeout_still_overrides_the_derived_one():
+    async def never(*args, **kwargs):
+        await asyncio.sleep(5)
+
+    route_selector = ConversationRouteSelector(
+        model_usage_service=FakeModelUsageService({"selected-model": object()}),
+        configured_reasoning_model_id=None,
+        call_with_schema=never,
+        classification_timeout_seconds=0.05,
+    )
+    decision = await route_selector.select_route(content="Hello", bounded_recent_messages=[], selected_model_id="selected-model", delegation_opt_out=False)
+    assert decision.route is ConversationTurnRoute.AGENT_TASK

@@ -30,13 +30,16 @@ from api.services.scheduled_agent_tasks.scheduled_agent_task_service_components 
 )
 
 
-def _record(connection_id="conn-gmail", name="Gmail", *, enabled=True, status="healthy", description=None):
+def _record(connection_id="conn-gmail", name="Gmail", *, enabled=True, status="healthy", description=None, server_url="https://mcp.example.com/mcp", advertised_icon=None, custom_icon=None):
     return SimpleNamespace(
         id=connection_id,
         friendly_name=name,
         enabled=enabled,
         last_connection_status=status,
         description=description,
+        server_url=server_url,
+        server_icon_data_url=advertised_icon,
+        custom_icon_data_url=custom_icon,
     )
 
 
@@ -436,13 +439,34 @@ def test_a_runs_connections_are_listed_with_their_current_names(connections):
 
     references = extract_connection_references(_task({"connection_ids": ["conn-slack", "conn-gmail"], "reference_paths": ["/tmp/a.md"]}))
 
-    assert references == [{"id": "conn-slack", "name": "Slack"}, {"id": "conn-gmail", "name": "Gmail"}]
+    address = "https://mcp.example.com/mcp"
+    assert references == [
+        {"id": "conn-slack", "name": "Slack", "server_url": address, "icon_data_url": None},
+        {"id": "conn-gmail", "name": "Gmail", "server_url": address, "icon_data_url": None},
+    ]
 
 
 def test_a_removed_connection_stays_listed_without_a_name(connections):
     from api.routes.agent_tasks.utils import extract_connection_references
 
-    assert extract_connection_references(_task({"connection_ids": ["conn-gone"]})) == [{"id": "conn-gone", "name": None}]
+    assert extract_connection_references(_task({"connection_ids": ["conn-gone"]})) == [{"id": "conn-gone", "name": None, "server_url": None, "icon_data_url": None}]
+
+
+def test_a_listed_connection_carries_the_icon_to_draw_with_the_one_the_person_chose_winning(monkeypatch):
+    from api.routes.agent_tasks.utils import extract_connection_references
+
+    advertised = "data:image/png;base64,QUJD"
+    chosen = "data:image/svg+xml;base64,REVG"
+    registered = [
+        _record("conn-advertised", "Advertised", advertised_icon=advertised),
+        _record("conn-chosen", "Chosen", advertised_icon=advertised, custom_icon=chosen),
+        _record("conn-plain", "Plain"),
+    ]
+    monkeypatch.setattr(tags, "_connection_records", lambda: list(registered))
+
+    references = extract_connection_references(_task({"connection_ids": ["conn-advertised", "conn-chosen", "conn-plain"]}))
+
+    assert [reference["icon_data_url"] for reference in references] == [advertised, chosen, None]
 
 
 @pytest.mark.parametrize("artifacts", [None, {}, {"connection_ids": []}, {"connection_ids": "conn-gmail"}, {"connection_ids": [None, "", 3]}, "not a dict"])
@@ -460,7 +484,7 @@ def test_an_unreadable_connection_list_keeps_the_ids_and_drops_only_the_names(mo
 
     monkeypatch.setattr(tags, "_connection_records", unavailable)
 
-    assert extract_connection_references(_task({"connection_ids": ["conn-gmail"]})) == [{"id": "conn-gmail", "name": None}]
+    assert extract_connection_references(_task({"connection_ids": ["conn-gmail"]})) == [{"id": "conn-gmail", "name": None, "server_url": None, "icon_data_url": None}]
 
 
 def test_the_history_models_default_to_no_connection_references():
@@ -468,4 +492,5 @@ def test_the_history_models_default_to_no_connection_references():
 
     assert AgentTaskChainItem.model_fields["connection_references"].default == []
     assert AgentTaskDetailResponse.model_fields["connection_references"].default == []
-    assert ConnectionReferenceResponse(id="conn-gmail").name is None
+    reference = ConnectionReferenceResponse(id="conn-gmail")
+    assert (reference.name, reference.server_url, reference.icon_data_url) == (None, None, None)

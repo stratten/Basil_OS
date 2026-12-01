@@ -71,10 +71,19 @@ if LANGCHAIN_AVAILABLE:
         args: Optional[List[str]] = Field(default=None, description="Native argv vector. Send a JSON array of strings such as [\"-lc\", \"printf '%s\\n' hello\"], never a quoted or double-serialized JSON array string. For plain text-file writes, use file_service_write_text_file instead of shell redirection so content is passed directly, and for changing part of an existing text file use file_service_edit_text_file instead of a script.")
         cwd: Optional[str] = Field(default=None, description="Optional allowlisted working directory.")
         env_overrides: Optional[Dict[str, str]] = Field(default=None, description="Optional explicit string environment-variable overrides.")
-        timeout_s: Optional[int] = Field(default=None, description="Optional timeout in seconds, capped by the shell service at 60 seconds.")
+        timeout_s: Optional[int] = Field(default=None, description="Optional timeout in seconds, capped by the shell service at 60 seconds. For work that needs longer, use shell_service_start_background_job.")
         max_output_bytes: Optional[int] = Field(default=None, description="Optional per-stream output cap in bytes.")
         file_operations: Optional[List[ShellFileOperationArgs]] = Field(default=None, description="Exact declared filesystem transitions for a shell mutation. Each path must be absolute and within the allowed roots.")
         purpose: Optional[str] = Field(default=None, description="One or two plain sentences telling the user what this command or script does and why. Required for every command or script that can need approval; it is shown on the approval card as the agent's explanation.")
+        whitelist_advice: Optional[WhitelistAdviceArgs] = Field(default=None, description="Your honest advice on whether the user should let Basil remember this command so it is not asked again. Required alongside purpose.")
+
+    class ShellStartBackgroundJobArgs(BaseModel):
+        command: str = Field(description="Executable name only, such as 'bash', 'pytest', or 'npm'.")
+        args: Optional[List[str]] = Field(default=None, description="Native argv vector. Send a JSON array of strings such as [\"-lc\", \"npm run build\"], never a quoted or double-serialized JSON array string.")
+        cwd: Optional[str] = Field(default=None, description="Optional allowlisted working directory. Omit to use this task's scratch workspace.")
+        env_overrides: Optional[Dict[str, str]] = Field(default=None, description="Optional explicit string environment-variable overrides.")
+        label: Optional[str] = Field(default=None, description="A short name for the job, such as 'API test suite', shown with its status.")
+        purpose: Optional[str] = Field(default=None, description="One or two plain sentences telling the user what this command does and why. Required for every command that can need approval; it is shown on the approval card as the agent's explanation.")
         whitelist_advice: Optional[WhitelistAdviceArgs] = Field(default=None, description="Your honest advice on whether the user should let Basil remember this command so it is not asked again. Required alongside purpose.")
 
     class WriteTextFileArgs(BaseModel):
@@ -107,6 +116,7 @@ if LANGCHAIN_AVAILABLE:
 else:
     ShellFileOperationArgs = object
     ShellExecuteCommandArgs = object
+    ShellStartBackgroundJobArgs = object
     WhitelistAdviceArgs = object
     WriteTextFileArgs = object
     TextEditArgs = object
@@ -119,6 +129,8 @@ def get_explicit_input_model(service_name: str, method_name: str) -> Optional[Ty
     """Return compact explicit schemas for selected high-risk service methods."""
     if service_name == "shell_service" and method_name == "execute_command":
         return ShellExecuteCommandArgs
+    if service_name == "shell_service" and method_name == "start_background_job":
+        return ShellStartBackgroundJobArgs
     if service_name == "file_service" and method_name == "write_text_file":
         return WriteTextFileArgs
     if service_name == "file_service" and method_name == "edit_text_file":

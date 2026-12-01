@@ -1,4 +1,4 @@
-import { memo, useCallback, type RefObject, type UIEvent } from 'react';
+import { memo, useCallback, type ReactNode, type RefObject, type UIEvent } from 'react';
 import { useCopyFeedback } from '@shared/useCopyFeedback';
 import type { ConversationMessageItem } from '../../contracts';
 import ConversationMessageRow from './ConversationMessageRow';
@@ -17,6 +17,8 @@ interface ConversationTranscriptProps {
   onCopy: (content: string, format: 'markdown' | 'richText') => Promise<void>;
   onPreviewArtifact: (agentTaskId: string, artifactId: string) => void;
   onViewAllArtifacts: (agentTaskId: string) => void;
+  /** The find bar, drawn over the top right of the message area. It is a sibling of the scrolling viewport so it does not scroll away. */
+  findOverlay?: ReactNode;
 }
 
 function ConversationTranscriptComponent({
@@ -31,6 +33,7 @@ function ConversationTranscriptComponent({
   onCopy,
   onPreviewArtifact,
   onViewAllArtifacts,
+  findOverlay,
 }: ConversationTranscriptProps) {
   const { copiedKey: copiedAction, flash: flashCopiedAction } = useCopyFeedback<string>();
 
@@ -55,6 +58,7 @@ function ConversationTranscriptComponent({
   }, [copyMessage]);
 
   return (
+    <div className="chats-message-find-host">
     <div
       ref={viewportRef}
       className="chats-message-viewport"
@@ -89,6 +93,8 @@ function ConversationTranscriptComponent({
           })}
         </div>
       )}
+    </div>
+    {findOverlay}
     </div>
   );
 }

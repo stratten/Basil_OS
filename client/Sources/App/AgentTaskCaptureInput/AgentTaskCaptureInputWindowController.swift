@@ -134,13 +134,34 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
         NSSize(width: 210, height: min(260, max(70, 34 + (modelCount * 28))))
     }
 
+    /// The window a mode needs at a text size. The base figures are for 100% text. Larger text needs a larger window or the last row, the Attach line in voice mode, is pushed out of view, so the size follows the app-wide text size the same way every other window's does. Text below 100% keeps the base size, because the fixed-size controls do not shrink with it.
+    static func scaledPanelSize(isTextEntryMode: Bool, textScale: Double) -> NSSize {
+        TextScaleStep.scaledSize(isTextEntryMode ? textModeSize : voiceModeSize, scale: textScale)
+    }
+
+    /// Only text entry can be dragged to a size of the reader's choosing. Voice entry has one size, which changes only with the text size and the files attached.
+    static func isUserResizable(isTextEntryMode: Bool) -> Bool {
+        isTextEntryMode
+    }
+
+    /// The smallest a requested size may be: the mode's own size, raised to what the reader dragged the window to, but only in text entry. A drag made in text entry is remembered for the next time text entry opens, and does not hold the voice window at that size.
+    static func sizeFloor(minSize: NSSize, userExpandedSize: NSSize?, isTextEntryMode: Bool) -> NSSize {
+        guard isUserResizable(isTextEntryMode: isTextEntryMode), let userExpandedSize else { return minSize }
+        return NSSize(width: max(minSize.width, userExpandedSize.width), height: max(minSize.height, userExpandedSize.height))
+    }
+
+    static func styleMask(isTextEntryMode: Bool) -> NSWindow.StyleMask {
+        isUserResizable(isTextEntryMode: isTextEntryMode) ? [.borderless, .resizable, .miniaturizable] : [.borderless, .miniaturizable]
+    }
+
     static func initialCaptureSetup(
         preGeneratedAgentTaskId: String?,
-        modality: AgentTaskInputModality
+        modality: AgentTaskInputModality,
+        textScale: Double = AestheticSystem.textScale
     ) -> (agentTaskId: String, windowSize: NSSize) {
         (
             agentTaskId: preGeneratedAgentTaskId ?? UUID().uuidString,
-            windowSize: modality == .text ? textModeSize : voiceModeSize
+            windowSize: scaledPanelSize(isTextEntryMode: modality == .text, textScale: textScale)
         )
     }
 
@@ -165,7 +186,7 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
         let initialSize = initialSetup.windowSize
         let newPanel = CustomBorderlessWindow(
             contentRect: NSRect(x: 0, y: 0, width: initialSize.width, height: initialSize.height),
-            styleMask: [.borderless, .resizable, .miniaturizable],
+            styleMask: Self.styleMask(isTextEntryMode: defaultModality == .text),
             backing: .buffered,
             defer: false
         )
@@ -192,7 +213,7 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
         collapseController = WindowCollapseController(
             window: newPanel,
             compactSize: Self.collapsedSize(headerExtent: Self.defaultHeaderExtent),
-            fallbackExpandedSize: Self.textModeSize
+            fallbackExpandedSize: Self.scaledPanelSize(isTextEntryMode: true, textScale: AestheticSystem.textScale)
         )
 
         hostWebView.loadContent()
@@ -306,6 +327,8 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
     func refreshAppearance() {
         hostWebView?.sendThemeChanged()
         hostWebView?.sendFontsChanged()
+        // A new text size changes the size the window needs.
+        viewModel?.requestCapturePanelResizeForCurrentState()
     }
 
     private func pushSnapshot() {
@@ -535,14 +558,22 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
     /// synchronous call — see `windowDidResize` below.
     private func resizeWindow(to newSize: (width: CGFloat, height: CGFloat)) {
         guard let panel, let viewModel else { return }
+        // Whether the edges can be dragged follows the mode, so it is set on every request, which includes the one that follows a switch between voice and text. Only the resizable bit changes, so the rest of the window's configuration is left alone.
+        let resizable = Self.isUserResizable(isTextEntryMode: viewModel.isTextEntryMode)
+        if panel.styleMask.contains(.resizable) != resizable {
+            if resizable { panel.styleMask.insert(.resizable) } else { panel.styleMask.remove(.resizable) }
+        }
         // A collapsed window stays a header strip. The request is reconciled when the window expands.
         guard collapseController?.isCollapsed != true else {
             hasPendingResizeWhileCollapsed = true
             return
         }
-        let minSize = viewModel.isTextEntryMode ? Self.textModeSize : Self.voiceModeSize
+        let textScale = AestheticSystem.textScale
+        let minSize = Self.scaledPanelSize(isTextEntryMode: viewModel.isTextEntryMode, textScale: textScale)
         panel.minSize = minSize
         panel.contentMinSize = minSize
+        // The requested size is for 100% text, like the base sizes, so it is scaled the same way.
+        let requested = TextScaleStep.scaledSize(CGSize(width: newSize.width, height: newSize.height), scale: textScale)
 
         let currentFrame = panel.frame
         let screenFrame: NSRect = (panel.screen
@@ -553,10 +584,9 @@ final class AgentTaskCaptureInputWindowController: NSObject, NSWindowDelegate, A
 
         let availableWidth = max(minSize.width, screenFrame.width - (margin * 2))
         let availableHeight = max(minSize.height, screenFrame.height - (margin * 2))
-        let floorWidth = userExpandedSize?.width ?? minSize.width
-        let floorHeight = userExpandedSize?.height ?? minSize.height
-        let unclampedWidth = max(newSize.width, minSize.width, floorWidth)
-        let unclampedHeight = max(newSize.height, minSize.height, floorHeight)
+        let lowerBound = Self.sizeFloor(minSize: minSize, userExpandedSize: userExpandedSize, isTextEntryMode: viewModel.isTextEntryMode)
+        let unclampedWidth = max(requested.width, lowerBound.width)
+        let unclampedHeight = max(requested.height, lowerBound.height)
         let clampedWidth = min(unclampedWidth, availableWidth)
         let clampedHeight = min(unclampedHeight, availableHeight)
 

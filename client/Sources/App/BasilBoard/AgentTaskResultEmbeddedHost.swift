@@ -225,7 +225,10 @@ final class AgentTaskResultEmbeddedHost: NSObject, AgentTaskResultDetachedRootsO
         AgentTaskFollowUpFocusRegistry.shared.register(ownerID: followUpCaptureOwnerID) { [weak self] rootTaskId in
             self?.startFollowUpCapture(rootTaskId: rootTaskId)
         }
-        AgentTaskFollowUpFocusRegistry.shared.setPrimary(ownerID: followUpCaptureOwnerID)
+        // This view lives inside another window, so it cannot report focus itself. The hotkey asks whether that window is key at the moment it is pressed: a follow-up starts only while the user is looking at this view, and anything else (another app, another Basil window) starts a new capture.
+        AgentTaskFollowUpFocusRegistry.shared.setHostWindowKeyProbe(ownerID: followUpCaptureOwnerID) { [weak hostView] in
+            hostView?.window?.isKeyWindow == true
+        }
 
         webView.loadContent()
     }
@@ -239,7 +242,6 @@ final class AgentTaskResultEmbeddedHost: NSObject, AgentTaskResultDetachedRootsO
     /// authoritative while this host is live. Idempotent.
     func tearDown() {
         if followUpCaptureVM != nil { handleFollowUpCaptureCancel() }
-        AgentTaskFollowUpFocusRegistry.shared.clearPrimary(ownerID: followUpCaptureOwnerID)
         AgentTaskFollowUpFocusRegistry.shared.unregister(ownerID: followUpCaptureOwnerID)
         DetachedAgentTaskWindowManager.shared.removeObserver(self)
         AppearanceRefreshCoordinator.shared.unregister(self)

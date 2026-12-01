@@ -1,5 +1,7 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import AnimatedBubble from '../../../../shared/bubble/AnimatedBubble';
+import CaptureProgressRing from '../../../../shared/bubble/CaptureProgressRing';
+import EndOfSpeechRing from '../../../../shared/bubble/EndOfSpeechRing';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
 import paprikaIcon from '../../assets/paprika-icon.png';
@@ -41,6 +43,27 @@ interface Props {
   isAwaitingInput?: boolean;
   /** The task is paused by the user or by a lost model connection. A pause is not a request for input, so the bubble shows it in neutral gray instead of the amber that means "your turn". Work in progress, a recording, or a real request for input still take precedence. */
   isPaused?: boolean;
+  /** Seconds left in the end-of-speech countdown of a voice capture, or 0 when none is running. While it is above zero a ring around the bubble drains to show when the request will be taken. */
+  endOfSpeechSecondsRemaining?: number;
+  /** The capture just ended because the person finished speaking, and the new turn is not registered yet. The bubble shows the processing state with a full ring instead of falling back to the resting color. */
+  handingOff?: boolean;
+}
+
+/** The ring sits just outside the 44px bubble, so the bubble's own size and position do not change. */
+const BUBBLE_RING_SIZE = 52;
+const BUBBLE_RING_OFFSET = -(BUBBLE_RING_SIZE - 44) / 2;
+
+/** Places a ring just outside the bubble without moving it. The ring component positions its own SVG inside this box. */
+function BubbleRing({ testId, className, children }: { testId: string; className?: string; children: ReactNode }) {
+  return (
+    <span
+      className={`header-bubble-ring${className ? ` ${className}` : ''}`}
+      data-testid={testId}
+      style={{ left: BUBBLE_RING_OFFSET, top: BUBBLE_RING_OFFSET, width: BUBBLE_RING_SIZE, height: BUBBLE_RING_SIZE }}
+    >
+      {children}
+    </span>
+  );
 }
 
 export default function Header({
@@ -73,8 +96,13 @@ export default function Header({
   expandedTaskTitle,
   isAwaitingInput = false,
   isPaused = false,
+  endOfSpeechSecondsRemaining = 0,
+  handingOff = false,
 }: Props) {
   const audioLevel = useCaptureMeter();
+  // A hand-off is the moment between the end of the recording and the new turn showing as running, so it reads as processing and never outranks a live recording.
+  const showsProcessing = isProcessing || (handingOff && !isCapturing);
+  const showEndOfSpeechRing = isCapturing && endOfSpeechSecondsRemaining > 0;
   const headerRef = useRef<HTMLDivElement>(null);
   const hasStopAction = showCancelStop && Boolean(onCancelRunning);
   const showPauseAction = hasStopAction && runPauseState !== undefined && Boolean(onPauseRunning) && Boolean(onResumeRunning);
@@ -85,7 +113,7 @@ export default function Header({
   });
   const effectiveMode: BubbleMode = isCapturing
     ? 'audioResponsive'
-    : isAwaitingInput || isProcessing
+    : isAwaitingInput || showsProcessing
       ? 'processing'
       : bubbleMode;
 
@@ -108,7 +136,7 @@ export default function Header({
     ? 'var(--recording-base)'
     : isAwaitingInput
       ? 'var(--warning-base)'
-      : isProcessing
+      : showsProcessing
       ? 'var(--processing-base)'
       : isPaused
       ? 'var(--text-tertiary)'
@@ -118,7 +146,7 @@ export default function Header({
     ? 'var(--recording-accent)'
     : isAwaitingInput
       ? '#FFFFFF'
-      : isProcessing
+      : showsProcessing
       ? 'var(--processing-accent)'
       : isPaused
       ? '#FFFFFF'
@@ -218,6 +246,15 @@ export default function Header({
             accentDeepen={accentDeepenTowardBase}
             audioLevel={audioLevel}
           />
+          {showEndOfSpeechRing ? (
+            <BubbleRing testId="header-end-of-speech-ring">
+              <EndOfSpeechRing size={BUBBLE_RING_SIZE} secondsRemaining={endOfSpeechSecondsRemaining} />
+            </BubbleRing>
+          ) : handingOff && !isCapturing ? (
+            <BubbleRing testId="header-handoff-ring" className="header-bubble-ring--handoff">
+              <CaptureProgressRing size={BUBBLE_RING_SIZE} progress={1} color="#7C3AED" strokeWidth={3} />
+            </BubbleRing>
+          ) : null}
         </div>
       </div>
     </div>

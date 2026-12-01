@@ -61,7 +61,12 @@ def build_gap_continuation_prompt(follow_up: Dict[str, Any]) -> str:
         f"Gap: {follow_up['instructions']}\n\n"
         "Use the earlier turns of this task for context and close this gap now with your tools. "
         "Read any attached or referenced material you have not opened yet before building from it. "
-        "If you truly cannot close it, say exactly what is still missing and why."
+        "If you truly cannot close it, say exactly what is still missing and why.\n\n"
+        "Your reply to this turn replaces your previous reply as the answer the user reads. "
+        "The user's earlier turns are collapsed, so assume they will read only this reply. "
+        "Write the complete corrected result: restate every finding, number, file, and decision from the earlier turns that is still true and relevant, and fold in the correction where it belongs. "
+        "Do not reply with only the amendment, and do not tell the user to refer back to your earlier output. "
+        "You may state in one short line what changed from the earlier reply."
     )
 
 

@@ -161,20 +161,24 @@
   user-select: text;
 }
 
+/* At the foot of the run rail, in its bottom right corner. The rail is 44px wide, so two 20px buttons with a 2px gap and 1px either side fill it without widening it, and their bottom edges sit on the same line. */
 .turn-expansion-controls {
   display: flex;
   flex: 0 0 auto;
+  align-items: flex-end;
   justify-content: flex-end;
-  gap: var(--padding-xs);
-  margin: 0 0 var(--padding-xs);
+  gap: 2px;
+  padding: 0 1px var(--padding-xs);
+  cursor: default;
 }
 
 .turn-expansion-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  min-height: 22px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   border: 0;
   border-radius: var(--corner-radius-small);
   background: transparent;

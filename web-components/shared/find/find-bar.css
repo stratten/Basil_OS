@@ -1,0 +1,78 @@
+.basil-find-overlay {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  display: flex;
+  max-width: calc(100% - 16px);
+}
+
+.basil-find-bar {
+  display: flex;
+  max-width: 380px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--background-tertiary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-medium);
+}
+
+.basil-find-bar > svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.basil-find-bar input {
+  min-width: 110px;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.basil-find-bar button {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.basil-find-bar button:disabled {
+  opacity: 0.4;
+}
+
+.basil-find-bar button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.basil-find-bar__count {
+  color: var(--text-primary);
+  font-size: var(--font-size-status-tiny);
+  white-space: nowrap;
+}
+
+.basil-find-bar__divider {
+  width: 1px;
+  height: 14px;
+  flex: 0 0 auto;
+  background: var(--separator-color);
+}
+
+::highlight(find-match) {
+  background-color: color-mix(in srgb, var(--secondary) 34%, transparent);
+  color: var(--text-primary);
+}
+
+::highlight(find-current) {
+  background-color: var(--primary);
+  color: var(--background-primary);
+}

@@ -1,6 +1,6 @@
 """Routes for the per-task auto-approve switch.
 
-Reading the switch is open to the task windows. Changing it needs the host credential, which only the native app holds, so an agent that can reach the local API cannot turn it on for itself. Turning it on also asks the user for a native confirmation, the same way raising the global approval mode does.
+Reading the switch is open to the task windows. Changing it needs the host credential, which only the native app holds, so an agent that can reach the local API cannot turn it on for itself. Turning it on also asks the user to confirm. The native app puts that question to the user, in the task window beside the switch, and sends the confirmation header only after they say yes; raising the global approval mode asks the same way.
 """
 
 from __future__ import annotations

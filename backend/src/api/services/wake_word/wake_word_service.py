@@ -37,6 +37,9 @@ logger = setup_api_logger(
 # Define the settings filename
 VOICE_LISTENER_SETTINGS_FILENAME = "voice_listener_settings.json"
 
+# The capture loop in agent_task_capture.py ends any capture after 120 seconds. The health monitor tolerates the agent-task capture mode for that long plus one 15 second health check interval, so a capture that is truly stuck is still caught and restarted.
+MAX_AGENT_TASK_CAPTURE_HEALTH_SECONDS = 135.0
+
 class WakeWordService:
     def __init__(self, 
                  llm_service=None, 
@@ -91,6 +94,8 @@ class WakeWordService:
                 logger.info(f"Synced session voice listener state to startup preference: {self._is_globally_enabled_by_user}")
             
             self._is_actively_listening = False
+            self._voice_mode_hold = False
+            self._voice_mode_resume_listening = False
             self._is_capturing_agent_task = False
             self._agent_task_canceled = False
             self._agent_task_capture_task: Optional[asyncio.Task] = None
@@ -438,8 +443,29 @@ class WakeWordService:
                 self.stop_listening()
             # else: already not listening and not enabled, no change needed
 
+    def hold_for_voice_mode(self) -> None:
+        """Stop backend microphone capture and refuse to restart it until `release_voice_mode_hold` runs.
+
+        Voice Mode owns the microphone through the client while a session is active. If a wake-word agent task capture is already in progress it is left to finish.
+        """
+        self._voice_mode_hold = True
+        self._voice_mode_resume_listening = self._is_actively_listening
+        if self._is_actively_listening and not self._is_capturing_agent_task:
+            self.stop_listening()
+
+    def release_voice_mode_hold(self) -> None:
+        """Allow backend capture again and restart it if it was running when the hold began."""
+        self._voice_mode_hold = False
+        resume = self._voice_mode_resume_listening
+        self._voice_mode_resume_listening = False
+        if resume and self._is_globally_enabled_by_user:
+            self.start_listening()
+
     def start_listening(self):
         """Starts the audio capturer if globally enabled by user preference."""
+        if getattr(self, "_voice_mode_hold", False):
+            logger.debug("Voice Mode holds the microphone. Cannot start wake word listening.")
+            return
         if not self._is_globally_enabled_by_user:
             logger.debug("Voice listener is not globally enabled by user. Cannot start listening.")
             return
@@ -1063,6 +1089,13 @@ class WakeWordService:
         """Called by wake word detector when processing audio to indicate health."""
         self._last_heartbeat_time = time.time()
 
+    def _agent_task_capture_is_within_limit(self) -> bool:
+        """True while the capturer's current agent-task capture started no longer ago than the longest capture allowed."""
+        started_at = getattr(self.audio_capturer, '_agent_task_capture_start_time', None)
+        if not started_at:
+            return False
+        return time.time() - started_at <= MAX_AGENT_TASK_CAPTURE_HEALTH_SECONDS
+
     async def _perform_functionality_health_check(self) -> bool:
         """
         Perform comprehensive health check by actually testing system functionality.
@@ -1097,9 +1130,11 @@ class WakeWordService:
                 logger.warning("Health check failed: Wake word detector functionality test failed")
                 return False
             
-            # Check 6: Verify capture mode is correct
+            # Check 6: Verify capture mode is correct. A voice or hotkey capture legitimately switches the capturer to AGENT_TASK_CAPTURE, so that mode only counts as wrong once it has outlived the longest capture the capture loop allows. Restarting the capturer mid-capture throws away everything the speaker has said so far.
             current_mode = getattr(self.audio_capturer, '_capture_mode', None)
-            if current_mode != "WAKE_WORD":
+            if current_mode == "AGENT_TASK_CAPTURE" and self._agent_task_capture_is_within_limit():
+                logger.debug("Wake word health check: agent-task capture in progress, capture mode is expected")
+            elif current_mode != "WAKE_WORD":
                 logger.warning(f"Health check failed: Audio capturer in wrong mode: {current_mode}")
                 return False
             

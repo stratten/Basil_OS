@@ -99,7 +99,7 @@ describe('reasoning route options as a radio group', () => {
     installFetch({ validation: false, canCopy: false })
     await renderModelStep({ mode: 'provider_key', provider: 'anthropic', resolved: false })
 
-    expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Where my thinking happens during setup')
+    expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Where my thinking happens')
     const radios = Array.from(container.querySelectorAll<HTMLElement>('.choice-option[role="radio"]'))
     expect(radios).toHaveLength(2)
     const indicators = radios.map(radio => radio.querySelector('.choice-option-indicator')?.textContent)

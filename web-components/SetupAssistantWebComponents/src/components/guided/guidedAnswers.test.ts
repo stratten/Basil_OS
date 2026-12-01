@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import {
   emptyGuidedAnswers,
+  guidedOtherGoal,
   guidedPreferredName,
   guidedProfileBasics,
   guidedProfileContext,
   guidedRoleLabel,
+  hasGuidedGoals,
+  hasGuidedTools,
+  UNOFFICIAL_MESSAGING_SETUP_NOTE,
   type GuidedProfileAnswers,
 } from './guidedAnswers'
 import {
@@ -16,6 +20,7 @@ import {
   GUIDED_STEP_IDS,
   GUIDED_TOOLS,
   GUIDED_TOTAL_STEP_COUNT,
+  MAX_OTHER_CHOICE_LENGTH,
   MAX_PREFERRED_NAME_LENGTH,
 } from './guidedCatalog'
 
@@ -96,5 +101,59 @@ describe('guided answers', () => {
     expect(GUIDED_QUESTION_COUNT).toBe(GUIDED_STEP_IDS.length)
     expect(GUIDED_MODEL_STEP_COUNT).toBe(2)
     expect(GUIDED_TOTAL_STEP_COUNT).toBe(GUIDED_QUESTION_COUNT + 2)
+  })
+})
+
+describe('guided answers: free text and the unofficial messaging option', () => {
+  it('hands the agent the typed goal and tool as the person\'s own words, squashed and capped', () => {
+    const context = guidedProfileContext(answers({
+      goalIds: ['email', 'other'],
+      otherGoal: '  plan   <b>a</b> "launch" & more ',
+      toolIds: ['other'],
+      otherTool: 'x'.repeat(MAX_OTHER_CHOICE_LENGTH + 50),
+    }))
+
+    expect(context?.goals).toEqual(['Write and answer email faster'])
+    expect(context?.other_goal).toBe('plan <b>a</b> "launch" & more')
+    expect(context?.other_tools).toHaveLength(MAX_OTHER_CHOICE_LENGTH)
+    expect(context?.tools).toBeUndefined()
+  })
+
+  it('ignores a blank or stale free-text answer, and does not count a bare Something else as answered', () => {
+    expect(guidedProfileContext(answers({ goalIds: ['other'], otherGoal: '   ', toolIds: ['other'], otherTool: '' }))).toBeNull()
+    expect(guidedProfileContext(answers({ goalIds: ['email'], otherGoal: 'left over', toolIds: ['email'], otherTool: 'left over' }))).toEqual({
+      goals: ['Write and answer email faster'],
+      tools: ['Email'],
+    })
+    expect(hasGuidedGoals(answers({ goalIds: ['other'], otherGoal: '' }))).toBe(false)
+    expect(hasGuidedTools(answers({ toolIds: ['other'], otherTool: 'Figma' }))).toBe(true)
+    expect(guidedOtherGoal(answers({ goalIds: ['email'], otherGoal: 'left over' }))).toBeUndefined()
+  })
+
+  it('includes the typed tool when the person wants to be walked through connecting', () => {
+    const context = guidedProfileContext(answers({ toolIds: ['email', 'other'], otherTool: 'Linear', connectChoice: 'now' }))
+
+    expect(context?.wants_connected).toEqual(['Email', 'Linear'])
+  })
+
+  it('gives the agent the set-it-up-yourself note only when the messaging option is picked', () => {
+    const picked = guidedProfileContext(answers({ toolIds: ['whatsapp'], connectChoice: 'now' }))
+    const notPicked = guidedProfileContext(answers({ toolIds: ['chat'] }))
+
+    expect(picked?.tools).toEqual(['WhatsApp'])
+    expect(picked?.setup_notes).toEqual([UNOFFICIAL_MESSAGING_SETUP_NOTE])
+    expect(picked?.wants_connected).toEqual(['WhatsApp'])
+    expect(UNOFFICIAL_MESSAGING_SETUP_NOTE).toContain('not an official Basil connection')
+    expect(UNOFFICIAL_MESSAGING_SETUP_NOTE).toContain('register_local_mcp_server')
+    expect(notPicked?.setup_notes).toBeUndefined()
+  })
+
+  it('keeps the goal catalog ordered: everyday admin, then product work, then code, then something else', () => {
+    const ids = GUIDED_GOALS.map(goal => goal.id)
+
+    expect(ids.indexOf('files')).toBeLessThan(ids.indexOf('product'))
+    expect(ids.indexOf('product')).toBeLessThan(ids.indexOf('technical'))
+    expect(ids[ids.length - 1]).toBe('other')
+    expect(GUIDED_TOOLS[GUIDED_TOOLS.length - 1].id).toBe('other')
   })
 })

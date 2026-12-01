@@ -65,7 +65,7 @@ describe('ConversationTranscript agent task rendering', () => {
     />);
 
     expect(screen.getByRole('status', { name: 'Paprika task in progress' })).toBeTruthy();
-    expect(document.querySelector('.chats-message-bubble')).toBeNull();
+    expect(document.querySelector('.conversation-message__bubble')).toBeNull();
   });
 
   it('forwards file-chip and view-all selections to the passed handlers', async () => {
@@ -90,7 +90,7 @@ describe('ConversationTranscript agent task rendering', () => {
     render(<ConversationTranscript {...props} />);
 
     expect(screen.getByText('Writing the requested report.')).toBeTruthy();
-    expect(document.querySelector('.chats-message-bubble')).toBeNull();
+    expect(document.querySelector('.conversation-message__bubble')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'artifact-1.md' }));
     expect(props.onPreviewArtifact).toHaveBeenCalledWith('task-1', 'artifact-1');

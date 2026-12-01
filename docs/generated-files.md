@@ -9,7 +9,7 @@ This distinction matters because the native app packages the staged WebKit resou
 `scripts/build-agent-task-assets.sh` is the canonical builder for the main shipped WebKit bundles. It builds and stages:
 
 - Agent Task results and local preview.
-- Scheduled-run, model-download, power-user-guide, and setup-resume panels.
+- Scheduled-run, model-download, power-user-guide, Voice Mode, and setup-resume panels.
 - Meeting/Call Detection, ambient suggestions, Basil Board, conversations, Notetaker (the `MeetingAssistant` package), and meeting analysis.
 - Assistant Session and Assistant Session output history.
 - The transcription widget, audio-file transcription, and Agent Task capture input.

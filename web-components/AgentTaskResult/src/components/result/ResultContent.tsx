@@ -7,7 +7,7 @@ import { ProgressStepsSection } from './ExecutionTimeline';
 import { FilesDisplay, ReferencePathsList } from './ResultAttachments';
 import { HistoryCard } from './HistoryCard';
 import { ThinkingSection } from './ThinkingSections';
-import { InteractionExchange, ReasoningWithInteractions } from '../interaction/InteractionExchange';
+import { InteractionExchanges, ReasoningWithInteractions } from '../interaction/InteractionExchange';
 import { userInteractionsFromTimeline } from '../interaction/userInteractions';
 import { hasVisibleActivity } from './activityDockPresentation';
 import {
@@ -39,10 +39,15 @@ import { prefersReducedMotion, type RunNavigationRequest } from '../run/runNavig
 import { useRunNavigationScroll } from '../run/useRunNavigationScroll';
 import { useFollowContentGrowth } from './useFollowContentGrowth';
 import { useExpandedTurns } from '../run/useExpandedTurns';
-import { TurnExpansionControls } from '../run/TurnExpansionControls';
+import { publishTurnExpansion } from '../../store/turnExpansionStore';
 import { useChainExpansionMode } from '../../app/display/chainExpansionPreference';
 import type { SearchFocus } from '@shared/search/searchFocusStore';
 import { useSearchHighlight } from '@shared/search/useSearchHighlight';
+import { FindBar } from '@shared/find/FindBar';
+import { useFindScope } from '@shared/find/findScopes';
+import { useDomFind } from '@shared/find/useDomFind';
+import { useFindQuery } from '@shared/find/useFind';
+import { revealedTurnIdsForFind } from './findTurnText';
 
 interface Props {
   agentTask: DisplayableAgentTask;
@@ -223,6 +228,13 @@ export default function ResultContent({
   );
   const expansionMode = useChainExpansionMode();
   const { expandedIds, toggleTurn, revealRun, expandAll, collapseAll } = useExpandedTurns(expansionMode, priorRunIds);
+  // Expand all and collapse all are drawn by the run rail, so the open turns are published for it to read, and withdrawn when this view leaves.
+  const priorTurnCount = priorRunIds.length;
+  const expandedTurnCount = expandedIds.length;
+  useEffect(() => {
+    publishTurnExpansion({ mode: expansionMode, priorTurnCount, expandedCount: expandedTurnCount, onExpandAll: expandAll, onCollapseAll: collapseAll });
+  }, [expansionMode, priorTurnCount, expandedTurnCount, expandAll, collapseAll]);
+  useEffect(() => () => publishTurnExpansion(null), []);
   useSearchHighlight(scrollRef, searchFocus, { ownerAttribute: 'data-run-content', fallbackOwnerId: currentRunId }, expandedIds.join('|'));
   const { isProgrammaticScrollActive, releaseProgrammaticScroll, reportScrollLocation } = useRunNavigationScroll({
     scrollRef,
@@ -255,6 +267,24 @@ export default function ResultContent({
     landingPinnedRef.current = false;
     releaseProgrammaticScroll();
   }, [releaseProgrammaticScroll]);
+
+  // Command-F opens a find bar over the task. Earlier turns that are folded away are opened while the bar holds a query one of them contains, so the search sees their text.
+  const findRegionRef = useRef<HTMLDivElement>(null);
+  const { isOpen: isFindOpen, query: findQuery, focusNonce: findFocusNonce, open: openFind, close: closeFind, setQuery: setFindQuery } = useFindQuery();
+  const { count: findCount, index: findIndex, next: findNext, previous: findPrevious } = useDomFind({ containerRef: scrollRef, query: findQuery, active: isFindOpen });
+  useFindScope({ containerRef: findRegionRef, enabled: true, open: openFind });
+  const findRevealedIds = useMemo(
+    () => revealedTurnIdsForFind(agentTask.agentTaskHistory, isFindOpen ? findQuery : ''),
+    [agentTask.agentTaskHistory, isFindOpen, findQuery],
+  );
+  // Jumping to a match must not be undone by the view following the live end of the task.
+  useEffect(() => {
+    if (isFindOpen && findQuery.trim()) releaseLanding();
+  }, [isFindOpen, findQuery, findIndex, releaseLanding]);
+  // A different task starts with no find bar.
+  useEffect(() => {
+    closeFind();
+  }, [chainKey, closeFind]);
 
   const handleMainContentScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -322,7 +352,7 @@ export default function ResultContent({
   };
 
   return (
-    <div className="result-content-shell">
+    <div className="result-content-shell" ref={findRegionRef}>
       <div
         className="main-content"
         ref={scrollRef}
@@ -332,13 +362,6 @@ export default function ResultContent({
         onPointerDown={releaseLanding}
         onKeyDown={releaseLanding}
       >
-      <TurnExpansionControls
-        mode={expansionMode}
-        priorTurnCount={priorRunIds.length}
-        expandedCount={expandedIds.length}
-        onExpandAll={expandAll}
-        onCollapseAll={collapseAll}
-      />
       {agentTask.agentTaskHistory.map((item, index) => (
         <div className="turn-block" key={item.id}>
           <TurnLabel
@@ -350,7 +373,7 @@ export default function ResultContent({
           />
           <HistoryCard
             item={item}
-            isExpanded={expandedIds.includes(item.id)}
+            isExpanded={expandedIds.includes(item.id) || findRevealedIds.has(item.id)}
             onToggle={() => toggleTurn(item.id)}
             selectedDetailId={selectedDetailOwnerId === item.id ? selectedDetailId : null}
             onSelectDetail={(detail, isLatest) => onSelectDetail?.(item.id, detail, isLatest)}
@@ -398,9 +421,7 @@ export default function ResultContent({
           />
         ) : agentTask.thinking ? (
           <>
-            {userInteractions.map(interaction => (
-              <InteractionExchange key={interaction.entryId} interaction={interaction} />
-            ))}
+            <InteractionExchanges interactions={userInteractions} />
             <ThinkingSection
               thinking={agentTask.thinking}
               isLive={isProcessing && !agentTask.thinkingComplete}
@@ -550,6 +571,23 @@ export default function ResultContent({
 
       {afterResult}
       </div>
+
+      {isFindOpen && (
+        <div className="basil-find-overlay">
+          <FindBar
+            query={findQuery}
+            onQueryChange={setFindQuery}
+            matchCount={findCount}
+            index={findIndex}
+            focusNonce={findFocusNonce}
+            onNext={findNext}
+            onPrevious={findPrevious}
+            onClose={closeFind}
+            placeholder="Find in this task..."
+            label="Find in this task"
+          />
+        </div>
+      )}
 
       {showStatusCard && (
         <RunStatusCard

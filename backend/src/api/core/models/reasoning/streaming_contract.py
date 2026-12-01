@@ -97,7 +97,7 @@ def normalize_terminal_reason(provider_reason: Optional[str]) -> StreamTerminalR
         return "max_tokens" if "token" in reason else "length"
     if reason in {"cancelled", "canceled"}:
         return "canceled"
-    if reason in {"safety", "content_filter", "blocked", "recitation"}:
+    if reason in {"safety", "content_filter", "blocked", "recitation", "refusal"}:
         return "safety"
     if reason in {"error", "failed"}:
         return "error"

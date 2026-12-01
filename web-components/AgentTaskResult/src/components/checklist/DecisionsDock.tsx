@@ -12,6 +12,7 @@ import {
   useDecisionsPresentation,
 } from '../../store/checklistViewStore';
 import { DecisionActions, DecisionButton } from '../interaction/DecisionButton';
+import { isRowRestoreClick } from '../interaction/dockRowClick';
 import DecisionsLayoutButton from './DecisionsLayoutButton';
 import DecisionsNavigator from './DecisionsNavigator';
 import DecisionsSection from './DecisionsSection';
@@ -24,6 +25,8 @@ interface Props {
 }
 
 /**
+ * A click anywhere on the header folds and unfolds it, as the chevron does; a click on one of its buttons does that button's own action, and the end of a text selection does neither.
+ *
  * The decisions Basil is waiting on, embedded in the request itself at the end of its scrolling body, so answering them is part of reading the request and not a trip to another window. It appears only while a decision is open and the reader has not moved decisions to the checklist window, and it eases open when the first decision arrives and closed when the last one is handled or moved, instead of popping in and out. The reader can fold it down to its header, which it does by easing the body's height to nothing instead of removing it, or move decisions to the window, and the window can send them back.
  */
 export default function DecisionsDock({ rootTaskId, deliverDecisions }: Props) {
@@ -43,7 +46,10 @@ export default function DecisionsDock({ rootTaskId, deliverDecisions }: Props) {
   return (
     <CollapsiblePresence visible={visible} className="decisions-dock-region">
       <section className="decisions-dock" aria-label="Decisions">
-        <header className="decisions-dock__header">
+        <header
+          className="decisions-dock__header"
+          onClick={event => { if (isRowRestoreClick(event)) setDecisionsCollapsed(!collapsed); }}
+        >
           <h2 className="decisions-dock__title">Decisions</h2>
           <span className="decisions-dock__count">{waiting} waiting</span>
           {!collapsed && <DecisionsNavigator items={items} />}

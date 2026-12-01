@@ -78,6 +78,14 @@ extension AgentTaskCaptureViewModel {
                 }
             }
         }
+
+        // Say so now if no transcription model is installed, so the person is not told only after speaking a whole request. Recording starts without waiting for this answer, and a check that cannot run leaves recording alone. Like the microphone-in-use case, this stops listening and leaves the widget open for text entry.
+        Task { [weak self] in
+            guard let message = await APIClient.shared.transcriptionUnavailableMessage() else { return }
+            guard let self, self.isCapturing, !self.hasCompleted else { return }
+            self.stopCapture(shouldProcessAudio: false)
+            self.statusMessage = message
+        }
     }
 
     func cancelCapture() {

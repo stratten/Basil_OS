@@ -166,3 +166,12 @@ def test_keepalive_events_are_not_terminal_and_carry_no_text():
     assert event.text == ""
     assert event.is_terminal is False
     assert StreamEvent(terminal=terminal_from_provider_reason("end_turn")).keepalive is False
+
+
+def test_a_provider_refusal_stop_reason_is_a_safety_terminal_not_unknown():
+    from api.core.models.reasoning.streaming_contract import normalize_terminal_reason
+
+    assert normalize_terminal_reason("refusal") == "safety"
+    assert normalize_terminal_reason("Refusal") == "safety"
+    assert normalize_terminal_reason("end_turn") == "completed"
+    assert normalize_terminal_reason("something_new") == "unknown"

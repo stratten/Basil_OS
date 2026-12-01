@@ -175,6 +175,42 @@ final class TaskAutoApproveRouteTests: XCTestCase {
         XCTAssertEqual(TaskAutoApproveStubURLProtocol.capturedRequests.count, 1)
     }
 
+    func testASurfaceThatDrawsTheQuestionItselfReplacesTheNativeAlert() async throws {
+        recordPrompts(answer: false)
+        queue(428, confirmationBody)
+        queue(200, Data(#"{"enabled":true,"approved_waiting":0}"#.utf8))
+        var asked: [ExecutionApprovalRiskPrompt] = []
+
+        let outcome = try await availableClient().setTaskAutoApprove(rootTaskId: "root-1", enabled: true) { prompt in
+            asked.append(prompt)
+            return true
+        }
+
+        XCTAssertEqual(outcome, TaskAutoApproveOutcome(enabled: true, approvedWaiting: 0))
+        XCTAssertEqual(asked.map(\.title), ["Approve every command for this task?"])
+        XCTAssertTrue(presentedPrompts.isEmpty, "The native alert must not also appear")
+        let requests = TaskAutoApproveStubURLProtocol.capturedRequests
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests[1].value(forHTTPHeaderField: "X-Basil-Risk-Confirmed"), "true")
+    }
+
+    func testANoFromASurfaceThatDrawsTheQuestionItselfChangesNothingAndSendsNoSecondRequest() async {
+        recordPrompts(answer: true)
+        queue(428, confirmationBody)
+
+        do {
+            _ = try await availableClient().setTaskAutoApprove(rootTaskId: "root-1", enabled: true) { _ in false }
+            XCTFail("Expected the declined confirmation to throw")
+        } catch let error as ExecutionApprovalRiskConfirmationError {
+            XCTAssertEqual(error, .declined)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        XCTAssertTrue(presentedPrompts.isEmpty)
+        XCTAssertEqual(TaskAutoApproveStubURLProtocol.capturedRequests.count, 1)
+    }
+
     func testTurningItOffNeedsNoConfirmation() async throws {
         recordPrompts(answer: true)
         queue(200, Data(#"{"enabled":false,"approved_waiting":0}"#.utf8))

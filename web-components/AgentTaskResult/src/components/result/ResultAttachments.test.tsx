@@ -165,6 +165,26 @@ describe('ReferencePathsList', () => {
     expect(markup).not.toContain('<button');
   });
 
+  it('draws the icon a connection carries, the bundled one for a known service, and the plain glyph for the rest', () => {
+    const chosen = 'data:image/png;base64,QUJD';
+    const markup = renderToStaticMarkup(
+      <ReferencePathsList
+        paths={[]}
+        connections={[
+          { id: 'conn-bridge', name: 'Bridge', server_url: 'basil-stdio://conn-bridge', icon_data_url: chosen },
+          { id: 'conn-gmail', name: 'Gmail', server_url: 'https://gmailmcp.googleapis.com/mcp/v1', icon_data_url: null },
+          { id: 'conn-plain', name: 'Plain', server_url: 'https://mcp.example.com/mcp', icon_data_url: null },
+          { id: 'conn-gone', name: null, server_url: null, icon_data_url: null },
+        ]}
+      />
+    );
+
+    const sources = Array.from(markup.matchAll(/<img class="attachment-list__row-image" src="([^"]*)"/g), match => match[1]);
+    expect(sources).toHaveLength(2);
+    expect(sources[0]).toBe(chosen);
+    expect(sources[1]).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+  });
+
   it('draws nothing when there are neither files nor connections', () => {
     expect(renderToStaticMarkup(<ReferencePathsList paths={[]} />)).toBe('');
     expect(renderToStaticMarkup(<ReferencePathsList paths={[]} connections={[]} />)).toBe('');

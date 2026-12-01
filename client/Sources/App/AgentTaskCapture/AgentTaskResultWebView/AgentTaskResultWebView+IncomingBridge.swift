@@ -319,9 +319,9 @@ extension AgentTaskResultWebView {
             let source = (dict["source"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "agent_task_run_card"
             let trimmedDetail = (dict["detail"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let detail: String? = trimmedDetail.isEmpty ? nil : trimmedDetail
-            let opensIssue = type == "reportProblem"
+            let opensReport = type == "reportProblem"
             Task { @MainActor in
-                await ProblemReportService.report(source: source, detail: detail, openIssue: opensIssue)
+                await ProblemReportService.report(source: source, detail: detail, openReport: opensReport)
             }
         case "pickFiles":
             let panel = NSOpenPanel()
@@ -373,16 +373,31 @@ extension AgentTaskResultWebView {
                 )
             }
         case "setTaskAutoApprove":
-            // Changing a task's auto-approve switch is a host-credential action: this native side holds the credential and, when the switch is being turned on, asks the user to confirm in its own alert. The web page never reaches the route itself.
+            // Changing a task's auto-approve switch is a host-credential action: this native side holds the credential, so the web page never reaches the route itself. When the switch is being turned on, the backend asks for confirmation; native puts that question to the page, which draws it beside the switch, and only an answer to a question raised here for this request is accepted (see `confirmTaskAutoApprove`).
             guard let requestId = dict["requestId"] as? String, !requestId.isEmpty,
                   let rootTaskId = dict["rootTaskId"] as? String, !rootTaskId.isEmpty,
                   let enabled = dict["enabled"] as? Bool else {
                 return
             }
             Task { @MainActor [weak self] in
-                let result = await TaskAutoApproveBridge.perform(requestId: requestId, rootTaskId: rootTaskId, enabled: enabled)
+                let result = await TaskAutoApproveBridge.perform(
+                    requestId: requestId,
+                    rootTaskId: rootTaskId,
+                    enabled: enabled,
+                    confirm: { [weak self] prompt in
+                        guard let self else { return false }
+                        return await self.taskAutoApproveConfirmations.confirm(requestId: requestId, prompt: prompt)
+                    }
+                )
                 self?.callJS("window.basilAgentTask.onTaskAutoApproveResult", args: result.jsonObject)
             }
+        case "confirmTaskAutoApprove":
+            // The user's answer to the question a `setTaskAutoApprove` request raised. A request with no waiting question, such as one already answered, is ignored.
+            guard let requestId = dict["requestId"] as? String, !requestId.isEmpty,
+                  let allow = dict["allow"] as? Bool else {
+                return
+            }
+            taskAutoApproveConfirmations.resolve(requestId: requestId, allow: allow)
         case "validationRunFocused":
             if let state = AgentTaskValidationRunFocusState(bridgePayload: dict) {
                 onValidationRunFocused?(state)

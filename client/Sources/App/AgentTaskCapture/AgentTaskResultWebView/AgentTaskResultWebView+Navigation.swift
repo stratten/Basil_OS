@@ -9,6 +9,8 @@ extension AgentTaskResultWebView {
         DevLogger.shared.info("[AgentTaskResultWebView \(instanceId)] Page loaded, sending init", context: "AgentTaskCapture")
         #endif
         
+        // A page that has just loaded knows nothing of a question an earlier page was showing, so that question can no longer be answered.
+        taskAutoApproveConfirmations.denyAll()
         forceInitRetry()
     }
     

@@ -71,67 +71,82 @@
   padding-top: 0;
 }
 
-/* Inline capture bar */
+/* The listening card. It takes the composer's surface (white fill, blue hairline, the stronger hairline the composer shows while focused) so it reads as the follow-up box in its recording state. Enter and exit come from the presence region that wraps it. */
 .inline-capture {
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border-radius: var(--corner-radius-medium);
-  border: var(--border-thin) solid var(--separator-color);
-  padding: var(--padding-m) var(--padding-l);
-  animation: slide-up var(--motion-move) var(--motion-ease);
-}
-
-@keyframes slide-up {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  border: var(--border-thin) solid color-mix(in srgb, var(--secondary) 40%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--secondary) 10%, transparent);
+  padding: var(--padding-s) var(--padding-m);
 }
 
 .inline-capture-header {
   display: flex;
   align-items: center;
-  gap: var(--padding-s);
+  gap: var(--padding-m);
 }
 
-.inline-capture-mic {
+/* The slot is the ring's size, reserved always so nothing shifts when the countdown starts. */
+.inline-capture-bubble {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   color: var(--recording-base);
-  font-size: calc(16px * var(--text-scale, 1));
 }
 
-.inline-capture-label {
-  font-family: var(--font-family-light);
-  font-size: var(--font-size-callout);
-  color: var(--text-secondary);
-  flex: 1;
+.inline-capture-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.inline-capture-words {
-  font-family: var(--font-family-light);
+/* One line high whether or not words have arrived, so the card does not jump as the first word lands. */
+.inline-capture-transcript {
+  min-height: 1.35em;
   font-size: var(--font-size-body);
-  color: var(--text-primary);
-  margin-top: var(--padding-s);
-  font-style: italic;
+  line-height: 1.35;
 }
 
-/* Done button (matches AgentTaskWidgetTheme) */
-.done-btn {
-  background: var(--success-base);
-  color: var(--text-on-success, var(--background-primary));
-  border: none;
-  border-radius: var(--corner-radius-small);
-  padding: var(--padding-xs) var(--padding-s);
-  font-family: var(--font-family-medium);
-  font-size: var(--font-size-footnote);
-  cursor: pointer;
-  transition: opacity var(--motion-quick) var(--motion-ease);
+.inline-capture-caption-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--padding-xs);
+  min-width: 0;
+  font-size: var(--font-size-status-small);
+  color: var(--primary);
 }
 
-.done-btn:hover { opacity: 0.9; }
-
-/* Cancel button inside inline capture — match Done button sizing */
-.inline-capture .action-btn {
-  padding: var(--padding-xs) var(--padding-s);
+/* One line always: the caption keeps its full text, and the hint is what gives way when the window is narrow. */
+.inline-capture-caption {
+  flex: 0 0 auto;
   font-family: var(--font-family-medium);
-  font-size: var(--font-size-footnote);
-  background: color-mix(in srgb, var(--primary) 45%, transparent);
+  white-space: nowrap;
+}
+
+.inline-capture-hint {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-capture-hint::before {
+  content: '\00b7';
+  margin-right: var(--padding-xs);
+}
+
+.inline-capture-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--padding-xs);
 }
 
 @media (prefers-reduced-motion: reduce) {

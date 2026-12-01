@@ -46,6 +46,18 @@ def connection_names_by_id() -> dict:
     return {record.id: record.friendly_name for record in _connection_records()}
 
 
+def connection_display_by_id() -> dict:
+    """What a chip needs to draw each registered connection, keyed by id: its current name, its server address (which a client recognizes known services by) and the icon to draw, as a data URL. The icon is the one the person chose, otherwise the one the server advertises, otherwise None."""
+    return {
+        record.id: {
+            "name": record.friendly_name,
+            "server_url": record.server_url,
+            "icon_data_url": record.custom_icon_data_url or record.server_icon_data_url,
+        }
+        for record in _connection_records()
+    }
+
+
 def unknown_connection_ids(connection_ids: Optional[Iterable[Any]]) -> List[str]:
     """The ids that do not match any registered connection."""
     known = {record.id for record in _connection_records()}

@@ -898,3 +898,66 @@ async def test_runs_without_a_context_window_stop_are_unchanged():
 
     assert result["success"] is True
     assert result["outcome"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_a_declined_model_run_is_reported_as_the_model_declining_not_a_missing_tool():
+    result = await finalize_agent_task_result(
+        original_prompt="Run the check and report.",
+        agent_task_id="agent-declined-1",
+        active_app=None,
+        steps=[],
+        standardized_messages=[long_message("The model returned an empty reply (stop reason: refusal) and did not run any tools.")],
+        metrics={"steps_completed": 0, "steps_total": 0},
+        success=None,
+        llm_model=FakeFinalizerModel({
+            "outcome": "success",
+            "success": True,
+            "user_reason": "",
+            "technical_reason": "",
+            "should_retry": False,
+        }),
+        model_declined={"stop_reason": "refusal"},
+    )
+
+    assert result["success"] is False
+    assert result["outcome"] == "failure"
+    assert "stop reason: refusal" in result["outcome_reason"]
+    assert "not a command-access problem" in result["outcome_reason"]
+    assert result["result_payload"]["outcome_reason"] == result["outcome_reason"]
+
+
+def test_a_declined_summary_with_an_agent_answer_is_recorded_as_a_clean_finish():
+    from api.services.agent_processing.lifecycle.execution_graph.agent_graph_nodes import (
+        accept_agent_answer_when_summary_declined,
+    )
+
+    evidence = {"terminal": {"reason": "safety", "truncated": False, "provider_reason": "refusal"}, "completed_cleanly": False}
+
+    assert accept_agent_answer_when_summary_declined(evidence, "The checks are done.") is True
+    assert evidence["terminal"]["reason"] == "completed"
+    assert evidence["terminal"]["provider_reason"] == "refusal"
+    assert evidence["terminal"]["summary_declined"] is True
+    assert evidence["completed_cleanly"] is True
+
+
+def test_a_declined_summary_without_an_agent_answer_stays_incomplete():
+    from api.services.agent_processing.lifecycle.execution_graph.agent_graph_nodes import (
+        accept_agent_answer_when_summary_declined,
+    )
+
+    evidence = {"terminal": {"reason": "safety", "truncated": False}, "completed_cleanly": False}
+
+    assert accept_agent_answer_when_summary_declined(evidence, "  ") is False
+    assert evidence["terminal"]["reason"] == "safety"
+
+
+def test_a_summary_cut_off_by_a_length_limit_is_not_accepted_as_clean():
+    from api.services.agent_processing.lifecycle.execution_graph.agent_graph_nodes import (
+        accept_agent_answer_when_summary_declined,
+    )
+
+    evidence = {"terminal": {"reason": "max_tokens", "truncated": True}, "completed_cleanly": False}
+
+    assert accept_agent_answer_when_summary_declined(evidence, "Partial answer") is False
+    assert evidence["terminal"]["truncated"] is True

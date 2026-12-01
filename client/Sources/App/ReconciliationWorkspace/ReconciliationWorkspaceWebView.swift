@@ -1,26 +1,6 @@
 import SwiftUI
 @preconcurrency import WebKit
 
-private final class ReconciliationDragAreaView: NSView {
-    // Leave the top-left control cluster (close/minimize, see Header.tsx's
-    // `.header-left`) clickable; mirrors ProfileEditorDragAreaView's
-    // left-exclusion idiom instead of the right-exclusion used by headers
-    // whose controls sit on the right.
-    private let leftControlWidth: CGFloat = 60
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(point), point.x >= leftControlWidth else { return nil }
-        return self
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeKey()
-        window?.performDrag(with: event)
-    }
-}
-
 /// Hosts the Skill Reconciliation Workspace web app. Structural plumbing mirrors
 /// ProfileEditorWebView (config injected at document start, transparent webview,
 /// top drag strip); the shared AestheticWebPayload feeds the same theme/font
@@ -50,7 +30,8 @@ struct ReconciliationWorkspaceWebView: NSViewRepresentable {
         context.coordinator.webView = webView
         onCoordinatorReady?(context.coordinator)
 
-        let dragView = ReconciliationDragAreaView()
+        // The leading 60 points keep the top-left control cluster (close and minimize, see Header.tsx's `.header-left`) clickable.
+        let dragView = WindowDragAreaView(leadingInteractiveWidth: 60, trailingInteractiveWidth: 0)
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
         NSLayoutConstraint.activate([

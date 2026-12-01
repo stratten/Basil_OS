@@ -6,6 +6,7 @@ import { normalizeFileReference } from './resultContentUtils';
 import ExpandableList from '@shared/disclosure/ExpandableList';
 import AttachmentList from '@shared/attachments/AttachmentList';
 import { pathEntries, type AttachmentEntry } from '@shared/attachments/attachmentPaths';
+import { connectionIconSources } from '@shared/icons/connectionIcons';
 
 // Beyond this many rows (including the Retrieved heading) the list collapses so a long run does not push the rest of the result off screen.
 const FILES_COLLAPSED_COUNT = 5;
@@ -104,7 +105,7 @@ function FileItemRow({ file, taskContext }: { file: StructuredFile; taskContext?
   );
 }
 
-// The connections a run was told to use, as chip rows. One that has since been removed keeps its row, named plainly.
+// The connections a run was told to use, as chip rows. Each carries the icon the scheduled-task chips draw: the one the person chose or the server advertises first, then the bundled one for a connection Basil knows, then the plain connection glyph. One that has since been removed keeps its row, named plainly, with the glyph.
 export function connectionReferenceEntries(connections: readonly ConnectionReference[]): AttachmentEntry[] {
   return connections.map(connection => ({
     key: `connection:${connection.id}`,
@@ -112,6 +113,7 @@ export function connectionReferenceEntries(connections: readonly ConnectionRefer
     kind: 'connection' as const,
     name: connection.name ?? 'Removed connection',
     title: connection.name ? `Connection: ${connection.name}` : 'This connection has been removed',
+    iconSources: connection.name ? connectionIconSources(connection.server_url, connection.icon_data_url) : [],
   }));
 }
 

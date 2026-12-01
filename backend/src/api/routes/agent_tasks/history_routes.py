@@ -14,6 +14,7 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent
 from api.dependencies import get_sqlite_knowledge_service  # type: ignore[import-untyped]
 from api.services.agent_follow_ups.follow_up_events import notify_follow_ups_changed
 from api.services.agent_follow_ups.follow_up_scheduler import run_agent_follow_up_scheduler_once
+from api.services.agent_follow_ups.wait_events import active_waits
 from api.services.agent_processing.lifecycle.delegation.delegated_agent_evidence_service import (
     DelegatedAgentEvidenceService,
 )
@@ -22,6 +23,8 @@ from .detail_builder import load_agent_task_detail
 from .detail_cache import CachedAgentTaskDetail
 from .models import (
     ActiveAgentItem,
+    ActiveWaitItem,
+    ActiveWaitsResponse,
     ActiveAgentsResponse,
     AgentTaskChainVersionResponse,
     AgentTaskDetailResponse,
@@ -315,6 +318,17 @@ async def get_pending_follow_ups(
     except Exception as e:
         logger.error(f"Error getting pending follow-ups: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Error retrieving pending follow-ups: {str(e)}")
+
+
+@router.get("/waits/active", response_model=ActiveWaitsResponse, summary="Get In-Run Waits")
+async def get_active_waits() -> ActiveWaitsResponse:
+    """List the running Agent Tasks that are waiting inside their turn before they check again, and when each resumes."""
+    return ActiveWaitsResponse(
+        waits=[
+            ActiveWaitItem(agent_task_id=wait.agent_task_id, resume_at_epoch_ms=wait.resume_at_epoch_ms, reason=wait.reason)
+            for wait in active_waits()
+        ]
+    )
 
 
 @router.delete(

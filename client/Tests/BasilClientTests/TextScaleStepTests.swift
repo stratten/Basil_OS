@@ -74,4 +74,24 @@ final class TextScaleStepTests: XCTestCase {
         XCTAssertTrue(TextScaleStep.firstPaintScriptSource(scale: 3.7).contains("var v='1.4';"))
         XCTAssertTrue(TextScaleStep.firstPaintScriptSource(scale: .nan).contains("var v='1';"))
     }
+
+    func testWindowScaleNeverShrinksBelowTheBaseSize() {
+        XCTAssertEqual(TextScaleStep.windowScale(for: 0.9), 1.0)
+        XCTAssertEqual(TextScaleStep.windowScale(for: 1.0), 1.0)
+        XCTAssertEqual(TextScaleStep.windowScale(for: 1.1), 1.1)
+        XCTAssertEqual(TextScaleStep.windowScale(for: 1.4), 1.4)
+        XCTAssertEqual(TextScaleStep.windowScale(for: .nan), 1.0)
+    }
+
+    func testScaledExtentRoundsToAWholePointAndMatchesTheWebHelper() {
+        XCTAssertEqual(TextScaleStep.scaledExtent(78, scale: 0.9), 78)
+        XCTAssertEqual(TextScaleStep.scaledExtent(78, scale: 1.25), 98)
+        XCTAssertEqual(TextScaleStep.scaledExtent(300, scale: 1.4), 420)
+        XCTAssertEqual(TextScaleStep.scaledExtent(340, scale: 1.1), 374)
+    }
+
+    func testScaledSizeScalesBothExtents() {
+        XCTAssertEqual(TextScaleStep.scaledSize(CGSize(width: 300, height: 64), scale: 1.25), CGSize(width: 375, height: 80))
+        XCTAssertEqual(TextScaleStep.scaledSize(CGSize(width: 300, height: 64), scale: 0.9), CGSize(width: 300, height: 64))
+    }
 }

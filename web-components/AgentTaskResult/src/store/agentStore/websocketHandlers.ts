@@ -186,11 +186,13 @@ export class AgentStore extends BlockerEventAgentStore {
         this.beginFollowUpTurn(originalId, rootId, undefined, undefined, undefined, { background: backgroundStart });
       }
       agentTaskId = rootId;
+      // A chain that is open in its own window keeps that window's attention: this window learns of the new turn but does not move to it.
+      const heldByDetachedWindow = this.isDetachedElsewhere(rootId);
       if (!this.agents.has(agentTaskId)) {
-        this.registerAgent(agentTaskId, '', { select: !backgroundStart });
+        this.registerAgent(agentTaskId, '', { select: !backgroundStart && !heldByDetachedWindow });
       }
       this.recordChainIdentity(agentTaskId, rootId, previousTaskId);
-      if (isFirstMapping && !backgroundStart) {
+      if (isFirstMapping && !backgroundStart && !heldByDetachedWindow) {
         this.selectedAgentId = rootId;
       }
     } else if (this.followUpToParent.has(agentTaskId)) {
@@ -204,7 +206,7 @@ export class AgentStore extends BlockerEventAgentStore {
           return;
         }
         console.log(`[AgentStore] WS new agent created: ${agentTaskId}`);
-        this.registerAgent(agentTaskId, '', { select: !backgroundStart });
+        this.registerAgent(agentTaskId, '', { select: !backgroundStart && !this.isDetachedElsewhere(agentTaskId) });
       }
       this.recordChainIdentity(agentTaskId, rootTaskId, previousTaskId);
     }

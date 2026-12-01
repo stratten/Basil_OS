@@ -1,4 +1,4 @@
-/* Compact processing mark: the run-rail active-stage spinner, sized for the 12px sidebar slot. */
+/* Compact processing mark: the run-rail active-stage spinner, sized for the 12px sidebar slot. It is the processing purple, the same as the header bubble, because the primary blue vanishes on a selected sidebar row, which is filled with that blue. A host that defines no processing color keeps the primary blue. */
 .agent-task-processing-spinner {
   position: relative;
   width: 12px;
@@ -10,7 +10,7 @@
   position: absolute;
   inset: 2px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--processing-base, var(--primary));
   content: '';
 }
 
@@ -19,8 +19,8 @@
   inset: -2px;
   box-sizing: border-box;
   border: 1.5px solid transparent;
-  border-top-color: var(--primary);
-  border-right-color: var(--primary);
+  border-top-color: var(--processing-base, var(--primary));
+  border-right-color: var(--processing-base, var(--primary));
   border-radius: 50%;
   content: '';
   pointer-events: none;

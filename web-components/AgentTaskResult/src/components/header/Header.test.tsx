@@ -315,3 +315,60 @@ describe('Header bubble for a paused task', () => {
     expect(markup).toContain('data-bubble-base="var(--ready-base)"');
   });
 });
+
+describe('Header bubble while a voice follow-up is captured', () => {
+  const capture = (overrides: Partial<Parameters<typeof Header>[0]>) => renderHeader({ isProcessing: false, ...overrides });
+
+  it('draws the end-of-speech countdown ring around the recording bubble while the backend is counting down', () => {
+    const markup = capture({ isCapturing: true, endOfSpeechSecondsRemaining: 1.5 });
+
+    expect(markup).toContain('data-testid="header-end-of-speech-ring"');
+    expect(markup).toContain('data-bubble-mode="audioResponsive"');
+    expect(markup).not.toContain('data-testid="header-handoff-ring"');
+  });
+
+  it('draws no ring while recording when no countdown is running', () => {
+    const markup = capture({ isCapturing: true, endOfSpeechSecondsRemaining: 0 });
+
+    expect(markup).not.toContain('header-end-of-speech-ring');
+    expect(markup).not.toContain('header-handoff-ring');
+  });
+
+  it('draws no countdown ring once the recording has ended, even with a stale countdown value', () => {
+    const markup = capture({ isCapturing: false, endOfSpeechSecondsRemaining: 1.5 });
+
+    expect(markup).not.toContain('header-end-of-speech-ring');
+  });
+
+  it('shows the processing bubble with a full ring in the hand-off, instead of falling back to the resting green', () => {
+    const markup = capture({ handingOff: true });
+
+    expect(markup).toContain('data-testid="header-handoff-ring"');
+    expect(markup).toContain('data-bubble-mode="processing"');
+    expect(markup).toContain('data-bubble-base="var(--processing-base)"');
+    expect(markup).not.toContain('var(--ready-base)');
+  });
+
+  it('never lets a hand-off outrank a live recording', () => {
+    const markup = capture({ isCapturing: true, handingOff: true });
+
+    expect(markup).toContain('data-bubble-mode="audioResponsive"');
+    expect(markup).toContain('data-bubble-base="var(--recording-base)"');
+    expect(markup).not.toContain('header-handoff-ring');
+  });
+
+  it('draws no hand-off ring once the task is running, which is the ordinary processing bubble', () => {
+    const markup = capture({ isProcessing: true });
+
+    expect(markup).not.toContain('header-handoff-ring');
+    expect(markup).toContain('data-bubble-mode="processing"');
+  });
+
+  it('is unchanged when nothing is recording or handing off', () => {
+    const markup = capture({});
+
+    expect(markup).not.toContain('header-end-of-speech-ring');
+    expect(markup).not.toContain('header-handoff-ring');
+    expect(markup).toContain('data-bubble-base="var(--ready-base)"');
+  });
+});

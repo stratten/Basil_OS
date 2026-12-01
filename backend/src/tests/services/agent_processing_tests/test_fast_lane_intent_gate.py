@@ -119,3 +119,22 @@ async def test_no_model_escalates_without_calling_anything(monkeypatch):
     decision = await evaluate_fast_lane_intent(None, "explain that", "history")
 
     assert decision.takes_fast_lane is False
+
+
+@pytest.mark.asyncio
+async def test_gate_instructions_send_work_requests_and_capability_disclaimers_to_the_full_agent(monkeypatch):
+    captured = {}
+
+    async def _fake_caller(model, messages, *, enable_web_search=True, max_tokens=None):
+        captured["system"] = messages[0]["content"]
+        return '{"can_answer_from_context": false, "confidence": 0.9, "reason": "work request"}'
+
+    monkeypatch.setattr(fast_lane_intent_gate, "call_agent_model_with_messages", _fake_caller)
+
+    await evaluate_fast_lane_intent(object(), "Yes. Do all of those things.", "You: I can't run commands.")
+
+    system = captured["system"]
+    assert "do, continue, finish, retry, or confirm work" in system
+    assert "why work was not done" in system
+    assert "could not run commands or lacks tools" in system
+    assert "full tool set" in system

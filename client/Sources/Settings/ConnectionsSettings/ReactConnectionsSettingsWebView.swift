@@ -16,6 +16,9 @@ final class ReactConnectionsSettingsWebView: NSObject {
     var onRequestDeleteConnection: ((String, String) -> Void)?
     var onRequestRefreshTools: ((String, String) -> Void)?
     var onRequestUpdateConnectionMetadata: ((String, String, String, String?) -> Void)?
+    var onRequestSetConnectionIcon: ((String, String, String) -> Void)?
+    var onRequestChooseConnectionIconFile: ((String, String) -> Void)?
+    var onRequestClearConnectionIcon: ((String, String) -> Void)?
     var onRequestCheckConnectionStatus: ((String, String) -> Void)?
     var onRequestReconnectConnection: ((String, String) -> Void)?
     var onRequestReplaceConnectionToken: ((String, String, String) -> Void)?
@@ -145,6 +148,28 @@ final class ReactConnectionsSettingsWebView: NSObject {
                 return
             }
             onRequestUpdateConnectionMetadata?(requestId, connectionId, friendlyName, body["description"] as? String)
+        case "requestSetConnectionIcon":
+            guard let requestId = body["requestId"] as? String,
+                  let connectionId = body["connectionId"] as? String,
+                  let source = body["source"] as? String else {
+                onMalformedIntent?("requestSetConnectionIcon")
+                return
+            }
+            onRequestSetConnectionIcon?(requestId, connectionId, source)
+        case "requestChooseConnectionIconFile":
+            guard let requestId = body["requestId"] as? String,
+                  let connectionId = body["connectionId"] as? String else {
+                onMalformedIntent?("requestChooseConnectionIconFile")
+                return
+            }
+            onRequestChooseConnectionIconFile?(requestId, connectionId)
+        case "requestClearConnectionIcon":
+            guard let requestId = body["requestId"] as? String,
+                  let connectionId = body["connectionId"] as? String else {
+                onMalformedIntent?("requestClearConnectionIcon")
+                return
+            }
+            onRequestClearConnectionIcon?(requestId, connectionId)
         case "requestCheckConnectionStatus":
             guard let requestId = body["requestId"] as? String,
                   let connectionId = body["connectionId"] as? String else {

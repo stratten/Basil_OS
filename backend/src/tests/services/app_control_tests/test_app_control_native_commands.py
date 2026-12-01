@@ -22,6 +22,22 @@ def test_only_listed_verbs_with_listed_parameters_are_accepted():
             validate_native_command(verb, params)
 
 
+def test_open_task_accepts_only_one_safe_task_id():
+    assert validate_native_command("open_task", {"task_id": "3f2a9c1e-7b64-4d0a-9d55-0c1b2a3d4e5f"}) == ("open_task", {"task_id": "3f2a9c1e-7b64-4d0a-9d55-0c1b2a3d4e5f"})
+    assert validate_native_command("open_task", {"task_id": "t_1"}) == ("open_task", {"task_id": "t_1"})
+    for params in [None, {}, {"task_id": ""}, {"task_id": "../etc/passwd"}, {"task_id": "-leading"}, {"task_id": "has space"}, {"task_id": "a;b"}, {"task_id": "a" * 81}, {"task_id": 7}, {"task_id": "t1", "url": "https://example.com"}]:
+        with pytest.raises(NativeCommandError):
+            validate_native_command("open_task", params)
+
+
+def test_the_python_and_swift_task_id_rules_use_the_same_pattern():
+    from api.services.app_control.native_commands import TASK_ID_PATTERN
+
+    swift = SWIFT_HANDLER.read_text()
+    assert TASK_ID_PATTERN.pattern == "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$"
+    assert "(1...80).contains(value.count)" in swift and 'CharacterSet(charactersIn: "_-")' in swift
+
+
 def test_the_python_and_swift_verb_lists_and_tab_lists_agree():
     swift = SWIFT_HANDLER.read_text()
     assert set(VERBS) == set(re.findall(r'case "([a-z_]+)":', swift.split("// verbs:begin", 1)[1].split("// verbs:end", 1)[0]))

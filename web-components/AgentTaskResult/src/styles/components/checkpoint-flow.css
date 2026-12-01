@@ -208,6 +208,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: var(--padding-xs);
+  /* The spacing above the divider lives here, inside the scrolling area, instead of as a gap outside it. Outside, it was dead space while the clip edge sat flush against the end of the answer box: scrolled to the end, a fraction of a pixel of its bottom border and the 2px focus ring fell under the edge. Inside, the box ends clear of the edge and the room is scrollable. */
+  padding-bottom: var(--padding-m);
 }
 
 .checkpoint-submit-actions {
@@ -218,6 +220,8 @@
 
 .checkpoint-flow-content--overlay .checkpoint-response-controls {
   flex: 1 1 auto;
+  /* The space between the answers and the divider is the scroll area's bottom padding, so no gap is added here. */
+  gap: 0;
   min-height: min(220px, 30vh);
   margin-top: var(--padding-m);
   padding-top: var(--padding-m);

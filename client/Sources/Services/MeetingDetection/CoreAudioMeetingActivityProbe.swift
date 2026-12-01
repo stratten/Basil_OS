@@ -18,11 +18,20 @@ final class CoreAudioMeetingActivityProbe: MeetingActivityProbing {
         self.calendarProvider = calendarProvider
     }
 
-    func probe(excludedBundleIDs: [String]) async -> MeetingProbeResult {
-        var excluded = Set(excludedBundleIDs)
-        if let bundleIdentifier = Bundle.main.bundleIdentifier {
-            excluded.insert(AudioAppNameResolver.parentBundleID(from: bundleIdentifier))
+    /// System apps that hold the microphone and speakers open without being a call, so they match the call signature. System Settings does it on its Sound pane, for the input level meter and the alert sounds. They are excluded on every probe, whatever the saved list says, so an install that saved its list before they were added to the defaults is covered too.
+    static let alwaysExcludedBundleIDs: Set<String> = ["com.apple.systempreferences"]
+
+    /// The saved exclusions, Basil itself, and the system apps that are never a call.
+    static func effectiveExcludedBundleIDs(saved: [String], ownBundleIdentifier: String?) -> Set<String> {
+        var excluded = Set(saved).union(alwaysExcludedBundleIDs)
+        if let ownBundleIdentifier {
+            excluded.insert(AudioAppNameResolver.parentBundleID(from: ownBundleIdentifier))
         }
+        return excluded
+    }
+
+    func probe(excludedBundleIDs: [String]) async -> MeetingProbeResult {
+        let excluded = Self.effectiveExcludedBundleIDs(saved: excludedBundleIDs, ownBundleIdentifier: Bundle.main.bundleIdentifier)
         var activeApps: [DetectedMeetingApp] = []
 
         if let objectIDs = try? AudioObjectID.readProcessList() {

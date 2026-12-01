@@ -1,17 +1,18 @@
 import { useId } from 'react';
 import ScheduledField from './ScheduledField';
+import MarkdownRichTextField from '../richText/MarkdownRichTextField';
 
 interface Props {
   title: string;
   onTitleChange: (value: string) => void;
+  /** The task, as Markdown. */
   taskText: string;
-  onTaskTextChange: (value: string) => void;
+  onTaskTextChange: (markdown: string) => void;
 }
 
-/** The labeled Title and Task rows that open the create and edit forms. The task is the text the person reads and edits most, so it is set at the form's full text size. */
+/** The labeled Title and Task rows that open the create and edit forms. The task is the text the person reads and edits most, so it is set at the form's full text size, and it takes formatting (bold, lists, code) the same way a follow-up does. It is kept and shown as Markdown. */
 export default function ScheduledTextFields({ title, onTitleChange, taskText, onTaskTextChange }: Props) {
   const titleId = useId();
-  const taskId = useId();
   return (
     <>
       <ScheduledField label="Title" htmlFor={titleId}>
@@ -23,13 +24,13 @@ export default function ScheduledTextFields({ title, onTitleChange, taskText, on
           onChange={e => onTitleChange(e.target.value)}
         />
       </ScheduledField>
-      <ScheduledField label="Task" htmlFor={taskId}>
-        <textarea
-          id={taskId}
-          className="scheduled-input scheduled-input--text"
-          placeholder="Task text"
+      <ScheduledField label="Task">
+        <MarkdownRichTextField
           value={taskText}
-          onChange={e => onTaskTextChange(e.target.value)}
+          onChange={onTaskTextChange}
+          placeholder="Task text"
+          ariaLabel="Task"
+          editorClassName="scheduled-task-editor"
         />
       </ScheduledField>
     </>

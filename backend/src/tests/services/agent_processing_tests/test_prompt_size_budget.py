@@ -14,7 +14,10 @@ from api.services.agent_processing.tools.internal_basil_tools.iterative_work_too
 # The template was 39,144 characters before the reduction and 30,128 after it. The ceiling leaves room for small
 # wording fixes; raising it needs a reason, because every character is paid on every cold call.
 # Raised from 31,000 to 31,500 for the one bullet that routes "search or read local text" to the read-only file_service tools: the choice between the shell and a file tool is made before any tool family loads, so the steer cannot live in the tool descriptions.
-TEMPLATE_CHAR_CEILING = 31_500
+# Raised from 31,500 to 31,850 for the one checklist bullet saying that waiting for a reply is not an item: without it the agent keeps finished items open as "waiting on them" and the list stops showing what the user or agent still has to do.
+# Raised from 31,850 to 31,950 for the one shell clause that sends work outliving a command timeout to shell_service.start_background_job: the choice between a foreground command, nohup or & and the job tool is made before the shell family loads, so the steer cannot live in the tool descriptions.
+# Raised from 31,950 to 32,100 for the one clause telling the agent to lean toward early follow-up checks and to start at 1 to 5 minutes without timing evidence: the choice between waiting and scheduling is made here before the schedule tool loads, and unguided delays of about two hours were booked for work that finishes in minutes. The detailed delay guidance stays in the tool descriptions.
+TEMPLATE_CHAR_CEILING = 32_100
 
 REMOVED_FROM_TEMPLATE = (
     "ITERATIVE WORK STRATEGY:",
@@ -57,6 +60,7 @@ STEERS_THAT_MUST_STAY_IN_THE_PROMPT = (
     "file_service_edit_text_file",
     "- For email operations",
     "use `external_catalog` with the discover-then-call pattern",
+    "use shell_service.start_background_job, not nohup or &",
     "reformulate",
     "load the `provider` family",
     "schedule_agent_follow_up",

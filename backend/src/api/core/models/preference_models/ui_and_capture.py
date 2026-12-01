@@ -254,6 +254,8 @@ class AmbientSuggestionSettings(BaseModel):
 # match (see require_calendar_match).
 _DEFAULT_MEETING_EXCLUDED_BUNDLE_IDS: List[str] = [
     "com.stratten.basil",
+    # The Sound pane keeps the microphone open for its input meter and plays alert sounds, so it looks like a call.
+    "com.apple.systempreferences",
 ]
 
 

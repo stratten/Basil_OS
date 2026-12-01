@@ -74,4 +74,57 @@ final class ProblemReportServiceTests: XCTestCase {
         XCTAssertEqual(decoded.bundlePath, "/tmp/a.zip")
         XCTAssertFalse(decoded.logExcerptAvailable)
     }
+
+    private func body(detail: String?) -> ProblemReportRequestBody {
+        ProblemReportRequestBody(source: "setup_assistant", detail: detail, appVersion: "1.0.2 (45)", macosVersion: "macOS 26.1.0")
+    }
+
+    private func queryItem(_ name: String, in url: URL) -> String? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+    }
+
+    func testTheEmailGoesToSupportWithAVersionedSubjectAndTheAppFacts() throws {
+        let url = ProblemReportService.mailtoURL(for: body(detail: "llama_decode returned -3"), bundleFileName: "Basil_Problem_Report.zip")
+
+        XCTAssertEqual(url.scheme, "mailto")
+        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.path, "stratten@basil.ac")
+        XCTAssertEqual(queryItem("subject", in: url), "Basil problem report (version 1.0.2 (45))")
+        let text = try XCTUnwrap(queryItem("body", in: url))
+        XCTAssertTrue(text.contains("Basil version: 1.0.2 (45)"))
+        XCTAssertTrue(text.contains("macOS: macOS 26.1.0"))
+        XCTAssertTrue(text.contains("Reported from: setup_assistant"))
+        XCTAssertTrue(text.contains("Detail: llama_decode returned -3"))
+        XCTAssertTrue(text.contains("please attach Basil_Problem_Report.zip"))
+    }
+
+    func testTheEmailSaysThereIsNothingToAttachWhenNoBundleWasSaved() throws {
+        let url = ProblemReportService.mailtoURL(for: body(detail: nil), bundleFileName: nil)
+        let text = try XCTUnwrap(queryItem("body", in: url))
+
+        XCTAssertTrue(text.contains("could not save a diagnostics bundle"))
+        XCTAssertFalse(text.contains("Detail:"))
+    }
+
+    func testSpecialCharactersAndLineBreaksSurviveTheMailtoRoundTrip() throws {
+        let tricky = "a&b=c+d #hash ?q \"quoted\" é\nsecond line 100%"
+        let url = ProblemReportService.mailtoURL(for: body(detail: tricky), bundleFileName: nil)
+        let text = try XCTUnwrap(queryItem("body", in: url))
+
+        XCTAssertTrue(text.contains("Detail: \(tricky)"))
+        XCTAssertFalse(url.absoluteString.contains(" "))
+        XCTAssertFalse(url.absoluteString.dropFirst(7).contains("+"))
+    }
+
+    func testAVeryLongDetailStillMakesAValidMailtoLink() {
+        let url = ProblemReportService.mailtoURL(for: body(detail: String(repeating: "x", count: 5000)), bundleFileName: nil)
+
+        XCTAssertEqual(url.scheme, "mailto")
+        XCTAssertNotNil(queryItem("body", in: url))
+    }
+
+    func testTheMailtoLinkIsOpenedByTheExistingExternalLinkPolicy() {
+        let url = ProblemReportService.mailtoURL(for: body(detail: nil), bundleFileName: nil)
+
+        XCTAssertEqual(BridgeOpenPolicy.externalURLAction(for: url), .open)
+    }
 }

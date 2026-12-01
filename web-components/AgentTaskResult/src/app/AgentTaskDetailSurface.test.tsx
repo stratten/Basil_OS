@@ -60,7 +60,8 @@ const followUpProps = vi.hoisted(() => ({ last: null as { rootTaskId?: string; a
 vi.mock('../components/followUp/TextFollowUp', () => ({
   default: (props: { rootTaskId?: string; agentTaskId: string }) => {
     followUpProps.last = props;
-    return null;
+    // A marker, so a test can tell whether the box stayed mounted.
+    return <div data-testid="text-followup-stub" />;
   },
 }));
 
@@ -281,6 +282,64 @@ describe('AgentTaskDetailSurface artifact route', () => {
     expect(captureRule).not.toBe('');
     expect(captureRule).not.toContain('margin-top');
     expect(css).toMatch(/\.inline-capture-region--after-region \{\s*padding-top: 0;\s*\}/);
+  });
+
+  it('folds the text follow-up and note boxes away, still mounted, while a voice follow-up records', () => {
+    const recording = (type: CaptureStateMessage['type']): CaptureStateMessage => ({
+      type,
+      isCapturing: true,
+      wordsDetected: '',
+      audioLevel: 0,
+      silenceProgress: 0,
+    });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const foldFor = (regionSelector: string) => container.querySelector(`${regionSelector} > .basil-collapsible-region`);
+    const running: DisplayableAgentTask = { ...displaySource, agentTaskId: 'fold-run', status: 'processing', result: '', structuredFiles: [] };
+
+    try {
+      // A finished task shows the text follow-up box.
+      act(() => {
+        root.render(surface(null, undefined, false, undefined, undefined, displaySource, null, false, null));
+      });
+      expect(foldFor('.text-followup-presence-region')?.getAttribute('aria-hidden')).toBeNull();
+      const editorBefore = container.querySelector('[data-testid="text-followup-stub"]');
+      expect(editorBefore).not.toBeNull();
+
+      act(() => {
+        root.render(surface(null, undefined, false, undefined, undefined, displaySource, null, false, recording('followUp')));
+      });
+      expect(foldFor('.text-followup-presence-region')?.getAttribute('aria-hidden')).toBe('true');
+      expect(container.querySelector('[data-testid="text-followup-stub"]')).toBe(editorBefore);
+      expect(container.querySelector('.inline-capture')).not.toBeNull();
+
+      // A new-task or refinement recording is not a reply to this box, so it leaves the box alone.
+      act(() => {
+        root.render(surface(null, undefined, false, undefined, undefined, displaySource, null, false, recording('newAgentTask')));
+      });
+      expect(foldFor('.text-followup-presence-region')?.getAttribute('aria-hidden')).toBeNull();
+
+      act(() => {
+        root.render(surface(null, undefined, false, undefined, undefined, displaySource, null, false, { ...recording('followUp'), isCapturing: false }));
+      });
+      expect(foldFor('.text-followup-presence-region')?.getAttribute('aria-hidden')).toBeNull();
+
+      // A running task shows the note box instead, and it folds the same way.
+      act(() => {
+        root.render(surface(null, undefined, false, undefined, undefined, running, null, true, null));
+      });
+      expect(container.querySelector('.run-control-composer')).not.toBeNull();
+      const noteFold = container.querySelector('.run-control-composer')?.closest('.text-followup-presence-region > .basil-collapsible-region');
+      expect(noteFold?.getAttribute('aria-hidden')).toBeNull();
+      act(() => {
+        root.render(surface(null, undefined, false, undefined, undefined, running, null, true, recording('followUp')));
+      });
+      expect(container.querySelector('.run-control-composer')?.closest('.text-followup-presence-region > .basil-collapsible-region')?.getAttribute('aria-hidden')).toBe('true');
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+    }
   });
 
   it('keeps the rail available for an empty follow-up when an earlier run has context', () => {

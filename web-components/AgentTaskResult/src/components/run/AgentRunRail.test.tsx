@@ -9,6 +9,7 @@ import type { AgentTaskRunFocusSummary } from './agentTaskRunFocus';
 import { AgentRunRail } from './AgentRunRail';
 import { makeChecklistItem, makeChecklistSnapshot } from '../checklist/checklistTestData';
 import { resetChecklistStoreForTests } from '../../store/checklistStore';
+import { publishTurnExpansion, resetTurnExpansionForTests } from '../../store/turnExpansionStore';
 
 const getChecklist = vi.hoisted(() => vi.fn());
 vi.mock('../../services/checklistApi', () => ({ getChecklist: (...args: unknown[]) => getChecklist(...args) }));
@@ -309,6 +310,36 @@ describe('AgentRunRail', () => {
     requestText: 'Summarize',
     taskStatus: 'completed',
   };
+
+  it('draws expand all and collapse all at the foot of the turns rail, after the scrolling turns, and a click on them does not open the run overview', () => {
+    const onExpand = vi.fn();
+    const onExpandAll = vi.fn();
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    try {
+      act(() => {
+        root.render(
+          <AgentRunRail overview={overview} onExpand={onExpand} runId="follow-up" runs={[...railRuns, thirdRun]} locationRunId="follow-up" onNavigateRun={() => {}} />,
+        );
+      });
+      expect(container.querySelector('.turn-expansion-controls')).toBeNull();
+
+      act(() => {
+        publishTurnExpansion({ mode: 'multiple', priorTurnCount: 2, expandedCount: 0, onExpandAll, onCollapseAll: () => {} });
+      });
+      const rail = container.querySelector('aside.agent-run-rail--turns')!;
+      expect(Array.from(rail.children).map(child => child.tagName.toLowerCase() + '.' + child.className.split(' ')[0]).slice(-2)).toEqual(['nav.agent-run-rail-turns', 'div.turn-expansion-controls']);
+
+      act(() => { (rail.querySelector('button[aria-label="Expand all earlier turns"]') as HTMLButtonElement).click(); });
+      expect(onExpandAll).toHaveBeenCalledTimes(1);
+      act(() => { rail.querySelector('.turn-expansion-controls')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+      expect(onExpand).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      resetTurnExpansionForTests();
+    }
+  });
 
   it('expands the viewed turn in place of its dot, between the turns before and after it', () => {
     const onNavigateRun = vi.fn();

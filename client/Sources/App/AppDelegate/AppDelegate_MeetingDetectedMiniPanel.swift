@@ -32,7 +32,7 @@ extension AppDelegate {
         controller.onDismissMeeting = { meeting in
             Task { @MainActor in
                 guard let appDelegate = NSApplication.shared.delegate as? AppDelegate else { return }
-                await appDelegate.suppressDetectedCalendarMeeting(meeting)
+                await appDelegate.suppressDetectedMeetingPrompt(meeting)
             }
         }
         meetingDetectedMiniPanelController = controller
@@ -130,10 +130,10 @@ extension AppDelegate {
         case "meeting_prompt_expired":
             // Backend determined the calendar event backing an open join prompt
             // has ended with no user action; it has already suppressed the
-            // event server-side. Just hide the panel if it's currently showing
-            // this event.
-            guard let eventID = json["calendar_event_id"] as? String, !eventID.isEmpty else { return }
-            meetingDetectedMiniPanelController?.hideForExpiredCalendarEvent(eventID: eventID)
+            // prompt server-side. Just drop that card if it's currently showing.
+            let promptKey = (json["prompt_key"] as? String) ?? (json["calendar_event_id"] as? String) ?? ""
+            guard !promptKey.isEmpty else { return }
+            meetingDetectedMiniPanelController?.hideForExpiredPrompt(promptKey: promptKey)
 
         default:
             break
@@ -162,7 +162,7 @@ extension AppDelegate {
             return
         }
         Task {
-            await suppressDetectedCalendarMeeting(meeting)
+            await suppressDetectedMeetingPrompt(meeting, joined: true)
         }
         if let joinURL = meeting.calendarJoinURL {
             NSWorkspace.shared.open(joinURL)
@@ -192,14 +192,15 @@ extension AppDelegate {
         recordingDidStartObserverToken = token
     }
 
+    /// Tell the backend this meeting has been dealt with (dismissed, or joined), so it stops prompting for it:
+    /// a calendar event occurrence for good, a call in a meeting app until that call ends. `joined` is true when the person joined rather than dismissed.
     @MainActor
-    func suppressDetectedCalendarMeeting(_ meeting: DetectedMeetingInfo) async {
-        guard let eventID = meeting.calendarEventID else { return }
+    func suppressDetectedMeetingPrompt(_ meeting: DetectedMeetingInfo, joined: Bool = false) async {
         do {
-            _ = try await APIClient.shared.ignoreMeetingDetectionCalendarEvent(eventID: eventID)
+            _ = try await APIClient.shared.dismissMeetingDetectionPrompt(promptKey: meeting.promptKey, joined: joined)
         } catch {
             #if DEBUG
-            DevLogger.shared.error("[MeetingDetectedMiniPanel] Failed to suppress calendar event \(eventID): \(error.localizedDescription)", context: "MeetingDetectedMiniPanel")
+            DevLogger.shared.error("[MeetingDetectedMiniPanel] Failed to dismiss prompt \(meeting.promptKey): \(error.localizedDescription)", context: "MeetingDetectedMiniPanel")
             #endif
         }
     }

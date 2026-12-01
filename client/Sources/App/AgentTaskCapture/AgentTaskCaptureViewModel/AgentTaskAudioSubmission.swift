@@ -95,12 +95,17 @@ extension AgentTaskCaptureViewModel {
                 // listeners (e.g. AgentTaskResultWidgetController) so the
                 // transient row can be cleared and the result widget stops
                 // polling an ID the backend doesn't know about.
+                let plainMessage = Self.plainBackendFailureMessage(from: data)
+                let failureMessage = plainMessage ?? "Task processing API error: HTTP \(httpResponse.statusCode)"
                 postProvisionalFailureNotification(
                     reason: "http_error",
-                    message: "Task processing API error: HTTP \(httpResponse.statusCode)"
+                    message: failureMessage
                 )
                 throw NSError(domain: BasilTeamIdentity.agentTask.displayName, code: httpResponse.statusCode,
-                              userInfo: [NSLocalizedDescriptionKey: "Task processing API error: HTTP \(httpResponse.statusCode)"])
+                              userInfo: [
+                                NSLocalizedDescriptionKey: failureMessage,
+                                Self.plainBackendMessageKey: plainMessage != nil,
+                              ])
             }
 
             // Parse response for both logging and provisional-failure handling.
@@ -137,11 +142,29 @@ extension AgentTaskCaptureViewModel {
             #endif
             // Network / serialization failure also leaves a provisional row
             // hanging on the result widget; clear it explicitly.
+            // A message the backend wrote for the person is shown as written, not as a delivery failure.
+            let backendWroteMessage = (error as NSError).userInfo[Self.plainBackendMessageKey] as? Bool == true
             postProvisionalFailureNotification(
-                reason: "network_error",
-                message: "Failed to deliver audio to backend: \(error.localizedDescription)"
+                reason: backendWroteMessage ? "http_error" : "network_error",
+                message: backendWroteMessage
+                    ? error.localizedDescription
+                    : "Failed to deliver audio to backend: \(error.localizedDescription)"
             )
         }
+    }
+
+    /// Marks an error whose description is a message the backend wrote for the person.
+    static let plainBackendMessageKey = "basilPlainBackendMessage"
+
+    /// The message the backend wrote for the person in a failed audio request's `detail`, or nil when the detail is missing, is not text, or is the raw "Error processing agent-task audio" text written for the log.
+    static func plainBackendFailureMessage(from data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let detail = (json["detail"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !detail.isEmpty,
+              !detail.hasPrefix("Error processing agent-task audio") else {
+            return nil
+        }
+        return detail
     }
 
     /// Notify the result-widget controller that the provisional agent task ID

@@ -43,7 +43,7 @@ final class PlainTextPasteShortcutTests: XCTestCase {
         XCTAssertNil(PlainTextPasteShortcutMonitor.editableTextView(for: NSView()))
     }
 
-    func testWebBridgeInsertsIntoRichTextComposerEditorOnly() {
+    func testWebBridgeInsertsIntoRichTextComposerEditorAndPlainFieldsOnly() {
         let contentController = WKUserContentController()
         PlainTextPasteWebSupport.install(in: contentController)
         let configuration = WKWebViewConfiguration()
@@ -59,6 +59,10 @@ final class PlainTextPasteShortcutTests: XCTestCase {
         webView.loadHTMLString(
             """
             <input id="plain-input" value="existing">
+            <textarea id="plain-textarea">first line</textarea>
+            <input id="readonly-input" value="locked" readonly>
+            <input id="disabled-input" value="off" disabled>
+            <input id="number-input" type="number" value="7">
             <div id="rich-editor" class="rich-text-composer-editor" contenteditable="true"><strong>existing</strong></div>
             <div id="legacy-editor" contenteditable="true">legacy</div>
             <div id="disabled-rich-editor" class="rich-text-composer-editor" contenteditable="false">disabled</div>
@@ -99,14 +103,54 @@ final class PlainTextPasteShortcutTests: XCTestCase {
             """
             (function() {
                 var input = document.getElementById('plain-input');
+                var inputEvents = 0;
+                input.addEventListener('input', function() { inputEvents += 1; });
                 input.focus();
-                var handled = window.__basilPlainTextPaste.insert('ignored');
-                return JSON.stringify({ handled: handled, value: input.value });
+                input.setSelectionRange(8, 8);
+                var handled = window.__basilPlainTextPaste.insert(' text');
+                return JSON.stringify({ handled: handled, value: input.value, inputEvents: inputEvents });
             })()
             """,
             in: webView
         ) as? String
-        XCTAssertEqual(plainInputResult, "{\"handled\":false,\"value\":\"existing\"}")
+        XCTAssertEqual(plainInputResult, "{\"handled\":true,\"value\":\"existing text\",\"inputEvents\":1}")
+
+        let plainTextareaResult = evaluateJavaScript(
+            """
+            (function() {
+                var area = document.getElementById('plain-textarea');
+                area.focus();
+                area.setSelectionRange(0, 5);
+                var handled = window.__basilPlainTextPaste.insert('second');
+                return JSON.stringify({ handled: handled, value: area.value });
+            })()
+            """,
+            in: webView
+        ) as? String
+        XCTAssertEqual(plainTextareaResult, "{\"handled\":true,\"value\":\"second line\"}")
+
+        let refusedFieldResults = evaluateJavaScript(
+            """
+            (function() {
+                function tryInsert(id) {
+                    var field = document.getElementById(id);
+                    field.focus();
+                    var handled = window.__basilPlainTextPaste.insert('ignored');
+                    return [handled, field.value];
+                }
+                return JSON.stringify({
+                    readonly: tryInsert('readonly-input'),
+                    disabled: tryInsert('disabled-input'),
+                    number: tryInsert('number-input')
+                });
+            })()
+            """,
+            in: webView
+        ) as? String
+        XCTAssertEqual(
+            refusedFieldResults,
+            "{\"readonly\":[false,\"locked\"],\"disabled\":[false,\"off\"],\"number\":[false,\"7\"]}"
+        )
 
         let legacyEditorResult = evaluateJavaScript(
             """
@@ -151,6 +195,9 @@ final class PlainTextPasteShortcutTests: XCTestCase {
                 return JSON.stringify({
                     rich: shortcutDefaultAllowed('rich-editor'),
                     plainInput: shortcutDefaultAllowed('plain-input'),
+                    plainTextarea: shortcutDefaultAllowed('plain-textarea'),
+                    readonlyInput: shortcutDefaultAllowed('readonly-input'),
+                    numberInput: shortcutDefaultAllowed('number-input'),
                     legacy: shortcutDefaultAllowed('legacy-editor'),
                     disabledRich: shortcutDefaultAllowed('disabled-rich-editor')
                 });
@@ -160,7 +207,7 @@ final class PlainTextPasteShortcutTests: XCTestCase {
         ) as? String
         XCTAssertEqual(
             shortcutDefaultResults,
-            "{\"rich\":false,\"plainInput\":true,\"legacy\":true,\"disabledRich\":true}"
+            "{\"rich\":false,\"plainInput\":false,\"plainTextarea\":false,\"readonlyInput\":true,\"numberInput\":true,\"legacy\":true,\"disabledRich\":true}"
         )
     }
 

@@ -11,7 +11,7 @@ export default function AttachedFilesDisplay({ paths }: Props) {
   if (!Array.isArray(paths) || paths.length === 0) return null;
   return (
     <AttachmentList
-      className="attachment-list--inset"
+      className="attachment-list--inset scheduled-detail__attachments"
       entries={pathEntries(paths)}
       onOpen={(entry) => openFile(entry.path)}
       onReveal={(entry) => openContainingFolder(entry.path)}

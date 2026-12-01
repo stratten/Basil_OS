@@ -10,6 +10,8 @@ import {
 } from './services/bridge'
 import type { FontConfig, InitMessage, ThemeConfig } from './types'
 import { applyHostTheme } from './app/themeBootstrap'
+import { scaleWindowExtent } from '@shared/theme/textScaleExtent'
+import { useTextScale } from '@shared/theme/useTextScale'
 
 const toastWidth = 320
 
@@ -32,16 +34,26 @@ export default function App() {
   const [isReady, setIsReady] = useState(false)
   const toastRef = useRef<HTMLDivElement>(null)
   const rendererReadyWasSent = useRef(false)
-  const resizeWasSent = useRef(false)
+  // The text size the window was last sized for, so each text size is reported once.
+  const reportedTextScale = useRef<number | null>(null)
+  const textScale = useTextScale()
 
   const reportContentHeight = useCallback(() => {
-    if (resizeWasSent.current) return
-    const height = toastRef.current?.getBoundingClientRect().height
+    if (reportedTextScale.current === textScale) return
+    const toast = toastRef.current
+    if (!toast) return
+    // The window widens with the text size, and the copy wraps differently at the new width, so the height is measured with the frame already at that width instead of at the window's current one.
+    const width = scaleWindowExtent(toastWidth, textScale)
+    const frame = toast.parentElement
+    const previousWidth = frame?.style.width ?? ''
+    if (frame) frame.style.width = `${width}px`
+    const height = toast.getBoundingClientRect().height
+    if (frame) frame.style.width = previousWidth
     if (height && Number.isFinite(height)) {
-      resizeWasSent.current = true
-      requestResize(toastWidth, Math.ceil(height))
+      reportedTextScale.current = textScale
+      requestResize(width, Math.ceil(height))
     }
-  }, [])
+  }, [textScale])
 
   useEffect(() => {
     registerInitHandler((config: InitMessage) => {

@@ -13,6 +13,7 @@ final class WindowCollapseController {
     private var state: WindowChromeCollapse.State?
     private let compactSize: NSSize
     private let fallbackExpandedSize: NSSize
+    private let textScaleProvider: () -> Double
 
     /// Whether the window is currently collapsed. Callers that need to
     /// suppress frame-size persistence while collapsed (as
@@ -30,18 +31,29 @@ final class WindowCollapseController {
     ///   - fallbackExpandedSize: Size to restore to if no prior expanded
     ///     frame was recorded (mirrors `WindowChromeCollapse.expand`'s own
     ///     `fallbackSize` parameter).
-    init(window: NSWindow, compactSize: NSSize, fallbackExpandedSize: NSSize) {
+    ///   - textScaleProvider: The app-wide text size read each time the
+    ///     window collapses. The constructor's `compactSize` is a 100%-text
+    ///     size, so it is scaled by it; without that, enlarged text is cut
+    ///     off in a compact bar that kept its 100% footprint.
+    init(
+        window: NSWindow,
+        compactSize: NSSize,
+        fallbackExpandedSize: NSSize,
+        textScaleProvider: @escaping () -> Double = { AestheticSystem.textScale }
+    ) {
         self.window = window
         self.compactSize = compactSize
         self.fallbackExpandedSize = fallbackExpandedSize
+        self.textScaleProvider = textScaleProvider
     }
 
     /// - Parameters:
     ///   - preferredCompactSize: Overrides the constructor's `compactSize`
     ///     for this call only. Pass this when the caller (e.g. a
     ///     React-driven resize request) knows a better collapsed size than
-    ///     the fixed default. When `nil`, behavior is unchanged from
-    ///     before this parameter existed.
+    ///     the fixed default. A size passed here is used as given (the
+    ///     caller already accounts for the text size); when `nil`, the
+    ///     constructor's compact size is scaled for the current text size.
     ///   - fallbackExpandedSize: Overrides the constructor's
     ///     `fallbackExpandedSize` for this expand call only. Ignored when
     ///     `collapsed` is `true`.
@@ -52,11 +64,14 @@ final class WindowCollapseController {
         animated: Bool = true
     ) {
         guard let window else { return }
+        let wasCollapsed = isCollapsed
         isCollapsed = collapsed
         if collapsed {
-            let requestedSize = preferredCompactSize ?? compactSize
+            let requestedSize = preferredCompactSize
+                ?? TextScaleStep.scaledSize(compactSize, scale: textScaleProvider())
+            // A window that is already collapsed may grow to the requested size, for example when the text size changes while it is collapsed; only a window collapsing from expanded is kept from becoming wider than it was.
             let clampedSize = NSSize(
-                width: min(window.frame.width, requestedSize.width),
+                width: wasCollapsed ? requestedSize.width : min(window.frame.width, requestedSize.width),
                 height: requestedSize.height
             )
             if animated {

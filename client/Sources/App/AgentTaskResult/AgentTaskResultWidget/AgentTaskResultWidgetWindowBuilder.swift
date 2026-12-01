@@ -316,6 +316,13 @@ extension AgentTaskResultWidgetController {
 
         self.panel = newPanel
         self.webView = webView
+        let fillController = WindowFillController(window: newPanel)
+        self.fillController = fillController
+        // A collapsed window is a compact bar, so a double-click only fills the expanded window.
+        webView.onDragAreaDoubleClick = { [weak self] in
+            guard self?.collapseController?.isCollapsed != true else { return }
+            fillController.performDoubleClickAction()
+        }
         // Live appearance edits (colors, finish, font, text size) reach this window through the coordinator. Registration is safe before the page is ready because ``refreshAppearance()`` waits for the ready signal, whose init payload already carries the current theme.
         AppearanceRefreshCoordinator.shared.register(self)
         // An open window may continue a task, so tell the backend to keep the
@@ -329,7 +336,6 @@ extension AgentTaskResultWidgetController {
         AgentTaskFollowUpFocusRegistry.shared.register(ownerID: followUpCaptureOwnerID) { [weak self] rootTaskId in
             self?.startFollowUpCapture(rootTaskId: rootTaskId)
         }
-        AgentTaskFollowUpFocusRegistry.shared.setPrimary(ownerID: followUpCaptureOwnerID)
 
         newPanel.makeKeyAndOrderFront(nil)
 

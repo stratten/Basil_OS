@@ -61,6 +61,7 @@ class FinalizeInputs:
     evaluation_context: Optional[str] = None
     synthesis_evidence: Optional[Dict[str, Any]] = None
     context_window_exceeded: Optional[Dict[str, Any]] = None
+    model_declined: Optional[Dict[str, Any]] = None
     agent_final_answer: Optional[str] = None
     is_local_model: bool = False
 
@@ -114,6 +115,7 @@ async def build_provisional_envelope(inputs: FinalizeInputs) -> Optional[Dict[st
             evaluation_context=inputs.evaluation_context,
             synthesis_evidence=inputs.synthesis_evidence,
             context_window_exceeded=inputs.context_window_exceeded,
+            model_declined=inputs.model_declined,
             stream_notifier=None,
             provisional=True,
         )
@@ -195,6 +197,7 @@ async def _run_outcome_verification(
                 evaluation_context=inputs.evaluation_context,
                 synthesis_evidence=inputs.synthesis_evidence,
                 context_window_exceeded=inputs.context_window_exceeded,
+                model_declined=inputs.model_declined,
                 stream_notifier=None,
                 agent_final_answer=inputs.agent_final_answer,
                 evaluator_timeout_seconds=(
@@ -238,7 +241,10 @@ async def _run_outcome_verification(
         await _apply_checklist_signoff(checklist_review, root_task_id, agent_task_id)
     else:
         _log_no_checklist_decisions(agent_task_id)
-    if isinstance(pending_work, dict):
+    if inputs.model_declined is not None:
+        # A turn that started again would send the same conversation to the same model and be declined the same way
+        logger.info("Not scheduling a follow-up or continuation for %s: the model declined to continue", agent_task_id)
+    elif isinstance(pending_work, dict):
         follow_up = await schedule_follow_up_for_pending_work(
             root_task_id=root_task_id,
             source_agent_task_id=agent_task_id,

@@ -16,9 +16,10 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
     var isVisible: Bool { panel != nil }
     private var savedFullSize: NSSize?
     private var savedMinimizedSize: NSSize?
-    /// Fixed footprint of the minimized React chrome. It must match
-    /// `.transcription-widget-window-frame--minimized` exactly so the panel
-    /// does not show a larger first frame before React paints.
+    /// Fixed footprint of the minimized React chrome. It is the same at every
+    /// text size. It must match `.transcription-widget-window-frame--minimized`
+    /// exactly so the panel does not show a larger first frame before React
+    /// paints.
     private let minimizedWindowSize = NSSize(width: 142, height: 73)
     private var collapseController: WindowCollapseController?
     func show(autoStartRecording: Bool = false) {
@@ -168,7 +169,9 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
         collapseController = WindowCollapseController(
             window: panel,
             compactSize: minimizedWindowSize,
-            fallbackExpandedSize: NSSize(width: 500, height: 300)
+            fallbackExpandedSize: NSSize(width: 500, height: 300),
+            // The minimized widget is a fixed size, so the compact size is never scaled for the text size.
+            textScaleProvider: { 1 }
         )
         panel.orderFront(nil)
         #if DEBUG

@@ -86,3 +86,11 @@ def test_a_message_object_is_read_through_its_content():
         content = json.dumps({"ok": False, "error": {"message": "Denied"}})
 
     assert labels.tool_failure_reason(Message()) == "Denied"
+
+
+def test_the_wait_tool_is_titled_with_what_it_waits_for():
+    callback = ActivityProgressCallbackHandler.__new__(ActivityProgressCallbackHandler)
+
+    assert callback._extract_rich_task_description("wait_before_checking_again", {"seconds": 600, "reason": "the test suite to finish (28 of 76 done)"}) == "Waiting for the test suite to finish (28 of 76 done)"
+    assert callback._extract_rich_task_description("wait_before_checking_again", {"seconds": 600}) == "Waiting before checking again"
+    assert callback._extract_rich_task_description("wait_before_checking_again", None) == "Waiting before checking again"

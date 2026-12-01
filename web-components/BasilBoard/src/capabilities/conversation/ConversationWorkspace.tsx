@@ -55,6 +55,10 @@ import ConversationSidebar from './ConversationSidebar';
 import ConversationTranscript from './ConversationTranscript';
 import { useConversationList } from './useConversationList';
 import { useConversationSearchJump } from './useConversationSearchJump';
+import { FindBar } from '@shared/find/FindBar';
+import { useFindScope } from '@shared/find/findScopes';
+import { useDomFind } from '@shared/find/useDomFind';
+import { useFindQuery } from '@shared/find/useFind';
 import { useConversationNativeInputs } from './useConversationNativeInputs';
 import { useConversationWebSocket } from './useConversationWebSocket';
 import { useStableReadonlySet } from '../useStableReadonlySet';
@@ -706,6 +710,24 @@ export default function ConversationWorkspace({
     `${selectedConversationId ?? ''}|${isSelectedConversationDetachedElsewhere ? 'detached' : 'shown'}`,
   );
 
+  // Command-F opens a find bar over the open conversation. A conversation that is detached to another window is searched in that window, so this one has nothing to search.
+  const canFindInConversation = Boolean(selectedConversationId) && !isSelectedConversationDetachedElsewhere;
+  const { isOpen: isFindOpen, query: findQuery, focusNonce: findFocusNonce, open: openFind, close: closeFind, setQuery: setFindQuery } = useFindQuery();
+  const { count: findCount, index: findIndex, next: findNext, previous: findPrevious } = useDomFind({
+    containerRef: messageViewportRef,
+    query: findQuery,
+    active: isFindOpen && canFindInConversation,
+  });
+  useFindScope({ containerRef: messageViewportRef, enabled: canFindInConversation, open: openFind });
+  // Jumping to a match must not be undone by the transcript snapping back to its end.
+  useEffect(() => {
+    if (isFindOpen && findQuery.trim()) pinnedToBottom.current = false;
+  }, [isFindOpen, findQuery, findIndex, pinnedToBottom]);
+  // Another conversation starts with no find bar.
+  useEffect(() => {
+    closeFind();
+  }, [selectedConversationId, closeFind]);
+
   useEffect(() => {
     onConversationSubtitleChange?.(selectedConversationSubtitle);
   }, [onConversationSubtitleChange, selectedConversationSubtitle]);
@@ -818,6 +840,22 @@ export default function ConversationWorkspace({
               onCopy={copyMessage}
               onPreviewArtifact={artifactPreview.onPreviewArtifact}
               onViewAllArtifacts={artifactPreview.onViewAllArtifacts}
+              findOverlay={isFindOpen && canFindInConversation ? (
+                <div className="basil-find-overlay">
+                  <FindBar
+                    query={findQuery}
+                    onQueryChange={setFindQuery}
+                    matchCount={findCount}
+                    index={findIndex}
+                    focusNonce={findFocusNonce}
+                    onNext={findNext}
+                    onPrevious={findPrevious}
+                    onClose={closeFind}
+                    placeholder="Find in this conversation..."
+                    label="Find in this conversation"
+                  />
+                </div>
+              ) : undefined}
             />
 
             <ConversationComposer

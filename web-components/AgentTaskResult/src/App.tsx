@@ -19,6 +19,8 @@ import { agentStore, useSelectedAgent } from './store/agentStore';
 import { stepDetailsForLoadedTimeline, useTurnTimelines } from './store/turnTimelineStore';
 import { applyProcessingDefaults } from './app/host/themeBootstrap';
 import { hydrateActiveFollowUpChild, hydrateAgentFromBackend, isInFlightAgentStatus } from './app/agents/agentHydration';
+import { useCaptureHandOffReset } from './app/host/useCaptureHandOffReset';
+import FollowUpCaptureRefusedNotice from './components/FollowUpCaptureRefusedNotice';
 import { useHostBridge } from './app/host/useHostBridge';
 import type { MissedRunToast } from './app/host/useHostBridge';
 import { useAgentSelection } from './app/agents/useAgentSelection';
@@ -322,6 +324,8 @@ export default function App() {
 
   const isVerifying = displaySource ? deriveRunPhase(displaySource).kind === 'verifying' : false;
 
+  useCaptureHandOffReset(captureState, setCaptureState, isProcessing, displaySource?.agentTaskId);
+
   let bubbleMode: BubbleMode = 'ambient';
   if (isCapturing) bubbleMode = 'audioResponsive';
   else if (isProcessing || isVerifying) bubbleMode = 'processing';
@@ -489,6 +493,7 @@ export default function App() {
       validationManagedHistoryRestoreRequestId={validationManagedHistoryRestoreRequestId}
     />
     <BackendLivenessBanner socket={wsManager} />
+    <FollowUpCaptureRefusedNotice capturing={isCapturing} />
     </>
   );
 }

@@ -190,3 +190,67 @@ def test_prompt_cache_size_is_not_passed_to_llama_as_a_keyword():
     plan = build_llama_cpp_load_plan(hardware_profile=_profile(), registry_config={"context_window": 8192}, gguf_context_window=8192)
 
     assert "prompt_cache_bytes" not in plan.to_llama_kwargs("/tmp/model.gguf")
+
+
+def _planned(monkeypatch, *, total_ram_gb, budget_gb, model_gib, registry_context=262144):
+    monkeypatch.delenv("BASIL_LLAMA_CPP_PROMPT_CACHE_GB", raising=False)
+    return build_llama_cpp_load_plan(
+        hardware_profile=_profile(total_ram_gb=total_ram_gb, local_model_memory_budget_gb=budget_gb),
+        registry_config={"context_window": registry_context},
+        gguf_context_window=registry_context,
+        model_bytes=int(model_gib * GIBIBYTE),
+        kv_bytes_per_token=24576,
+    )
+
+
+def test_a_24gb_mac_gives_up_the_prompt_cache_rather_than_planning_a_window_an_agent_run_cannot_use(monkeypatch):
+    plan = _planned(monkeypatch, total_ram_gb=24, budget_gb=13, model_gib=5.68)
+
+    assert plan.prompt_cache_bytes == 0
+    assert plan.n_ctx >= 65536
+    assert any("Prompt cache reduced from 4 GiB to 0 GiB" in reason for reason in plan.fallback_reasons)
+
+
+def test_a_machine_with_room_keeps_the_full_prompt_cache_and_a_usable_window(monkeypatch):
+    plan = _planned(monkeypatch, total_ram_gb=32, budget_gb=17, model_gib=5.68)
+
+    assert plan.prompt_cache_bytes == 5 * GIBIBYTE
+    assert plan.n_ctx >= 65536
+    assert not any("Prompt cache reduced" in reason for reason in plan.fallback_reasons)
+
+
+def test_the_prompt_cache_shrinks_by_whole_gibibytes_only_as_far_as_the_window_needs(monkeypatch):
+    plan = _planned(monkeypatch, total_ram_gb=48, budget_gb=31, model_gib=18)
+
+    assert plan.prompt_cache_bytes == 7 * GIBIBYTE
+    assert plan.n_ctx >= 65536
+    assert any("from 8 GiB to 7 GiB" in reason for reason in plan.fallback_reasons)
+
+
+def test_a_model_whose_registry_window_is_small_is_never_asked_for_more_than_it_has(monkeypatch):
+    plan = _planned(monkeypatch, total_ram_gb=24, budget_gb=13, model_gib=5.68, registry_context=32768)
+
+    assert plan.n_ctx == 32768
+    assert plan.prompt_cache_bytes == 4 * GIBIBYTE
+
+
+def test_an_explicit_prompt_cache_size_is_never_reduced(monkeypatch):
+    monkeypatch.setenv("BASIL_LLAMA_CPP_PROMPT_CACHE_GB", "4")
+
+    plan = build_llama_cpp_load_plan(
+        hardware_profile=_profile(total_ram_gb=24, local_model_memory_budget_gb=13),
+        registry_config={"context_window": 262144},
+        gguf_context_window=262144,
+        model_bytes=int(5.68 * GIBIBYTE),
+        kv_bytes_per_token=24576,
+    )
+
+    assert plan.prompt_cache_bytes == 4 * GIBIBYTE
+    assert plan.n_ctx < 65536
+
+
+def test_a_model_that_does_not_fit_at_all_still_plans_the_memory_floor_without_a_cache(monkeypatch):
+    plan = _planned(monkeypatch, total_ram_gb=24, budget_gb=13, model_gib=14)
+
+    assert plan.prompt_cache_bytes == 0
+    assert plan.n_ctx == 4096

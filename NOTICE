@@ -17,3 +17,26 @@ WeSpeaker-derived source within pyannote.audio
 Copyright 2021-2023 Shuai Wang, Zhengyang Chen, and Bing Han
 Apache License 2.0
 License text: backend/src/api/vendor/pyannote/audio/models/embedding/wespeaker/LICENSE.WeSpeaker
+
+mlx-audio (Kokoro-82M model code, vendored as backend/src/api/vendor/mlx_kokoro)
+Copyright (c) 2024 Prince Canuma
+MIT License
+License text: backend/src/api/vendor/mlx_kokoro/LICENSE
+
+The optional Voice Mode download is not part of this repository or the app bundle. When you turn on Voice Mode, Basil downloads these model files from Hugging Face:
+
+Kokoro-82M speech model and voices (mlx-community/Kokoro-82M-bf16, converted from hexgrad/Kokoro-82M)
+Apache License 2.0
+
+wespeaker-voxceleb-resnet34-LM speaker model (Wespeaker/wespeaker-voxceleb-resnet34-LM, https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM)
+Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+The file is used as published, without changes.
+
+The app bundle includes these Python packages for Voice Mode speech output. Each is under its own license, which is recorded in the package metadata:
+
+misaki (Apache License 2.0)
+spaCy and the en_core_web_sm model (MIT License). The model was trained on OntoNotes 5 and WordNet 3.0 data.
+num2words (GNU Lesser General Public License). It is used unmodified as a separate pure-Python package, so it can be replaced with another version.
+addict, thinc, srsly, cymem, preshed, murmurhash, wasabi, weasel, confection, cloudpathlib, smart-open, spacy-legacy, spacy-loggers, and spaCy's function registry package (MIT License)
+blis (BSD License)
+wrapt (BSD 2-Clause License)

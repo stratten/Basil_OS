@@ -5,16 +5,20 @@ import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { formatTimestampForDisplay } from '@shared/format/timestampDisplay'
 import {
   requestCheckConnectionStatus,
+  requestChooseConnectionIconFile,
+  requestClearConnectionIcon,
   requestDeleteConnection,
   requestReconnectConnection,
   requestRefreshTools,
   requestReplaceConnectionToken,
+  requestSetConnectionIcon,
   requestSetGmailTransport,
   requestUpdateConnectionMetadata,
   requestUpdatePolicy,
 } from '../../services/connections/connectionsBridge'
 import type { DateDisplayStyle, GmailTransport, MCPConnection } from '../../types'
 import { GmailTransportToggle, gmailTransportSummary } from '../GmailTransportToggle'
+import { ConnectionIcon } from './ConnectionIcon'
 import { LocalServerPanel } from '../localServer/LocalServerPanel'
 import { useAfterRequest } from '../useAfterRequest'
 
@@ -77,6 +81,7 @@ export function ConnectionRow({
   const [isEditing, setIsEditing] = useState(false)
   const [editedName, setEditedName] = useState(connection.friendlyName)
   const [editedDescription, setEditedDescription] = useState(connection.description ?? '')
+  const [iconAddress, setIconAddress] = useState('')
   const [isReplacingToken, setIsReplacingToken] = useState(false)
   const [replacementToken, setReplacementToken] = useState('')
   const [policyDrafts, setPolicyDrafts] = useState<Record<string, string>>({})
@@ -87,8 +92,16 @@ export function ConnectionRow({
   }, [connection.tools])
   const needsReconnect = requiresReconnect(connection.lastConnectionStatus)
   const trimmedReplacementToken = replacementToken.trim()
+  const trimmedIconAddress = iconAddress.trim()
+
+  function setIcon() {
+    if (trimmedIconAddress.length === 0) return
+    onTrackRequest(requestSetConnectionIcon(connection.id, trimmedIconAddress))
+    setIconAddress('')
+  }
 
   function beginEditing() {
+    setIconAddress('')
     setEditedName(connection.friendlyName)
     setEditedDescription(connection.description ?? '')
     setEditedTransport(gmailTransport ?? 'direct')
@@ -146,6 +159,8 @@ export function ConnectionRow({
           <ExecutionDisclosureChevron expanded={isExpanded} color="var(--text-secondary)" />
         </button>
 
+        <ConnectionIcon serverUrl={connection.serverUrl} iconDataUrl={connection.serverIconDataUrl} />
+
         <div className="connections-row-body">
           {isEditing ? (
             <div className="connections-row-edit-fields">
@@ -164,6 +179,43 @@ export function ConnectionRow({
                 disabled={disabled}
                 onChange={(event) => setEditedDescription(event.target.value)}
               />
+              <div className="connections-row-icon-edit">
+                <input
+                  type="text"
+                  className="connections-row-icon-edit-address"
+                  aria-label={`Icon address for ${connection.friendlyName}`}
+                  placeholder="Icon address, for example https://example.com/icon.png"
+                  value={iconAddress}
+                  disabled={disabled}
+                  onChange={(event) => setIconAddress(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      setIcon()
+                    }
+                  }}
+                />
+                <button type="button" className="connections-row-action-button" disabled={disabled || trimmedIconAddress.length === 0} onClick={setIcon}>Set Icon</button>
+                <button
+                  type="button"
+                  className="connections-row-action-button"
+                  disabled={disabled}
+                  onClick={() => onTrackRequest(requestChooseConnectionIconFile(connection.id))}
+                >
+                  Choose Image…
+                </button>
+                {connection.customIconDataUrl && (
+                  <button
+                    type="button"
+                    className="connections-row-action-button"
+                    disabled={disabled}
+                    onClick={() => onTrackRequest(requestClearConnectionIcon(connection.id))}
+                  >
+                    Remove Icon
+                  </button>
+                )}
+                <p className="connections-row-icon-edit-hint">Basil downloads the image once from an https address, or shrinks a file you choose, checks it, and keeps it on this Mac. Basil does not look for one itself.</p>
+              </div>
               {isGmail && (
                 <GmailTransportToggle
                   value={editedTransport}

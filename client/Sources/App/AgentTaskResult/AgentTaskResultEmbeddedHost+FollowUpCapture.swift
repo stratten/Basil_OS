@@ -15,13 +15,7 @@ extension AgentTaskResultEmbeddedHost {
             onComplete: { [weak captureVM] in captureVM?.completeCapture() },
             onCancel: { [weak captureVM] in captureVM?.cancelCapture() }
         ) else {
-            webView.sendCaptureStateChanged(
-                type: "followUp",
-                isCapturing: false,
-                wordsDetected: "Another task window is recording.",
-                audioLevel: 0,
-                silenceProgress: 0
-            )
+            webView.sendFollowUpCaptureRefused()
             return
         }
         captureVM.preGeneratedAgentTaskId = followUpId
@@ -33,7 +27,8 @@ extension AgentTaskResultEmbeddedHost {
             let attachedPaths = captureVM?.referencePaths ?? []
             self.webView.sendCaptureStateChanged(
                 type: "followUp", isCapturing: false,
-                wordsDetected: "", audioLevel: 0, silenceProgress: 0
+                wordsDetected: "", audioLevel: 0, silenceProgress: 0,
+                submitted: true
             )
             self.followUpCaptureVM = nil
             self.followUpCancellables.removeAll()
@@ -62,13 +57,14 @@ extension AgentTaskResultEmbeddedHost {
             )
         }
 
-        Publishers.CombineLatest(captureVM.$wordsDetected, captureVM.$audioLevel)
+        captureVM.followUpCaptureSnapshots
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] words, level in
+            .sink { [weak self] snapshot in
                 self?.webView.sendCaptureStateChanged(
                     type: "followUp", isCapturing: true,
-                    wordsDetected: words.joined(separator: " "),
-                    audioLevel: level, silenceProgress: 0
+                    wordsDetected: snapshot.words,
+                    audioLevel: snapshot.audioLevel,
+                    silenceProgress: snapshot.silenceSecondsRemaining
                 )
             }
             .store(in: &followUpCancellables)

@@ -60,6 +60,13 @@ describe('SetupFlavorChooser', () => {
     expect(onChoose).toHaveBeenCalledWith('guided_questions')
   })
 
+  it('puts the bottom line of each style first, so the person does not have to read to the end to understand it', () => {
+    const details = options().map(option => option.querySelector('span')!.textContent ?? '')
+
+    expect(details[0].startsWith('We set up Basil by chatting')).toBe(true)
+    expect(details[1].startsWith('I use your answers to start in the right place.')).toBe(true)
+  })
+
   it('tells the person they can switch, so the choice does not feel final', () => {
     expect(container.textContent).toContain('You can switch to the other style from the next screen.')
   })

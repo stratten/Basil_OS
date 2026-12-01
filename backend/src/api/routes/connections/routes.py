@@ -86,6 +86,7 @@ from .connection_route_helpers import (
     save_connection_preferences,
 )
 from .gmail_transport_routes import register_gmail_transport_routes
+from .icon_routes import register_icon_routes
 from api.services.mcp_connectors.local_server_lifecycle import purge_local_server_resources
 from .local_server_routes import register_local_server_routes
 from .metadata_routes import register_metadata_routes
@@ -132,6 +133,7 @@ under the per-file modularity budget. They are attached to the same
 router so they share the ``/settings/connections`` prefix."""
 
 register_metadata_routes(router)
+register_icon_routes(router)
 register_status_routes(router)
 register_gmail_transport_routes(router)
 register_local_server_routes(router)

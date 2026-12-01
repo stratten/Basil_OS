@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { SetupStepActions } from '@/components/layout/SetupStepActions'
 
-import { guidedPreferredName, guidedRoleLabel, type GuidedProfileAnswers } from './guidedAnswers'
+import { guidedPreferredName, guidedRoleLabel, hasGuidedGoals, hasGuidedTools, type GuidedProfileAnswers } from './guidedAnswers'
 import { GUIDED_STEP_IDS, GUIDED_TOTAL_STEP_COUNT, type GuidedStepId } from './guidedCatalog'
 import { ConnectQuestion, GoalsQuestion, NameQuestion, RoleQuestion, ToolsQuestion } from './GuidedQuestionScreens'
 
@@ -30,10 +30,10 @@ function isAnswered(stepId: GuidedStepId, answers: GuidedProfileAnswers): boolea
   switch (stepId) {
     case 'name': return guidedPreferredName(answers) !== undefined
     case 'role': return guidedRoleLabel(answers) !== undefined
-    case 'goals': return answers.goalIds.length > 0
-    case 'tools': return answers.toolIds.length > 0
+    case 'goals': return hasGuidedGoals(answers)
+    case 'tools': return hasGuidedTools(answers)
     // With no tools picked there is nothing to ask, so the screen only informs and Continue is the natural action.
-    case 'connect': return answers.connectChoice !== null || answers.toolIds.length === 0
+    case 'connect': return answers.connectChoice !== null || !hasGuidedTools(answers)
   }
 }
 
@@ -74,10 +74,24 @@ export function GuidedSetup({ answers, onAnswersChange, startAtLastQuestion, onF
             onOtherRoleChange={otherRole => update({ otherRole })}
           />
         )}
-        {stepId === 'goals' && <GoalsQuestion goalIds={answers.goalIds} onChange={goalIds => update({ goalIds })} />}
-        {stepId === 'tools' && <ToolsQuestion toolIds={answers.toolIds} onChange={toolIds => update({ toolIds })} />}
+        {stepId === 'goals' && (
+          <GoalsQuestion
+            goalIds={answers.goalIds}
+            otherGoal={answers.otherGoal}
+            onChange={goalIds => update({ goalIds })}
+            onOtherGoalChange={otherGoal => update({ otherGoal })}
+          />
+        )}
+        {stepId === 'tools' && (
+          <ToolsQuestion
+            toolIds={answers.toolIds}
+            otherTool={answers.otherTool}
+            onChange={toolIds => update({ toolIds })}
+            onOtherToolChange={otherTool => update({ otherTool })}
+          />
+        )}
         {stepId === 'connect' && (
-          <ConnectQuestion toolIds={answers.toolIds} choice={answers.connectChoice} onChange={connectChoice => update({ connectChoice })} />
+          <ConnectQuestion answers={answers} choice={answers.connectChoice} onChange={connectChoice => update({ connectChoice })} />
         )}
       </div>
 
@@ -86,7 +100,7 @@ export function GuidedSetup({ answers, onAnswersChange, startAtLastQuestion, onF
           ← Back
         </button>
         <p className="intro-step-count" aria-live="polite">
-          Step {stepIndex + 1} of {GUIDED_TOTAL_STEP_COUNT}
+          Setup Preferences: step {stepIndex + 1} of {GUIDED_TOTAL_STEP_COUNT}
         </p>
         <button type="button" className="primary-button intro-step-primary" onClick={goNext}>
           {answered ? 'Continue' : 'Skip for now'}

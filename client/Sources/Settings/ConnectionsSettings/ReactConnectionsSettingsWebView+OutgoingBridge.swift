@@ -125,6 +125,8 @@ extension ReactConnectionsSettingsWebView: ReactConnectionsSettingsBridgeOutput 
             "serverName": connection.serverName as Any,
             "serverInstructions": connection.serverInstructions as Any,
             "authKind": connection.authKind ?? "manual_token",
+            "serverIconDataUrl": connection.serverIconDataUrl as Any,
+            "customIconDataUrl": connection.customIconDataUrl as Any,
             "localServer": LocalServerPayload.payload(
                 for: connection.localServer,
                 connectionId: connection.id,

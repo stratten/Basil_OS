@@ -145,6 +145,21 @@ def _get_run_coordinator(state: PlanningState):
     return coordinator
 
 
+def accept_agent_answer_when_summary_declined(evidence: Any, agent_output: Any) -> bool:
+    """When the provider declined to rewrite the summary but the agent had already written its own final answer, record the turn as clean: that answer is what the user gets.
+
+    Returns True when the evidence was changed. A summary cut off by a length limit or an error is left alone.
+    """
+    if not (isinstance(agent_output, str) and agent_output.strip() and isinstance(evidence, dict)):
+        return False
+    terminal = evidence.get("terminal")
+    if not (isinstance(terminal, dict) and terminal.get("reason") == "safety"):
+        return False
+    evidence["terminal"] = {**terminal, "reason": "completed", "truncated": False, "summary_declined": True}
+    evidence["completed_cleanly"] = True
+    return True
+
+
 async def _build_agent_communication_context_section(state: PlanningState) -> str:
     """Build read-only relationship context for email-oriented agent tasks."""
     context = state.context or {}
@@ -760,6 +775,8 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
                 agent_output
                 or "The run completed, but no final summary could be generated."
             )
+            if state.context is not None:
+                accept_agent_answer_when_summary_declined(state.context.get("final_synthesis_evidence"), agent_output)
         else:
             synthesized_text = st
 
@@ -832,6 +849,7 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
             evaluation_context=evaluation_context,
             synthesis_evidence=ctx.get("final_synthesis_evidence"),
             context_window_exceeded=(result or {}).get("context_window_exceeded") if isinstance(result, dict) else None,
+            model_declined=(result or {}).get("model_declined") if isinstance(result, dict) else None,
             agent_final_answer=agent_output if isinstance(agent_output, str) else None,
             is_local_model=_local,
         )

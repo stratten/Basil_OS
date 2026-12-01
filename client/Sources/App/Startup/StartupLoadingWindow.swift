@@ -14,8 +14,10 @@ final class StartupLoadingWindowController: NSWindowController, NSWindowDelegate
     private static let headerHeight: CGFloat = 44
 
     init() {
+        // The base size is the 100% text size; enlarged text gets a proportionally larger window so its lines are not cut off.
+        let windowSize = TextScaleStep.scaledSize(Self.windowSize, scale: AestheticSystem.textScale)
         let window = CustomBorderlessWindow(
-            contentRect: NSRect(origin: .zero, size: Self.windowSize),
+            contentRect: NSRect(origin: .zero, size: windowSize),
             styleMask: [.borderless, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -69,7 +71,7 @@ final class StartupLoadingWindowController: NSWindowController, NSWindowDelegate
         collapseController = WindowCollapseController(
             window: window,
             compactSize: Self.compactSize,
-            fallbackExpandedSize: Self.windowSize
+            fallbackExpandedSize: windowSize
         )
 
         viewModel.onStatusChange { [weak self] message in

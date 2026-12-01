@@ -4,11 +4,22 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DisplayableAgentTask } from '../../types';
-import { RunStatusCard } from './RunStatusCard';
-import { activitySignature, formatQuietNotice } from './quietActivity';
+import { RunStatusCard, statusFor } from './RunStatusCard';
+import {
+  activitySignature,
+  formatAge,
+  formatLastResultNotice,
+  formatQuietNotice,
+  lastToolResultAtMs,
+} from './quietActivity';
 import { deriveRunPhase } from './runPhase';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let mockWait: { resumeAtMs: number; reason: string } | undefined;
+vi.mock('../../store/agentWaits', () => ({
+  useAgentWait: () => mockWait,
+}));
 
 vi.mock('../../services/api', () => ({
   getReasoningModels: vi.fn().mockResolvedValue({ models: [], current_model: 'local-qwen-3.5', api_models_enabled: true }),
@@ -147,5 +158,115 @@ describe('RunStatusCard quiet notice', () => {
     act(() => { vi.advanceTimersByTime(120_000); });
 
     expect(statusText()).not.toContain('No new activity');
+  });
+});
+
+describe('formatAge and the last-result notice', () => {
+  it('reads in seconds, minutes, and hours', () => {
+    expect(formatAge(45)).toBe('45s');
+    expect(formatAge(240)).toBe('4m');
+    expect(formatAge(3900)).toBe('1h 05m');
+    expect(formatAge(-5)).toBe('0s');
+  });
+
+  it('is silent while the last result is recent, and names its age afterwards', () => {
+    expect(formatLastResultNotice(null)).toBeUndefined();
+    expect(formatLastResultNotice(119)).toBeUndefined();
+    expect(formatLastResultNotice(120)).toBe('Last result 2m ago');
+    expect(formatLastResultNotice(240)).toBe('Last result 4m ago');
+  });
+});
+
+describe('lastToolResultAtMs', () => {
+  it('is the newest tool result, ignoring steps, heartbeats, and unreadable times', () => {
+    const timeline = [
+      { id: 'a', type: 'tool_complete' as const, content: 'one', timestamp: '2026-11-29T12:00:00Z' },
+      { id: 'b', type: 'step' as const, content: 'Waiting for the build', timestamp: '2026-11-29T12:30:00Z' },
+      { id: 'c', type: 'step' as const, detail_kind: 'tool_result', content: 'two', timestamp: '2026-11-29T12:10:00Z' },
+      { id: 'd', type: 'tool_complete' as const, content: 'bad', timestamp: 'not a time' },
+    ];
+
+    expect(lastToolResultAtMs(timeline)).toBe(Date.parse('2026-11-29T12:10:00Z'));
+    expect(lastToolResultAtMs([])).toBeNull();
+    expect(lastToolResultAtMs(undefined)).toBeNull();
+  });
+});
+
+describe('statusFor liveness', () => {
+  const working = deriveRunPhase(workingTask);
+
+  it('turns the strip into a wait notice with the reason and the next check time', () => {
+    const resumeAtMs = new Date(2026, 10, 29, 12, 49, 0).getTime();
+    const status = statusFor(workingTask, working, 0, 0, {
+      wait: { resumeAtMs, reason: 'the suite to finish (28 of 76 done).' },
+      lastResultAgeSeconds: 240,
+    });
+
+    expect(status.label).toBe('Waiting');
+    expect(status.summary).toBe('Waiting for the suite to finish (28 of 76 done)');
+    expect(status.detail).toMatch(/^next check at .*12:49.* · Last result 4m ago$/);
+  });
+
+  it('reads plainly when the wait has no reason and the last result is recent', () => {
+    const status = statusFor(workingTask, working, 0, 0, { wait: { resumeAtMs: Date.now() + 60_000, reason: '  ' }, lastResultAgeSeconds: 10 });
+
+    expect(status.summary).toBe('Waiting before checking again');
+    expect(status.detail).not.toContain('Last result');
+  });
+
+  it('adds the age of the last result after the silence notice when no wait is under way', () => {
+    expect(statusFor(workingTask, working, 0, 45, { lastResultAgeSeconds: 300 }).detail).toBe('No new activity for 45s · Last result 5m ago');
+    expect(statusFor(workingTask, working, 0, 0, { lastResultAgeSeconds: 300 }).detail).toBe('Last result 5m ago');
+    expect(statusFor(workingTask, working, 0, 0, {}).detail).toBeUndefined();
+  });
+});
+
+describe('RunStatusCard liveness', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-29T12:40:00Z'));
+    mockWait = undefined;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    mockWait = undefined;
+    act(() => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  it('shows the wait in the strip itself, so it is visible however far the thread is scrolled', () => {
+    mockWait = { resumeAtMs: Date.parse('2026-11-29T12:50:00Z'), reason: 'the suite to finish' };
+    render(workingTask);
+
+    expect(statusText()).toContain('Waiting · next check at');
+    expect(container.querySelector('.execution-activity-dock-latest')?.textContent).toBe('Waiting for the suite to finish');
+  });
+
+  it('counts the age of the last result and keeps counting through repeated heartbeats of the same status', () => {
+    const task = {
+      ...workingTask,
+      executionTimeline: [{ id: 'r1', type: 'tool_complete' as const, content: 'Fetched', timestamp: '2026-11-29T12:39:00Z' }],
+    };
+    render(task);
+    expect(statusText()).toBe('Working');
+
+    act(() => { vi.advanceTimersByTime(4 * 60_000); });
+
+    expect(statusText()).toContain('Last result 5m ago');
+  });
+
+  it('does not report a last result for a settled run', () => {
+    render({
+      ...workingTask,
+      status: 'completed',
+      result: 'Done.',
+      executionTimeline: [{ id: 'r1', type: 'tool_complete' as const, content: 'Fetched', timestamp: '2026-11-29T12:00:00Z' }],
+    });
+
+    expect(statusText()).not.toContain('Last result');
   });
 });

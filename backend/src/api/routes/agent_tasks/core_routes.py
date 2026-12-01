@@ -183,6 +183,12 @@ async def process_agent_task(
                     previous_task_id=payload.previous_task_id,
                     agent_task_id=fast_lane_agent_task_id,
                     model_id=payload.model_id,
+                    escalation_kwargs={
+                        "display_prompt_markdown": payload.display_prompt_markdown,
+                        "clarification_agent_task": payload.clarification_agent_task,
+                        "reference_paths": payload.reference_paths,
+                        "approval_policy_override": payload.approval_policy_override,
+                    },
                 )
             )
             _PENDING_FAST_LANE_TASKS.add(fast_lane_task)

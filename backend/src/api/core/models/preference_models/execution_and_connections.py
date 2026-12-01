@@ -294,6 +294,18 @@ class MCPConnectionRecord(BaseModel):
             "Populated on tool refresh."
         )
     )
+    custom_icon_data_url: Optional[str] = Field(
+        default=None,
+        description=(
+            "An icon the user chose for this connection, either directly in Settings "
+            "or by approving the agent's set_connection_icon action. Stored as a "
+            "checked data: URL of an allowed image type no larger than 48 KiB, the "
+            "same as server_icon_data_url, but kept separate because a tool refresh "
+            "overwrites and clears server_icon_data_url and must never remove a "
+            "user's choice. Wins over the server-advertised and bundled icons. "
+            "Secret-free; Basil ships no icon for it."
+        )
+    )
 
 
 class ConnectionsSettings(BaseModel):

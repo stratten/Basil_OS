@@ -11,15 +11,18 @@ import SwiftUI
 final class MeetingDetectedMiniPanelWebView: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let webView: WKWebView
 
-    var onStartMeeting: (() -> Void)?
-    var onDismissMeeting: (() -> Void)?
+    /// Called with the prompt key of the card whose "Join call" was clicked.
+    var onStartMeeting: ((String) -> Void)?
+    /// Called with the prompt key of the card whose "Dismiss" was clicked.
+    var onDismissMeeting: ((String) -> Void)?
     var onRequestResize: ((_ width: CGFloat, _ height: CGFloat) -> Void)?
 
     private var dragAreaView: NSView?
     private var isPageLoaded = false
     private var isReactReady = false
     private var hasSentInit = false
-    private var pendingMeeting: DetectedMeetingInfo?
+    /// The full ordered list the page should show. Each send replaces the last, so only the newest list is kept while the page loads.
+    private var pendingMeetings: [DetectedMeetingInfo]?
 
     override init() {
         let configuration = BasilWebViewConfigurationFactory.makeConfiguration()
@@ -153,19 +156,21 @@ final class MeetingDetectedMiniPanelWebView: NSObject, WKScriptMessageHandler, W
         callJS("window.basilMeetingDetectedPanel.onThemeChanged", args: theme, fonts)
     }
 
-    func sendMeeting(_ meeting: DetectedMeetingInfo) {
-        pendingMeeting = meeting
+    /// Replaces what the page shows with this ordered list of prompts (oldest first).
+    func sendMeetings(_ meetings: [DetectedMeetingInfo]) {
+        pendingMeetings = meetings
         #if DEBUG
         DevLogger.shared.info(
-            "[MeetingDetectedMiniPanelWebView] Queued meeting payload eventID=\(meeting.calendarEventID ?? "none") title=\(meeting.displayTitle)",
+            "[MeetingDetectedMiniPanelWebView] Queued meeting list keys=\(meetings.map(\.promptKey))",
             context: "MeetingDetectedMiniPanel"
         )
         #endif
-        flushPendingMeetingIfReady()
+        flushPendingMeetingsIfReady()
     }
 
     private func meetingPayload(for meeting: DetectedMeetingInfo) -> [String: Any] {
         [
+            "promptKey": meeting.promptKey,
             "appName": meeting.appName,
             "bundleID": meeting.bundleID,
             "mode": meeting.mode,
@@ -242,11 +247,11 @@ final class MeetingDetectedMiniPanelWebView: NSObject, WKScriptMessageHandler, W
             #endif
             isReactReady = true
             sendInitIfReady()
-            flushPendingMeetingIfReady()
+            flushPendingMeetingsIfReady()
         case "startMeeting":
-            onStartMeeting?()
+            if let promptKey = dict["promptKey"] as? String { onStartMeeting?(promptKey) }
         case "dismissMeeting":
-            onDismissMeeting?()
+            if let promptKey = dict["promptKey"] as? String { onDismissMeeting?(promptKey) }
         case "requestResize":
             if let width = dict["width"] as? CGFloat, let height = dict["height"] as? CGFloat {
                 onRequestResize?(width, height)
@@ -266,7 +271,7 @@ final class MeetingDetectedMiniPanelWebView: NSObject, WKScriptMessageHandler, W
         #endif
         isPageLoaded = true
         sendInitIfReady()
-        flushPendingMeetingIfReady()
+        flushPendingMeetingsIfReady()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -287,25 +292,25 @@ final class MeetingDetectedMiniPanelWebView: NSObject, WKScriptMessageHandler, W
         sendInit()
     }
 
-    private func flushPendingMeetingIfReady() {
+    private func flushPendingMeetingsIfReady() {
         guard isPageLoaded, isReactReady else {
             #if DEBUG
-            if pendingMeeting != nil {
+            if pendingMeetings != nil {
                 DevLogger.shared.info(
-                    "[MeetingDetectedMiniPanelWebView] Holding meeting payload until ready pageLoaded=\(isPageLoaded) reactReady=\(isReactReady)",
+                    "[MeetingDetectedMiniPanelWebView] Holding meeting list until ready pageLoaded=\(isPageLoaded) reactReady=\(isReactReady)",
                     context: "MeetingDetectedMiniPanel"
                 )
             }
             #endif
             return
         }
-        guard let meeting = pendingMeeting else { return }
+        guard let meetings = pendingMeetings else { return }
         #if DEBUG
         DevLogger.shared.info(
-            "[MeetingDetectedMiniPanelWebView] Flushing meeting payload eventID=\(meeting.calendarEventID ?? "none") title=\(meeting.displayTitle)",
+            "[MeetingDetectedMiniPanelWebView] Flushing meeting list keys=\(meetings.map(\.promptKey))",
             context: "MeetingDetectedMiniPanel"
         )
         #endif
-        callJS("window.basilMeetingDetectedPanel.onMeetingChanged", args: meetingPayload(for: meeting))
+        callJS("window.basilMeetingDetectedPanel.onMeetingsChanged", args: meetings.map(meetingPayload(for:)))
     }
 }

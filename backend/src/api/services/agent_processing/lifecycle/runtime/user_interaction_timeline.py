@@ -160,7 +160,7 @@ def normalize_content_preview(value: Any) -> List[Dict[str, Any]]:
 
 
 def normalize_interaction_presentation(presentation: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """Keep only the explanation fields of an approval (purpose, script details), with script text capped; safe to apply to an already recorded interaction."""
+    """Keep only the explanation fields of an approval (purpose, script details, and whether the command was read-only), with script text capped; safe to apply to an already recorded interaction."""
     if not isinstance(presentation, Mapping):
         return {}
     fields: Dict[str, Any] = {}
@@ -172,6 +172,8 @@ def normalize_interaction_presentation(presentation: Optional[Mapping[str, Any]]
         fields["purpose_source"] = presentation["purpose_source"]
     if "purpose" not in fields and presentation.get("purpose_missing") is True:
         fields["purpose_missing"] = True
+    if presentation.get("read_only") is True:
+        fields["read_only"] = True
     preview = normalize_content_preview(presentation.get("content_preview"))
     if preview:
         fields["content_preview"] = preview

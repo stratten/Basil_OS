@@ -137,6 +137,20 @@
   color: var(--text-primary);
 }
 
+/* What the card says can be selected and copied, the same as the proposal's details above the choices: the checklist item's name, the question, the notice, and the answer the reader gave. */
+.decision-card__title,
+.decision-card__prompt,
+.decision-card__notice,
+.decision-card__answer {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* The card takes focus when a choice is picked, so Command-Return works from there. It is a keyboard target, not a control, so it draws no focus ring of its own. */
+.decision-card:focus {
+  outline: none;
+}
+
 /* Stays in view at the foot of the scrolling panel while answers are staged. The region around it is what sticks, because a sticky element can only move inside its own parent, and the region eases the bar's height open and closed. The space above the bar is padding inside the region, so it opens and closes with the bar, and the negative margin cancels the panel's own gap, which would otherwise appear and vanish at once. */
 .decisions__submit-region {
   position: sticky;
@@ -205,6 +219,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--padding-s);
+  cursor: pointer;
 }
 
 .decisions-dock__title {
@@ -269,6 +284,7 @@
   gap: var(--padding-s);
   padding: var(--padding-xs) var(--padding-s);
   border-top: var(--border-thin) solid color-mix(in srgb, var(--secondary) 45%, transparent);
+  cursor: pointer;
 }
 
 .decisions-handled__title {
@@ -458,28 +474,34 @@
   list-style: none;
 }
 
+/* One row per staged answer: the name of the checklist item in the medium weight, and the answer under it in the regular weight so the two read apart. The whole row opens that decision's card, and the answer can be selected and copied. */
 .decisions-review__row {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s);
+  padding: var(--padding-xs) var(--padding-s);
   border: var(--border-thin) solid var(--primary);
   border-radius: var(--corner-radius-small);
   background: var(--background-primary);
+  cursor: pointer;
+  transition: background-color var(--motion-quick) var(--motion-ease);
 }
 
-.decisions-review__summary {
+.decisions-review__row:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+}
+
+.decisions-review__text {
   display: flex;
-  align-items: baseline;
-  gap: var(--padding-s);
-  width: 100%;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  padding: var(--padding-xs) var(--padding-s);
   font-size: var(--font-size-footnote);
   color: var(--text-primary);
-  text-align: left;
 }
 
 .decisions-review__title {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 50%;
   overflow: hidden;
   font-family: var(--font-family-medium);
   text-overflow: ellipsis;
@@ -487,27 +509,20 @@
 }
 
 .decisions-review__answer {
-  flex: 1 1 0;
-  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.decisions-review__detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--padding-xs);
-  padding: 0 var(--padding-s) var(--padding-s);
-  font-size: var(--font-size-footnote);
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-light);
   -webkit-user-select: text;
   user-select: text;
 }
 
-.decisions-review__prompt,
-.decisions-review__full-answer {
-  margin: 0;
-  overflow-wrap: anywhere;
+@media (prefers-reduced-motion: reduce) {
+  .decisions-review__row {
+    transition: none;
+  }
 }
 
 .decisions__review-link {
