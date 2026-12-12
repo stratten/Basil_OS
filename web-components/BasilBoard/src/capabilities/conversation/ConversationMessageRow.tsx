@@ -6,6 +6,8 @@ import {
 } from '@agent-task/components/result/CopyButtons';
 import AnimatedBubble from '@shared/bubble/AnimatedBubble';
 import ConversationMessage from '@shared/conversation/ConversationMessage';
+import CollapsibleRegion from '@shared/disclosure/CollapsibleRegion';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import type { ConversationMessageItem } from '../../contracts';
 import HomeMarkdown from '../../home/HomeMarkdown';
@@ -37,6 +39,7 @@ function ConversationMessageRowComponent({
   onPreviewArtifact,
   onViewAllArtifacts,
 }: ConversationMessageRowProps) {
+  const dateDisplay = useDateDisplayPreferences();
   const [thinkingExpanded, setThinkingExpanded] = useState(false);
   const isUser = message.role === 'user';
   const isLoading = message.metadata.loading === true;
@@ -73,10 +76,38 @@ function ConversationMessageRowComponent({
     )
   ) : undefined;
 
+  const copyActions = !isUser && !isLoading && message.content.trim() ? (
+    <span className="chats-copy-actions">
+      {(['richText', 'markdown'] as const).map((format) => {
+        const copied = copiedFormat === format;
+        const label = format === 'richText' ? 'Copy rich text' : 'Copy Markdown';
+        return (
+          <button
+            key={format}
+            type="button"
+            onClick={() => onCopy(message.id, message.content, format)}
+            aria-label={copied ? `${label} copied` : label}
+            title={copied ? 'Copied' : label}
+          >
+            {copied ? <CheckmarkIcon /> : (
+              format === 'richText' ? <RichTextCopyIcon /> : <MarkdownCopyIcon />
+            )}
+          </button>
+        );
+      })}
+      <span className="sr-only" aria-live="polite">
+        {copiedFormat ? 'Copied to clipboard.' : ''}
+      </span>
+    </span>
+  ) : null;
+
   return (
     <ConversationMessage
       role={isUser ? 'user' : 'assistant'}
-      label={`${isUser ? 'You' : 'Basil'} at ${formatConversationTimestamp(message.timestamp)}`}
+      presentation="card"
+      bandLabel="Basil"
+      bandActions={copyActions}
+      label={`${isUser ? 'You' : 'Basil'} at ${formatConversationTimestamp(message.timestamp, dateDisplay)}`}
       messageId={message.id}
       streamStable={streamedInView}
       above={(
@@ -94,7 +125,9 @@ function ConversationMessageRowComponent({
                 </span>
                 <span>{isStreaming ? 'Thinking...' : 'View thinking'}</span>
               </button>
-              {thinkingExpanded ? <p>{thinking}</p> : null}
+              <CollapsibleRegion expanded={thinkingExpanded}>
+                <p>{thinking}</p>
+              </CollapsibleRegion>
             </div>
           ) : null}
           {showAgentTaskCard ? (
@@ -119,37 +152,13 @@ function ConversationMessageRowComponent({
       footer={(
         <>
           <time dateTime={message.timestamp}>
-            {formatConversationTimestamp(message.timestamp)}
+            {formatConversationTimestamp(message.timestamp, dateDisplay)}
             {!isUser && message.model_id ? ` · ${modelDisplayNames.get(message.model_id) ?? message.model_id}` : ''}
           </time>
           {isCanceled ? <span className="chats-canceled-label">Canceled</span> : null}
           {answeredByFallbackModel ? (
             <span className="chats-canceled-label" title={`Preferred model was unreachable; answered by local fallback: ${answeredByFallbackModel}`}>
               Answered with local fallback
-            </span>
-          ) : null}
-          {!isUser && !isLoading && message.content.trim() ? (
-            <span className="chats-copy-actions">
-              {(['richText', 'markdown'] as const).map((format) => {
-                const copied = copiedFormat === format;
-                const label = format === 'richText' ? 'Copy rich text' : 'Copy Markdown';
-                return (
-                  <button
-                    key={format}
-                    type="button"
-                    onClick={() => onCopy(message.id, message.content, format)}
-                    aria-label={copied ? `${label} copied` : label}
-                    title={copied ? 'Copied' : label}
-                  >
-                    {copied ? <CheckmarkIcon /> : (
-                      format === 'richText' ? <RichTextCopyIcon /> : <MarkdownCopyIcon />
-                    )}
-                  </button>
-                );
-              })}
-              <span className="sr-only" aria-live="polite">
-                {copiedFormat ? 'Copied to clipboard.' : ''}
-              </span>
             </span>
           ) : null}
         </>

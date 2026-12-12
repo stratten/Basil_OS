@@ -22,6 +22,7 @@ import {
 import { publishCaptureMeter } from '../store/captureMeterStore';
 import { publishFollowUpCaptureReferences } from '../store/followUpCaptureReferencesStore';
 import { createSwiftBridge, missingHandlerLogger } from '@shared/swiftBridge';
+import { beginHostResizeForRequestedWidth } from '@shared/motion/hostResizeFreeze';
 
 export type { ArtifactPreviewTransport, FilePreviewKind, FilePreviewPayload, InlineNativePreviewFrame };
 
@@ -36,13 +37,6 @@ declare global {
       onInit: (config: InitMessage) => void;
       onCaptureStateChanged: (state: CaptureStateMessage) => void;
       onThemeChanged: (theme: ThemeConfig, fonts: FontConfig) => void;
-      /**
-       * Swift-driven push of the date display preference (relative/absolute).
-       * Lets the result widget's history timestamps re-render live when the
-       * user changes the setting in the General tab. Implemented by
-       * ``registerDateStyleHandler``.
-       */
-      onDateStyleChanged: (style: string) => void;
       onDetachedRootsChanged: (rootTaskIds: string[]) => void;
       onFilesPicked: (paths: string[]) => void;
       /** Native could not save the images pasted into a text box; the message is shown beside the box. */
@@ -114,7 +108,6 @@ let filePreviewInitCallback: ((config: FilePreviewInitMessage) => void) | null =
 let captureCallback: ((state: CaptureStateMessage) => void) | null = null;
 let lastNonMeterCaptureState: Omit<CaptureStateMessage, 'audioLevel'> | null = null;
 let themeCallback: ((theme: ThemeConfig, fonts: FontConfig) => void) | null = null;
-let dateStyleCallback: ((style: string) => void) | null = null;
 let detachedRootsCallback: ((rootTaskIds: string[]) => void) | null = null;
 let filesPickedCallback: ((paths: string[]) => void) | null = null;
 let pastedImagesFailedCallback: ((message: string) => void) | null = null;
@@ -232,10 +225,6 @@ export function __resetCaptureStateBridgeForTests() {
 
 export function registerThemeHandler(cb: (theme: ThemeConfig, fonts: FontConfig) => void) {
   themeCallback = cb;
-}
-
-export function registerDateStyleHandler(cb: (style: string) => void) {
-  dateStyleCallback = cb;
 }
 
 export function registerDetachedRootsHandler(cb: (rootTaskIds: string[]) => void) {
@@ -376,7 +365,6 @@ window.basilAgentTask = {
     captureCallback?.(state);
   },
   onThemeChanged: (theme: ThemeConfig, fonts: FontConfig) => themeCallback?.(theme, fonts),
-  onDateStyleChanged: (style: string) => dateStyleCallback?.(style),
   onDetachedRootsChanged: (rootTaskIds: string[]) => {
     if (detachedRootsCallback) {
       detachedRootsCallback(rootTaskIds);
@@ -496,6 +484,11 @@ export function minimizeWidget() {
   postToSwift({ type: 'minimizeWidget' });
 }
 
+/** Tells the host to pin the window to the desktop it is on, where it stacks like a normal window, or to let it float and follow the person across every desktop again. */
+export function setWindowPinned(pinned: boolean) {
+  postToSwift({ type: 'setWindowPinned', pinned });
+}
+
 export function reportResultWidgetReady() {
   postToSwift({ type: 'resultWidgetReady' });
 }
@@ -521,6 +514,10 @@ export function requestResize(
   resizeIntent: 'content' | 'collapsed' | 'expanded' | 'layout' = 'content',
   minimumWidth?: number,
 ) {
+  // The host animates the window to the new width, which re-wraps the transcript on every frame, so hold it at its width until the window settles. Collapse and expand hide the body instead, and a height-only change does not re-wrap text.
+  if (resizeIntent === 'content' || resizeIntent === 'layout') {
+    beginHostResizeForRequestedWidth(width);
+  }
   postToSwift({
     type: 'requestResize',
     width,
@@ -655,13 +652,26 @@ export function reportFilePreviewChromeHeight(height: number) {
   postToSwift({ type: 'filePreviewChromeHeight', height });
 }
 
+/** Asks the file preview window to collapse to a compact header bar, or to expand again. `compactSize` is the size to collapse to; the window ignores it when it is expanding. */
+export function toggleFilePreviewCollapse(compactSize?: { width: number; height: number }) {
+  postToSwift({ type: 'toggleCollapsePanel', compactSize });
+}
+
 export function reportWidgetHeaderHeight(height: number) {
   postToSwift({ type: 'widgetHeaderHeight', height });
 }
 
-/** Reports how far down the window a mouse-down drags it, and the horizontal spans (window coordinates) where it must reach the page instead. */
-export function reportWidgetHeaderDragGeometry(height: number, interactiveRanges: Array<{ start: number; end: number }>) {
-  postToSwift({ type: 'widgetHeaderDragGeometry', height, interactiveRanges });
+/** Reports how far down the window a mouse-down drags it, and the horizontal spans (window coordinates) where it must reach the page instead. `interactiveHeight` limits those spans to the band of the header that holds the controls, so the rest of that column drags the window; leave it out and the spans apply at every height. */
+export function reportWidgetHeaderDragGeometry(
+  height: number,
+  interactiveRanges: Array<{ start: number; end: number }>,
+  interactiveHeight?: number,
+) {
+  postToSwift(
+    interactiveHeight === undefined
+      ? { type: 'widgetHeaderDragGeometry', height, interactiveRanges }
+      : { type: 'widgetHeaderDragGeometry', height, interactiveRanges, interactiveHeight },
+  );
 }
 
 export function setInlineNativePreviewFrame(requestId: string, frame: InlineNativePreviewFrame) {
@@ -707,6 +717,11 @@ export function openExternalUrl(url: string) {
 
 export function openDetachedAgentTask(rootTaskId: string) {
   postToSwift({ type: 'openDetachedAgentTask', rootTaskId });
+}
+
+/** Closes the task's separate window, which hands the task back to the shared surface that showed it as open elsewhere. */
+export function closeDetachedAgentTask(rootTaskId: string) {
+  postToSwift({ type: 'closeDetachedAgentTask', rootTaskId });
 }
 
 export function openAgentTaskOrigin(originType: string, originId: string) {

@@ -32,8 +32,11 @@ describe('HistoryCard reasoning trace', () => {
       <HistoryCard item={historyItem()} isExpanded onToggle={() => {}} />,
     );
 
-    expect(withReasoning).toContain('Reasoning');
-    expect(withReasoning).toContain('thinking-segments');
+    // The reasoning of an earlier turn is folded into one row of counts, so its text is not on the page until the row is opened.
+    expect(withReasoning).toContain('Reasoning and requests');
+    expect(withReasoning).toContain('1 reasoning pass');
+    expect(withReasoning).not.toContain('thinking-segments');
+    expect(withoutReasoning).not.toContain('Reasoning and requests');
     expect(withoutReasoning).not.toContain('thinking-segments');
   });
 });
@@ -51,11 +54,11 @@ describe('HistoryCard result footer', () => {
     const footer = doc.querySelector('.result-footer');
 
     expect(footer).not.toBeNull();
-    expect(doc.querySelector('.history-card__result-heading')?.textContent).toBe('Result:');
+    expect(doc.querySelector('.result-header')?.textContent).toBe('Result:');
     expect(Array.from(footer?.children ?? []).map(child => child.className)).toEqual(['result-footer__time', 'result-footer__model']);
     expect(footer?.querySelector('time')?.getAttribute('datetime')).toBe('2026-09-24T12:00:00.000Z');
     expect(footer?.querySelector('.result-footer__model')?.textContent).toBe('· gpt-5-mini');
-    expect(doc.querySelector('.history-card__result')?.compareDocumentPosition(footer as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(doc.querySelector('.result-container')?.compareDocumentPosition(footer as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('shows only the time when no model was recorded', () => {
@@ -195,10 +198,10 @@ describe('HistoryCard request of an earlier turn', () => {
   it('puts the copy buttons in the Result heading row, outside the result text', () => {
     const doc = expandedDoc(historyItem({ agentTaskText: 'short' }));
 
-    const heading = doc.querySelector('.history-card__result-heading');
+    const heading = doc.querySelector('.result-header');
     expect(heading?.querySelector('button[aria-label="Copy rich text"]')).not.toBeNull();
     expect(heading?.querySelector('button[aria-label="Copy markdown"]')).not.toBeNull();
-    expect(doc.querySelector('.history-card__result button[aria-label="Copy markdown"]')).toBeNull();
+    expect(doc.querySelector('.result-container button[aria-label="Copy markdown"]')).toBeNull();
   });
 
   it('keeps the line breaks of a plain-text request that has no Markdown in it', () => {

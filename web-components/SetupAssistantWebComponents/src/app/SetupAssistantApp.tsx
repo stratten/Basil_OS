@@ -206,6 +206,13 @@ export function SetupAssistantApp() {
     store.setStage('express')
   }
 
+  // Orientation is only reached from the step-by-step intro, so Back returns there. The running orientation stream is stopped and its output dropped so it cannot land on the intro or repeat when the person continues again.
+  const handleOrientationBack = () => {
+    orientationLeftRef.current = true
+    abort()
+    store.leaveOrientation('intro_and_privacy')
+  }
+
   const handleOrientationContinue = () => {
     orientationLeftRef.current = true
     store.setStage('conversation')
@@ -346,6 +353,7 @@ export function SetupAssistantApp() {
           latestProgressNarration={store.state.latestProgressNarration}
           importedContext={store.state.importedContext}
           onReadyForConversation={handleOrientationContinue}
+          onBack={handleOrientationBack}
         />
       )
     }

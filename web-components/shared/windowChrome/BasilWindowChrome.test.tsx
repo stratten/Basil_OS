@@ -89,6 +89,46 @@ describe('BasilWindowChrome', () => {
     container.remove()
   })
 
+  it('draws the pin only when the window opts in, and the pin reports its state and calls onPin without a payload', () => {
+    const onPin = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root: Root = createRoot(container)
+    const render = (props: { isPinned?: boolean; onPin?: () => void }) =>
+      act(() => {
+        root.render(
+          <BasilWindowChrome title="Appearance" onClose={vi.fn()} onMinimize={vi.fn()} onCollapse={vi.fn()} onExpand={vi.fn()} {...props}>
+            <div>child content</div>
+          </BasilWindowChrome>,
+        )
+      })
+
+    render({})
+    expect(container.querySelector('button[aria-label$="this desktop"]')).toBeNull()
+    render({ isPinned: true })
+    expect(container.querySelector('button[aria-label$="this desktop"]')).toBeNull()
+    render({ onPin })
+    expect(container.querySelector('button[aria-label$="this desktop"]')).toBeNull()
+
+    render({ isPinned: true, onPin })
+    const unpin = container.querySelector<HTMLButtonElement>('button[aria-label="Unpin from this desktop"]')!
+    expect(unpin.getAttribute('aria-pressed')).toBe('true')
+    act(() => {
+      unpin.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(onPin).toHaveBeenCalledTimes(1)
+    expect(onPin).toHaveBeenCalledWith()
+
+    render({ isPinned: false, onPin })
+    const pin = container.querySelector<HTMLButtonElement>('button[aria-label="Pin to this desktop"]')!
+    expect(pin.getAttribute('aria-pressed')).toBe('false')
+
+    act(() => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
   it('collapses and expands on Cmd+E', async () => {
     const onCollapse = vi.fn()
     const onExpand = vi.fn()

@@ -45,11 +45,6 @@ struct MeetingListItem: Identifiable, Codable {
         return name
     }
     
-    /// Formatted date for display (e.g., "2026-01-23 3:45 pm")
-    var formattedDate: String {
-        DateFormattingUtils.formatTimestamp(startTime)
-    }
-    
     /// Formatted duration (e.g., "45m 30s")
     var formattedDuration: String {
         guard let duration = durationSeconds else {
@@ -80,21 +75,6 @@ struct MeetingListItem: Identifiable, Codable {
             let seconds = Int(duration)
             return "\(seconds)s"
         }
-    }
-    
-    /// Style-aware display date that honors the user's date display preference
-    /// (relative vs absolute). Falls back to the raw string if parsing fails.
-    var displayDate: String {
-        return DateFormattingUtils.formatTimestamp(startTime)
-    }
-
-    /// Relative date string (e.g., "Today", "Yesterday", "Nov 28")
-    var relativeDateString: String {
-        // Only timezone-qualified timestamps are parsed here; anything else falls back to `formattedDate`, as before.
-        guard let date = DateFormattingUtils.parseInternetDateTime(startTime) else {
-            return formattedDate
-        }
-        return DateFormattingUtils.relativeFormat(date)
     }
 }
 
@@ -164,25 +144,8 @@ struct AnalysisMetadataEntry: Codable, Identifiable {
         case modelUsed = "model_used"
     }
     
-    /// Formatted date for display
-    var formattedDate: String {
-        DateFormattingUtils.formatTimestamp(utcTimestamp)
-    }
+    // `timestamp` is persisted by the backend in UTC, and older records omit the UTC designator. The web UI parses it with `parseBackendTimestamp(..., { offsetlessIsUtc: true })`, so it needs no normalizing here.
 
-    /// Analysis metadata is persisted by the backend in UTC. Older records omit
-    /// the UTC designator, so normalize only those legacy timestamps before the
-    /// shared formatter converts them to the user's local timezone.
-    private var utcTimestamp: String {
-        guard !timestamp.hasSuffix("Z"),
-              timestamp.range(
-                of: "[+-]\\d{2}:?\\d{2}$",
-                options: .regularExpression
-              ) == nil else {
-            return timestamp
-        }
-        return "\(timestamp)Z"
-    }
-    
     /// Modes display string (comma-separated with proper formatting)
     var modesDisplay: String {
         // Convert mode IDs to display names

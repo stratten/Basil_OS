@@ -279,6 +279,44 @@ body,
   padding: 4px 8px;
 }
 
+.appearance-date-time-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.appearance-date-time-preview {
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 12px;
+}
+
+.appearance-date-time-preview-line {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+}
+
+.appearance-date-time-preview-label {
+  color: var(--text-primary);
+  flex: 0 0 auto;
+  font-size: calc(13px * var(--text-scale, 1));
+  width: calc(120px * var(--text-scale, 1));
+}
+
+.appearance-date-time-preview-value {
+  color: var(--text-primary);
+  font-size: calc(14px * var(--text-scale, 1));
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .appearance-preview-card {
   border: 1px solid var(--separator-color);
   border-radius: 8px;

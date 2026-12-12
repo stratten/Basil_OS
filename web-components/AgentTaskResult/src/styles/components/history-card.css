@@ -149,30 +149,6 @@
   min-width: 0;
 }
 
-.history-card__result-heading {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--padding-s);
-  margin-bottom: 6px;
-}
-
-.history-card__result-heading-text {
-  font-family: var(--font-family-light);
-  font-size: var(--font-size-body);
-  color: var(--text-primary);
-}
-
-.history-card__result {
-  padding: var(--padding-m);
-  background: var(--background-primary);
-  border-radius: var(--corner-radius-medium, 8px);
-  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
-  overflow: hidden;
-  word-break: break-word;
-  position: relative;
-}
-
 .history-card__steps {
   padding: 0 var(--padding-xs);
   margin-bottom: var(--padding-m);
@@ -193,6 +169,12 @@
 .execution-steps-body.history-card__steps-body {
   max-height: 200px;
   overflow: auto;
+  /* The gap above the body is padding on the collapsible region's content, not a margin: the region measures its content's height and would miss a margin. */
+  margin-top: 0;
+}
+
+.history-card__steps .basil-collapsible-region__content {
+  padding-top: var(--padding-xs);
 }
 
 .history-card__steps-pre {

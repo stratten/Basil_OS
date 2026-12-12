@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { CallLogPanel } from './CallLogPanel'
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import type { MCPCallLogEntry, MCPConnection } from '../types'
 
 let container: HTMLElement
@@ -65,6 +66,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  applyHostDateDisplayPreferences(undefined)
   act(() => { root.unmount() })
   container.remove()
 })
@@ -117,8 +119,9 @@ describe('CallLogPanel', () => {
     const instant = new Date(Date.UTC(2026, 0, 2, 0, 0, 0))
     const pad = (n: number) => String(n).padStart(2, '0')
     const hours = instant.getHours()
-    const expected = `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())} ${hours % 12 || 12}:${pad(instant.getMinutes())} ${hours >= 12 ? 'pm' : 'am'}`
-    act(() => { root.render(<CallLogPanel dateDisplayStyle="absolute" entries={[ENTRY]} connections={[CONNECTION]} isLoading={false} pendingId={null} onTrackRequest={onTrackRequest} />) })
+    const expected = `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())} ${hours % 12 || 12}:${pad(instant.getMinutes())} ${hours >= 12 ? 'PM' : 'AM'}`
+    act(() => applyHostDateDisplayPreferences({ style: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '12h' }))
+    act(() => { root.render(<CallLogPanel entries={[ENTRY]} connections={[CONNECTION]} isLoading={false} pendingId={null} onTrackRequest={onTrackRequest} />) })
     const shown = container.querySelector('.connections-call-log-timestamp')?.textContent
     expect(shown).toBe(expected)
     expect(shown).not.toContain('T00:00')

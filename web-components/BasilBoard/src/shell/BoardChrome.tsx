@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
 import AnimatedBubble from '@shared/bubble/AnimatedBubble';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
+import { activityLabel, boardBubblePresentation } from '../activity/priority';
+import { EMPTY_BOARD_ACTIVITY, type BoardActivity, type BoardCapabilityId } from '../activity/types';
 import type { BasilBoardTab, BasilBoardTabDetachBehavior, TodoBadgeCounts } from '../contracts';
 import { useHomeRuntime } from '../home/HomeRuntimeContext';
 import {
@@ -14,6 +18,7 @@ import {
   requestWindowCollapse,
   requestWindowExpand,
   requestWindowMinimize,
+  requestWindowPinned,
 } from '../services/bridge';
 
 interface BoardChromeProps {
@@ -24,6 +29,12 @@ interface BoardChromeProps {
   activeTabDetached?: boolean;
   /** Badge counts keyed by tab id; only the To-Dos tab supplies one today. */
   tabBadges?: Record<string, TodoBadgeCounts | null | undefined>;
+  /** What the header bubble and each rail item show. Defaults to everything idle. */
+  activity?: BoardActivity;
+  /** How each tab detaches, keyed by tab id; a tab with no entry, or with `none`, has no detach button in the rail. */
+  tabDetachBehaviors?: Record<string, BasilBoardTabDetachBehavior | undefined>;
+  /** Tabs whose content is already open in a window of its own, which have nothing left to detach. */
+  tabsOpenElsewhere?: ReadonlySet<string>;
   children: ReactNode;
 }
 
@@ -58,6 +69,19 @@ function TabIcon({ iconKey }: { iconKey: string }) {
     default:
       return <svg {...iconProps}><rect x="2.5" y="2.5" width="11" height="11" rx="2.2" /></svg>;
   }
+}
+
+const ACTIVITY_CAPABILITY_IDS: readonly string[] = ['chats', 'agent_tasks', 'meetings', 'todos'];
+
+/** The small orb at the corner of a rail item that is doing something. It is drawn in CSS, not as another animated bubble, so four of them cost nothing beside the header's. It is a sibling of the tab button, so the button's accessible name stays the tab title. */
+function TabActivityOrb({ title, kind }: { title: string; kind: NonNullable<BoardActivity['capabilities'][BoardCapabilityId]> }) {
+  return (
+    <span
+      className={`basil-board-tab-activity basil-board-tab-activity--${kind}`}
+      role="status"
+      aria-label={`${title}: ${activityLabel(kind)}`}
+    />
+  );
 }
 
 const BADGE_COUNT_CEILING = 99;
@@ -97,12 +121,16 @@ export default function BoardChrome({
   activeTabDetachBehavior = 'none',
   activeTabDetached = false,
   tabBadges,
+  activity = EMPTY_BOARD_ACTIVITY,
+  tabDetachBehaviors,
+  tabsOpenElsewhere,
   children,
 }: BoardChromeProps) {
-  const { voiceState, statusIconDataUrl } = useHomeRuntime();
+  const { statusIconDataUrl } = useHomeRuntime();
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const isContentCollapsed = useSettledExpand(isCollapsed);
+  const { isPinned, togglePin } = useWindowPin(requestWindowPinned);
   const tabRailRef = useRef<HTMLElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
 
@@ -127,30 +155,19 @@ export default function BoardChrome({
     };
   }, []);
 
-  const isCapturing = voiceState === 'recording' || voiceState === 'starting';
-  const isProcessing = voiceState === 'processing';
-  const bubbleMode = isCapturing ? 'audioResponsive' : isProcessing ? 'processing' : 'ambient';
+  const bubble = boardBubblePresentation(activity.header);
 
-  const bubbleBase = isCapturing
-    ? 'var(--recording-base)'
-    : isProcessing
-      ? 'var(--processing-base)'
-      : 'var(--ready-base)';
-  const bubbleAccent = isCapturing
-    ? 'var(--recording-accent)'
-    : isProcessing
-      ? 'var(--processing-accent)'
-      : 'var(--ready-accent)';
-
-  const detachActiveTab = () => {
-    if (!activeTab) return;
-    if (activeTabDetachBehavior === 'useBoardWindow') {
-      detachBasilBoardTab(activeTab.id);
+  const detachTab = (tabId: string, behavior: BasilBoardTabDetachBehavior) => {
+    if (behavior === 'useBoardWindow') {
+      detachBasilBoardTab(tabId);
       return;
     }
-    if (activeTabDetachBehavior === 'useNativeWindow') {
-      openNativeBasilBoardTabWindow(activeTab.id);
+    if (behavior === 'useNativeWindow') {
+      openNativeBasilBoardTabWindow(tabId);
     }
+  };
+  const detachActiveTab = () => {
+    if (activeTab) detachTab(activeTab.id, activeTabDetachBehavior);
   };
 
   const toggleCollapsed = () => {
@@ -182,6 +199,8 @@ export default function BoardChrome({
               pressed={isCollapsed}
               onClick={toggleCollapsed}
             />
+            {/* Not drawn while collapsed: the compact header has no room for a fourth button. The window keeps its pin while collapsed, and the button returns on expand. */}
+            {!isCollapsed && <WindowPinButton isPinned={isPinned} onToggle={togglePin} className="basil-board-window-control" />}
             {statusIconDataUrl ? (
               <img className="basil-board-brand-icon" src={statusIconDataUrl} alt="" aria-hidden="true" />
             ) : (
@@ -216,9 +235,10 @@ export default function BoardChrome({
           <div className="basil-board-bubble">
             <AnimatedBubble
               size={44}
-              mode={bubbleMode}
-              baseColor={bubbleBase}
-              accentColor={bubbleAccent}
+              mode={bubble.mode}
+              baseColor={bubble.baseColor}
+              accentColor={bubble.accentColor}
+              accentDeepen={bubble.accentDeepen}
               audioLevel={0}
             />
           </div>
@@ -226,7 +246,13 @@ export default function BoardChrome({
       </header>
       <div className={`basil-board-body${isContentCollapsed ? ' is-collapsed' : ''}`} aria-hidden={isContentCollapsed} inert={isContentCollapsed ? '' : undefined}>
         <nav className="basil-board-tabs" aria-label="Basil board tabs" ref={tabRailRef}>
-          {tabs.map((tab) => (
+          {tabs.map((tab) => {
+            const behavior = tabDetachBehaviors?.[tab.id] ?? 'none';
+            const canDetach = behavior !== 'none' && !tabsOpenElsewhere?.has(tab.id);
+            const activityKind = ACTIVITY_CAPABILITY_IDS.includes(tab.id)
+              ? activity.capabilities[tab.id as BoardCapabilityId]
+              : undefined;
+            return (
             <div key={tab.id} className="basil-board-tab-slot">
               <button
                 type="button"
@@ -239,8 +265,24 @@ export default function BoardChrome({
                 <TabIcon iconKey={tabIconKey(tab)} />
               </button>
               <TabBadgeCluster counts={tabBadges?.[tab.id]} />
+              {activityKind ? <TabActivityOrb title={tab.title} kind={activityKind} /> : null}
+              {canDetach ? (
+                <button
+                  type="button"
+                  className="basil-board-tab-detach"
+                  onClick={() => detachTab(tab.id, behavior)}
+                  aria-label={`Open ${tab.title} in a separate window`}
+                  title="Open in a separate window"
+                >
+                  <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 2.5H3.5A1.5 1.5 0 0 0 2 4v8.5A1.5 1.5 0 0 0 3.5 14H12a1.5 1.5 0 0 0 1.5-1.5V10" />
+                    <path d="M9 2h5v5" /><path d="M14 2L7 9" />
+                  </svg>
+                </button>
+              ) : null}
             </div>
-          ))}
+            );
+          })}
         </nav>
         {children}
       </div>

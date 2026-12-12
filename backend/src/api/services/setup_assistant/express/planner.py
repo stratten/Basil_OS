@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from api.core.models.model_download.disk_space import (
@@ -11,6 +11,7 @@ from api.core.models.model_download.disk_space import (
     download_disk_required_gb,
     parse_registry_size_gb,
 )
+from api.core.runtime.live_memory import LiveMemory, read_live_memory
 
 from .catalog import (
     CATALOG,
@@ -24,7 +25,7 @@ from .catalog import (
     summary_for,
 )
 from .device import can_reach_download_host, read_device_summary
-from .models import ComfortLevel, DeviceSummary, ExpressItem, ExpressPlan, PreflightCheck
+from .models import ComfortLevel, DeviceSummary, ExistingCloudRoute, ExpressItem, ExpressPlan, PreflightCheck
 
 # The starter pack numbers its models by download priority: 1 and 2 are the two transcription models, 3 is the reasoning model.
 _STARTER_ID_BY_PRIORITY: Dict[int, str] = {1: DOWNLOAD_VOICE_FAST, 2: DOWNLOAD_VOICE_QUALITY, 3: DOWNLOAD_THINKING}
@@ -40,6 +41,81 @@ LOCAL_NOTE = "Everything here stays on this Mac while I think with the local mod
 LOW_MEMORY_NOTE = "This Mac has less memory than most, so I picked a smaller thinking model. It works, but answers will be slower than on a larger Mac."
 NO_THINKING_NOTE = "I can't set up the thinking model right now. You can finish that step yourself on the next screen."
 
+# Memory the local thinking model needs beyond its file size, for the model's working space and the apps the person keeps open.
+_LIVE_MEMORY_HEADROOM_GB = 2.0
+
+_PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "google": "Google"}
+
+
+def _no_existing_cloud_route(_preferences: Any) -> Optional[ExistingCloudRoute]:
+    return None
+
+
+def _no_memory_use_note() -> Optional[str]:
+    return None
+
+
+def read_memory_use_note() -> Optional[str]:
+    """The sentence that says why a smaller thinking model is offered because other apps are holding much of this Mac's memory, or None when they are not."""
+    from api.core.models.models_registry import get_model
+    from api.core.models.preference_models.defaults import _choose_setup_local_reasoning_model
+    from api.core.runtime.memory_pressure import memory_use_note
+
+    choice = _choose_setup_local_reasoning_model()
+    if not choice.limited_by_memory_use:
+        return None
+
+    def name_of(model_id: str) -> str:
+        return str((get_model(model_id) or {}).get("display_name") or model_id)
+
+    return memory_use_note(choice.memory_pressure, name_of(choice.model_id), name_of(choice.memory_use_limited_from_model_id))
+
+
+def _no_live_memory() -> Optional[LiveMemory]:
+    return None
+
+
+def read_existing_cloud_route(preferences: Any) -> Optional[ExistingCloudRoute]:
+    """The cloud route that already runs the assistant, or None when it uses local models only.
+
+    A fresh install defaults to local only, so this is None until the person chose Basil Cloud (and is signed in) or their own keys (and saved one).
+    """
+    from api.core.models.preferences import APIKeyPreference
+    from config.api_keys import has_user_key
+
+    auth = preferences.auth
+    preference = auth.api_key_preference
+    if preference in (APIKeyPreference.BASIL_CLOUD, APIKeyPreference.APP_KEYS, APIKeyPreference.TRIAL):
+        return ExistingCloudRoute(mode="basil_cloud", label="Basil Cloud") if auth.is_authenticated else None
+    if preference == APIKeyPreference.OWN_KEYS:
+        for provider, label in _PROVIDER_LABELS.items():
+            if has_user_key(provider):
+                return ExistingCloudRoute(mode="provider_key", provider=provider, label=f"your {label} key")
+    return None
+
+
+def cloud_route_note(route: ExistingCloudRoute) -> str:
+    return (
+        f"I'll keep thinking with {route.label}, so what you give me goes to that provider as it does today. "
+        "The local thinking model is optional here, and downloading it does not switch me to it."
+    )
+
+
+def cloud_advisory_for(device: DeviceSummary, live: Optional[LiveMemory], thinking_size_gb: Optional[float]) -> Optional[str]:
+    """Advice that an API model suits this Mac better, from its memory size and how much is free right now. None when a local model fits comfortably."""
+    if thinking_size_gb is not None and live is not None and live.available_gb < thinking_size_gb + _LIVE_MEMORY_HEADROOM_GB:
+        return (
+            f"Only {live.available_gb:.1f} GB of memory is free right now, and the local thinking model needs about "
+            f"{thinking_size_gb + _LIVE_MEMORY_HEADROOM_GB:.0f} GB, so it may be slow or fail to load while your other apps are open. "
+            "A cloud model runs better under these conditions because it does not use this Mac's memory."
+        )
+    if device.memory_tier == "low":
+        return (
+            f"This Mac has {device.total_ram_gb} GB of memory. A cloud model usually runs better on a Mac this size "
+            "because it does not use your memory, and you can still add a local model later."
+        )
+    return None
+
 
 @dataclass
 class ExpressEnvironment:
@@ -51,6 +127,9 @@ class ExpressEnvironment:
     model_info: Callable[[str], Optional[Dict[str, Any]]]
     can_reach_download_host: Callable[[], Awaitable[bool]]
     load_preferences: Callable[[], Any]
+    existing_cloud_route: Callable[[Any], Optional[ExistingCloudRoute]] = field(default=_no_existing_cloud_route)
+    read_live_memory: Callable[[], Optional[LiveMemory]] = field(default=_no_live_memory)
+    memory_use_note: Callable[[], Optional[str]] = field(default=_no_memory_use_note)
 
 
 def default_environment(model_service: Any) -> ExpressEnvironment:
@@ -65,6 +144,9 @@ def default_environment(model_service: Any) -> ExpressEnvironment:
         model_info=get_model,
         can_reach_download_host=can_reach_download_host,
         load_preferences=load_preferences,
+        existing_cloud_route=read_existing_cloud_route,
+        read_live_memory=read_live_memory,
+        memory_use_note=read_memory_use_note,
     )
 
 
@@ -115,11 +197,17 @@ class ExpressPlanner:
             )
         return specs
 
+    def existing_cloud_route(self) -> Optional[ExistingCloudRoute]:
+        """The cloud route that already runs the assistant, read from the saved preferences, or None."""
+        env = self._environment
+        return env.existing_cloud_route(env.load_preferences())
+
     async def build_plan(self, comfort: ComfortLevel) -> ExpressPlan:
         env = self._environment
         device = env.read_device()
         preferences = env.load_preferences()
         specs = self.download_specs()
+        cloud_route = env.existing_cloud_route(preferences)
 
         unavailable: Dict[str, str] = {}
         remaining_gb = device.free_disk_gb
@@ -187,7 +275,7 @@ class ExpressPlanner:
                     already_done=already,
                     unavailable_reason=reason,
                     selected=reason is None and not already,
-                    default_ticked=entry.ticked_by_default,
+                    default_ticked=entry.ticked_by_default and not self._offers_thinking_model_unticked(entry.id, comfort, cloud_route),
                     **extra,
                 )
             )
@@ -195,11 +283,17 @@ class ExpressPlanner:
         thinking = next((item for item in items if item.id == DOWNLOAD_THINKING), None)
         thinking_available = thinking is not None and (thinking.already_done or thinking.selected)
 
-        notes = [LOCAL_NOTE]
+        notes = [cloud_route_note(cloud_route) if cloud_route else LOCAL_NOTE]
         if device.memory_tier == "low":
             notes.append(LOW_MEMORY_NOTE)
+        memory_note = env.memory_use_note()
+        if memory_note:
+            notes.append(memory_note)
         if not thinking_available:
             notes.append(NO_THINKING_NOTE)
+
+        thinking_spec = specs.get(DOWNLOAD_THINKING)
+        advisory = cloud_advisory_for(device, env.read_live_memory(), thinking_spec.size_gb if thinking_spec else None)
 
         return ExpressPlan(
             comfort=comfort,
@@ -208,4 +302,12 @@ class ExpressPlanner:
             items=items,
             notes=notes,
             thinking_model_available=thinking_available,
+            existing_cloud_route=cloud_route,
+            cloud_advisory=advisory,
         )
+
+    @staticmethod
+    def _offers_thinking_model_unticked(entry_id: str, comfort: ComfortLevel, cloud_route: Optional[ExistingCloudRoute]) -> bool:
+        """With a cloud route already running the assistant, the local thinking model is an optional extra: unticked unless this is the all-in setup, which downloads everything this Mac can run."""
+        return entry_id == DOWNLOAD_THINKING and cloud_route is not None and comfort != "all_in"
+

@@ -76,24 +76,38 @@ def _enabled_api_reasoning_models(preferences) -> list[dict]:
     return models
 
 
-def _custom_reasoning_models() -> list[dict]:
-    """Return configured custom reasoning models in their persisted order."""
+_CUSTOM_HANDLER_LABELS = {
+    "openai_compatible": "OpenAI-Compatible",
+    "anthropic_compatible": "Anthropic-Compatible",
+    "llama_cpp": "Local GGUF",
+    "mlx": "Local MLX",
+}
+
+
+def _custom_reasoning_models(local_only: bool = False) -> list[dict]:
+    """Return configured custom reasoning models in their persisted order.
+
+    A custom model that runs on this Mac (a GGUF file or an MLX folder) is not an API model. ``local_only`` returns just those, for when the person has API models turned off.
+    """
     try:
-        from ....core.models.models_registry import get_custom_models
+        from ....core.models.models_registry import LOCAL_CUSTOM_MODEL_HANDLERS, get_custom_models
 
         models = []
         for model_id, config in get_custom_models().items():
             if "reasoning" not in config.get("capabilities", []):
                 continue
             handler = config.get("handler", "openai_compatible")
-            handler_label = "OpenAI-Compatible" if handler == "openai_compatible" else "Anthropic-Compatible"
+            is_local = handler in LOCAL_CUSTOM_MODEL_HANDLERS
+            if local_only and not is_local:
+                continue
+            handler_label = _CUSTOM_HANDLER_LABELS.get(handler, "Anthropic-Compatible")
             models.append({
                 "id": model_id,
                 "name": model_id,
                 "display_name": config.get("display_name", model_id),
                 "provider": "custom",
                 "category": "custom",
-                "is_api_model": True,
+                "is_api_model": not is_local,
                 "description": config.get("description", f"Custom {handler_label} reasoning model"),
             })
         return models
@@ -113,6 +127,9 @@ async def get_api_reasoning_models(
         if preferences.models.use_api_models:
             reasoning_models.extend(_enabled_api_reasoning_models(preferences))
             reasoning_models.extend(_custom_reasoning_models())
+        else:
+            # A custom model that runs on this Mac needs no API access, so it stays selectable.
+            reasoning_models.extend(_custom_reasoning_models(local_only=True))
 
         # The picker, Settings, and the agent must agree on one default, so an unavailable stored choice is replaced here.
         effective_model_id = reconcile_stored_reasoning_model(preferences, reasoning_models)

@@ -109,6 +109,11 @@ extension AgentTaskResultWebView {
             onClose?()
         case "minimizeWidget":
             onMinimize?()
+        case "setWindowPinned":
+            if let pinned = dict["pinned"] as? Bool {
+                initialWindowPinned = pinned
+                onSetWindowPinned?(pinned)
+            }
         case "widgetHeaderHeight":
             if let height = dict["height"] as? CGFloat {
                 updateDragAreaHeight(height)
@@ -120,7 +125,8 @@ extension AgentTaskResultWebView {
                     interactiveRanges: ranges.compactMap { range in
                         guard let start = range["start"] as? CGFloat, let end = range["end"] as? CGFloat else { return nil }
                         return (start: start, end: end)
-                    }
+                    },
+                    interactiveHeight: dict["interactiveHeight"] as? CGFloat
                 )
             }
         case "requestResize":
@@ -309,6 +315,13 @@ extension AgentTaskResultWebView {
         case "openDetachedAgentTask":
             if let rootTaskId = dict["rootTaskId"] as? String, !rootTaskId.isEmpty {
                 onOpenDetachedAgentTask?(rootTaskId)
+            }
+        case "closeDetachedAgentTask":
+            // Closing the separate window hands the task back to the shared surface: the manager reports the new set of detached roots, and the surface that showed "open in a separate window" draws the task again. It needs no originating window, so every host that shows the shared surface is served here. The close is deferred one turn so a window is never torn down inside the message handler of a web view it owns.
+            if let rootTaskId = dict["rootTaskId"] as? String, !rootTaskId.isEmpty {
+                DispatchQueue.main.async {
+                    DetachedAgentTaskWindowManager.shared.close(rootTaskId: rootTaskId)
+                }
             }
         case "openAgentTaskOrigin":
             if let originType = dict["originType"] as? String, !originType.isEmpty,

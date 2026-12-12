@@ -1,0 +1,65 @@
+/* The end of a sidebar search: an offer to search the list that is not showing, then that list's matches under a heading. Every border here is an even hairline on all four sides or a full-width rule, never an accent edge. */
+.sidebar-other-side {
+  margin-top: var(--padding-s);
+}
+
+.sidebar-other-side--offer {
+  display: flex;
+  justify-content: center;
+  padding: var(--padding-s) var(--padding-m) var(--padding-m);
+}
+
+.sidebar-other-side__offer {
+  width: 100%;
+  max-width: 260px;
+  border: var(--border-thin, 1px) solid var(--secondary);
+  background: var(--background-primary);
+  color: var(--secondary);
+  font-family: var(--font-family-medium);
+}
+
+.sidebar-other-side__offer:hover {
+  background: var(--secondary);
+  color: var(--text-on-secondary, var(--background-primary));
+}
+
+.sidebar-other-side__heading {
+  display: flex;
+  align-items: center;
+  padding: var(--padding-xs) var(--padding-m);
+  margin: 0 var(--padding-xs) var(--padding-xs);
+  border-top: var(--border-thin, 1px) solid var(--separator-color);
+  border-bottom: var(--border-thin, 1px) solid var(--separator-color);
+  background: var(--background-secondary);
+}
+
+.sidebar-other-side__heading-text {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  color: var(--text-primary);
+}
+
+.sidebar-other-side__heading-count {
+  margin-left: auto;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-other-side__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--padding-s);
+  padding: var(--padding-m);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+  color: var(--text-secondary);
+}
+
+.sidebar-other-side__spinner {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/display/dateDisplay';
+import { formatTimestampForDisplay, useDateDisplayPreferences } from '../../app/display/dateDisplay';
 import { TURN_STATUS_LABELS, type TurnStatus } from './turnPresentation';
 
 const GLYPH_PATHS: Record<TurnStatus, string> = {
@@ -38,10 +38,10 @@ interface TurnLabelProps {
 }
 
 export function TurnLabel({ runId, label, status, timestamp, isFocused, onFocusRun }: TurnLabelProps) {
-  const dateDisplayStyle = useDateDisplayStyle();
+  const dateDisplay = useDateDisplayPreferences();
   const timeText = useMemo(
-    () => (timestamp ? formatTimestampForDisplay(timestamp, dateDisplayStyle) : ''),
-    [timestamp, dateDisplayStyle],
+    () => (timestamp ? formatTimestampForDisplay(timestamp, dateDisplay) : ''),
+    [timestamp, dateDisplay],
   );
   const statusLabel = TURN_STATUS_LABELS[status];
   const content = (

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import PresenceRegion from '@shared/motion/PresenceRegion';
 import { InlineDeleteConfirm } from '@shared/dialogs/InlineDeleteConfirm';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay';
 import NativeSymbolIcon, { type NativeSymbolName } from '../../../shared/icons/NativeSymbolIcon';
 import ReasoningModelPicker from '../../../shared/inputs/ReasoningModelPicker';
 import { groupedAnalysisModels } from '../lib/analysisModelOptions';
@@ -19,6 +21,9 @@ const ANALYSIS_MODES: Array<{ id: string; label: string; description: string; ic
 
 export default function AnalysisCard({ ui, analysisHistory }: { ui: MeetingUIStateDTO; analysisHistory: AnalysisMetadataEntryDTO[] }) {
   const [pendingDeleteFilename, setPendingDeleteFilename] = useState<string | null>(null);
+  const dateDisplay = useDateDisplayPreferences();
+  // The backend stores an analysis timestamp in UTC, and older records leave off the UTC designator.
+  const analysisDate = (entry: AnalysisMetadataEntryDTO) => formatBackendTimestampForDisplay(entry.timestamp, dateDisplay, { offsetlessIsUtc: true });
   const isViewingActiveAnalysis = ui.isAnalyzing
     && ui.activeAnalysisMeetingId !== null
     && ui.activeAnalysisMeetingId === ui.displayedMeetingWorkOwnerId;
@@ -117,19 +122,19 @@ export default function AnalysisCard({ ui, analysisHistory }: { ui: MeetingUISta
       <ul className="meeting-analysis-history-list">
         {analysisHistory.map((entry) => (
           <li key={entry.id} className="meeting-analysis-history-item">
-            <span>{entry.formattedDate}</span>
+            <span>{analysisDate(entry)}</span>
             <span>{entry.modesDisplay}</span>
             <span title={entry.modelUsed}>{entry.shortModelName || entry.modelUsed}</span>
             {pendingDeleteFilename === entry.filename ? (
               <InlineDeleteConfirm
                 layout="stacked"
                 label="Delete?"
-                ariaLabel={`Confirm deleting analysis from ${entry.formattedDate}`}
+                ariaLabel={`Confirm deleting analysis from ${analysisDate(entry)}`}
                 onCancel={() => setPendingDeleteFilename(null)}
                 onConfirm={() => { deleteAnalysis(entry.filename); setPendingDeleteFilename(null); }}
               />
             ) : (
-              <span className="meeting-analysis-history-actions"><button type="button" onClick={() => viewAnalysis(entry.filename)} disabled={ui.isLoadingAnalysisResult}>{ui.isLoadingAnalysisResult ? 'Opening…' : 'View'}</button><button type="button" className="meeting-analysis-history-delete" onClick={() => setPendingDeleteFilename(entry.filename)} aria-label={`Delete analysis from ${entry.formattedDate}`}>Delete</button></span>
+              <span className="meeting-analysis-history-actions"><button type="button" onClick={() => viewAnalysis(entry.filename)} disabled={ui.isLoadingAnalysisResult}>{ui.isLoadingAnalysisResult ? 'Opening…' : 'View'}</button><button type="button" className="meeting-analysis-history-delete" onClick={() => setPendingDeleteFilename(entry.filename)} aria-label={`Delete analysis from ${analysisDate(entry)}`}>Delete</button></span>
             )}
           </li>
         ))}

@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
 import type { AgentTaskOriginNavigationPayload, BasilBoardTab } from '../contracts';
-import { requestWindowClose, requestWindowCollapse, requestWindowExpand, requestWindowMinimize } from '../services/bridge';
+import { requestWindowClose, requestWindowCollapse, requestWindowExpand, requestWindowMinimize, requestWindowPinned } from '../services/bridge';
 import { resolveTabRenderer } from './TabRegistry';
 
 interface DetachedCapabilityShellProps {
@@ -22,6 +24,7 @@ export default function DetachedCapabilityShell({
   const renderer = tab ? resolveTabRenderer(tab) : null;
   const [isCollapsed, setIsCollapsed] = useState(false);
   const isContentCollapsed = useSettledExpand(isCollapsed);
+  const { isPinned, togglePin } = useWindowPin(requestWindowPinned);
 
   const toggleCollapsed = () => {
     const next = !isCollapsed;
@@ -51,6 +54,8 @@ export default function DetachedCapabilityShell({
             pressed={isCollapsed}
             onClick={toggleCollapsed}
           />
+          {/* Not drawn while collapsed: the compact header has no room for a fourth button. The window keeps its pin while collapsed, and the button returns on expand. */}
+          {!isCollapsed && <WindowPinButton isPinned={isPinned} onToggle={togglePin} className="basil-board-window-control" />}
         </div>
         <span className="basil-board-detached-title">{tab?.title ?? 'Basil'}</span>
       </header>

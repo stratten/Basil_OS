@@ -202,5 +202,48 @@ describe('TaskAutoApproveToggle', () => {
 
       expect(toggle().hasAttribute('title')).toBe(false);
     });
+
+    it('draws no question while its box is inert, so a box on its way out or folded cannot make a second popover', () => {
+      container.setAttribute('inert', '');
+
+      render({ pending: true, confirmation: QUESTION });
+
+      expect(dialog()).toBeNull();
+      expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(0);
+    });
+
+    it('draws the question once its box stops being inert, and withdraws it when the box is made inert', async () => {
+      container.setAttribute('inert', '');
+      render({ pending: true, confirmation: QUESTION });
+      expect(dialog()).toBeNull();
+
+      await act(async () => {
+        container.removeAttribute('inert');
+        await Promise.resolve();
+      });
+      expect(dialog()).not.toBeNull();
+
+      await act(async () => {
+        container.setAttribute('inert', '');
+        await Promise.resolve();
+      });
+      expect(dialog()).toBeNull();
+    });
+
+    it('draws one popover when two switches for the same task are mounted and only one is reachable', () => {
+      const hidden = document.createElement('div');
+      hidden.setAttribute('inert', '');
+      document.body.appendChild(hidden);
+      const hiddenRoot = createRoot(hidden);
+      act(() => {
+        hiddenRoot.render(<TaskAutoApproveToggle enabled={false} pending confirmation={QUESTION} onChange={vi.fn()} onConfirmationAnswer={vi.fn()} />);
+      });
+
+      render({ pending: true, confirmation: QUESTION });
+
+      expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+      act(() => hiddenRoot.unmount());
+      hidden.remove();
+    });
   });
 });

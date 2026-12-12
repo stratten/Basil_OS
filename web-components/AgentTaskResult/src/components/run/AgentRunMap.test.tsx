@@ -275,4 +275,22 @@ describe('AgentRunMap', () => {
     });
     expect(handlers.onNavigateRun).toHaveBeenCalledWith('root', { kind: 'interaction', entryId: 'user_interaction_cp' });
   });
+
+  it('keys every turn for the list animation so an added turn can fade in and its neighbors slide', () => {
+    const view = renderMap();
+    const keys = Array.from(view.querySelectorAll('.agent-run-map-turns > li')).map(turn => turn.getAttribute('data-flip-key'));
+    expect(keys).toEqual(['root', 'follow-up']);
+    renderMap({ runs: [rootRun, followUpRun, { ...followUpRun, id: 'follow-up-2', displayNumber: '3', label: 'Follow-up 2' }], locationRunId: 'follow-up-2', focusedRunId: 'follow-up-2' });
+    expect(Array.from(view.querySelectorAll('.agent-run-map-turns > li')).map(turn => turn.getAttribute('data-flip-key'))).toEqual(['root', 'follow-up', 'follow-up-2']);
+  });
+
+  it('holds an expanded turn body in a collapsible region that opens and closes, and removes it once a peeked turn is closed', () => {
+    const view = renderMap({ peekedRunIds: ['root'] });
+    const body = turnFor('Initial request')?.querySelector('.agent-run-map-turn-body');
+    expect(body?.closest('.basil-collapsible-region')).not.toBeNull();
+    expect(view.querySelectorAll('.agent-run-map-turn-body')).toHaveLength(2);
+    renderMap({ peekedRunIds: [] });
+    expect(turnFor('Initial request')?.querySelector('.agent-run-map-turn-body')).toBeNull();
+    expect(turnFor('Follow-up 1')?.querySelector('.agent-run-map-turn-body')).not.toBeNull();
+  });
 });

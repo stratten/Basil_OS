@@ -1,3 +1,6 @@
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatTimeOfDayForDisplay, formatTimestampForDisplay } from '@shared/format/timestampDisplay';
+
 const SOON_TEXT = 'soon';
 
 export interface FollowUpDueDescription {
@@ -25,9 +28,10 @@ export function describeFollowUpDue(dueAt: string, now: Date = new Date()): Foll
       sentence: 'Basil is about to check again.',
     };
   }
+  const preferences = getDateDisplayPreferences();
   const when = isSameLocalDay(due, now)
-    ? due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    : due.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    ? formatTimeOfDayForDisplay(due, preferences)
+    : formatTimestampForDisplay(due, { ...preferences, style: 'absolute' }, now);
   return {
     isDue: false,
     rowText: `Checks again ${when}`,

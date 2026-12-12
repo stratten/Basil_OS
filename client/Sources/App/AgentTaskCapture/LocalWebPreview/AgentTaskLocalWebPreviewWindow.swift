@@ -337,7 +337,7 @@ private final class AgentTaskLocalWebPreviewWindowHost: NSObject, WKScriptMessag
 
     private func installDragArea() {
         let headerHeight: CGFloat = 54
-        // The leading 96 and trailing 270 points keep the window controls and the header actions clickable.
+        // The leading 96 (close, minimize and pin) and trailing 270 points keep the window controls and the header actions clickable.
         let dragView = WindowDragAreaView(leadingInteractiveWidth: 96, trailingInteractiveWidth: 270)
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
@@ -711,6 +711,8 @@ private final class AgentTaskLocalWebPreviewWindowHost: NSObject, WKScriptMessag
             window?.close()
         case "minimizeWidget":
             window?.miniaturize(nil)
+        case "setWindowPinned":
+            window?.applyDesktopPin(fromBridgeMessage: dict)
         case "openExternalUrl":
             if let urlString = dict["url"] as? String, let url = URL(string: urlString) {
                 BridgeOpenPolicy.openExternalURL(url)

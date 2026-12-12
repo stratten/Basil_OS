@@ -12,6 +12,7 @@ Provides endpoints for:
 - Validating local model file paths
 """
 
+import asyncio
 import logging
 import shutil
 from pathlib import Path
@@ -24,6 +25,7 @@ from api.core.models.models_registry import (
     add_custom_model,
     update_custom_model as registry_update_custom_model,
     remove_custom_model,
+    reload_custom_models,
     ModelHandler,
     PROVIDER_CUSTOM,
 )
@@ -50,7 +52,11 @@ from api.core.services.custom_models import (
     download_service,
     validate_local_path,
     get_download_progress,
+    extract_gguf_metadata,
+    read_mlx_folder_metadata,
+    validate_mlx_folder,
 )
+from api.settings import get_models_dir
 from config.api_keys import aset_api_key
 
 
@@ -63,6 +69,13 @@ VALID_HANDLERS = [
     ModelHandler.OPENAI_COMPATIBLE.value,
     ModelHandler.ANTHROPIC_COMPATIBLE.value,
     ModelHandler.LLAMA_CPP.value,
+    ModelHandler.MLX.value,
+]
+
+# Handlers that run a model on this Mac: a GGUF file (llama_cpp) or an MLX folder (mlx).
+LOCAL_HANDLERS = [
+    ModelHandler.LLAMA_CPP.value,
+    ModelHandler.MLX.value,
 ]
 
 API_HANDLERS = [
@@ -80,6 +93,13 @@ API_HANDLERS = [
 async def list_custom_models() -> CustomModelsListResponse:
     """List all user-defined custom models."""
     models = get_custom_models()
+    return CustomModelsListResponse(models=models, count=len(models))
+
+
+@router.post("/reload", response_model=CustomModelsListResponse)
+async def reload_custom_models_endpoint() -> CustomModelsListResponse:
+    """Re-read custom_models.json now. The registry also reloads on its own when the file changes, so this is for a person who edited the file by hand and wants the list refreshed immediately."""
+    models = reload_custom_models()
     return CustomModelsListResponse(models=models, count=len(models))
 
 
@@ -108,8 +128,14 @@ async def create_custom_model(request: CustomModelCreate) -> CustomModelResponse
         )
     
     # Determine location based on handler type.
-    is_local = request.handler == ModelHandler.LLAMA_CPP.value
+    is_local = request.handler in LOCAL_HANDLERS
     location = "local" if is_local else "cloud"
+
+    # An MLX model is a folder, so a path that is not an MLX folder is rejected now rather than at the first load.
+    if request.handler == ModelHandler.MLX.value and request.model_path:
+        problem = validate_mlx_folder(Path(request.model_path).expanduser())
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
     
     # Build config.
     config: Dict[str, Any] = {
@@ -199,6 +225,10 @@ async def update_custom_model_endpoint(model_id: str, request: CustomModelUpdate
     if request.model_identifier is not None:
         config["model_identifier"] = request.model_identifier
     if request.model_path is not None:
+        if config.get("handler") == ModelHandler.MLX.value and request.model_path != config.get("model_path"):
+            problem = validate_mlx_folder(Path(request.model_path).expanduser())
+            if problem:
+                raise HTTPException(status_code=400, detail=problem)
         config["model_path"] = request.model_path
     if request.download_url is not None:
         config["download_url"] = request.download_url
@@ -292,9 +322,21 @@ async def delete_custom_model(
         
         # Optionally delete files.
         files_deleted = False
+        folder_left_in_place = False
         if delete_files and model_path:
             path = Path(model_path)
-            if path.exists():
+            if cfg.get("handler") == ModelHandler.MLX.value and path.exists():
+                # A loaded MLX engine holds the weights open, so it is closed before its folder goes.
+                from api.core.models.reasoning.mlx_model import evict_mlx_contexts_under
+
+                await asyncio.to_thread(evict_mlx_contexts_under, path)
+                # Only a folder Basil downloaded into its models directory is removed. A folder the person pointed Basil at may hold other files or models, so it stays.
+                models_root = get_models_dir().resolve()
+                resolved = path.resolve()
+                if models_root not in resolved.parents:
+                    folder_left_in_place = True
+                    logger.info(f"Left MLX folder in place because it is outside {models_root}: {model_path}")
+            if path.exists() and not folder_left_in_place:
                 try:
                     if path.is_dir():
                         shutil.rmtree(path)
@@ -331,6 +373,8 @@ async def delete_custom_model(
         parts = [f"Custom model '{model_id}' deleted"]
         if files_deleted:
             parts.append("files removed")
+        if folder_left_in_place:
+            parts.append("its folder was left in place because it is outside Basil's models folder")
         if hf_cache_cleared:
             parts.append("HuggingFace cache cleared")
         
@@ -396,16 +440,13 @@ async def get_gguf_file_metadata(request: GGUFMetadataRequest):
 
 
 @router.post("/local-gguf-metadata")
-async def get_local_gguf_metadata(file_path: str = Query(..., description="Path to local GGUF file")):
-    """Extract metadata from a local GGUF file.
-    
-    Uses the gguf library to read metadata (context_window, architecture, model name)
-    from a complete GGUF file on disk.
+async def get_local_gguf_metadata(file_path: str = Query(..., description="Path to a local GGUF file or MLX model folder")):
+    """Extract metadata from a local model: a GGUF file, or an MLX model folder.
+
+    A GGUF file is read with the gguf library for context_window, architecture, and model name. A folder is checked to be an MLX checkpoint and read from its config.json. The endpoint keeps its original name because the app's bridge already calls it for local files.
     """
-    from pathlib import Path
-    
-    path = Path(file_path)
-    
+    path = Path(file_path).expanduser()
+
     if not path.exists():
         return {
             "success": False,
@@ -415,7 +456,28 @@ async def get_local_gguf_metadata(file_path: str = Query(..., description="Path 
             "model_name": None,
             "error": f"File not found: {file_path}"
         }
-    
+
+    if path.is_dir():
+        problem = validate_mlx_folder(path)
+        if problem:
+            return {
+                "success": False,
+                "filename": path.name,
+                "context_window": None,
+                "architecture": None,
+                "model_name": None,
+                "error": problem
+            }
+        folder_metadata = read_mlx_folder_metadata(path)
+        return {
+            "success": True,
+            "filename": path.name,
+            "context_window": folder_metadata.get("context_window"),
+            "architecture": folder_metadata.get("architecture"),
+            "model_name": folder_metadata.get("model_name"),
+            "error": None
+        }
+
     if not path.suffix.lower() == ".gguf":
         return {
             "success": False,
@@ -425,10 +487,10 @@ async def get_local_gguf_metadata(file_path: str = Query(..., description="Path 
             "model_name": None,
             "error": "File is not a GGUF file"
         }
-    
+
     # Extract metadata using gguf library
-    metadata = download_service.extract_gguf_metadata(str(path))
-    
+    metadata = extract_gguf_metadata(str(path))
+
     if metadata:
         return {
             "success": True,

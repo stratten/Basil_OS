@@ -6,6 +6,7 @@ import {
   getAgentTaskExecutionTimeline,
   getTodoOriginDetail,
   listAgentTasks,
+  renameAgentTask,
   searchAgentTasks,
   setBaseUrl,
   submitApprovalDecision,
@@ -191,5 +192,17 @@ describe('archive API helpers', () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost:8123/api/v1/agent-tasks/task-1/archive', expect.objectContaining({ method: 'POST' }));
     expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:8123/api/v1/agent-tasks/task-1/unarchive', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('posts the typed title to the rename route of the chain and resolves with the title the server saved', async () => {
+    const fetchMock = stubFetch({ success: true, title: 'Launch checklist' });
+
+    const saved = await renameAgentTask('task/1', 'Launch  checklist');
+
+    expect(saved.title).toBe('Launch checklist');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8123/api/v1/agent-tasks/task%2F1/title',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ title: 'Launch  checklist' }) }),
+    );
   });
 });

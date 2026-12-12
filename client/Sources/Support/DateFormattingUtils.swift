@@ -16,24 +16,90 @@ enum DateDisplayStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// Shared, observable holder for the current date display style.
+/// How a calendar date is written, owned by backend `GeneralSettings.date_format`. The raw values are the strings the web side's `DateFormatKind` uses.
+enum DateFormatKind: String, CaseIterable, Identifiable {
+    case system
+    case monthDayYearText = "mdy_text"
+    case dayMonthYearText = "dmy_text"
+    case monthDayYearNumeric = "mdy_numeric"
+    case dayMonthYearNumeric = "dmy_numeric"
+    case yearMonthDayNumeric = "ymd_numeric"
+
+    var id: String { rawValue }
+}
+
+/// How a time of day is written, owned by backend `GeneralSettings.time_format`. The raw values are the strings the web side's `TimeFormatKind` uses.
+enum TimeFormatKind: String, CaseIterable, Identifiable {
+    case system
+    case twelveHour = "12h"
+    case twentyFourHour = "24h"
+
+    var id: String { rawValue }
+}
+
+/// The three date and time preferences. The native client never formats a date itself: it hands these to every web view, which formats with `web-components/shared/format/timestampDisplay.ts`, so one implementation decides how a timestamp reads everywhere.
+struct DateDisplayPreferences: Equatable {
+    var style: DateDisplayStyle = .relative
+    var dateFormat: DateFormatKind = .system
+    var timeFormat: TimeFormatKind = .system
+
+    init(style: DateDisplayStyle = .relative, dateFormat: DateFormatKind = .system, timeFormat: TimeFormatKind = .system) {
+        self.style = style
+        self.dateFormat = dateFormat
+        self.timeFormat = timeFormat
+    }
+
+    /// Builds the preferences from the backend's general settings; an unrecognized value falls back to its default so a newer backend can never break an older client.
+    init(settings: GeneralSettings) {
+        self.init(
+            style: DateDisplayStyle(rawValue: settings.dateDisplayStyle) ?? .relative,
+            dateFormat: DateFormatKind(rawValue: settings.dateFormat) ?? .system,
+            timeFormat: TimeFormatKind(rawValue: settings.timeFormat) ?? .system
+        )
+    }
+
+    /// The object a web view receives as `window.__basilDateDisplay` and as the argument of `window.__basilApplyDateDisplay`.
+    var webPayload: [String: String] {
+        ["style": style.rawValue, "dateFormat": dateFormat.rawValue, "timeFormat": timeFormat.rawValue]
+    }
+
+    /// JSON text of `webPayload`, with sorted keys so the output is stable.
+    var webPayloadJSON: String {
+        guard let data = try? JSONSerialization.data(withJSONObject: webPayload, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
+    }
+
+    /// Source of the document-start user script that sets `window.__basilDateDisplay`, so a page's first render already uses the right formats. Later changes arrive through `DateDisplayBroadcaster`.
+    var firstPaintScriptSource: String {
+        "window.__basilDateDisplay=\(webPayloadJSON);"
+    }
+
+    /// Source of the call that pushes these preferences into a page that is already running. It does nothing in a page that does not use dates.
+    var applyScriptSource: String {
+        "if(window.__basilApplyDateDisplay){window.__basilApplyDateDisplay(\(webPayloadJSON));}else{window.__basilDateDisplay=\(webPayloadJSON);}"
+    }
+}
+
+/// Shared, observable holder for the current date and time preferences.
 ///
-/// It is an `ObservableObject` so SwiftUI history surfaces re-render live when the
-/// preference changes, while still allowing synchronous reads from formatting helpers.
+/// It is an `ObservableObject` so the broadcaster and any native surface can react when the preference changes, while still allowing synchronous reads when a web view is created.
 final class DateDisplayPreferenceStore: ObservableObject {
     static let shared = DateDisplayPreferenceStore()
 
-    @Published var style: DateDisplayStyle = .relative
+    @Published var preferences = DateDisplayPreferences()
 
     private init() {}
 
-    /// Update the style on the main thread (safe to call from any context).
-    func update(_ newStyle: DateDisplayStyle) {
+    /// Update the preferences on the main thread (safe to call from any context).
+    func update(_ newPreferences: DateDisplayPreferences) {
         if Thread.isMainThread {
-            if style != newStyle { style = newStyle }
+            if preferences != newPreferences { preferences = newPreferences }
         } else {
             DispatchQueue.main.async {
-                if self.style != newStyle { self.style = newStyle }
+                if self.preferences != newPreferences { self.preferences = newPreferences }
             }
         }
     }
@@ -53,26 +119,6 @@ private enum SharedDateFormatters {
         return formatter
     }()
 
-    static let sidebar: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.timeZone = .autoupdatingCurrent
-        formatter.dateFormat = "yyyy-MM-dd h:mm a"
-        formatter.amSymbol = "am"
-        formatter.pmSymbol = "pm"
-        return formatter
-    }()
-
-    static let shortTime: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
-    static let weekdayAndTime = localizedFormatter("EEEE, h:mm a")
-    static let monthDayAndTime = localizedFormatter("MMM d, h:mm a")
-
     static let localMicroseconds = posixLocalFormatter("yyyy-MM-dd'T'HH:mm:ss.SSSSSS")
     static let localMilliseconds = posixLocalFormatter("yyyy-MM-dd'T'HH:mm:ss.SSS")
     static let localSeconds = posixLocalFormatter("yyyy-MM-dd'T'HH:mm:ss")
@@ -80,13 +126,6 @@ private enum SharedDateFormatters {
 
     static let utcMilliseconds = posixUTCFormatter("yyyy-MM-dd HH:mm:ss.SSS")
     static let utcSeconds = posixUTCFormatter("yyyy-MM-dd HH:mm:ss")
-
-    private static func localizedFormatter(_ format: String) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.dateFormat = format
-        return formatter
-    }
 
     /// Parses wall-clock text in the user's local timezone (matches the backend, which writes `datetime.now().isoformat()` as local time).
     private static func posixLocalFormatter(_ format: String) -> DateFormatter {
@@ -106,30 +145,8 @@ private enum SharedDateFormatters {
     }
 }
 
+/// Timestamp parsing for the native client. Writing a timestamp for display is the web side's job (`web-components/shared/format/timestampDisplay.ts`), so a date reads the same on every surface.
 enum DateFormattingUtils {
-    /// Standard absolute date format: yyyy-MM-dd h:mm a
-    /// Uses the user's current timezone
-    static func sidebarFormat(_ date: Date) -> String {
-        return SharedDateFormatters.sidebar.string(from: date)
-    }
-
-    /// Relative date format (e.g., "Today, 10:45 AM", "Yesterday, 10:45 AM",
-    /// "Monday, 10:45 AM", "Jun 28, 10:45 AM"). Uses the user's current timezone.
-    static func relativeFormat(_ date: Date) -> String {
-        let calendar = Calendar.current
-        let now = Date()
-
-        if calendar.isDateInToday(date) {
-            return "Today, \(SharedDateFormatters.shortTime.string(from: date))"
-        } else if calendar.isDateInYesterday(date) {
-            return "Yesterday, \(SharedDateFormatters.shortTime.string(from: date))"
-        } else if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear) {
-            return SharedDateFormatters.weekdayAndTime.string(from: date)
-        } else {
-            return SharedDateFormatters.monthDayAndTime.string(from: date)
-        }
-    }
-
     /// Parses only timestamps that carry an explicit timezone (for example `Z` or `+00:00`), with or without fractional seconds. Returns nil for timezone-less text; `parseISO8601` adds the fallback formats on top of this.
     static func parseInternetDateTime(_ timestamp: String) -> Date? {
         if let date = SharedDateFormatters.internetDateTimeWithFractionalSeconds.date(from: timestamp) { return date }
@@ -166,19 +183,5 @@ enum DateFormattingUtils {
         if let date = SharedDateFormatters.utcSeconds.date(from: timestamp) { return date }
 
         return nil
-    }
-    
-    /// Combined: parse timestamp and format using the supplied style.
-    static func formatTimestamp(_ timestamp: String, style: DateDisplayStyle) -> String {
-        guard let date = parseISO8601(timestamp) else { return timestamp }
-        switch style {
-        case .relative: return relativeFormat(date)
-        case .absolute: return sidebarFormat(date)
-        }
-    }
-
-    /// Combined: parse timestamp and format using the current shared preference.
-    static func formatTimestamp(_ timestamp: String) -> String {
-        return formatTimestamp(timestamp, style: DateDisplayPreferenceStore.shared.style)
     }
 }

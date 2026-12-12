@@ -13,6 +13,15 @@
   transform: rotate(-90deg);
 }
 
+/* The pin is an outline while the window is unpinned and a solid pin, filled with the same --secondary as its stroke, while it is pinned. */
+.basil-window-control-pin {
+  fill: none;
+}
+
+.basil-window-control-pin.is-pinned {
+  fill: var(--secondary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .basil-window-control-chevron {
     transition: none;

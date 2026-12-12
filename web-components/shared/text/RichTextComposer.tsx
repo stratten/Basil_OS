@@ -18,6 +18,7 @@ import {
   unwrapCodeBlock,
   wrapSelectionInCodeBlock,
 } from './richTextCodeBlock';
+import { listTabAction, selectionListItem } from './richTextListIndent';
 import { applyListShortcut, listShortcutBeforeCaret } from './richTextListShortcut';
 
 export interface RichTextComposerProps {
@@ -87,7 +88,7 @@ const FORMAT_SHORTCUT_LABELS: Record<FormatShortcutAction, string> = {
   bold: '⌘B',
   italic: '⌘I',
   underline: '⌘U',
-  inlineCode: '⌘E',
+  inlineCode: '⌘⇧E',
   codeBlock: '⌘⌥C',
   bulletList: '⌘⇧8',
   numberedList: '⌘⇧7',
@@ -102,12 +103,13 @@ function formatShortcutAction(event: KeyboardEvent<HTMLDivElement>): FormatShort
       case 'b': return 'bold';
       case 'i': return 'italic';
       case 'u': return 'underline';
-      case 'e': return 'inlineCode';
       default: return event.code === 'Backslash' ? 'clearFormatting' : null;
     }
   }
   if (event.altKey && !event.shiftKey) return event.code === 'KeyC' ? 'codeBlock' : null;
   if (event.shiftKey && !event.altKey) {
+    // Plain Command-E is never taken here: it collapses the window from anywhere, including with the caret in this editor, so inline code uses Command-Shift-E.
+    if (event.key.toLowerCase() === 'e') return 'inlineCode';
     if (event.code === 'Digit8') return 'bulletList';
     if (event.code === 'Digit7') return 'numberedList';
   }
@@ -341,6 +343,18 @@ export default function RichTextComposer({
     return match ? applyListShortcut(match) : false;
   }
 
+  // Tab nests the current bullet or numbered item one level deeper and Shift-Tab brings it back out. Outside a list, and with any other modifier, Tab keeps moving focus.
+  function handleListTabKey(event: KeyboardEvent<HTMLDivElement>): boolean {
+    if (event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return false;
+    const editor = editorRef.current;
+    const range = editor ? editorSelectionRange(editor) : null;
+    const item = editor && range ? selectionListItem(editor, range) : null;
+    if (!editor || !item) return false;
+    const action = listTabAction(editor, item, event.shiftKey);
+    if (action !== 'none') executeCommand(action);
+    return true;
+  }
+
   function clearFormatting(): void {
     focusEditor();
     const current = caretCodeBlock();
@@ -397,6 +411,10 @@ export default function RichTextComposer({
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       if (!submitDisabled) onSubmit();
+      return;
+    }
+    if (handleListTabKey(event)) {
+      event.preventDefault();
       return;
     }
     const shortcut = formatShortcutAction(event);

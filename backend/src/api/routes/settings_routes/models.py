@@ -60,6 +60,8 @@ class GeneralSettingsUpdate(BaseModel):
     """Model for updating general settings."""
     has_completed_onboarding: Optional[bool] = None
     date_display_style: Optional[Literal["relative", "absolute"]] = None
+    date_format: Optional[Literal["system", "mdy_text", "dmy_text", "mdy_numeric", "dmy_numeric", "ymd_numeric"]] = None
+    time_format: Optional[Literal["system", "12h", "24h"]] = None
 
 
 class MemoryIntelligenceSettingsUpdate(BaseModel):

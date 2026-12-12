@@ -16,6 +16,8 @@ import type {
 import type { FilePreviewPayload } from '@agent-task/components/artifacts/transport/artifactPreviewTransport';
 import { applyHostFonts, applyHostTheme } from '../theme/agentTaskTheme';
 import { createSwiftBridge, missingHandlerLogger } from '@shared/swiftBridge';
+import type { BoardActivityNativePayload } from '../activity/types';
+import { notifyConversationVoiceState, notifyDetachedConversations } from './boardActivityBridge';
 
 type InitHandler = (payload: BasilBoardInitPayload) => void;
 type VoiceStateHandler = (payload: HomeVoiceCaptureStatePayload) => void;
@@ -80,6 +82,7 @@ declare global {
       onBoardAgentTasksAvailabilityChanged?: BoardAgentTasksAvailabilityHandler;
       onBoardConversationAvailabilityChanged?: BoardConversationAvailabilityHandler;
       onBoardMeetingsAvailabilityChanged?: BoardMeetingsAvailabilityHandler;
+      onBoardActivityChanged?: (payload: BoardActivityNativePayload) => void;
       onFilePreviewReady?: (payload: FilePreviewPayload) => void;
       onFilePreviewUpdated?: (payload: FilePreviewPayload) => void;
       onFilePreviewAvailability?: (payload: { requestId: string; availablePaths: string[] }) => void;
@@ -162,9 +165,12 @@ function handleWorkspaceDirectoryPicked(payload: WorkspaceDirectoryPickedPayload
   pending.resolve({ status: 'error', message });
 }
 
+// The Board's rail reads these two at all times, not only while the Chats tab is mounted, so they are installed here and fan out through boardActivityBridge.
 window.basilBoardBridge = {
   ...window.basilBoardBridge,
   onWorkspaceDirectoryPicked: (payload) => handleWorkspaceDirectoryPicked(payload),
+  onConversationVoiceCaptureState: (payload) => enqueueConversationVoiceCaptureState(payload),
+  onDetachedConversationsChanged: (payload) => enqueueDetachedConversationsChanged(payload),
 };
 
 const swiftBridge = createSwiftBridge<Record<string, unknown>>('basilBoardBridge', {
@@ -189,6 +195,11 @@ export function requestWindowClose(): void {
 
 export function requestWindowMinimize(): void {
   postBridgeMessage('requestWindowMinimize');
+}
+
+/** Tells the host the person pinned this window to its desktop (true) or let it follow them across every desktop again (false). */
+export function requestWindowPinned(pinned: boolean): void {
+  postBridgeMessage('requestWindowPinned', { pinned });
 }
 
 export function openExistingAgentTaskWidget(agentTaskId: string): void {
@@ -545,6 +556,7 @@ export function registerConversationVoiceCaptureStateHandler(
 }
 
 export function enqueueConversationVoiceCaptureState(payload: ConversationVoiceCaptureStatePayload): void {
+  notifyConversationVoiceState(payload);
   if (conversationVoiceStateHandler) {
     conversationVoiceStateHandler(payload);
     return;
@@ -667,6 +679,7 @@ export function enqueueDetachedConversationsChanged(payload: DetachedConversatio
   if (!Array.isArray(payload.conversationIds)) {
     return;
   }
+  notifyDetachedConversations(payload);
   if (detachedConversationsChangedHandler) {
     detachedConversationsChangedHandler(payload);
     return;

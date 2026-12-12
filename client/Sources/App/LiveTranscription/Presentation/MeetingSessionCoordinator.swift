@@ -39,6 +39,7 @@ final class MeetingSessionCoordinator {
     private var sessionInitializationTask: Task<Void, Never>?
     private var detectedMeetingLaunchPending = false
     private var detectedMeetingRecordingCancellable: AnyCancellable?
+    private var sessionObservers: [UUID: () -> Void] = [:]
 
     private var webWindowController: MeetingAssistantWindowController?
     private var analysisWebWindowController: MeetingAnalysisWebWindowController?
@@ -115,7 +116,25 @@ final class MeetingSessionCoordinator {
                 model.cleanupAllResources()
             }
         }
+        notifySessionObservers()
         return model
+    }
+
+    // MARK: - Session observers
+
+    /// Registers a closure invoked whenever the shared session is created or torn down, so an observer that subscribes to the view model (the Home board's activity publisher) can subscribe again to the new one. Calling this again with the same `id` replaces the previous closure.
+    func addSessionObserver(id: UUID, onChange: @escaping () -> Void) {
+        sessionObservers[id] = onChange
+    }
+
+    func removeSessionObserver(id: UUID) {
+        sessionObservers.removeValue(forKey: id)
+    }
+
+    private func notifySessionObservers() {
+        for observer in Array(sessionObservers.values) {
+            observer()
+        }
     }
 
     // MARK: - Attach / detach
@@ -157,6 +176,7 @@ final class MeetingSessionCoordinator {
             bridgePublisher = nil
             detectedMeetingRecordingCancellable = nil
             detectedMeetingLaunchPending = false
+            notifySessionObservers()
         }
     }
 
@@ -325,6 +345,12 @@ final class MeetingSessionCoordinator {
     @discardableResult
     func adoptDetectedMeetingAudioSource(bundleID: String) -> Bool {
         viewModel?.adoptAutoEndSource(bundleID: bundleID) ?? false
+    }
+
+    /// The audio probe found these apps in a call. Bind a recording that is waiting for its call's app, so the end of that call can end or suggest ending the recording. Returns true when an app was bound.
+    @discardableResult
+    func adoptCallAppFromProbe(bundleIDs: [String]) -> Bool {
+        viewModel?.adoptAutoEndSource(fromProbe: bundleIDs) ?? false
     }
 
     func selectMeeting(_ meetingId: String) async {

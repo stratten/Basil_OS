@@ -15,7 +15,7 @@ import { LocalSourceStep, type LocalSource } from './wizardSteps/LocalSourceStep
 import { HuggingFaceStep } from './wizardSteps/HuggingFaceStep'
 import { LocalFileStep } from './wizardSteps/LocalFileStep'
 import { DetailsStep } from './wizardSteps/DetailsStep'
-import { DEFAULT_FEATURES, type HFFileOption, type ServerType, type WizardFeature } from './types'
+import { DEFAULT_FEATURES, type HFFileOption, type LocalModelFormat, type ServerType, type ToolCallFormat, type WizardFeature } from './types'
 import { generateModelId } from './generateModelId'
 import type { LatestBridgeEvent } from '../CustomModelsPanel'
 
@@ -35,12 +35,14 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
   const [isLocal, setIsLocal] = useState(true)
   const [handlerType, setHandlerType] = useState<ApiHandlerType>('openai_compatible')
   const [localSource, setLocalSource] = useState<LocalSource>('huggingface')
+  const [localFormat, setLocalFormat] = useState<LocalModelFormat>('gguf')
 
   const [huggingFaceUrl, setHuggingFaceUrl] = useState('')
   const [probedRepoId, setProbedRepoId] = useState<string | null>(null)
   const [ggufFiles, setGgufFiles] = useState<HFFileOption[]>([])
   const [selectedHFFile, setSelectedHFFile] = useState<string | null>(null)
   const [hfModelMetadata, setHfModelMetadata] = useState<HFModelMetadataSummary | null>(null)
+  const [isMlxRepo, setIsMlxRepo] = useState(false)
   const [isProbing, setIsProbing] = useState(false)
   const [probeError, setProbeError] = useState<string | null>(null)
   const [pendingProbeRequestId, setPendingProbeRequestId] = useState<string | null>(null)
@@ -70,6 +72,8 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
   const [modelIdentifier, setModelIdentifier] = useState('')
   const [serverType, setServerType] = useState<ServerType>('openai_compatible')
   const [features, setFeatures] = useState<WizardFeature[]>(DEFAULT_FEATURES)
+  const [useSlimToolRendering, setUseSlimToolRendering] = useState(true)
+  const [toolCallFormat, setToolCallFormat] = useState<ToolCallFormat>('json_tool_call')
 
   const [isTestingConnection, setIsTestingConnection] = useState(false)
   const [pendingConnectionTestRequestId, setPendingConnectionTestRequestId] = useState<string | null>(null)
@@ -98,7 +102,7 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
   function handleDetailsChange(partial: {
     displayName?: string; modelId?: string; description?: string; contextWindow?: string;
     maxOutputTokens?: string; requiresAuth?: boolean; apiKey?: string; baseUrl?: string; modelIdentifier?: string;
-    serverType?: ServerType;
+    serverType?: ServerType; useSlimToolRendering?: boolean; toolCallFormat?: ToolCallFormat;
   }) {
     if (partial.displayName !== undefined) {
       setDisplayName(partial.displayName)
@@ -118,6 +122,30 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
     if (partial.baseUrl !== undefined) setBaseUrl(partial.baseUrl)
     if (partial.modelIdentifier !== undefined) setModelIdentifier(partial.modelIdentifier)
     if (partial.serverType !== undefined) setServerType(partial.serverType)
+    if (partial.useSlimToolRendering !== undefined) setUseSlimToolRendering(partial.useSlimToolRendering)
+    if (partial.toolCallFormat !== undefined) setToolCallFormat(partial.toolCallFormat)
+  }
+
+  function handleFormatChange(format: LocalModelFormat) {
+    if (format === localFormat) return
+    setLocalFormat(format)
+    // Everything found under the other format no longer applies.
+    setProbedRepoId(null)
+    setGgufFiles([])
+    setSelectedHFFile(null)
+    setHfModelMetadata(null)
+    setIsMlxRepo(false)
+    setProbeError(null)
+    setLocalFilePath('')
+    setFileValidationError(null)
+    setMetadataError(null)
+    setExtractedModelName(null)
+    setExtractedArchitecture(null)
+    setExtractedContextWindow(null)
+    setFileSize(null)
+    setFileSizeHuman(null)
+    // An MLX model is normally used by the agent, so it starts with tool calling on.
+    setFeatures(DEFAULT_FEATURES.map((feature) => (feature.id === 'function_calling' ? { ...feature, isEnabled: format === 'mlx' } : feature)))
   }
 
   function toggleFeature(featureId: string) {
@@ -135,10 +163,14 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
         setProbeError(event.error)
         setGgufFiles([])
         setProbedRepoId(null)
+        setIsMlxRepo(false)
       } else {
         setProbeError(null)
         setGgufFiles(event.ggufFiles)
         setHfModelMetadata(event.modelMetadata)
+        setIsMlxRepo(event.mlxRepo === true)
+        setFileSize(event.totalSizeBytes ?? null)
+        setFileSizeHuman(event.totalSizeHuman ?? null)
         setSelectedHFFile(null)
         setProbedRepoId(event.repoId)
       }
@@ -202,6 +234,7 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
     setProbeError(null)
     setGgufFiles([])
     setProbedRepoId(null)
+    setIsMlxRepo(false)
     const id = requestProbeHFRepo(huggingFaceUrl.trim())
     setPendingProbeRequestId(id)
   }
@@ -218,9 +251,16 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
     setPendingMetadataRequestId(id)
   }
 
+  function handleUseMlxRepo() {
+    if (!probedRepoId) return
+    const repoName = probedRepoId.split('/').pop() ?? probedRepoId
+    applyExtractedMetadata(repoName, hfModelMetadata?.contextWindow ?? null)
+    setStep('details')
+  }
+
   function handleBrowseForFile() {
     setFileValidationError(null)
-    const id = requestPickLocalFile()
+    const id = localFormat === 'mlx' ? requestPickLocalFile('mlxFolder') : requestPickLocalFile()
     setPendingPickRequestId(id)
   }
 
@@ -246,15 +286,22 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
       || parsedMaxOutputTokens <= 0
     ) return false
     if (isLocal) {
-      return localSource === 'huggingface' ? huggingFaceUrl !== '' && selectedHFFile !== null : localFilePath !== ''
+      if (localSource !== 'huggingface') return localFilePath !== ''
+      return huggingFaceUrl !== '' && (localFormat === 'mlx' ? isMlxRepo && probedRepoId !== null : selectedHFFile !== null)
     }
     return baseUrl !== '' && modelIdentifier !== ''
   }
 
   function selectedHuggingFaceDownloadUrl(): string | undefined {
-    if (!probedRepoId || !selectedHFFile) return undefined
+    if (!probedRepoId) return undefined
+    // An MLX model downloads the whole repository, so its URL is the repository itself.
+    if (localFormat === 'mlx') return `https://huggingface.co/${probedRepoId}`
+    if (!selectedHFFile) return undefined
     return `https://huggingface.co/${probedRepoId}/resolve/main/${selectedHFFile}`
   }
+
+  const isMlxModel = isLocal && localFormat === 'mlx'
+  const isFunctionCallingEnabled = features.some((feature) => feature.id === 'function_calling' && feature.isEnabled)
 
   function handleSave() {
     if (!isValid()) {
@@ -264,7 +311,7 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
     setSaveError(null)
     setIsSaving(true)
     const id = requestCreateModel({
-      modelId, displayName, handler: isLocal ? 'llama_cpp' : handlerType,
+      modelId, displayName, handler: isLocal ? (isMlxModel ? 'mlx' : 'llama_cpp') : handlerType,
       baseUrl: isLocal ? undefined : baseUrl,
       modelIdentifier: isLocal ? undefined : modelIdentifier,
       modelPath: isLocal && localSource === 'local_file' ? localFilePath : undefined,
@@ -274,6 +321,8 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
       apiKey: !isLocal && requiresAuth && apiKey !== '' ? apiKey : undefined,
       features: features.filter((feature) => feature.isEnabled).map((feature) => feature.id),
       serverType: !isLocal && handlerType === 'openai_compatible' ? serverType : undefined,
+      toolRendering: isMlxModel && isFunctionCallingEnabled && useSlimToolRendering ? 'slim_schema' : undefined,
+      toolCallFormat: isMlxModel && isFunctionCallingEnabled ? toolCallFormat : undefined,
       description: description === '' ? undefined : description,
       fileSize: fileSize ?? undefined, fileSizeHuman: fileSizeHuman ?? undefined,
     })
@@ -287,12 +336,13 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
       setSaveError(message ?? 'Failed to save model.')
       return
     }
-    if (isLocal && localSource === 'huggingface' && selectedHFFile) {
+    if (isLocal && localSource === 'huggingface' && (isMlxModel || selectedHFFile)) {
       setIsDownloading(true)
       setDownloadedModelId(modelId)
       setDownloadProgress(0)
       setDownloadStatus('downloading')
-      const id = requestDownloadModel(modelId, selectedHFFile)
+      // An MLX model downloads the whole repository, so there is no file name to send.
+      const id = requestDownloadModel(modelId, selectedHFFile ?? '')
       setPendingDownloadRequestId(id)
       return
     }
@@ -323,7 +373,7 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
 
   const stepTitles: Record<WizardStep, string> = {
     modelType: 'Model Type', localSource: 'Model Source', huggingface: 'HuggingFace Repository',
-    localFile: 'Local File', details: 'Model Details',
+    localFile: localFormat === 'mlx' ? 'Local Folder' : 'Local File', details: 'Model Details',
   }
   const activeStepPath: WizardStep[] = isLocal
     ? ['modelType', 'localSource', localSource === 'huggingface' ? 'huggingface' : 'localFile', 'details']
@@ -352,17 +402,20 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
         {step === 'modelType' && (
           <ModelTypeStep isLocal={isLocal} handlerType={handlerType} onSelectLocal={handleSelectLocal} onSelectApi={handleSelectApi} />
         )}
-        {step === 'localSource' && <LocalSourceStep localSource={localSource} onSelect={handleSelectLocalSource} />}
+        {step === 'localSource' && <LocalSourceStep localSource={localSource} localFormat={localFormat} onFormatChange={handleFormatChange} onSelect={handleSelectLocalSource} />}
         {step === 'huggingface' && (
           <HuggingFaceStep
             url={huggingFaceUrl} onUrlChange={setHuggingFaceUrl} onProbe={handleProbeRepo} isProbing={isProbing}
             probeError={probeError} ggufFiles={ggufFiles} modelMetadata={hfModelMetadata}
             selectedFile={selectedHFFile} onSelectFile={handleSelectHFFile}
             isFetchingMetadata={isFetchingMetadata} metadataError={metadataError}
+            localFormat={localFormat} probedRepoId={probedRepoId} isMlxRepo={isMlxRepo}
+            mlxSizeHuman={fileSizeHuman} onUseMlxRepo={handleUseMlxRepo}
           />
         )}
         {step === 'localFile' && (
           <LocalFileStep
+            localFormat={localFormat}
             filePath={localFilePath} onBrowse={handleBrowseForFile} fileValidationError={fileValidationError}
             isFetchingMetadata={isFetchingMetadata} metadataError={metadataError}
             extractedModelName={extractedModelName} extractedArchitecture={extractedArchitecture}
@@ -373,7 +426,8 @@ export function CustomModelWizard({ latestEvent, onDismiss }: CustomModelWizardP
           <DetailsStep
             isLocal={isLocal}
             showServerType={!isLocal && handlerType === 'openai_compatible'}
-            values={{ displayName, modelId, description, contextWindow, maxOutputTokens, requiresAuth, apiKey, baseUrl, modelIdentifier, serverType, features }}
+            showToolSettings={isMlxModel}
+            values={{ displayName, modelId, description, contextWindow, maxOutputTokens, requiresAuth, apiKey, baseUrl, modelIdentifier, serverType, features, useSlimToolRendering, toolCallFormat }}
             onChange={handleDetailsChange}
             onToggleFeature={toggleFeature}
             canTestConnection={baseUrl !== '' && modelIdentifier !== ''}

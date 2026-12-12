@@ -152,6 +152,7 @@ describe('CompanionPane audit', () => {
   it('shows the counts, the summary and each finding with its actions', () => {
     renderPane(withAudit(audit([moment('am-1'), moment('am-2', { kind: 'research', suggested_text: 'Look up the security audit findings.' })])));
     openAudit();
+    expect(document.querySelector('.basil-collapsible-region .companion-audit-body')).not.toBeNull();
     expect(screen.getByText('Checked 6 times, spoke 2, 2 possible misses')).toBeInTheDocument();
     expect(screen.getByText('Mostly right to stay quiet.')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Make to-do' }).length).toBe(2);

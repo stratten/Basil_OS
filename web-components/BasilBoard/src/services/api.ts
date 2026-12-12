@@ -13,6 +13,7 @@ import type {
 import type { AgentTaskDetail } from '@agent-task/types';
 import type { ConversationFilterParams } from '../capabilities/conversation/conversationFilters';
 import { setBaseUrl as setAgentTaskApiBaseUrl } from '@agent-task/services/api';
+import type { ActiveAgentTaskSummary } from '../activity/types';
 
 let apiBaseUrl = 'http://127.0.0.1:8000';
 
@@ -100,6 +101,11 @@ export function listTodoItems(
 /** `today` is the local calendar day as `YYYY-MM-DD`: due dates are date-only, so the server compares days, not instants. */
 export function getTodoBadgeCounts(today: string): Promise<TodoBadgeCounts> {
   return requestJson<TodoBadgeCounts>(`/api/v1/todos/badge-counts?today=${encodeURIComponent(today)}`);
+}
+
+/** The agent tasks that are running or waiting on the person, with the thread and origin each belongs to, so the Home board can color its bubble. */
+export function getActiveAgentTasks(): Promise<{ agents: ActiveAgentTaskSummary[] }> {
+  return requestJson('/api/v1/agent-tasks/active');
 }
 
 export function getTodoAgentStatuses(todoIds: string[]): Promise<Record<string, unknown | null>> {

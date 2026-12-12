@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 
 export function CollapsibleSection({
@@ -21,7 +22,9 @@ export function CollapsibleSection({
           {title}
         </span>
       </button>
-      {open && <div className="assistant-output-history-collapsible__body">{children}</div>}
+      <CollapsiblePresence visible={open}>
+        <div className="assistant-output-history-collapsible__body">{children}</div>
+      </CollapsiblePresence>
     </div>
   );
 }

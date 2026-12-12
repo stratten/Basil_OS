@@ -12,13 +12,13 @@ function rule(selector: string): string {
 
 describe('request display fade', () => {
   it('fades the clipped request with a vertical mask only while it is collapsed and overflowing', () => {
-    const collapsed = rule('.request-display-content.has-overflow:not(.is-expanded)');
+    const collapsed = rule('.request-display-content.has-overflow.is-clamped');
     expect(collapsed).toContain('mask-image: linear-gradient(to bottom, #000 calc(100% - var(--request-display-fade)), transparent)');
     expect(collapsed).toContain('-webkit-mask-image: linear-gradient(to bottom');
   });
 
   it('does not mask the expanded request or fake the fade with a background-colored overlay', () => {
-    expect(rule('.request-display-content.is-expanded')).not.toContain('mask-image');
+    expect(rule('.request-display-content')).not.toContain('mask-image');
     expect(css).not.toContain('::after');
   });
 });

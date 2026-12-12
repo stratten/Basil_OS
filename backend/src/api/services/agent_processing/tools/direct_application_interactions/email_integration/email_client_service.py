@@ -58,7 +58,8 @@ class EmailClientService(EmailRetrievalMixin, EmailCompositionMixin, EmailOrgani
         # take longer than the default. EmailRetrievalMixin temporarily
         # raises the service's timeout to this value via
         # _run_with_email_read_timeout.
-        self.email_read_applescript_timeout = 90
+        # Kept short on purpose: every read script stops itself after READ_TIME_BUDGET_SECONDS and reports a partial result, so a call that is still running at this limit is hung or Mail is unresponsive, and the model should be told quickly.
+        self.email_read_applescript_timeout = 30
         # Compose/reply operations against Microsoft Outlook take 40-60s
         # on real-world accounts because Outlook's native ``reply to``
         # / ``make new outgoing message`` verbs do recipient resolution

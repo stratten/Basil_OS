@@ -14,8 +14,11 @@ BODY_READ_TIMEOUT_SECONDS = 12
 
 BODY_NOT_DOWNLOADED_MARKER = "[Body not downloaded yet: Mail is still fetching it. Call expand_email_details again for this id in about a minute.]"
 
-SELECTIVE_SEARCH_MAX_MAILBOX_MESSAGES = 10000
-"""A mailbox larger than this is skipped by the in-Mail filter search, because Mail evaluates a predicate at roughly 3 ms per message (77,000 messages took 231 seconds)."""
+SELECTIVE_SEARCH_MAX_MAILBOX_MESSAGES = 5000
+"""A mailbox larger than this is skipped by any in-Mail filter query, because Mail evaluates a predicate at roughly 3 ms per message (77,000 messages took 231 seconds), so a query over this many messages finishes inside the time budget below."""
+
+READ_TIME_BUDGET_SECONDS = 20
+"""Wall-clock limit inside every Mail read script. A script that reaches it stops, returns what it has, and reports coverage_reason=time_budget_reached, so the model is told the answer is partial instead of waiting for the outer timeout to kill the call."""
 
 SELECTIVE_SEARCH_MIN_TERM_CHARS = 4
 """Shorter sender or subject terms match too much of a mailbox, and the cost of a filtered read grows with the number of matches."""
@@ -141,9 +144,18 @@ class MailRetrievalScripts:
                 end if
             '''
 
+        size_guard = ""
+        if predicate_conditions:
+            # Mail evaluates a whose query over the whole mailbox, so a mailbox too large for that is refused up front and the reason is returned for the model instead of waiting for a timeout.
+            size_guard = f'''set filterMailboxCount to count of messages of {mailbox_reference}
+            if filterMailboxCount > {SELECTIVE_SEARCH_MAX_MAILBOX_MESSAGES} then
+                return "BASIL_MAIL_METADATA_COVERAGE: strategy=refused_filter; folder={self._escape(folder)}; limit={limit}; mailbox_count=" & filterMailboxCount & "; ceiling={SELECTIVE_SEARCH_MAX_MAILBOX_MESSAGES}; scanned=0; returned=0; coverage_complete=false; coverage_reason=mailbox_too_large_for_filter"
+            end if'''
+
         return f'''
         tell application "Mail"
             set emailRecords to {{}}
+            {size_guard}
             {candidate_window_setup}
             {candidate_assignment}
             
@@ -198,6 +210,8 @@ class MailRetrievalScripts:
             set scannedCount to 0
             set skippedCount to 0
             set messageCount to count of messages of {mailbox_reference}
+            set budgetEnd to (current date) + {READ_TIME_BUDGET_SECONDS}
+            set timedOut to false
             set windowSize to {window_size}
             set scanCap to {scan_cap}
             set candidateScope to "window_size=" & windowSize & "; scan_cap=" & scanCap
@@ -224,9 +238,13 @@ class MailRetrievalScripts:
                         set reachedLimit to true
                         exit repeat
                     end if
+                    if (current date) > budgetEnd then
+                        set timedOut to true
+                        exit repeat
+                    end if
                 end repeat
 
-                if reachedLimit then exit repeat
+                if reachedLimit or timedOut then exit repeat
                 if scannedCount >= scanCap then
                     set stoppedAtCap to true
                     exit repeat
@@ -237,6 +255,9 @@ class MailRetrievalScripts:
             if reachedLimit then
                 set coverageComplete to false
                 set coverageReason to "result_limit_reached"
+            else if timedOut then
+                set coverageComplete to false
+                set coverageReason to "time_budget_reached"
             else if stoppedAtCap then
                 set coverageComplete to false
                 set coverageReason to "scan_cap_reached"

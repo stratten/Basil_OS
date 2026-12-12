@@ -37,6 +37,7 @@ const FIXTURE_FIELDS: HomeSettingsFields = {
   apiTranscriptionModels: [],
   selectedTranscriptionModelId: 'parakeet-1',
   transcriptionModelsAvailable: true,
+  diagnosticLoggingEnabled: false,
 }
 
 beforeEach(() => {
@@ -103,14 +104,15 @@ describe('HomeSettingsApp', () => {
     expect(sectionHints.some((text) => text.includes('listens through your microphone'))).toBe(false)
   })
 
-  it('puts Quick Presets first and Report a problem second in the right rail, after all the other content', () => {
+  it('puts Quick Presets, Support, and Diagnostic Logs in the right rail, in that order, after all the other content', () => {
     act(() => { window.basilHomeSettings!.onEvent({ type: 'init', protocolVersion: 1, fields: FIXTURE_FIELDS }) })
     const layout = container.querySelector('.home-settings-layout')!
     const [main, rail] = Array.from(layout.children)
     expect(main.classList.contains('home-settings-main')).toBe(true)
     expect(rail.classList.contains('home-settings-rail')).toBe(true)
-    expect(Array.from(rail.querySelectorAll('h2')).map((heading) => heading.textContent)).toEqual(['Quick Presets', 'Support'])
+    expect(Array.from(rail.querySelectorAll('h2')).map((heading) => heading.textContent)).toEqual(['Quick Presets', 'Support', 'Diagnostic Logs'])
     expect(main.textContent).not.toContain('Report a problem')
+    expect(main.textContent).not.toContain('Diagnostic Logs')
     expect(rail.querySelector('#home-support-heading')?.closest('section')?.textContent).toContain('Report a problem')
   })
 
@@ -224,11 +226,44 @@ describe('HomeSettingsApp', () => {
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'openPowerUserGuide' }))
   })
 
-  it('offers Report a problem from the Support card and says nothing is sent until the issue is submitted', () => {
+  it('offers Report a problem from the Support card and explains it, and that nothing is sent until the report is sent, in a tooltip beside the title', () => {
     act(() => { window.basilHomeSettings!.onEvent({ type: 'init', protocolVersion: 1, fields: FIXTURE_FIELDS }) })
     act(() => { Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Report a problem')!.click() })
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'reportProblem', requestId: expect.any(String) }))
-    expect(container.textContent).toContain('Nothing is sent until you submit the issue.')
+    const support = container.querySelector('#home-support-heading')!.closest('section')!
+    const tooltip = support.querySelector('.home-settings-heading-row .hint-tooltip-trigger')!
+    expect(tooltip.getAttribute('data-tooltip')).toContain('asks whether to report by email or on GitHub')
+    expect(tooltip.getAttribute('data-tooltip')).toContain('Nothing is sent until you send the email or submit the issue.')
+    expect(support.querySelector('.home-settings-hint')).toBeNull()
+  })
+
+  it('explains Quick Presets in a tooltip beside the title instead of a line of text', () => {
+    act(() => { window.basilHomeSettings!.onEvent({ type: 'init', protocolVersion: 1, fields: FIXTURE_FIELDS }) })
+    const presets = container.querySelector('#home-presets-heading')!.closest('section')!
+    expect(presets.querySelector('.home-settings-heading-row .hint-tooltip-trigger')?.getAttribute('data-tooltip')).toContain('Presets only change the switches under Launch Preferences and Active Features.')
+    expect(presets.querySelector('.home-settings-hint')).toBeNull()
+  })
+
+  it('keeps Diagnostic Logs to its title, a switch with a tooltip, and a Finder button, in the right rail under Support', () => {
+    act(() => { window.basilHomeSettings!.onEvent({ type: 'init', protocolVersion: 1, fields: FIXTURE_FIELDS }) })
+    const headings = Array.from(container.querySelectorAll('.home-settings-compact-grid > .home-settings-section h2')).map((heading) => heading.textContent)
+    expect(headings).toEqual(['Launch Preferences', 'Active Features'])
+    const diagnostics = container.querySelector('#home-diagnostics-heading')!.closest('section')!
+    expect(diagnostics.closest('.home-settings-rail')).not.toBeNull()
+    expect(diagnostics.querySelector('.home-settings-hint')).toBeNull()
+    const toggle = container.querySelector<HTMLInputElement>('#home-diagnostic-logging')!
+    expect(toggle.checked).toBe(false)
+    expect(diagnostics.querySelector('.home-settings-switch-row .hint-tooltip-trigger')?.getAttribute('data-tooltip')).toContain('Off. Turn this on')
+  })
+
+  it('turns diagnostic logging on and off through the toggle intent and shows the folder in Finder on request', () => {
+    act(() => { window.basilHomeSettings!.onEvent({ type: 'init', protocolVersion: 1, fields: FIXTURE_FIELDS }) })
+    act(() => { container.querySelector<HTMLInputElement>('#home-diagnostic-logging')!.click() })
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'updateToggle', field: 'diagnosticLoggingEnabled', value: true }))
+    expect(tooltips()).toContain('Each run of Basil writes a log to the BasilDebugLogs folder on your Desktop. Basil\'s background service starts writing after you quit and reopen Basil. Send that folder with your report, then turn this off. Logs older than 14 days are deleted.')
+
+    act(() => { Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Show logs in Finder')!.click() })
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'revealDiagnosticLogs', requestId: expect.any(String) }))
   })
 
   it('disables unavailable controls and explains the degraded snapshot', () => {

@@ -54,6 +54,19 @@ afterEach(() => {
 })
 
 describe('InlineSetupVisualCard image expansion', () => {
+  it('draws the backdrop inside the window surface, so it takes the window rounded clip, when there is one', () => {
+    container.className = 'basil-webkit-window-surface'
+    renderCard(screenshot)
+    click(container.querySelector('button.inline-setup-visual-zoom') as HTMLElement)
+    expect(lightbox()?.parentElement).toBe(container)
+  })
+
+  it('falls back to the document body when there is no window surface', () => {
+    renderCard(screenshot)
+    click(container.querySelector('button.inline-setup-visual-zoom') as HTMLElement)
+    expect(lightbox()?.parentElement).toBe(document.body)
+  })
+
   it('opens the full-size image from a screenshot and closes it with the close button', () => {
     renderCard(screenshot)
     expect(lightbox()).toBeNull()
@@ -103,5 +116,16 @@ describe('InlineSetupVisualCard image expansion', () => {
 
     expect(container.querySelector('button.inline-setup-visual-zoom')).toBeNull()
     expect(container.querySelector('img.inline-setup-visual-icon')).not.toBeNull()
+  })
+})
+
+describe('InlineSetupVisualCard example label', () => {
+  it('labels screenshots and comparisons as examples, and leaves icons as a reference', () => {
+    renderCard(screenshot)
+    expect(container.querySelector('.inline-setup-visual-eyebrow')?.textContent).toBe('Example, not your screen')
+    renderCard(composite)
+    expect(container.querySelector('.inline-setup-visual-eyebrow')?.textContent).toBe('Example, not your screen')
+    renderCard(icon)
+    expect(container.querySelector('.inline-setup-visual-eyebrow')?.textContent).toBe('Reference')
   })
 })

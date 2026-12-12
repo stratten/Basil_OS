@@ -50,6 +50,7 @@ from .external_catalog.local_server_recipe_actions import local_server_status_ac
 from .external_catalog.local_server_recipe_actions import restart_local_server_action as _restart_local_server
 from .external_catalog.local_server_register import register_external_catalog_local_server as _register_local_server
 from .external_catalog.set_connection_icon import set_connection_icon_action as _set_connection_icon
+from .external_catalog.check_status import check_connection_status_action as _check_status
 from .external_catalog.descriptions import (
     SLIM_DESCRIPTION,
     build_full_external_catalog_description,
@@ -80,6 +81,7 @@ ACTION_REGISTER_LOCAL_SERVER = "register_local_server"
 ACTION_LOCAL_SERVER_STATUS = "local_server_status"
 ACTION_RESTART_LOCAL_SERVER = "restart_local_server"
 ACTION_SET_CONNECTION_ICON = "set_connection_icon"
+ACTION_CHECK_STATUS = "check_status"
 
 
 class ExternalCatalogInput(BaseModel):
@@ -91,7 +93,7 @@ class ExternalCatalogInput(BaseModel):
     the model can correct itself from a clear error rather than a
     Pydantic stack trace.
     """
-    action: Literal["list_servers", "describe_server", "call_tool", "connect_server", "connect_with_token", "register_local_server", "local_server_status", "restart_local_server", "set_connection_icon"] = Field(
+    action: Literal["list_servers", "describe_server", "call_tool", "connect_server", "connect_with_token", "register_local_server", "local_server_status", "restart_local_server", "set_connection_icon", "check_status"] = Field(
         description=(
             "Which catalog operation to perform: "
             f"'{ACTION_LIST}' (no other fields), "
@@ -102,12 +104,13 @@ class ExternalCatalogInput(BaseModel):
             f"'{ACTION_REGISTER_LOCAL_SERVER}' (requires friendly_name and arguments with command, args, cwd, env, secret_env, source_url, companion; sets up a program on this Mac as a server after the user approves it; name credentials in secret_env, never put their values in arguments; install is an optional recipe of programs to install and files to download or build, replace is the connection_id of a local server to rewrite), "
             f"'{ACTION_LOCAL_SERVER_STATUS}' (requires connection_id; reports a local server's setup step, whether its background program needs the user, and recent output), "
             f"'{ACTION_RESTART_LOCAL_SERVER}' (requires connection_id; stops and starts again the background program of a local server that stopped working, for example a messaging bridge that reports it is not connected, then reports its status; use it before telling the user to restart anything), "
-            f"'{ACTION_SET_CONNECTION_ICON}' (requires connection_id and icon_source; after the user approves the exact address, Basil fetches that image, checks it and shows it as the connection's icon; offer it for a connection that shows no icon of its own)."
+            f"'{ACTION_SET_CONNECTION_ICON}' (requires connection_id and icon_source; after the user approves the exact address, Basil fetches that image, checks it and shows it as the connection's icon; offer it for a connection that shows no icon of its own), "
+            f"'{ACTION_CHECK_STATUS}' (requires connection_id; checks the connection's sign-in the way Settings does and refreshes it when it is stale, then reports whether it works; call it once when a call returns auth_expired or auth_unavailable, before telling the user to reconnect, because the sign-in is often fine, and a passing check clears a wrong warning)."
         )
     )
     connection_id: Optional[str] = Field(
         default=None,
-        description="Connection id from list_servers; required for describe_server, call_tool, local_server_status, restart_local_server and set_connection_icon."
+        description="Connection id from list_servers; required for describe_server, call_tool, local_server_status, restart_local_server, set_connection_icon and check_status."
     )
     tool_name: Optional[str] = Field(
         default=None,
@@ -303,6 +306,8 @@ async def _external_catalog_impl(
             return _encode(await _restart_local_server(connection_id))
         if action == ACTION_SET_CONNECTION_ICON:
             return _encode(await _set_connection_icon(connection_id, icon_source))
+        if action == ACTION_CHECK_STATUS:
+            return _encode(await _check_status(connection_id))
         return _encode(_envelope_invalid(f"Unknown action '{action}'"))
     except Exception as exc:
         logger.exception("external_catalog dispatch crashed")

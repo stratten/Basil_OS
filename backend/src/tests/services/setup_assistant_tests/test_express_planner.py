@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from api.core.models.preferences import Preferences
@@ -18,7 +20,7 @@ from api.services.setup_assistant.express.catalog import (
     LEARN_SKILLS,
     VOICE_LISTENER,
 )
-from api.services.setup_assistant.express.models import DeviceSummary
+from api.services.setup_assistant.express.models import DeviceSummary, ExistingCloudRoute
 from api.services.setup_assistant.express.planner import (
     NETWORK_MESSAGE,
     NO_THINKING_NOTE,
@@ -32,6 +34,9 @@ FAST_ID = "OpenAI-whisper-tiny.en"
 QUALITY_ID = "NVIDIA-parakeet-tdt-0.6b-v3-quantized"
 
 REGISTRY = {THINKING_ID: {"size": "5.6GB", "display_name": "Qwen 3.5 9B"}}
+
+ANTHROPIC_ROUTE = ExistingCloudRoute(mode="provider_key", provider="anthropic", label="your Anthropic key")
+BASIL_CLOUD_ROUTE = ExistingCloudRoute(mode="basil_cloud", label="Basil Cloud")
 
 
 def _starters():
@@ -50,7 +55,7 @@ def _starters():
 class _Environment:
     """A fake Mac. `probes` counts how many times the network was tested."""
 
-    def __init__(self, *, installed=(), free=100.0, tier="standard", reachable=True, preferences=None):
+    def __init__(self, *, installed=(), free=100.0, tier="standard", reachable=True, preferences=None, cloud_route=None, live_memory=None):
         self.probes = 0
         self._reachable = reachable
         self.environment = ExpressEnvironment(
@@ -67,6 +72,8 @@ class _Environment:
             model_info=REGISTRY.get,
             can_reach_download_host=self._reach,
             load_preferences=lambda: preferences if preferences is not None else Preferences(),
+            existing_cloud_route=lambda _preferences: cloud_route,
+            read_live_memory=lambda: live_memory,
         )
 
     async def _reach(self) -> bool:
@@ -85,6 +92,23 @@ def _ids(plan):
 
 def _item(plan, item_id):
     return next(item for item in plan.items if item.id == item_id)
+
+
+@pytest.mark.asyncio
+async def test_a_note_says_why_a_smaller_model_is_offered_when_other_apps_hold_memory():
+    fake = _Environment()
+    environment = dataclasses.replace(fake.environment, memory_use_note=lambda: "Your other apps are using about 15 GB of this Mac's 24 GB right now.")
+
+    plan = await ExpressPlanner(environment).build_plan("balanced")
+
+    assert any("Your other apps are using about 15 GB" in note for note in plan.notes)
+
+
+@pytest.mark.asyncio
+async def test_no_memory_note_is_added_when_other_apps_are_not_the_limit():
+    plan, _ = await _plan("balanced")
+
+    assert not any("other apps are using" in note for note in plan.notes)
 
 
 @pytest.mark.asyncio
@@ -306,3 +330,92 @@ def test_the_receipt_reads_real_state_for_every_item():
     assert receipt[HOTKEYS].detail == "Hotkeys are off."
     assert receipt[LEARN_SKILLS].state == "on"
     assert receipt[LEARN_MEMORY].state == "off"
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_mac_with_no_cloud_route_keeps_the_local_thinking_model_ticked_and_says_nothing_about_a_cloud_route():
+    plan, _ = await _plan("cautious")
+
+    assert plan.existing_cloud_route is None
+    assert _item(plan, DOWNLOAD_THINKING).default_ticked is True
+    assert plan.notes[0].startswith("Everything here stays on this Mac")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("comfort", ["cautious", "balanced"])
+async def test_with_a_cloud_route_the_self_setup_offers_the_local_thinking_model_unticked(comfort):
+    plan, _ = await _plan(comfort, cloud_route=ANTHROPIC_ROUTE)
+
+    thinking = _item(plan, DOWNLOAD_THINKING)
+    assert plan.existing_cloud_route == ANTHROPIC_ROUTE
+    assert thinking.selected is True and thinking.default_ticked is False
+    assert _item(plan, DOWNLOAD_VOICE_FAST).default_ticked is True
+    assert "keep thinking with your Anthropic key" in plan.notes[0]
+
+
+@pytest.mark.asyncio
+async def test_the_all_in_setup_still_downloads_the_local_thinking_model_by_default_when_a_cloud_route_exists():
+    plan, _ = await _plan("all_in", cloud_route=BASIL_CLOUD_ROUTE)
+
+    assert _item(plan, DOWNLOAD_THINKING).default_ticked is True
+    assert plan.existing_cloud_route == BASIL_CLOUD_ROUTE
+
+
+@pytest.mark.asyncio
+async def test_little_free_memory_right_now_advises_a_cloud_model_even_on_a_large_mac():
+    from api.core.runtime.live_memory import LiveMemory
+
+    plan, _ = await _plan("cautious", live_memory=LiveMemory(total_gb=16.0, available_gb=3.2, used_percent=80.0))
+
+    assert plan.cloud_advisory is not None
+    assert "3.2 GB of memory is free right now" in plan.cloud_advisory
+
+
+@pytest.mark.asyncio
+async def test_a_low_memory_mac_advises_a_cloud_model():
+    plan, _ = await _plan("cautious", tier="low")
+
+    assert plan.cloud_advisory is not None and "16 GB of memory" in plan.cloud_advisory
+
+
+@pytest.mark.asyncio
+async def test_plenty_of_free_memory_gives_no_advisory():
+    from api.core.runtime.live_memory import LiveMemory
+
+    plan, _ = await _plan("cautious", live_memory=LiveMemory(total_gb=32.0, available_gb=20.0, used_percent=30.0))
+
+    assert plan.cloud_advisory is None
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_memory_figure_gives_no_advisory_instead_of_a_guess():
+    plan, _ = await _plan("cautious", live_memory=None)
+
+    assert plan.cloud_advisory is None
+
+
+def test_the_cloud_route_reader_ignores_a_fresh_install_and_names_a_saved_key(monkeypatch):
+    from api.core.models.preferences import APIKeyPreference
+    from api.services.setup_assistant.express import planner as planner_module
+
+    preferences = Preferences()
+    assert planner_module.read_existing_cloud_route(preferences) is None
+
+    monkeypatch.setattr("config.api_keys.has_user_key", lambda provider: provider == "openai")
+    preferences.auth.api_key_preference = APIKeyPreference.OWN_KEYS
+    assert planner_module.read_existing_cloud_route(preferences) == ExistingCloudRoute(mode="provider_key", provider="openai", label="your OpenAI key")
+
+    monkeypatch.setattr("config.api_keys.has_user_key", lambda provider: False)
+    assert planner_module.read_existing_cloud_route(preferences) is None
+
+
+def test_the_cloud_route_reader_counts_basil_cloud_only_when_signed_in():
+    from api.core.models.preferences import APIKeyPreference
+    from api.services.setup_assistant.express import planner as planner_module
+
+    preferences = Preferences()
+    preferences.auth.api_key_preference = APIKeyPreference.BASIL_CLOUD
+    assert planner_module.read_existing_cloud_route(preferences) is None
+
+    preferences.auth.is_authenticated = True
+    assert planner_module.read_existing_cloud_route(preferences) == BASIL_CLOUD_ROUTE

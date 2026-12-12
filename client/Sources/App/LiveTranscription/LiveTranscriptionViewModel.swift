@@ -22,12 +22,17 @@ class LiveTranscriptionViewModel: ObservableObject {
                 autoEndCountdown = nil
                 isAutoEndDismissed = false
                 isAwaitingAutoEndSource = false
-                // The binding belongs to the recording that ended, so a later manual recording is not matched to the same app.
+                // The binding belongs to the recording that ended, so a later recording is not matched to the same app.
                 autoStartedBundleID = nil
+            } else if oldValue == false, autoStartedBundleID == nil {
+                // A recording that no detection started has no call app yet. It waits for one, so a call you record by hand also gets the end countdown when its call ends.
+                isAwaitingAutoEndSource = true
             }
         }
     }
     @Published var statusMessage = "Ready to start transcription"
+    /// Why the last Start did not reach recording, shown as a banner until the next Start. Nil when the last Start succeeded or none has been tried.
+    @Published var startFailureMessage: String?
     @Published var transcriptionLines: [TranscriptionLine] = []  // Combined view (interleaved by timestamp)
     @Published var microphoneTranscript: [TranscriptionLine] = []  // Microphone-only transcript
     @Published var systemAudioTranscript: [TranscriptionLine] = []  // System audio-only transcript
@@ -87,7 +92,7 @@ class LiveTranscriptionViewModel: ObservableObject {
     @Published var autoEndCountdown: AutoEndCountdown?
     /// True once the user dismissed the countdown, so the automatic stop is ignored until this recording ends.
     var isAutoEndDismissed = false
-    /// True for a recording that a calendar event started, until the call's own app shows up in the audio probe and `autoStartedBundleID` is bound to it. Only such a recording may adopt a detected app, so one you start by hand is never ended automatically.
+    /// True for a recording with no meeting app bound, from the moment it starts until the call's own app shows up in the audio probe and `autoStartedBundleID` is bound to it. A recording that detection started already has its app and never waits. A recording of something that is not a call never sees a call app, so it is never ended automatically.
     var isAwaitingAutoEndSource = false
     
     // MARK: - Recording-part / resume context
@@ -491,14 +496,12 @@ class LiveTranscriptionViewModel: ObservableObject {
         DevLogger.shared.info("Pre-initializing backend models...", context: "LiveTranscriptionViewModel")
         #endif
         
-        guard let url = URL(string: "http://localhost:8000/whisper-live/initialize") else {
+        // The backend does not always listen on 8000; the audio WebSocket already follows the backend's real port, and so must this call. A hardcoded 8000 sent the request to the wrong place, which failed at once and made the bubble look ready.
+        guard let url = URL(string: "http://localhost:\(APIClient.shared.currentPort)/whisper-live/initialize") else {
             #if DEBUG
             DevLogger.shared.error("Invalid pre-initialization URL", context: "LiveTranscriptionViewModel")
             #endif
-            await MainActor.run {
-                transcriptionState = .idle  // Fallback to idle even on error
-                statusMessage = "Ready to start transcription"
-            }
+            finishPreinitialize(statusMessage: Self.preinitializeFailureStatusMessage(reason: "The model pre-load address was invalid."))
             return
         }
         
@@ -513,10 +516,7 @@ class LiveTranscriptionViewModel: ObservableObject {
                 #if DEBUG
                 DevLogger.shared.error("Invalid HTTP response", context: "LiveTranscriptionViewModel")
                 #endif
-                await MainActor.run { 
-                    transcriptionState = .idle
-                    statusMessage = "Ready to start transcription"
-                }
+                finishPreinitialize(statusMessage: Self.preinitializeFailureStatusMessage(reason: "The backend gave an unreadable answer to the model pre-load request."))
                 return
             }
             
@@ -533,37 +533,66 @@ class LiveTranscriptionViewModel: ObservableObject {
                     #if DEBUG
                     DevLogger.shared.info("Backend models pre-initialized with status: \(status)", context: "LiveTranscriptionViewModel")
                     #endif
-                    await MainActor.run {
-                        transcriptionState = .idle  // Models loaded, now ready
-                        statusMessage = "Ready to start transcription"
+                    let failureReason = Self.preinitializeFailureReason(status: status, json: json)
+                    if let failureReason {
+                        // The backend reports a failed engine load with HTTP 200, so this is the only place the reason is visible before Start.
+                        Self.logReleaseDiagnostic("live transcription engine pre-initialization failed. Reason: \(failureReason)")
                     }
+                    finishPreinitialize(statusMessage: failureReason.map(Self.preinitializeFailureStatusMessage) ?? "Ready to start transcription")
                 } else {
                     #if DEBUG
                     DevLogger.shared.warning("Could not parse backend response, assuming success", context: "LiveTranscriptionViewModel")
                     #endif
-                    await MainActor.run {
-                        transcriptionState = .idle  // Assume success
-                        statusMessage = "Ready to start transcription"
-                    }
+                    finishPreinitialize(statusMessage: "Ready to start transcription")
                 }
             } else {
                 #if DEBUG
                 DevLogger.shared.error("Backend returned status \(httpResponse.statusCode)", context: "LiveTranscriptionViewModel")
                 #endif
-                await MainActor.run {
-                    transcriptionState = .idle  // Fallback to idle
-                    statusMessage = "Ready to start transcription"
-                }
+                let reason = "The backend answered the model pre-load request with HTTP \(httpResponse.statusCode)."
+                Self.logReleaseDiagnostic("live transcription engine pre-initialization failed. Reason: \(reason)")
+                finishPreinitialize(statusMessage: Self.preinitializeFailureStatusMessage(reason: reason))
             }
         } catch {
             #if DEBUG
             DevLogger.shared.error("Failed to pre-initialize backend models: \(error.localizedDescription)", context: "LiveTranscriptionViewModel")
             #endif
-            await MainActor.run {
-                transcriptionState = .idle  // Fallback to idle on error
-                statusMessage = "Ready to start transcription"
-            }
+            let timedOut = (error as? URLError)?.code == .timedOut
+            // A timeout usually means the backend is still downloading or loading the model, which it keeps doing after this request gives up.
+            let reason = timedOut
+                ? "The live transcription model is still loading, which can take a few minutes the first time because it downloads."
+                : "The backend could not be reached to load the live transcription model: \(error.localizedDescription)"
+            Self.logReleaseDiagnostic("live transcription engine pre-initialization did not complete (POST \(url.absoluteString)). Reason: \(reason)")
+            finishPreinitialize(statusMessage: Self.preinitializeFailureStatusMessage(reason: reason))
         }
+    }
+
+    /// Leaves the loading state once the pre-load request has ended, however it ended.
+    ///
+    /// The request can outlive the moment the user starts recording or switches live transcription off, so it never touches a recording's own state or message, and a meeting that is record-only keeps its own idle message instead of a live-engine one.
+    ///
+    /// The loading state is the one thing it always clears, even during a recording. A meeting started from a hotkey or a detected call can begin recording before the window's `initialize()` has finished, which sets the loading state after Start. The backend's live frames carry no transcription state to replace it, so if this did not clear it, the Notetaker bubble would show processing purple for the rest of the meeting and after it, with nothing running.
+    @MainActor
+    func finishPreinitialize(statusMessage message: String) {
+        if transcriptionState == .loadingModels || !isRecording {
+            transcriptionState = .idle  // Start stays available: recording works without the live engine.
+        }
+        guard !isRecording else { return }
+        statusMessage = sessionLiveTranscriptionEnabled ? message : Self.recordOnlyIdleStatusMessage
+    }
+
+    /// The reason a pre-initialize response describes a failed engine load, or nil when the engine loaded.
+    nonisolated static func preinitializeFailureReason(status: String, json: [String: Any]) -> String? {
+        guard status == "failed" else { return nil }
+        let detail = (json["last_initialize_error"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return detail.isEmpty ? "The live transcription engine could not be loaded." : detail
+    }
+
+    /// Words shown in place of "Ready" when the live engine did not load: names the reason and says recording still works.
+    nonisolated static func preinitializeFailureStatusMessage(reason: String) -> String {
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sentence = trimmed.hasSuffix(".") ? trimmed : trimmed + "."
+        return "Live transcription is not ready: \(sentence) You can still press Start: Basil records the audio and tries to load the model again."
     }
     
     /// Initialize the ViewModel and set up system audio

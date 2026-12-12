@@ -82,7 +82,7 @@ struct AssistantSessionRefinementEntry: Codable {
 /// `DateFormatter` defaults `timeZone` to the system default
 /// (`TimeZone.current`) when not set explicitly, which would parse a
 /// genuinely-UTC string like "2026-04-21T23:30:00" as 23:30 *local* time --
-/// then `sidebarFormat` (also local) would render it as "11:30 pm" for an
+/// then a local-time display formatter would render it as "11:30 pm" for an
 /// EDT user even though the underlying moment was 7:30 pm local. Pinning
 /// `timeZone = .utc` on the parser side gives `Date` the correct absolute
 /// instant; the formatter's local-timezone conversion then renders it

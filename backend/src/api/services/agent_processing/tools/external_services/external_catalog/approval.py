@@ -6,6 +6,8 @@ import json
 import logging
 from typing import Any, Dict, Optional
 
+from api.services.agent_processing.tools.safety.refusal_reason import remember_refusal_reason
+
 logger = logging.getLogger(__name__)
 
 
@@ -62,6 +64,7 @@ async def request_external_catalog_user_approval(
         from api.services.agent_processing.tools.safety.explanation_gate import EXPLANATION_REQUIRED_STATUS
     except Exception as exc:
         logger.warning("ExecutionApprovalService unavailable; defaulting always_ask -> denied (%s)", exc)
+        remember_refusal_reason("approval_error", "Basil's approval service could not be reached, so nothing was asked.")
         return False
 
     runtime_context: Dict[str, Any] = {}
@@ -109,6 +112,7 @@ async def request_external_catalog_user_approval(
         )
     except Exception as exc:
         logger.warning("Approval flow raised; defaulting to denied: %s", exc)
+        remember_refusal_reason("approval_error", "Basil's approval step failed with an error, so the user was not asked.")
         return False
     if not approved and pattern_type == EXPLANATION_REQUIRED_STATUS:
         raise ExplanationRequired()

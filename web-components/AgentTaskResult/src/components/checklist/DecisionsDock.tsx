@@ -27,7 +27,7 @@ interface Props {
 /**
  * A click anywhere on the header folds and unfolds it, as the chevron does; a click on one of its buttons does that button's own action, and the end of a text selection does neither.
  *
- * The decisions Basil is waiting on, embedded in the request itself at the end of its scrolling body, so answering them is part of reading the request and not a trip to another window. It appears only while a decision is open and the reader has not moved decisions to the checklist window, and it eases open when the first decision arrives and closed when the last one is handled or moved, instead of popping in and out. The reader can fold it down to its header, which it does by easing the body's height to nothing instead of removing it, or move decisions to the window, and the window can send them back.
+ * The decisions Basil is waiting on, shown under the run's activity card and above the note and follow-up boxes, outside the scrolling body, so they are always in the same place however long the latest request and result are, and answering them is not a trip to another window. Its height is capped and its body scrolls inside it, so a long list never pushes the request out of view. It appears only while a decision is open and the reader has not moved decisions to the checklist window, and it eases open when the first decision arrives and closed when the last one is handled or moved, instead of popping in and out. The reader can fold it down to its header, which it does by easing the body's height to nothing instead of removing it, or move decisions to the window, and the window can send them back.
  */
 export default function DecisionsDock({ rootTaskId, deliverDecisions }: Props) {
   const presentation = useDecisionsPresentation();

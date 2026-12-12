@@ -1,9 +1,12 @@
 import type { HomeQuickToggleField, HomeSettingsFields } from '../types'
 
+// Presets change feature and launch switches only. They never touch the diagnostic logging switch, which is a support tool and not a feature.
+type HomePresetField = Exclude<HomeQuickToggleField, 'diagnosticLoggingEnabled'>
+
 export type HomePresetId = 'everything' | 'conservative'
 
 export interface HomePresetStep {
-  field: HomeQuickToggleField
+  field: HomePresetField
   value: boolean
 }
 
@@ -13,7 +16,7 @@ export interface HomePresetPlan {
   unavailable: string[]
 }
 
-const FIELD_LABELS: Record<HomeQuickToggleField, string> = {
+const FIELD_LABELS: Record<HomePresetField, string> = {
   enableMonitoringAtStartup: 'Hotkeys at startup',
   enableVoiceListenerAtStartup: 'Voice Listener at startup',
   activityCaptureEnabled: 'Activity Capture',
@@ -23,7 +26,7 @@ const FIELD_LABELS: Record<HomeQuickToggleField, string> = {
   proactiveSuggestionsEnabled: 'Proactive Suggestions',
 }
 
-const AVAILABILITY: Record<HomeQuickToggleField, keyof HomeSettingsFields> = {
+const AVAILABILITY: Record<HomePresetField, keyof HomeSettingsFields> = {
   enableMonitoringAtStartup: 'backgroundBehaviorAvailable',
   enableVoiceListenerAtStartup: 'backgroundBehaviorAvailable',
   activityCaptureEnabled: 'activityCaptureAvailable',

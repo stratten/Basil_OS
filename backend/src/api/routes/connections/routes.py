@@ -32,11 +32,13 @@ import logging
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse
 
 from api.core.security.backend_request_guard import require_host_credential
 
 from api.core.knowledge.sqlite.sqlite_knowledge_service import SQLiteKnowledgeService
+from api.core.models import preferences as preferences_settings_module
+from api.core.models.preference_models.connection_cache import delete_connection_cache
 from api.core.models.preferences import (
     MCPCachedTool,
     MCPConnectionRecord,
@@ -90,6 +92,7 @@ from .icon_routes import register_icon_routes
 from api.services.mcp_connectors.local_server_lifecycle import purge_local_server_resources
 from .local_server_routes import register_local_server_routes
 from .metadata_routes import register_metadata_routes
+from .oauth_callback_page import render_oauth_callback_page
 from .reconnect_support import load_reconnect_target, reauthorize_connection
 from .slack_routes import register_slack_routes
 from .status_routes import register_status_routes
@@ -341,30 +344,22 @@ async def oauth_callback(
 
     Success path: persist a stub ``MCPConnectionRecord``, push the
     access token to the Swift client over the WebSocket so it can
-    store the token in Keychain, then redirect the user's browser
-    back into the Basil app via the ``basil://mcp/connection_complete``
-    custom URL scheme so the Connections tab can refresh.
+    store the token in Keychain, then answer the browser with a page that
+    says what happened and opens the ``basil://mcp/connection_complete``
+    custom URL so the Connections tab can refresh. It is a page and not a
+    bare redirect because a redirect to a custom scheme leaves the tab
+    loading forever.
     """
     reconnect_connection_id = _oauth_reconnect_targets.pop(state, None)
     if error:
-        message = error_description or error
-        return RedirectResponse(
-            f"{_SWIFT_REDIRECT_SCHEME}?status=error&message={_url_quote(message)}",
-            status_code=302,
-        )
+        return _oauth_error_page(error_description or error)
     if not code:
-        return RedirectResponse(
-            f"{_SWIFT_REDIRECT_SCHEME}?status=error&message=missing_code",
-            status_code=302,
-        )
+        return _oauth_error_page("missing_code")
 
     try:
         descriptor = await _oauth_coordinator.complete_registration(state=state, code=code)
     except OAuthCoordinatorError as exc:
-        return RedirectResponse(
-            f"{_SWIFT_REDIRECT_SCHEME}?status=error&message={_url_quote(str(exc))}",
-            status_code=302,
-        )
+        return _oauth_error_page(str(exc))
 
     if reconnect_connection_id is not None:
         record = reauthorize_connection(
@@ -375,11 +370,7 @@ async def oauth_callback(
             oauth_scopes=descriptor.scopes,
         )
         if record is None:
-            return RedirectResponse(
-                f"{_SWIFT_REDIRECT_SCHEME}?status=error&message="
-                f"{_url_quote('This connection was removed before sign-in finished.')}",
-                status_code=302,
-            )
+            return _oauth_error_page("This connection was removed before sign-in finished.")
     else:
         description = _oauth_connection_descriptions.pop(state, None)
         record = _persist_connection_from_descriptor(descriptor, description=description)
@@ -390,9 +381,10 @@ async def oauth_callback(
         expires_in=descriptor.token.expires_in,
     )
 
-    return RedirectResponse(
-        f"{_SWIFT_REDIRECT_SCHEME}?status=ok&connection_id={record.id}",
-        status_code=302,
+    return render_oauth_callback_page(
+        basil_url=f"{_SWIFT_REDIRECT_SCHEME}?status=ok&connection_id={record.id}",
+        heading="Reconnected" if reconnect_connection_id is not None else "Connected",
+        detail=f"{record.friendly_name} is connected. You can close this tab and return to Basil.",
     )
 
 
@@ -415,6 +407,7 @@ async def delete_connection(
     if len(prefs.connections.mcp_connections) == before:
         raise HTTPException(status_code=404, detail="Connection not found")
     save_connection_preferences(prefs)
+    delete_connection_cache(preferences_settings_module.SETTINGS_DIR, connection_id)
 
     await knowledge_service.mcp_call_log_repository.delete_for_connection(connection_id)
     await _push_token_delete_to_swift(connection_id)
@@ -574,6 +567,15 @@ def _build_redirect_uri(request: Request) -> str:
 def oauth_redirect_uri_for(base_url: str) -> str:
     """Redirect URI for a known backend origin such as ``http://127.0.0.1:8123``."""
     return f"{base_url.rstrip('/')}{_OAUTH_CALLBACK_FULL_PATH}"
+
+
+def _oauth_error_page(message: str) -> HTMLResponse:
+    """The page for a sign-in that did not finish. The message is shown on the page and also handed to Basil in the ``basil://`` URL."""
+    return render_oauth_callback_page(
+        basil_url=f"{_SWIFT_REDIRECT_SCHEME}?status=error&message={_url_quote(message)}",
+        heading="Sign-in did not finish",
+        detail=message,
+    )
 
 
 def _url_quote(value: str) -> str:

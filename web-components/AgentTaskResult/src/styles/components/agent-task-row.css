@@ -1,4 +1,4 @@
-/* Agent Task sidebar row (AgentTaskRow.tsx). Compound selectors beat the single-class base rules in shell-and-sidebar.css, the way the former inline styles did. */
+/* Agent Task sidebar row (AgentTaskRow.tsx). Compound selectors beat the single-class base rules in sidebar.css, the way the former inline styles did. */
 .sidebar-row.agent-task-row {
   position: relative;
   overflow: hidden;
@@ -193,6 +193,38 @@
   min-width: 0;
 }
 
+/* The in-place field for renaming a task. It carries its own solid white-on-black colors so it reads the same on a selected row, and one even hairline on all four sides. */
+.agent-task-row__rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 1px 4px;
+  border: var(--border-thin) solid var(--primary);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+}
+
+.agent-task-row__rename-input:focus-visible {
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.agent-task-row__rename-input:disabled {
+  opacity: 0.7;
+}
+
+.row-title.agent-task-row__title:has(.agent-task-row__rename-error) {
+  flex-wrap: wrap;
+}
+
+.agent-task-row__rename-error {
+  flex: 0 0 100%;
+  color: var(--error-text, var(--error-base));
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
 /* Three classes so it beats `.sidebar-row.selected .row-preview`, as the former inline color did. */
 .sidebar-row .row-preview.agent-task-row__preview--warning {
   color: var(--warning-text);
@@ -285,17 +317,46 @@
   font-size: 0;
 }
 
+/* Two lines: the date alone on top, then fixed slots for the message count, the file count, and the checklist, counted from the leading edge of the row. The icons start at the same x in every row that shows them, and an absent item leaves its slot blank. The checklist takes the rest of the line, so the number of items waiting on you can follow the done count. */
 .row-meta.agent-task-row__meta {
   margin-left: 14px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: var(--agent-task-row-thread-slot, 34px) var(--agent-task-row-files-slot, 34px) minmax(0, 1fr);
+  column-gap: var(--padding-xs);
+  row-gap: 2px;
+  align-items: center;
 }
 
 .agent-task-row__meta-line {
-  display: flex;
-  align-items: center;
-  gap: var(--padding-xs);
+  display: contents;
+}
+
+.agent-task-row__meta-line > span:not(.agent-task-row__meta-item) {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: start;
+}
+
+.agent-task-row__meta-line > .agent-task-row__meta-item:not(.agent-task-row__checklist) {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+}
+
+.agent-task-row__meta-line > .agent-task-row__checklist {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: start;
+}
+
+.row-meta.agent-task-row__meta > .agent-task-row__meta-item--thread {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agent-task-row__meta-item {
@@ -314,6 +375,18 @@
 
 .agent-task-row__checklist.is-attention svg {
   color: var(--warning-base);
+}
+
+/* The count of items waiting on you, after the done count: a dash and the number in the warning text color and the medium weight, so it reads as separate from the progress without adding an icon or a badge. */
+.agent-task-row__checklist-waiting {
+  margin-left: 2px;
+  color: var(--warning-text);
+  font-family: var(--font-family-medium);
+  white-space: nowrap;
+}
+
+.sidebar-row.selected .agent-task-row__checklist-waiting {
+  color: currentColor;
 }
 
 .sidebar-row.selected .agent-task-row__checklist.is-attention svg {

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
+import { SetupStepActionsSlotProvider } from '@/components/layout/SetupStepActions'
+
 import { ExpressReview } from './ExpressReview'
 import { makeItem, makePlan, thinkingItem } from './expressTestSupport'
 import type { ExpressItem, ExpressPlan } from './expressTypes'
@@ -293,5 +295,79 @@ describe('ExpressReview actions', () => {
     renderReview({ plan: makePlan({ notes: ['This Mac has limited memory, so I chose a smaller thinking model.'] }) })
 
     expect(container.textContent).toContain('This Mac has limited memory, so I chose a smaller thinking model.')
+  })
+})
+
+describe('ExpressReview cloud route and advisory', () => {
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => { root.unmount() })
+    container.remove()
+  })
+
+  it('shows the advisory that a cloud model suits this Mac when the plan carries one', () => {
+    renderReview({ plan: makePlan({ cloud_advisory: 'Only 3.2 GB of memory is free right now, so a cloud model runs better.' }) })
+
+    expect(container.querySelector('.express-cloud-advisory')?.textContent).toContain('Only 3.2 GB of memory is free right now')
+  })
+
+  it('shows no advisory when the plan has none, including from an older backend', () => {
+    renderReview({ plan: makePlan() })
+
+    expect(container.querySelector('.express-cloud-advisory')).toBeNull()
+  })
+
+  it('offers the local thinking model unticked when a cloud route already runs the assistant', () => {
+    const plan = makePlan({
+      existing_cloud_route: { mode: 'provider_key', provider: 'anthropic', label: 'your Anthropic key' },
+      items: [thinkingItem({ default_ticked: false })],
+      notes: ["I'll keep thinking with your Anthropic key, so what you give me goes to that provider as it does today."],
+    })
+    renderReview({ plan, deselected: ['download_thinking_model'] })
+
+    expect(container.textContent).toContain("I'll keep thinking with your Anthropic key")
+  })
+})
+
+describe('ExpressReview pinned actions', () => {
+  it('places Do it, the step-by-step choice, and Back in the shell footer slot when there is one, so a long list never scrolls them away', () => {
+    const slot = document.createElement('div')
+    document.body.appendChild(slot)
+    const plan = makePlan()
+    act(() => {
+      root.render(
+        <SetupStepActionsSlotProvider value={slot}>
+          <ExpressReview
+            plan={plan}
+            items={plan.items}
+            deselected={new Set()}
+            isYolo={false}
+            isChecking={false}
+            isApplying={false}
+            applyError={null}
+            onToggle={onToggle}
+            onCheckAgain={onCheckAgain}
+            onApply={onApply}
+            onChooseManual={onChooseManual}
+            onBackToStart={onBackToStart}
+          />
+        </SetupStepActionsSlotProvider>,
+      )
+    })
+
+    const labels = Array.from(slot.querySelectorAll('button')).map(element => element.textContent)
+    expect(labels).toEqual(['← Back', 'Set it up step by step instead', 'Do it'])
+    expect(container.querySelector('.express-actions')).toBeNull()
+    slot.remove()
+  })
+
+  it('says it is working while the plan is applied', () => {
+    renderReview({ isApplying: true })
+    expect(container.querySelector('.express-working')).not.toBeNull()
   })
 })

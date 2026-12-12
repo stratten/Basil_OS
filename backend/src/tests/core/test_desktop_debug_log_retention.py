@@ -66,3 +66,19 @@ def test_delayed_file_handler_creates_no_file_until_a_record_is_written(tmp_path
         assert path.exists() and "hello" in path.read_text(encoding="utf-8")
     finally:
         handler.close()
+
+
+def test_a_packaged_app_logs_to_the_desktop_only_when_the_person_opted_in():
+    from api.core.logging.api_logger import resolve_desktop_logging_enabled
+
+    assert resolve_desktop_logging_enabled(preference=True, bundled=True, bundled_opt_in=None) is False
+    assert resolve_desktop_logging_enabled(preference=True, bundled=True, bundled_opt_in="0") is False
+    assert resolve_desktop_logging_enabled(preference=False, bundled=True, bundled_opt_in="1") is True
+    assert resolve_desktop_logging_enabled(preference=False, bundled=True, bundled_opt_in=" 1 ") is True
+
+
+def test_a_development_run_follows_the_saved_preference():
+    from api.core.logging.api_logger import resolve_desktop_logging_enabled
+
+    assert resolve_desktop_logging_enabled(preference=True, bundled=False, bundled_opt_in=None) is True
+    assert resolve_desktop_logging_enabled(preference=False, bundled=False, bundled_opt_in="1") is False

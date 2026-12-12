@@ -27,6 +27,9 @@ extension AppDelegate {
     }
 
     func initializeLaunchServices() {
+        // Starts this run's Desktop log at launch when the person turned diagnostic logging on, so the first failure is not missed.
+        _ = DesktopLogger.shared
+
         // Initialize WebSocketService here, as applicationDidFinishLaunching is on the main actor
         self.webSocketService = WebSocketService.shared
 
@@ -45,7 +48,7 @@ extension AppDelegate {
             // Initialize Sparkle updater for in-app updates
             updaterController = SPUStandardUpdaterController(
                 startingUpdater: true,
-                updaterDelegate: nil,
+                updaterDelegate: UpdaterDiagnosticsDelegate.shared,
                 userDriverDelegate: nil
             )
         }
@@ -254,11 +257,12 @@ extension AppDelegate {
     }
 
     func cacheGeneralSettings(api: APIClient) {
-        // Warm general settings (incl. date display style) so the shared
-        // DateDisplayPreferenceStore is set before any history sidebar first renders.
+        // Warm general settings (incl. the date and time preferences) so the shared
+        // DateDisplayPreferenceStore is set before any web view first renders, then keep every open web view in step with it.
         let settings = api.getCachedGeneralSettings()
+        DateDisplayBroadcaster.shared.start()
         #if DEBUG
-        DevLogger.shared.info("✅ STARTUP: Cached general settings (dateDisplayStyle: \(settings.dateDisplayStyle))", context: "AppDelegate")
+        DevLogger.shared.info("✅ STARTUP: Cached general settings (dateDisplayStyle: \(settings.dateDisplayStyle), dateFormat: \(settings.dateFormat), timeFormat: \(settings.timeFormat))", context: "AppDelegate")
         #endif
     }
 

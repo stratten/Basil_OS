@@ -4,6 +4,7 @@ import { OpenInSeparateWindowIcon, StatusIcon, TrashIcon } from '@agent-task/com
 import { CollapsedHistoryRail, HistorySearchField, HistorySidebarHeader } from '../../../../shared/history/HistorySidebarControls';
 import { useHistoryRowRevealDelete } from '../../../../shared/history/useHistoryRowRevealDelete';
 import { InlineDeleteConfirm } from '@shared/dialogs/InlineDeleteConfirm';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import CollapsibleSidebar from '../../../../shared/disclosure/CollapsibleSidebar';
 import { openConversationThreadWindow } from '../../services/bridge';
 import { formatConversationTimestamp } from '../chats/chatsPresentation';
@@ -165,6 +166,7 @@ function ConversationHistoryRowComponent({
   onCancelDelete,
   onConfirmDelete,
 }: ConversationHistoryRowProps) {
+  const dateDisplay = useDateDisplayPreferences();
   const displayTitle = plainMarkdownText(conversation.title) || 'New Conversation';
   const displayPreview = plainMarkdownText(conversation.last_message_preview);
   const revealDelete = useHistoryRowRevealDelete({ enabled: !isDeleteDisabled });
@@ -236,7 +238,7 @@ function ConversationHistoryRowComponent({
           </span>
         ) : null}
         <span className="chats-conversation-meta">
-          <span>{formatConversationTimestamp(conversation.updated_at)}</span>
+          <span>{formatConversationTimestamp(conversation.updated_at, dateDisplay)}</span>
           <span>{conversation.message_count} msg</span>
         </span>
       </button>

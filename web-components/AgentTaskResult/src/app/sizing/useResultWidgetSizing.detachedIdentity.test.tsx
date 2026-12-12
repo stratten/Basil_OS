@@ -113,6 +113,28 @@ describe('useResultWidgetSizing when the displayed task changes while collapsed'
     expect(latest().isChromeCollapsed).toBe(false);
   });
 
+  it('tells the native window to expand when it un-collapses for a task that is not open in another window, so the compact size limits are lifted', () => {
+    startCollapsedOnTask1();
+
+    show('task-2', false);
+
+    const requests = expandRequests();
+    expect(requests).toHaveLength(1);
+    expect(requests[0][0]).toBe(window.innerWidth);
+    expect(requests[0][1]).toBe(window.innerHeight);
+  });
+
+  it('sends no expand request when an expanded window changes task', () => {
+    startCollapsedOnTask1();
+    act(() => latest().handleToggleChromeCollapsed());
+    expect(latest().isChromeCollapsed).toBe(false);
+    vi.mocked(bridge.requestResize).mockClear();
+
+    show('task-2', false);
+
+    expect(expandRequests()).toEqual([]);
+  });
+
   it('resets on the next change to a task that no other window shows, so the gate is not sticky', () => {
     startCollapsedOnTask1();
     show('task-2', true);

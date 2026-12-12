@@ -8,6 +8,7 @@ import {
   onHomeEvent,
   openHomePowerUserGuide,
   reportHomeProblem,
+  revealHomeDiagnosticLogs,
   openHomeSetupAssistant,
   updateHomeSelectedModel,
   updateHomeSelectedTranscriptionModel,
@@ -133,6 +134,11 @@ export function HomeSettingsApp({ onNavigate }: HomeSettingsAppProps) {
   function handleReportProblem() {
     setRequestError(null)
     track(reportHomeProblem())
+  }
+
+  function handleRevealDiagnosticLogs() {
+    setRequestError(null)
+    track(revealHomeDiagnosticLogs())
   }
 
   function handleOpenPowerUserGuide() {
@@ -307,8 +313,10 @@ export function HomeSettingsApp({ onNavigate }: HomeSettingsAppProps) {
 
       <aside className="home-settings-rail" aria-label="Quick presets and support">
         <section className="home-settings-section" aria-labelledby="home-presets-heading">
-          <h2 id="home-presets-heading">Quick Presets</h2>
-          <p className="home-settings-hint">Presets only change the switches under Launch Preferences and Active Features. They never grant macOS permissions, and you can adjust any switch afterwards.</p>
+          <div className="home-settings-heading-row">
+            <h2 id="home-presets-heading">Quick Presets</h2>
+            <HintTooltip subject="Quick Presets" text="Presets only change the switches under Launch Preferences and Active Features. They never grant macOS permissions, and you can adjust any switch afterwards." />
+          </div>
           <div className="home-settings-preset">
             <button type="button" className="secondary-button home-settings-inline-action" disabled={presetStatus?.tone === 'running'} onClick={() => setConfirmEverything(true)}>
               {HOME_PRESET_LABELS.everything}
@@ -341,11 +349,29 @@ export function HomeSettingsApp({ onNavigate }: HomeSettingsAppProps) {
         </section>
 
         <section className="home-settings-section" aria-labelledby="home-support-heading">
-          <h2 id="home-support-heading">Support</h2>
+          <div className="home-settings-heading-row">
+            <h2 id="home-support-heading">Support</h2>
+            <HintTooltip subject="Support" text="Report a problem asks whether to report by email or on GitHub, saves a diagnostics bundle on this Mac, and shows it in Finder. Nothing is sent until you send the email or submit the issue." />
+          </div>
           <button type="button" className="secondary-button home-settings-inline-action" onClick={handleReportProblem}>
             Report a problem
           </button>
-          <p className="home-settings-hint">Saves a diagnostics bundle on this Mac, shows it in Finder, and opens a pre-filled GitHub issue. Nothing is sent until you submit the issue.</p>
+        </section>
+
+        <section className="home-settings-section" aria-labelledby="home-diagnostics-heading">
+          <h2 id="home-diagnostics-heading">Diagnostic Logs</h2>
+          <div className="home-settings-switch-row">
+            <Switch id="home-diagnostic-logging" label="Save diagnostic logs to Desktop" checked={f.diagnosticLoggingEnabled} onChange={(checked) => handleToggle('diagnosticLoggingEnabled', checked)} />
+            <HintTooltip
+              subject="diagnostic logs"
+              text={f.diagnosticLoggingEnabled
+                ? 'Each run of Basil writes a log to the BasilDebugLogs folder on your Desktop. Basil\'s background service starts writing after you quit and reopen Basil. Send that folder with your report, then turn this off. Logs older than 14 days are deleted.'
+                : 'Off. Turn this on, then repeat the problem, to save a detailed log of each run to a BasilDebugLogs folder on your Desktop that you can send with a report. Basil\'s background service starts writing after you quit and reopen Basil.'}
+            />
+          </div>
+          <button type="button" className="secondary-button home-settings-inline-action" onClick={handleRevealDiagnosticLogs}>
+            Show logs in Finder
+          </button>
         </section>
       </aside>
       </div>

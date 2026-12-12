@@ -135,8 +135,9 @@
 .run-details-list {
   display: grid;
   gap: 2px;
-  margin: var(--padding-xs) 0 0;
-  padding: 0 2px;
+  /* The gap above the list is padding, not margin: the list opens and closes inside a collapsible region, which measures its content's height and would miss a margin. */
+  margin: 0;
+  padding: var(--padding-xs) 2px 0;
 }
 
 .run-details-row {
@@ -161,14 +162,14 @@
   user-select: text;
 }
 
-/* At the foot of the run rail, in its bottom right corner. The rail is 44px wide, so two 20px buttons with a 2px gap and 1px either side fill it without widening it, and their bottom edges sit on the same line. */
+/* At the foot of the run rail, centered on it like the turn marks above. The rail is 44px wide, and two 16px buttons side by side take 32px of it, so the pair sits clear of both edges with its glyphs 4px apart; a lone collapse button is centered the same way. Their bottom edges sit on the same line. */
 .turn-expansion-controls {
   display: flex;
   flex: 0 0 auto;
   align-items: flex-end;
-  justify-content: flex-end;
-  gap: 2px;
-  padding: 0 1px var(--padding-xs);
+  justify-content: center;
+  gap: 0;
+  padding: 0 0 var(--padding-xs);
   cursor: default;
 }
 
@@ -176,7 +177,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
+  width: 16px;
   height: 20px;
   padding: 0;
   border: 0;

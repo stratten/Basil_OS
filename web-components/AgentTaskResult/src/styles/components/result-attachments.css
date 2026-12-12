@@ -29,6 +29,18 @@
   gap: 6px;
 }
 
+/* How far the last file shown fades out while the list is collapsed. About two thirds of a row, so the fade starts a little above the middle of the last row, and it grows with the text size the way the rows do. */
+.result-files__list .basil-expandable-list {
+  --basil-expandable-list-fade: calc(14px * var(--text-scale, 1));
+}
+
+/* The first Retrieved file with its label, as one list row. */
+.result-files__retrieved-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .result-files__retrieved--after-changed {
   padding-top: 6px;
   border-top: 0.5px solid color-mix(in srgb, var(--primary) 20%, transparent);

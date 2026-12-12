@@ -24,7 +24,6 @@ internal enum MenuItemTag: Int {
     case reportProblem = 116
     case backendStarting = 117
     case voiceMode = 118
-    case reportProblemOnGitHub = 119
 }
 
 @MainActor
@@ -356,18 +355,21 @@ final class StatusBarManager: StatusBarServiceProtocol {
     
     @objc func reportProblem() {
         Task { @MainActor in
-            await ProblemReportService.report(source: "status_bar", detail: nil)
-        }
-    }
-
-    @objc func reportProblemOnGitHub() {
-        Task { @MainActor in
-            await ProblemReportService.report(source: "status_bar", detail: nil, destination: .githubIssue)
+            await ProblemReportService.reportChoosingDestination(source: "status_bar", detail: nil)
         }
     }
 
     @objc func quitApp() {
         Task { @MainActor in
+            // Background jobs that are still running may need the person's say before anything is shut down, and the shutdown request below would kill them. When a prompt may be due, ask first, then quit through the application's own termination path, where `applicationWillTerminate` sends the same shutdown request. Do not call `terminate` before the gate has answered: this closure is already running as a job on the main queue, `applicationShouldTerminate` would answer `.terminateLater`, and AppKit would wait for the reply in a nested event loop inside this job. The gate needs the main queue to look up the jobs, show its window, and reply, so a quit made that way never finishes. Once the gate has cleared the quit, `shouldPrompt` is false and `terminate` returns at once. Backing out leaves Basil running.
+            guard !BackgroundJobQuitGate.shared.shouldPrompt else {
+                BackgroundJobQuitGate.shared.resolve { proceed in
+                    guard proceed else { return }
+                    NSApplication.shared.terminate(nil)
+                }
+                return
+            }
+
             // 1) Close user-visible UI promptly
             transcriptionController.hide()
 

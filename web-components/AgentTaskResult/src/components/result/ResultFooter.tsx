@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/display/dateDisplay';
+import { formatTimestampForDisplay, useDateDisplayPreferences } from '../../app/display/dateDisplay';
 import { ModelUsedLabel } from './ModelUsedLabel';
 
 interface ResultFooterProps {
@@ -13,10 +13,10 @@ interface ResultFooterProps {
 
 /** A quiet row below the final output: when the result was delivered, then which model answered. Renders nothing when there is nothing to say. */
 export function ResultFooter({ timestamp, modelId, reasoningFallbackModelUsed }: ResultFooterProps) {
-  const dateDisplayStyle = useDateDisplayStyle();
+  const dateDisplay = useDateDisplayPreferences();
   const timeText = useMemo(
-    () => (timestamp ? formatTimestampForDisplay(timestamp, dateDisplayStyle) : ''),
-    [timestamp, dateDisplayStyle],
+    () => (timestamp ? formatTimestampForDisplay(timestamp, dateDisplay) : ''),
+    [timestamp, dateDisplay],
   );
   if (!timeText && !modelId && !reasoningFallbackModelUsed) return null;
   return (

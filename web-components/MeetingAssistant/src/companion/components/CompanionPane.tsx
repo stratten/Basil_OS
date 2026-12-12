@@ -31,6 +31,7 @@ import { chatResearchTarget, replyQuote } from '../companionChatResearch';
 import { COMPANION_FOCUS_FRESH_MS, useCompanionLinks } from '../companionLinks';
 import { companionLatencySummary, formatLatencySummary } from '../audit/companionLatency';
 import { canInvestigate, investigationQuestionFromItem, proposalContextText, unresolvedInvestigations } from '../companionProposals';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import { companionCapacityNotice, companionDisplayLabel, companionNeedsSetup, companionSettingsSummary, companionStatusLabel, type CompanionStatusTone } from '../state/companionPaneState';
 import { countKindFilters, hideFoldedAnswers, itemMatchesKindFilter, selectChatPairs, selectCompanionStream, selectPinnedItems, selectProposalsAwaitingDecision, selectUnseenEntries, type CompanionStreamEntry } from '../state/companionStreamSelectors';
 import { companionTargetMeetingId } from '../companionTarget';
@@ -64,6 +65,7 @@ export default function CompanionPane({ ui, controller, globalSettings, isTarget
   const { state } = controller;
   const { timeline, status } = state;
   const streamRef = useRef<CompanionStreamHandle>(null);
+  const dateDisplay = useDateDisplayPreferences();
   const [showDismissed, setShowDismissed] = useState(false);
   const [isEnabling, setIsEnabling] = useState(false);
   const [continuing, setContinuing] = useState(false);
@@ -358,7 +360,7 @@ export default function CompanionPane({ ui, controller, globalSettings, isTarget
       )}
       <div className="meeting-status-row companion-status-row" role="status" title={status.capacity_reason ?? undefined}>
         <span className={`meeting-connection-indicator${STATUS_DOT_CLASS[statusView.tone]}`} aria-hidden="true" />
-        <span className="meeting-status-message" title={statusTooltip}>{companionDisplayLabel(statusView.label, lastCheckedAt)}</span>
+        <span className="meeting-status-message" title={statusTooltip}>{companionDisplayLabel(statusView.label, lastCheckedAt, dateDisplay)}</span>
       </div>
       {showSettings && (
         <CompanionSettingsSection

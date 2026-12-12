@@ -113,12 +113,7 @@ final class MeetingAutoEndCountdownTests: XCTestCase {
         XCTAssertEqual(viewModel.autoEndCountdown, AutoEndCountdown(deadline: deadline, totalSeconds: 25))
     }
 
-    func testOnlyTheFirstDetectedAppIsAdoptedAndNeverForAManualRecording() {
-        let manual = LiveTranscriptionViewModel()
-        manual.isRecording = true
-        XCTAssertFalse(manual.adoptAutoEndSource(bundleID: bundle))
-        XCTAssertFalse(manual.shouldFinalizeForAutoEnd(bundleID: bundle))
-
+    func testOnlyTheFirstDetectedAppIsAdopted() {
         let calendarLaunch = LiveTranscriptionViewModel()
         calendarLaunch.isRecording = true
         calendarLaunch.isAwaitingAutoEndSource = true
@@ -126,6 +121,77 @@ final class MeetingAutoEndCountdownTests: XCTestCase {
         XCTAssertTrue(calendarLaunch.adoptAutoEndSource(bundleID: bundle))
         XCTAssertFalse(calendarLaunch.adoptAutoEndSource(bundleID: "com.microsoft.teams2"), "a second app does not replace the first")
         XCTAssertEqual(calendarLaunch.autoStartedBundleID, bundle)
+    }
+
+    func testARecordingYouStartByHandWaitsForACallsAppAndEndsWithIt() {
+        let manual = LiveTranscriptionViewModel()
+        manual.isRecording = true
+        XCTAssertTrue(manual.isAwaitingAutoEndSource, "a recording nothing detected waits for a call's app")
+        XCTAssertFalse(manual.shouldFinalizeForAutoEnd(bundleID: bundle), "no app is bound yet, so nothing ends it")
+
+        XCTAssertTrue(manual.adoptAutoEndSource(bundleID: bundle))
+
+        XCTAssertTrue(manual.shouldFinalizeForAutoEnd(bundleID: bundle))
+    }
+
+    func testARecordingThatDetectionStartedDoesNotWaitForAnotherApp() {
+        let viewModel = autoStartedRecording()
+
+        XCTAssertFalse(viewModel.isAwaitingAutoEndSource)
+        XCTAssertFalse(viewModel.adoptAutoEndSource(fromProbe: ["com.microsoft.teams2"]))
+        XCTAssertEqual(viewModel.autoStartedBundleID, bundle)
+    }
+
+    func testTheProbeBindsTheOneAppInACall() {
+        let viewModel = LiveTranscriptionViewModel()
+        viewModel.isRecording = true
+
+        XCTAssertTrue(viewModel.adoptAutoEndSource(fromProbe: ["com.microsoft.edgemac", "com.microsoft.edgemac"]), "two entries for one app are one app")
+
+        XCTAssertEqual(viewModel.autoStartedBundleID, "com.microsoft.edgemac")
+        XCTAssertFalse(viewModel.isAwaitingAutoEndSource)
+    }
+
+    func testTheProbeBindsNothingWhenNoAppOrSeveralAppsAreInACall() {
+        let viewModel = LiveTranscriptionViewModel()
+        viewModel.isRecording = true
+
+        XCTAssertFalse(viewModel.adoptAutoEndSource(fromProbe: []))
+        XCTAssertFalse(viewModel.adoptAutoEndSource(fromProbe: [""]), "an empty bundle ID names no app")
+        XCTAssertFalse(viewModel.adoptAutoEndSource(fromProbe: ["com.microsoft.edgemac", "us.zoom.xos"]), "with two calls it is not clear which one this is")
+        XCTAssertNil(viewModel.autoStartedBundleID)
+        XCTAssertTrue(viewModel.isAwaitingAutoEndSource, "it keeps waiting")
+
+        XCTAssertTrue(viewModel.adoptAutoEndSource(fromProbe: ["us.zoom.xos"]), "it binds once only one call is left")
+        XCTAssertEqual(viewModel.autoStartedBundleID, "us.zoom.xos")
+    }
+
+    func testTheProbeBindsACallThatWasAlreadyRunningWhenTheRecordingBegan() {
+        let viewModel = LiveTranscriptionViewModel()
+        viewModel.isRecording = true
+        XCTAssertFalse(viewModel.adoptAutoEndSource(fromProbe: []))
+
+        XCTAssertTrue(viewModel.adoptAutoEndSource(fromProbe: [bundle]), "a later probe still finds the call")
+    }
+
+    func testTheProbeBindsNothingWhenNothingIsRecording() {
+        let viewModel = LiveTranscriptionViewModel()
+        viewModel.isAwaitingAutoEndSource = true
+
+        XCTAssertFalse(viewModel.adoptAutoEndSource(fromProbe: [bundle]))
+        XCTAssertNil(viewModel.autoStartedBundleID)
+    }
+
+    func testTheNextHandStartedRecordingWaitsAgainAfterOneEnds() {
+        let viewModel = LiveTranscriptionViewModel()
+        viewModel.isRecording = true
+        XCTAssertTrue(viewModel.adoptAutoEndSource(fromProbe: [bundle]))
+
+        viewModel.isRecording = false
+        viewModel.isRecording = true
+
+        XCTAssertNil(viewModel.autoStartedBundleID, "the earlier call's app is not carried over")
+        XCTAssertTrue(viewModel.isAwaitingAutoEndSource)
     }
 
     func testAnAutoStartedRecordingKeepsItsAppWhenAnotherIsDetected() {

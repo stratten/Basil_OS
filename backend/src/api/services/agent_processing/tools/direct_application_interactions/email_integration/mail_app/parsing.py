@@ -16,6 +16,21 @@ from api.services.agent_processing.shared.llm_text_formatting import sanitize_da
 logger = logging.getLogger(__name__)
 
 
+_LARGE_MAILBOX_ADVICE = (
+    "This mailbox is too large to filter in one pass. Read the newest messages with get_email_metadata, "
+    "a small limit and a recent date range, then expand only the ids you need. Do not write your own whole-mailbox Mail script."
+)
+
+COVERAGE_ADVICE = {
+    "mailbox_too_large_for_filter": _LARGE_MAILBOX_ADVICE,
+    "mailbox_too_large_to_filter": _LARGE_MAILBOX_ADVICE,
+    "time_budget_reached": (
+        "Mail did not finish inside the time budget, so these are only the newest messages it reached. "
+        "Narrow the date range or the sender and ask again, or say that the search was partial."
+    ),
+}
+
+
 class MailAppParser:
     """Parses raw AppleScript output from Mail.app into structured EmailData objects."""
 
@@ -80,6 +95,9 @@ class MailAppParser:
                     continue
                 key, value = part.split("=", 1)
                 metadata[key.strip()] = value.strip()
+            advice = COVERAGE_ADVICE.get(metadata.get("coverage_reason", ""))
+            if advice:
+                metadata["advice"] = advice
             return metadata
 
         return {}

@@ -60,6 +60,12 @@ final class MeetingAssistantWindowController: NSObject, NSWindowDelegate, Appear
         meetingWebView.installDragArea(headerHeight: 56)
         meetingWebView.onClose = { [weak self] in self?.close() }
         meetingWebView.onMinimize = { [weak self] in self?.panel?.miniaturize(nil) }
+        meetingWebView.onSetWindowPinned = { [weak self] pinned in
+            guard let panel = self?.panel else { return }
+            // This panel is also an AppKit floating panel, which keeps a window above the rest on its own. Pinning has to turn that off too, or the pinned panel would still float; unpinning turns it back on. Both set the level, and the pin then sets the tier's level.
+            panel.isFloatingPanel = !pinned
+            panel.applyDesktopPin(pinned)
+        }
         meetingWebView.onToggleCollapse = { [weak self] collapsed in self?.applyCollapse(collapsed) }
         meetingWebView.onCompanionPaneExtent = { [weak self] extent in self?.applyCompanionPaneExtent(extent) }
 

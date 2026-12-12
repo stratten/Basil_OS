@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentTaskOriginNavigationPayload, BasilBoardTab } from '../contracts';
 import { HomeForwardContext } from '../home/HomeForwardContext';
 import { rejectUnknownTabKind } from '../home/homeReducer';
+import { useBoardActivity } from '../activity/useBoardActivity';
 import { useHomeRuntime } from '../home/HomeRuntimeContext';
 import RoutedNotice from '../home/RoutedNotice';
 import { useHomeForwarding } from '../home/useHomeForwarding';
@@ -58,7 +59,12 @@ export default function BasilBoardShell({ tabs, originNavigation }: BasilBoardSh
     selectTab: setActiveTabId,
   });
 
-  const { voiceTurn } = useHomeRuntime();
+  const { voiceTurn, voiceState } = useHomeRuntime();
+  const { activity, openElsewhereTabIds } = useBoardActivity({ tabs: activeTabs, detachedTabIds, homeVoiceState: voiceState });
+  const tabDetachBehaviors = useMemo(
+    () => Object.fromEntries(activeTabs.map((tab) => [tab.id, resolveTabDetachBehavior(tab)])),
+    [activeTabs],
+  );
   const forwardedVoiceTurnVersion = useRef(voiceTurn?.version ?? 0);
   const { forwardTurn } = homeForward;
   useEffect(() => {
@@ -102,6 +108,9 @@ export default function BasilBoardShell({ tabs, originNavigation }: BasilBoardSh
       activeTabDetachBehavior={activeTabDetachBehavior}
       activeTabDetached={isActiveTabDetachedElsewhere}
       tabBadges={tabBadges}
+      activity={activity}
+      tabDetachBehaviors={tabDetachBehaviors}
+      tabsOpenElsewhere={openElsewhereTabIds}
     >
       <main className="basil-board-content">
         {notice ? (

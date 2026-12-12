@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ConnectionRow } from './ConnectionRow'
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import type { MCPConnection } from '../../types'
 
 let container: HTMLElement
@@ -45,6 +46,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  applyHostDateDisplayPreferences(undefined)
   act(() => { root.unmount() })
   container.remove()
 })
@@ -60,8 +62,9 @@ describe('ConnectionRow', () => {
     const local = (iso: string) => {
       const d = new Date(iso)
       const h = d.getHours()
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${h % 12 || 12}:${pad(d.getMinutes())} ${h >= 12 ? 'pm' : 'am'}`
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${h % 12 || 12}:${pad(d.getMinutes())} ${h >= 12 ? 'PM' : 'AM'}`
     }
+    act(() => applyHostDateDisplayPreferences({ style: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '12h' }))
     act(() => {
       root.render(
         <ConnectionRow
@@ -69,7 +72,6 @@ describe('ConnectionRow', () => {
           pendingId={null}
           onTrackRequest={onTrackRequest}
           gmailTransport="direct"
-          dateDisplayStyle="absolute"
         />,
       )
     })
@@ -147,10 +149,69 @@ describe('ConnectionRow', () => {
     expect(container.querySelector<HTMLButtonElement>('.connections-tool-row-policy')!.textContent).toContain('Always ask')
   })
 
-  it('dispatches requestDeleteConnection when Remove is clicked (native confirms)', () => {
-    render(CONNECTION)
-    act(() => { container.querySelector<HTMLButtonElement>('.connections-row-action-danger')!.click() })
-    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestDeleteConnection', connectionId: 'conn-1' }))
+  describe('removing a connection', () => {
+    const askToRemove = () => act(() => { container.querySelector<HTMLButtonElement>('.connections-row-action-danger')!.click() })
+    const confirmButton = () => container.querySelector<HTMLButtonElement>('.inline-delete-confirm__btn--danger')
+    const cancelButton = () => container.querySelector<HTMLButtonElement>('.inline-delete-confirm__btn:not(.inline-delete-confirm__btn--danger)')
+
+    it('asks inside the row and sends nothing until the removal is confirmed', () => {
+      render(CONNECTION)
+      expect(container.querySelector('.inline-delete-confirm')).toBeNull()
+
+      askToRemove()
+
+      const question = container.querySelector('.inline-delete-confirm')
+      expect(question?.textContent).toContain('Remove GitHub?')
+      expect(question?.getAttribute('role')).toBe('alertdialog')
+      expect(postMessage).not.toHaveBeenCalled()
+      expect(onTrackRequest).not.toHaveBeenCalled()
+    })
+
+    it('sends requestDeleteConnection and tracks it when Remove is confirmed', () => {
+      render(CONNECTION)
+      askToRemove()
+
+      act(() => { confirmButton()!.click() })
+
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestDeleteConnection', connectionId: 'conn-1' }))
+      expect(onTrackRequest).toHaveBeenCalledTimes(1)
+    })
+
+    it('closes the question without sending anything when it is canceled', () => {
+      render(CONNECTION)
+      askToRemove()
+
+      act(() => { cancelButton()!.click() })
+
+      expect(container.querySelector('.inline-delete-confirm')).toBeNull()
+      expect(postMessage).not.toHaveBeenCalled()
+      expect(onTrackRequest).not.toHaveBeenCalled()
+    })
+
+    it('shows Removing and disables the confirm button while a request is pending', () => {
+      render(CONNECTION)
+      askToRemove()
+
+      render(CONNECTION, 'pending-1')
+
+      expect(confirmButton()!.textContent).toBe('Removing...')
+      expect(confirmButton()!.disabled).toBe(true)
+    })
+
+    it('closes the question once the removal request settles without removing the row', () => {
+      // The settings page marks a tracked request as pending in the same event that sends it, so the stand-in does the same.
+      onTrackRequest = vi.fn<(id: string) => void>((id) => {
+        root.render(<ConnectionRow connection={CONNECTION} pendingId={id} onTrackRequest={onTrackRequest} />)
+      })
+      render(CONNECTION)
+      askToRemove()
+      act(() => { confirmButton()!.click() })
+      expect(container.querySelector('.inline-delete-confirm')).not.toBeNull()
+
+      render(CONNECTION, null)
+
+      expect(container.querySelector('.inline-delete-confirm')).toBeNull()
+    })
   })
 
   it('allows editing and saving the friendly name and description', () => {

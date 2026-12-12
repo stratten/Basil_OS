@@ -100,9 +100,7 @@ struct MeetingListItemDTO: Codable, Equatable, Identifiable {
     var sessionId: String?
     var audioSource: String?
     var members: [MeetingMemberDTO]?
-    var formattedDate: String
     var shortFormattedDuration: String
-    var relativeDateString: String
 }
 
 struct AnalysisMetadataEntryDTO: Codable, Equatable, Identifiable {
@@ -111,7 +109,6 @@ struct AnalysisMetadataEntryDTO: Codable, Equatable, Identifiable {
     var filename: String
     var modes: [String]
     var modelUsed: String
-    var formattedDate: String
     var modesDisplay: String
     var shortModelName: String
 }
@@ -328,8 +325,8 @@ struct MeetingAnalysisResultDTO: Codable, Equatable {
     var meetingName: String?
     var meetingPurpose: String?
     var participants: [String]?
-    /// When the meeting itself took place, already formatted for display by `DateFormattingUtils.formatTimestamp` so it honors the user's relative or absolute date display preference exactly like `MeetingListItemDTO.formattedDate` in the history list. `nil` when the meeting's start time is not known to the host (for example an older analysis whose meeting is no longer in the loaded history), in which case the web UI shows no date.
-    var meetingFormattedDate: String?
+    /// When the meeting itself took place, as the raw backend timestamp (the same shape as `MeetingListItemDTO.startTime`); the web UI writes it with the user's date and time preferences. `nil` when the meeting's start time is not known to the host or cannot be parsed (for example an older analysis whose meeting is no longer in the loaded history), in which case the web UI shows no date.
+    var meetingStartTime: String?
     var formattedDuration: String
     var formattedProcessingTime: String
     /// Full transcript for the analyzed meeting, when already available on
@@ -446,6 +443,8 @@ struct MeetingUIStateDTO: Codable, Equatable {
     var isCompanionWindowOpen: Bool = false
     /// Present while a detected meeting is about to be ended automatically; absent otherwise.
     var autoEndCountdown: AutoEndCountdownDTO? = nil
+    /// Why the last Start did not reach recording; absent when it succeeded or none has been tried.
+    var startFailureMessage: String? = nil
 }
 
 /// Wall-clock countdown to an automatic end, in epoch milliseconds so the web UI can compare it with `Date.now()`.
@@ -560,6 +559,7 @@ enum MeetingBridgeIntent: String {
     case reactReady // { protocolVersion: Int }
     case closeWindow // {}
     case minimizeWindow // {}
+    case setWindowPinned // { pinned: Bool }
     case toggleWindowCollapse // { collapsed: Bool }
     case chromeHeight // { height: Double }
     case toggleRecording // {}

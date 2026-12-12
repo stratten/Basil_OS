@@ -148,7 +148,7 @@ def test_a_read_only_substitution_inside_echo_or_printf_is_read_only(command: st
         "echo $(echo $(echo $(echo $(echo $(ls)))))",
         "echo $(sed -i 's/a/b/' f)",
         "bash -lc " + shlex.quote("echo $(rm x)"),
-        "FILES=$(ls); echo $FILES",
+        "FILES=$(rm x); echo $FILES",
         "cd $(echo /tmp)",
     ],
 )

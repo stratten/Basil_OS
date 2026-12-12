@@ -7,6 +7,7 @@ import {
   groupItems,
   hasPreflightProblem,
   itemStatusLabel,
+  outcomeHeadline,
   permissionSentence,
   selectedItemIds,
   summaryForComfort,
@@ -165,5 +166,34 @@ describe('itemStatusLabel and failedResults', () => {
     }
 
     expect(failedResults(result).map(item => item.id)).toEqual(['b'])
+  })
+})
+
+describe('outcomeHeadline', () => {
+  const base = { comfort: 'balanced' as const, thinking_model_id: null }
+
+  it('leads with what needs the person when something failed', () => {
+    expect(outcomeHeadline({ ...base, results: [
+      { id: 'a', outcome: 'applied', message: '' },
+      { id: 'b', outcome: 'started', message: '' },
+      { id: 'c', outcome: 'failed', message: '' },
+    ] })).toBe('1 thing needs your attention. The other 2 went through.')
+    expect(outcomeHeadline({ ...base, results: [
+      { id: 'a', outcome: 'failed', message: '' },
+      { id: 'b', outcome: 'failed', message: '' },
+    ] })).toBe('2 things need your attention.')
+  })
+
+  it('says everything is set up when nothing failed', () => {
+    expect(outcomeHeadline({ ...base, results: [
+      { id: 'a', outcome: 'applied', message: '' },
+      { id: 'b', outcome: 'started', message: '' },
+    ] })).toBe('All 2 things you chose are set up.')
+    expect(outcomeHeadline({ ...base, results: [{ id: 'a', outcome: 'applied', message: '' }] })).toBe('The 1 thing you chose is set up.')
+  })
+
+  it('says nothing needed changing for an empty or skipped-only result', () => {
+    expect(outcomeHeadline({ ...base, results: [] })).toBe('Nothing needed changing.')
+    expect(outcomeHeadline({ ...base, results: [{ id: 'a', outcome: 'skipped', message: '' }] })).toBe('Nothing needed changing.')
   })
 })

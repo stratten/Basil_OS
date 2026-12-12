@@ -9,6 +9,7 @@ const bridgeMocks = vi.hoisted(() => ({
   requestWindowCollapse: vi.fn(),
   requestWindowExpand: vi.fn(),
   requestWindowMinimize: vi.fn(),
+  requestWindowPinned: vi.fn(),
 }));
 
 vi.mock('../services/bridge', () => bridgeMocks);
@@ -27,6 +28,23 @@ const todoTab: BasilBoardTab = {
 };
 
 describe('DetachedCapabilityShell', () => {
+  it('pins the detached window to its desktop and unpins it, and hides the pin while collapsed', async () => {
+    render(<DetachedCapabilityShell tabs={[todoTab]} detachedTabId="todos" />);
+    bridgeMocks.requestWindowPinned.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pin to this desktop' }));
+    expect(bridgeMocks.requestWindowPinned).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Unpin from this desktop' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.queryByRole('button', { name: 'Unpin from this desktop' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin from this desktop' }));
+    expect(bridgeMocks.requestWindowPinned.mock.calls).toEqual([[true], [false]]);
+    await settleHostWindowResize();
+  });
+
   it('retains the capability content while requesting native collapse and expansion', async () => {
     const { container } = render(<DetachedCapabilityShell tabs={[todoTab]} detachedTabId="todos" />);
 

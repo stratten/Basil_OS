@@ -17,6 +17,7 @@ const bridgeMocks = vi.hoisted(() => ({
   requestWindowCollapse: vi.fn(),
   requestWindowExpand: vi.fn(),
   requestWindowMinimize: vi.fn(),
+  requestWindowPinned: vi.fn(),
 }));
 
 vi.mock('../services/bridge', () => bridgeMocks);
@@ -222,6 +223,33 @@ describe('BoardChrome', () => {
     const frames = container.querySelectorAll('.basil-webkit-window-frame');
     expect(frames).toHaveLength(1);
     expect(frames[0]?.querySelector('.basil-board-root.basil-webkit-window-surface')).toBeTruthy();
+  });
+
+  it('pins the Home window to its desktop and unpins it, and hides the pin while collapsed', async () => {
+    render(
+      <BoardChrome tabs={tabs} activeTabId="home" onSelectTab={() => {}}>
+        <div>Board workspace content</div>
+      </BoardChrome>,
+    );
+    bridgeMocks.requestWindowPinned.mockClear();
+
+    const pin = screen.getByRole('button', { name: 'Pin to this desktop' });
+    expect(pin.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(pin);
+    expect(bridgeMocks.requestWindowPinned).toHaveBeenLastCalledWith(true);
+    const unpin = screen.getByRole('button', { name: 'Unpin from this desktop' });
+    expect(unpin.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.queryByRole('button', { name: 'Unpin from this desktop' })).toBeNull();
+    expect(bridgeMocks.requestWindowPinned).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(screen.getByRole('button', { name: 'Unpin from this desktop' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin from this desktop' }));
+    expect(bridgeMocks.requestWindowPinned).toHaveBeenLastCalledWith(false);
+    expect(bridgeMocks.requestWindowPinned).toHaveBeenCalledTimes(2);
+    await settleHostWindowResize();
   });
 
   it('retains mounted Board content while requesting native collapse and expansion', async () => {

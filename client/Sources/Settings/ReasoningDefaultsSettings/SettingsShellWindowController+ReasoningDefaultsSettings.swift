@@ -38,6 +38,9 @@ extension SettingsShellWindowController {
         webView.onRequestUpdateAgentTaskAutoReopenOnCompletion = { [weak self] requestId, enabled in
             self?.performReasoningDefaultsUpdate(requestId: requestId, apply: { await $0.updateAgentTaskAutoReopenOnCompletion(enabled) }, isSuccessful: { $0.agentTaskAutoReopenOnCompletion == enabled }, failureMessage: "Failed to update the auto-reopen setting.")
         }
+        webView.onRequestUpdateAgentTaskStopBackgroundJobsOnQuit = { [weak self] requestId, enabled in
+            self?.performReasoningDefaultsUpdate(requestId: requestId, apply: { await $0.updateAgentTaskStopBackgroundJobsOnQuit(enabled) }, isSuccessful: { $0.agentTaskStopBackgroundJobsOnQuit == enabled }, failureMessage: "Failed to update the background jobs on quit setting.")
+        }
         webView.onRequestUpdateAgentTaskChainExpansion = { [weak self] requestId, value in
             self?.performReasoningDefaultsUpdate(requestId: requestId, apply: { await $0.updateAgentTaskChainExpansion(value) }, isSuccessful: { $0.agentTaskChainExpansion == value }, failureMessage: "Failed to update the turn expansion setting.")
         }

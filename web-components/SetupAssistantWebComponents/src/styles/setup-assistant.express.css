@@ -242,6 +242,20 @@
   width: auto;
 }
 
+.express-section-heading {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+  margin: var(--padding-m) 0 var(--padding-xs);
+}
+
+.express-bottom-line {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-headline);
+  margin: 0 0 var(--padding-s);
+}
+
 .express-receipt {
   background: var(--background-primary);
   border: 1px solid var(--separator-color);

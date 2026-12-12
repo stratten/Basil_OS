@@ -16,7 +16,7 @@ vi.mock('../../../services/models/customModelsBridge', () => ({
 }))
 
 import {
-  requestCreateModel, requestDownloadModel, requestFetchGGUFMetadata, requestProbeHFRepo,
+  requestCreateModel, requestDownloadModel, requestFetchGGUFMetadata, requestFetchLocalGGUFMetadata, requestPickLocalFile, requestProbeHFRepo,
 } from '../../../services/models/customModelsBridge'
 
 let container: HTMLElement
@@ -220,5 +220,161 @@ describe('CustomModelWizard close control', () => {
     act(() => { findButton('Cancel').click() })
 
     expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+})
+
+function chooseFormat(title: string) {
+  const option = Array.from(container.querySelectorAll('button')).find((button) => button.querySelector('strong')?.textContent === title) as HTMLButtonElement
+  act(() => { option.click() })
+}
+
+function mockReturn(fn: unknown, value: string) {
+  ;(fn as ReturnType<typeof vi.fn>).mockReturnValue(value)
+}
+
+function probeMlxRepo(repoId: string, event: Record<string, unknown>) {
+  typeInto(container.querySelector('#custom-models-hf-url') as HTMLInputElement, repoId)
+  mockReturn(requestProbeHFRepo, 'probe-mlx')
+  act(() => { findButton('Search').click() })
+  render({
+    seq: 1,
+    event: { type: 'hfProbeResult', requestId: 'probe-mlx', repoId, ggufFiles: [], modelMetadata: null, error: null, ...event } as never,
+  })
+}
+
+describe('CustomModelWizard MLX models', () => {
+  it('walks the MLX HuggingFace path: probe, use the repository, create as mlx, and download without a file name', () => {
+    act(() => { findButton('Local Model').click() })
+    chooseFormat('MLX (Apple Silicon)')
+    expect(container.textContent).toContain('Download a whole MLX repository')
+    act(() => { findButton('Download from HuggingFace').click() })
+
+    probeMlxRepo('mlx-community/Qwen3-8B-4bit', {
+      mlxRepo: true, totalSizeBytes: 4_600_000_000, totalSizeHuman: '4.6 GB',
+      modelMetadata: { contextWindow: 40960, modelType: 'qwen3', architecture: 'Qwen3ForCausalLM' },
+    })
+    expect(requestProbeHFRepo).toHaveBeenCalledWith('mlx-community/Qwen3-8B-4bit')
+    expect(container.textContent).toContain('MLX model repository')
+    expect(container.textContent).toContain('4.6 GB')
+
+    act(() => { findButton('Use this repository').click() })
+    expect(container.textContent).toContain('Model Details')
+    expect(findFieldInput('Display Name').value).toBe('Qwen3-8B-4bit')
+    expect(findFieldInput('Context Window (tokens)').value).toBe('40960')
+    expect(container.querySelector('#custom-model-feature-function_calling')).not.toBeNull()
+    expect(container.textContent).toContain('Tool Runtime')
+
+    mockReturn(requestCreateModel, 'create-mlx')
+    act(() => { findButton('Add Model').click() })
+    expect(requestCreateModel).toHaveBeenCalledWith(expect.objectContaining({
+      handler: 'mlx', downloadUrl: 'https://huggingface.co/mlx-community/Qwen3-8B-4bit', modelPath: undefined,
+      baseUrl: undefined, modelIdentifier: undefined, toolRendering: 'slim_schema', toolCallFormat: 'json_tool_call',
+      fileSize: 4_600_000_000, fileSizeHuman: '4.6 GB', contextWindow: 40960,
+    }))
+    expect((requestCreateModel as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0].features).toContain('function_calling')
+
+    const modelId = findFieldInput('Model ID').value
+    mockReturn(requestDownloadModel, 'download-mlx')
+    render({ seq: 2, event: { type: 'intentResult', requestId: 'create-mlx', status: 'success' } })
+    expect(requestDownloadModel).toHaveBeenCalledWith(modelId, '')
+    render({ seq: 3, event: { type: 'intentResult', requestId: 'download-mlx', status: 'success' } })
+    expect(onDismiss).toHaveBeenCalled()
+  })
+
+  it('rejects a repository that is not an MLX model and offers no way to continue with it', () => {
+    act(() => { findButton('Local Model').click() })
+    chooseFormat('MLX (Apple Silicon)')
+    act(() => { findButton('Download from HuggingFace').click() })
+
+    probeMlxRepo('TheBloke/Llama-2-7B-GGUF', {
+      ggufFiles: [{ name: 'llama-2-7b.Q4_K_M.gguf', sizeBytes: null, sizeHuman: null }], mlxRepo: false,
+    })
+
+    expect(container.textContent).toContain('does not look like an MLX model')
+    expect(Array.from(container.querySelectorAll('button')).some((button) => button.textContent === 'Use this repository')).toBe(false)
+  })
+
+  it('tells a GGUF user when the repository they searched is an MLX model', () => {
+    act(() => { findButton('Local Model').click() })
+    act(() => { findButton('Download from HuggingFace').click() })
+
+    probeMlxRepo('mlx-community/Qwen3-8B-4bit', { mlxRepo: true })
+
+    expect(container.textContent).toContain('holds an MLX model, not GGUF files')
+  })
+
+  it('reports a GGUF repository with no GGUF files instead of showing nothing', () => {
+    act(() => { findButton('Local Model').click() })
+    act(() => { findButton('Download from HuggingFace').click() })
+
+    probeMlxRepo('someone/plain-weights', { mlxRepo: false })
+
+    expect(container.textContent).toContain('No GGUF files were found')
+  })
+
+  it('forgets the searched repository when the format changes', () => {
+    act(() => { findButton('Local Model').click() })
+    chooseFormat('MLX (Apple Silicon)')
+    act(() => { findButton('Download from HuggingFace').click() })
+    probeMlxRepo('mlx-community/Qwen3-8B-4bit', { mlxRepo: true })
+    expect(container.textContent).toContain('MLX model repository')
+
+    act(() => { findButton('Back').click() })
+    chooseFormat('GGUF (llama.cpp)')
+    act(() => { findButton('Download from HuggingFace').click() })
+
+    expect(container.textContent).not.toContain('MLX model repository')
+    expect(container.textContent).not.toContain('holds an MLX model')
+  })
+
+  it('picks a local MLX folder, reads its metadata, and creates the model with its path and no download', () => {
+    act(() => { findButton('Local Model').click() })
+    chooseFormat('MLX (Apple Silicon)')
+    act(() => { findButton('Use Existing Local Folder').click() })
+    expect(container.textContent).toContain('Select Local MLX Folder')
+
+    mockReturn(requestPickLocalFile, 'pick-mlx')
+    act(() => { findButton('Browse folders').click() })
+    expect(requestPickLocalFile).toHaveBeenCalledWith('mlxFolder')
+
+    mockReturn(requestFetchLocalGGUFMetadata, 'meta-mlx')
+    render({ seq: 1, event: { type: 'localFilePicked', requestId: 'pick-mlx', path: '/Users/test/heretic-mlx' } })
+    expect(requestFetchLocalGGUFMetadata).toHaveBeenCalledWith('/Users/test/heretic-mlx')
+    render({ seq: 2, event: { type: 'ggufMetadataResult', requestId: 'meta-mlx', success: true, contextWindow: 262144, architecture: 'Qwen3ForCausalLM', modelName: 'heretic-mlx', error: null } })
+    expect(container.textContent).toContain('Model Details')
+
+    mockReturn(requestCreateModel, 'create-folder')
+    act(() => { findButton('Add Model').click() })
+    expect(requestCreateModel).toHaveBeenCalledWith(expect.objectContaining({
+      handler: 'mlx', modelPath: '/Users/test/heretic-mlx', downloadUrl: undefined, contextWindow: 262144,
+    }))
+
+    render({ seq: 3, event: { type: 'intentResult', requestId: 'create-folder', status: 'success' } })
+    expect(requestDownloadModel).not.toHaveBeenCalled()
+    expect(onDismiss).toHaveBeenCalled()
+  })
+
+  it('keeps the GGUF file picker call unchanged for GGUF models', () => {
+    act(() => { findButton('Local Model').click() })
+    act(() => { findButton('Use Existing Local File').click() })
+
+    mockReturn(requestPickLocalFile, 'pick-gguf')
+    act(() => { findButton('Browse files').click() })
+
+    expect(requestPickLocalFile).toHaveBeenCalledWith()
+  })
+
+  it('does not offer the tool runtime settings for a GGUF model', () => {
+    act(() => { findButton('Local Model').click() })
+    act(() => { findButton('Use Existing Local File').click() })
+    mockReturn(requestPickLocalFile, 'pick-gguf')
+    act(() => { findButton('Browse files').click() })
+    mockReturn(requestFetchLocalGGUFMetadata, 'meta-gguf')
+    render({ seq: 1, event: { type: 'localFilePicked', requestId: 'pick-gguf', path: '/Users/test/phi3.gguf' } })
+    render({ seq: 2, event: { type: 'ggufMetadataResult', requestId: 'meta-gguf', success: true, contextWindow: 4096, architecture: 'phi3', modelName: 'Phi 3', error: null } })
+
+    expect(container.textContent).toContain('Model Details')
+    expect(container.textContent).not.toContain('Tool Runtime')
+    expect(container.querySelector('#custom-model-feature-function_calling')).toBeNull()
   })
 })

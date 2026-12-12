@@ -9,6 +9,8 @@ import {
 import { useManagedVersionHistory } from './managedHistory/useManagedVersionHistory';
 import { ManagedVersionControls, ManagedVersionRestoreError } from './managedHistory/ManagedVersionControls';
 import { InlineArtifactPreview } from './InlineArtifactPreview';
+import CsvTable from './CsvTable';
+import { isDelimitedTextPath } from './csvParse';
 import MarkdownRenderer from '../MarkdownRenderer';
 import { diffLines, type DiffLine } from './diffLines';
 import { DiffView } from './DiffView';
@@ -63,8 +65,13 @@ export function isTextReviewable(artifact: DerivedAgentTaskArtifact): boolean {
   );
 }
 
+/** The backend files a .csv under "code", so a table file is known by its name. */
+function isTableArtifact(artifact: DerivedAgentTaskArtifact | undefined): boolean {
+  return isDelimitedTextPath(artifact?.localPath || artifact?.displayName);
+}
+
 function defaultModeFor(artifact: DerivedAgentTaskArtifact): ArtifactReviewMode {
-  return artifact.review?.kind === 'html' || artifact.review?.kind === 'markdown' ? 'render' : 'source';
+  return artifact.review?.kind === 'html' || artifact.review?.kind === 'markdown' || isTableArtifact(artifact) ? 'render' : 'source';
 }
 
 export function ArtifactReviewWorkspace({
@@ -227,6 +234,7 @@ export function ArtifactReviewWorkspace({
   if (!activeArtifact) return null;
 
   const canDiff = reviewable && compareContent !== undefined;
+  const isTable = isTableArtifact(activeArtifact);
   const bodyKey = [
     activeArtifact.artifactId,
     mode,
@@ -282,7 +290,7 @@ export function ArtifactReviewWorkspace({
                   onClick={() => setMode(candidate)}
                   title={candidate === 'diff' && !canDiff ? 'A prior version is required to show a diff.' : undefined}
                 >
-                  {candidate === 'render' ? 'Render' : candidate === 'source' ? 'Source' : 'Diff'}
+                  {candidate === 'render' ? (isTable ? 'Table' : 'Render') : candidate === 'source' ? 'Source' : 'Diff'}
                 </button>
               ))}
             </div>
@@ -325,6 +333,8 @@ export function ArtifactReviewWorkspace({
           <DiffView diff={diff} label={`Diff for ${activeArtifact.displayName}`} />
         ) : mode === 'render' && activeArtifact.review?.kind === 'markdown' ? (
           <MarkdownRenderer content={selectedContent || ''} />
+        ) : mode === 'render' && isTable ? (
+          <CsvTable content={selectedContent || ''} path={activeArtifact.localPath || activeArtifact.displayName} label={`Table of ${activeArtifact.displayName}`} />
         ) : mode === 'render' && activeArtifact.review?.kind === 'html' ? (
           <LiveHtmlPreviewSurface
             {...liveHtmlPreview}

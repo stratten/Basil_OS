@@ -62,6 +62,24 @@ describe('installBasilTooltips', () => {
     expect(button.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('shows a target marked data-tooltip-instant on hover with no delay, and still hides on leave', () => {
+    const button = mount('<button type="button" title="Quarterly report" data-tooltip-instant=""></button>').querySelector('button')!;
+    hover(button);
+    expect(visibleTooltipText()).toBe('Quarterly report');
+    expect(button.getAttribute('title')).toBeNull();
+    leave(button);
+    expect(visibleTooltipText()).toBeNull();
+    expect(button.getAttribute('title')).toBe('Quarterly report');
+  });
+
+  it('keeps the half-second delay for a target that is not marked instant', () => {
+    const button = mount('<button type="button" title="Quarterly report"></button>').querySelector('button')!;
+    hover(button);
+    expect(visibleTooltipText()).toBeNull();
+    vi.advanceTimersByTime(TOOLTIP_SHOW_DELAY_MS);
+    expect(visibleTooltipText()).toBe('Quarterly report');
+  });
+
   it('replaces the native title tooltip during hover and restores the title afterwards', () => {
     const button = mount('<button type="button" title="Refresh preview"><svg></svg></button>').querySelector('button')!;
     hover(button);

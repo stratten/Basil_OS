@@ -243,6 +243,10 @@ extension AssistantSessionViewModel {
         #endif
         onMinimize?()
     }
+
+    func setWindowPinned(_ pinned: Bool) {
+        onSetWindowPinned?(pinned)
+    }
     
     // MARK: - Main AssistantSession Flow
     

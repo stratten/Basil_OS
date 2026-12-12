@@ -20,6 +20,7 @@ interface RenderProps {
   latestProgressNarration?: SetupProgressNarration | null
   importedContext?: SetupImportedContextSummary | null
   onReadyForConversation?: () => void
+  onBack?: () => void
 }
 
 function render(props: RenderProps = {}) {
@@ -33,6 +34,7 @@ function render(props: RenderProps = {}) {
         latestProgressNarration={props.latestProgressNarration ?? null}
         importedContext={props.importedContext ?? null}
         onReadyForConversation={props.onReadyForConversation ?? vi.fn()}
+        onBack={props.onBack}
       />,
     )
   })
@@ -173,5 +175,21 @@ describe('OrientationInterstitial with imported context', () => {
     render({ importedContext: imported, isDiscoveryFetching: true })
 
     expect(stepStates()).toEqual(['is-active', 'is-pending', 'is-pending', 'is-pending'])
+  })
+})
+
+describe('OrientationInterstitial Back', () => {
+  it('shows Back only when a handler is given, and calls it without continuing', () => {
+    const onBack = vi.fn()
+    const onReadyForConversation = vi.fn()
+    render({ onReadyForConversation })
+    expect(Array.from(container.querySelectorAll('button')).some(button => button.textContent?.includes('Back'))).toBe(false)
+
+    render({ onBack, onReadyForConversation })
+    const back = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Back'))!
+    act(() => { back.click() })
+
+    expect(onBack).toHaveBeenCalledTimes(1)
+    expect(onReadyForConversation).not.toHaveBeenCalled()
   })
 })

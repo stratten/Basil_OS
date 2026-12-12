@@ -72,6 +72,7 @@ final class AssistantOutputHistoryWindowController: NSWindowController, NSWindow
 
         webView.onClose = { [weak window] in window?.close() }
         webView.onMinimize = { [weak window] in window?.miniaturize(nil) }
+        webView.onSetWindowPinned = { [weak window] pinned in window?.applyDesktopPin(pinned) }
         webView.onToggleChromeCollapse = { [weak controller] collapsed in
             controller?.setChromeCollapsed(collapsed)
         }

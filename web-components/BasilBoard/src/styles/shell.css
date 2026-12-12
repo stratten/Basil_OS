@@ -564,3 +564,93 @@
   flex-direction: column;
   gap: var(--padding-s);
 }
+
+/* The small orb at the lower-left corner of a rail item that is doing something. It is a solid dot, lit from the upper left like the header bubble, inside one even ring in the rail's own color so it reads against the icon. It sits on the left, clear of the To-Dos count badges on the right. Clicks pass through to the tab. */
+.basil-board-tab-activity {
+  position: absolute;
+  left: 3px;
+  bottom: 1px;
+  width: 13px;
+  height: 13px;
+  box-sizing: border-box;
+  border: 2px solid var(--background-secondary);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 32% 28%, var(--orb-highlight), var(--orb-base) 72%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--orb-base) 55%, transparent);
+}
+
+.basil-board-tab-activity--recording {
+  --orb-base: var(--recording-base);
+  --orb-highlight: var(--recording-accent);
+  animation: basil-board-tab-activity-pulse 1s ease-in-out infinite;
+}
+
+.basil-board-tab-activity--attention {
+  --orb-base: var(--warning-base);
+  --orb-highlight: color-mix(in srgb, var(--background-primary) 80%, var(--warning-base));
+}
+
+.basil-board-tab-activity--processing {
+  --orb-base: var(--processing-base);
+  --orb-highlight: var(--processing-accent);
+  animation: basil-board-tab-activity-pulse 1.6s ease-in-out infinite;
+}
+
+.basil-board-tab-activity--paused {
+  --orb-base: var(--text-tertiary);
+  --orb-highlight: color-mix(in srgb, var(--background-primary) 70%, var(--text-tertiary));
+}
+
+@keyframes basil-board-tab-activity-pulse {
+  0%, 100% { transform: scale(0.88); }
+  50% { transform: scale(1.12); }
+}
+
+/* The detach button at the upper-left corner of a rail item. It appears on hover and whenever the slot holds keyboard focus, so a capability opens in its own window with one click without first opening it and reaching for the header. */
+.basil-board-tab-detach {
+  position: absolute;
+  top: 0;
+  left: 1px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: var(--border-thin, 1px) solid var(--secondary);
+  border-radius: 50%;
+  background: var(--background-primary);
+  color: var(--secondary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.basil-board-tab-slot:hover .basil-board-tab-detach,
+.basil-board-tab-slot:focus-within .basil-board-tab-detach {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.basil-board-tab-detach:hover {
+  background: color-mix(in srgb, var(--secondary) 14%, var(--background-primary));
+}
+
+.basil-board-tab-detach:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .basil-board-tab-activity {
+    animation: none;
+  }
+
+  .basil-board-tab-detach {
+    transition: none;
+  }
+}

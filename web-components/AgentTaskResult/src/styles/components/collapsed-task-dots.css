@@ -1,0 +1,67 @@
+/* The folded task list: a column of small status dots, one for each task with activity in the last day, under the button that opens the list. The strip is only as wide as --sidebar-collapsed-width, so the dots are centered in it and the column scrolls, without a scrollbar, when there are more than fit. */
+.collapsed-task-dots {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 0;
+  padding: var(--padding-xs) 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.collapsed-task-dots::-webkit-scrollbar {
+  display: none;
+}
+
+.collapsed-task-dot {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.collapsed-task-dot:hover {
+  background: color-mix(in srgb, var(--secondary) 14%, transparent);
+}
+
+/* The task on screen. A tint behind the dot, not a solid fill, so every status mark stays visible on it. */
+.collapsed-task-dot.is-selected {
+  background: color-mix(in srgb, var(--secondary) 24%, transparent);
+}
+
+.collapsed-task-dot:focus-visible {
+  outline: var(--border-medium, 2px) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.collapsed-task-dot__glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+/* New activity the reader has not seen. A blue dot with a ring of the page color, so it reads against any status mark behind it. */
+.collapsed-task-dot__unread {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--secondary);
+  box-shadow: 0 0 0 1.5px var(--background-primary);
+}

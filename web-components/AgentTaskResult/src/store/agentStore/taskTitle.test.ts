@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTaskPresentationSummary } from '../../artifacts/artifactContract';
+import { subscribeTaskRenamed as subscribeForTest } from '../taskRename';
 import { AgentStore } from './websocketHandlers';
 
 describe('AgentStore generated task title', () => {
@@ -86,6 +87,53 @@ describe('AgentStore generated task title', () => {
       expect(store.getAgent('unknown-task')).toBeUndefined();
       expect(store.getAllAgents().map((agent) => agent.agentTaskId)).toEqual(before);
       expect(store.getSelectedAgentId()).toBe('task-1');
+    });
+
+    it('replaces the current title with one the person typed, tells the rest of the window, and does not mark the task as having something unread', () => {
+      const store = new AgentStore();
+      store.registerAgent('task-1');
+      store.registerAgent('task-2');
+      store.selectAgent('task-2');
+      store.updateAgentTaskTitle('task-1', 'Generated Title');
+      // Opening the task once clears the unread mark that the generated title above set, and task-2 is then the open one again.
+      store.selectAgent('task-1');
+      store.selectAgent('task-2');
+      const seen: Array<{ rootTaskId: string; title: string }> = [];
+      const stop = subscribeForTest((rename) => seen.push(rename));
+
+      store.handleWSEvent({ ...titleEvent('task-1', '  My Own Name '), custom: true });
+      stop();
+
+      expect(store.getAgent('task-1')?.taskTitle).toBe('My Own Name');
+      expect(store.getAgent('task-1')?.hasUnreadResult).toBe(false);
+      expect(seen).toEqual([{ rootTaskId: 'task-1', title: 'My Own Name' }]);
+    });
+
+    it('tells the window about a typed title even when this store does not hold the task, so the lists and the open task still update', () => {
+      const store = new AgentStore();
+      store.registerAgent('task-1');
+      const seen: Array<{ rootTaskId: string; title: string }> = [];
+      const stop = subscribeForTest((rename) => seen.push(rename));
+
+      store.handleWSEvent({ ...titleEvent('unknown-task', 'Elsewhere'), custom: true });
+      stop();
+
+      expect(store.getAgent('unknown-task')).toBeUndefined();
+      expect(seen).toEqual([{ rootTaskId: 'unknown-task', title: 'Elsewhere' }]);
+    });
+
+    it('ignores a typed title that is blank', () => {
+      const store = new AgentStore();
+      store.registerAgent('task-1');
+      store.updateAgentTaskTitle('task-1', 'Generated Title');
+      const seen: unknown[] = [];
+      const stop = subscribeForTest((rename) => seen.push(rename));
+
+      store.handleWSEvent({ ...titleEvent('task-1', '   '), custom: true });
+      stop();
+
+      expect(store.getAgent('task-1')?.taskTitle).toBe('Generated Title');
+      expect(seen).toEqual([]);
     });
 
     it('ignores a follow-up turn title, which belongs to a different request than the chain title', () => {

@@ -93,6 +93,11 @@ describe('customModelsBridge', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'requestPickLocalFile', requestId: id })
   })
 
+  it('sends requestPickLocalFile with the folder kind when an MLX folder is wanted', () => {
+    const id = requestPickLocalFile('mlxFolder')
+    expect(postMessage).toHaveBeenCalledWith({ type: 'requestPickLocalFile', requestId: id, kind: 'mlxFolder' })
+  })
+
   it('queues events before subscribe and stops after unsubscribe', () => {
     window.basilCustomModels!.onEvent({ type: 'loadError', message: 'boom' })
     const received: string[] = []

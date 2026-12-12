@@ -7,6 +7,8 @@
 // accidental component additions get caught at the import site.
 
 import type { ScheduledAgentTask } from '../../types';
+import { formatTimeOfDayForDisplay, formatTimestampForDisplay } from '@shared/format/timestampDisplay';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import type { DropdownOption } from '../Dropdown';
 
 // Mon=0 .. Sun=6 to match the backend contract.
@@ -87,38 +89,21 @@ export function buildTimezoneOptions(currentTz: string): DropdownOption<string>[
   }));
 }
 
-// Convert a 24-hour "HH:MM" string (the backend storage format) into a
-// 12-hour display string like "8:00 PM". Falls back to returning the input
-// verbatim on any parse failure so we never swallow content. We standardize
-// on 12-hour display throughout the scheduled-agent-task surfaces; if we ever
-// introduce a user-level time-format preference, this is the single hook
-// that needs to consult it.
-export function formatTime12h(hhmm: string): string {
+// Convert a 24-hour "HH:MM" string (the backend storage format) into the user's chosen time format, such as "8:00 PM" or "20:00". Falls back to returning the input verbatim on any parse failure so we never swallow content.
+export function formatScheduleTime(hhmm: string): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
   if (!match) return hhmm;
-  let hour = Number(match[1]);
-  const minute = match[2];
-  if (!Number.isFinite(hour) || hour < 0 || hour > 23) return hhmm;
-  const period = hour >= 12 ? 'PM' : 'AM';
-  hour = hour % 12;
-  if (hour === 0) hour = 12;
-  return `${hour}:${minute} ${period}`;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isFinite(hour) || hour < 0 || hour > 23 || minute > 59) return hhmm;
+  return formatTimeOfDayForDisplay(new Date(2000, 0, 1, hour, minute), getDateDisplayPreferences()) || hhmm;
 }
 
-// Render a full Date in a compact 12-hour form, e.g. "Apr 17, 2026, 8:00 PM".
-// Used for next-run and per-run timestamps so they visually match the
-// schedule summary.
-export function formatTimestamp12h(input: string | Date): string {
+// Render a full instant in the user's chosen date and time format. Used for next-run and per-run timestamps so they visually match the schedule summary.
+export function formatScheduleTimestamp(input: string | Date): string {
   const date = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(date.getTime())) return String(input);
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return formatTimestampForDisplay(date, { ...getDateDisplayPreferences(), style: 'absolute' });
 }
 
 // Extract a display-friendly basename from a full filesystem path. Used by
@@ -152,7 +137,7 @@ export function deriveTitleFromAgentTask(agentTaskText: string): string {
 export function summarizeSchedule(agentTask: ScheduledAgentTask): string {
   if (agentTask.schedule_type === 'one_time') {
     const runAt = String(agentTask.schedule_config.run_at || '');
-    const rendered = runAt ? formatTimestamp12h(runAt) : 'unspecified time';
+    const rendered = runAt ? formatScheduleTimestamp(runAt) : 'unspecified time';
     return `One-time at ${rendered} (${agentTask.timezone})`;
   }
   const mode = String(agentTask.schedule_config.mode || 'daily');
@@ -160,17 +145,17 @@ export function summarizeSchedule(agentTask: ScheduledAgentTask): string {
     const everyLabel = `Every ${String(agentTask.schedule_config.minutes || '?')} minutes`;
     const startAt = String(agentTask.schedule_config.start_at || '');
     if (startAt && !Number.isNaN(Date.parse(startAt)) && Date.parse(startAt) > Date.now()) {
-      return `${everyLabel}, starting ${formatTimestamp12h(startAt)}`;
+      return `${everyLabel}, starting ${formatScheduleTimestamp(startAt)}`;
     }
     return everyLabel;
   }
   if (mode === 'weekly') {
     const dayNums = Array.isArray(agentTask.schedule_config.days) ? (agentTask.schedule_config.days as number[]) : [];
     const dayLabels = dayNums.map(n => WEEKDAY_LABELS[n] ?? String(n)).join(', ');
-    const time = formatTime12h(String(agentTask.schedule_config.time || '09:00'));
+    const time = formatScheduleTime(String(agentTask.schedule_config.time || '09:00'));
     return `Weekly on [${dayLabels || '—'}] at ${time}`;
   }
-  const time = formatTime12h(String(agentTask.schedule_config.time || '09:00'));
+  const time = formatScheduleTime(String(agentTask.schedule_config.time || '09:00'));
   return `Daily at ${time}`;
 }
 

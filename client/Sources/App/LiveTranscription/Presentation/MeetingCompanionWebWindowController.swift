@@ -44,6 +44,7 @@ final class MeetingCompanionWebWindowController: NSObject, NSWindowDelegate {
         meetingWebView.installDragArea()
         meetingWebView.onClose = { [weak self] in self?.window?.close() }
         meetingWebView.onMinimize = { [weak self] in self?.window?.miniaturize(nil) }
+        meetingWebView.onSetWindowPinned = { [weak self] pinned in self?.window?.applyDesktopPin(pinned) }
         meetingWebView.onToggleCollapse = { [weak self] collapsed in self?.applyCollapse(collapsed) }
 
         let token = coordinator.attachWebPresentation(
@@ -81,7 +82,10 @@ final class MeetingCompanionWebWindowController: NSObject, NSWindowDelegate {
     }
 
     private func applyCollapse(_ collapsed: Bool) {
-        meetingWebView?.installDragArea(trailingInteractiveWidth: collapsed ? 0 : 76)
+        meetingWebView?.installDragArea(
+            leadingInteractiveWidth: MeetingAssistantWebView.leadingInteractiveWidth(collapsed: collapsed),
+            trailingInteractiveWidth: collapsed ? 0 : 76
+        )
         collapseController?.setCollapsed(collapsed)
     }
 

@@ -523,6 +523,18 @@ describe('AgentTaskRow checklist badge', () => {
     expect(markupWith({ checklistDone: 2, checklistTotal: 5 })).not.toContain('agent-task-row__checklist');
   });
 
+  it('shows a dash and the number of items waiting on you after the done count, and says so in the label', () => {
+    const markup = markupWith({ checklistRootId: 'task-1', checklistDone: 21, checklistTotal: 31, checklistWaitingUser: 10 });
+    expect(markup).toContain('aria-label="Checklist, 21 of 31 done, 10 waiting on you"');
+    expect(markup).toMatch(/21\/31<span class="agent-task-row__checklist-waiting" aria-hidden="true">\u2013 10<\/span>/);
+    expect(markup).toContain('agent-task-row__checklist is-attention');
+  });
+
+  it('leaves the waiting count out when nothing waits on you', () => {
+    const markup = markupWith({ checklistRootId: 'task-1', checklistDone: 2, checklistTotal: 5, checklistWaitingUser: 0 });
+    expect(markup).not.toContain('agent-task-row__checklist-waiting');
+  });
+
   it('still shows the badge on a row with no date and no files', () => {
     const markup = markupWith({ timestamp: undefined, fileCount: 0, checklistRootId: 'task-1', checklistDone: 1, checklistTotal: 3 });
     expect(markup).toContain('1/3');
@@ -709,3 +721,38 @@ describe('AgentTaskRow schedule activate switch and Run now', () => {
   });
 });
 
+
+describe('AgentTaskRow count figures', () => {
+  function figuresMarkup(counts: { fileCount: number; followUpCount: number }): string {
+    return renderToStaticMarkup(
+      <AgentTaskRow
+        id="task-1"
+        title="Review the launch behavior"
+        status="completed"
+        timestamp="2026-12-01T12:00:00Z"
+        fileCount={counts.fileCount}
+        followUpCount={counts.followUpCount}
+        hasUnreadResult={false}
+        isSelected={false}
+        onSelect={vi.fn()}
+      />
+    );
+  }
+
+  it('shows only the number beside the thread and file icons and names each figure in its hover label', () => {
+    const markup = figuresMarkup({ fileCount: 3, followUpCount: 2 });
+    expect(markup).not.toContain('messages<');
+    expect(markup).not.toMatch(/>\s*3 messages/);
+    expect(markup).toContain('title="3 messages in this conversation"');
+    expect(markup).toContain('aria-label="3 messages in this conversation"');
+    expect(markup).toContain('title="3 files"');
+    expect(markup).toContain('aria-label="3 files"');
+  });
+
+  it('uses the singular for one file and leaves out both figures when there is nothing to count', () => {
+    expect(figuresMarkup({ fileCount: 1, followUpCount: 0 })).toContain('title="1 file"');
+    const empty = figuresMarkup({ fileCount: 0, followUpCount: 0 });
+    expect(empty).not.toContain('messages in this conversation');
+    expect(empty).not.toContain('files"');
+  });
+});

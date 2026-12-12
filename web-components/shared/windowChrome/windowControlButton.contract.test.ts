@@ -16,6 +16,11 @@ describe('window-control-button.css', () => {
     expect(css).not.toMatch(/\brgba?\(/);
   });
 
+  it('draws the pin as an outline and fills it from the theme secondary color only while pinned', () => {
+    expect(css).toMatch(/\.basil-window-control-pin \{\s*fill: none;\s*\}/);
+    expect(css).toMatch(/\.basil-window-control-pin\.is-pinned \{\s*fill: var\(--secondary\);\s*\}/);
+  });
+
   it('rotates the collapsed chevron a quarter turn and respects reduced motion', () => {
     expect(css).toContain('.basil-window-control-chevron.is-collapsed {\n  transform: rotate(-90deg);\n}');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.basil-window-control-chevron \{\s*transition: none;/);

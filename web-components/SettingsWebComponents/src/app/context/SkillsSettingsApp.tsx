@@ -3,6 +3,8 @@ import { Switch } from '@shared/inputs/Switch'
 import { SettingsSubTabs } from '@shared/inputs/SettingsSubTabs'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { plainMarkdownText } from '@shared/text/plainMarkdownText'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
+import { formatBackendTimestampForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay'
 import {
   focusReconciliationWorkspace,
   notifySkillsSettingsReady,
@@ -53,9 +55,8 @@ function extractFields(event: SkillsInitEvent | SkillsSnapshotEvent): SkillsStat
   }
 }
 
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString()
+function formatTimestamp(iso: string, dateDisplay: DateDisplayPreferences): string {
+  return formatBackendTimestampForDisplay(iso, dateDisplay)
 }
 
 function cadenceSummary(state: SkillsState): string {
@@ -67,6 +68,7 @@ function cadenceSummary(state: SkillsState): string {
 }
 
 export function SkillsSettingsApp() {
+  const dateDisplay = useDateDisplayPreferences()
   const { settings: state, setSettings: setState, track: trackSetting, receiveSnapshot, resolveIntent } = useOptimisticSettings<SkillsState>()
   const [pendingActions, setPendingActions] = useState<Map<string, PendingAction>>(new Map())
   const [isOpeningReconciliation, setIsOpeningReconciliation] = useState(false)
@@ -325,7 +327,7 @@ export function SkillsSettingsApp() {
                       <td>{plainMarkdownText(skill.title)}</td>
                       <td>{skill.whenToUse}</td>
                       <td>v{skill.version} / {skill.observationCount}x</td>
-                      <td>{skill.lastUsed ? formatTimestamp(skill.lastUsed) : '-'}</td>
+                      <td>{skill.lastUsed ? formatTimestamp(skill.lastUsed, dateDisplay) : '-'}</td>
                       <td>{skill.sizeBytes} / {skill.capBytes} bytes</td>
                       <td className="skills-settings-actions">
                         <button type="button" className="secondary-button" disabled={isDeleting} onClick={() => openSkill(skill.slug)}>Open</button>
@@ -386,6 +388,7 @@ function CandidateGroup({
   onOpen: (id: string) => void
   onDecline: (id: string) => void
 }) {
+  const dateDisplay = useDateDisplayPreferences()
   return (
     <div className="skills-settings-candidate-group">
       <p className="skills-settings-field-hint">{title}</p>
@@ -407,7 +410,7 @@ function CandidateGroup({
               const isDeclining = pendingCandidateActionIDs.includes(candidate.id) || localPendingCandidateIds.has(candidate.id)
               return (
                 <tr key={candidate.id}>
-                  <td>{formatTimestamp(candidate.createdAt)}</td>
+                  <td>{formatTimestamp(candidate.createdAt, dateDisplay)}</td>
                   <td>{plainMarkdownText(candidate.title)}</td>
                   <td>{candidate.whenToUse}</td>
                   <td>{candidate.observationCount}x</td>

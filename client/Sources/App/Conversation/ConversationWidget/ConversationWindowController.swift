@@ -72,6 +72,18 @@ final class ConversationWindowController: NSObject, NSWindowDelegate, Appearance
         host.hostWindow = window
         host.onClose = { [weak self] in self?.hide() }
         host.onMinimize = { [weak self] in self?.minimize() }
+        host.onSetWindowPinned = { [weak window] pinned in
+            guard let window else { return }
+            window.applyDesktopPin(pinned)
+            // This window was created stationary, so it stays put when the person switches spaces. A pinned window should behave like an ordinary window of its desktop, so the flag is dropped while pinned and restored when it follows the person again.
+            var behavior = window.collectionBehavior
+            if pinned {
+                behavior.remove(.stationary)
+            } else {
+                behavior.insert(.stationary)
+            }
+            window.collectionBehavior = behavior
+        }
         host.onCollapseRequested = { [weak self] in self?.setCollapsed(true) }
         host.onExpandRequested = { [weak self] in self?.setCollapsed(false) }
         host.onReady = { [weak host] in

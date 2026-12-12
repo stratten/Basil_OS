@@ -11,6 +11,7 @@ import fcntl
 import logging
 import os
 import re
+import shlex
 import shutil
 import signal
 import struct
@@ -110,6 +111,39 @@ class ShellRunOutcome:
 
 def is_secret_prompt(prompt: str) -> bool:
     return bool(_SECRET_PROMPT_PATTERN.search(prompt or ""))
+
+
+_POSIX_SHELL_NAMES = frozenset({"bash", "zsh", "sh", "dash", "ksh"})
+
+
+def keep_inherited_path_in_login_shell(argv: Sequence[str], env: Mapping[str, str]) -> List[str]:
+    """Return ``argv`` so a login shell started with ``-c`` keeps the PATH order this process was given.
+
+    A login shell runs the system profile, and on macOS that moves ``/usr/local/bin`` and the other system directories ahead of everything inherited, so a stale copy of a tool there beats the Homebrew or user copy the person's own terminal resolves. This prepends the inherited PATH to the script, after the profile has run. Anything that is not ``bash``, ``zsh``, ``sh``, ``dash`` or ``ksh`` with a login flag and a ``-c`` script is returned unchanged.
+    """
+    arguments = [str(part) for part in argv]
+    inherited_path = env.get("PATH")
+    if len(arguments) < 3 or not inherited_path:
+        return arguments
+    if os.path.basename(arguments[0]) not in _POSIX_SHELL_NAMES:
+        return arguments
+    is_login = False
+    for index in range(1, len(arguments)):
+        flag = arguments[index]
+        if flag == "--login":
+            is_login = True
+            continue
+        if not flag.startswith("-") or flag.startswith("--"):
+            return arguments
+        if "l" in flag[1:]:
+            is_login = True
+        if "c" in flag[1:]:
+            script_index = index + 1
+            if not is_login or script_index >= len(arguments) or arguments[script_index].startswith("-"):
+                return arguments
+            arguments[script_index] = f'PATH={shlex.quote(inherited_path)}:"$PATH"; export PATH\n{arguments[script_index]}'
+            return arguments
+    return arguments
 
 
 def resolve_executable(command: str, *, cwd: Optional[str], env: Mapping[str, str]) -> str:
@@ -217,6 +251,7 @@ async def run_shell_process(
 
     Raises FileNotFoundError when the executable cannot be resolved, and re-raises CancelledError after killing the process group.
     """
+    argv = keep_inherited_path_in_login_shell(argv, env)
     command = str(argv[0])
     args = [str(arg) for arg in argv[1:]]
     resolved = resolve_executable(command, cwd=cwd, env=env)

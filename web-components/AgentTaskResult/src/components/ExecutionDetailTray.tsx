@@ -2,22 +2,23 @@ import type { AgentTaskArtifactPresentation } from '../artifacts/artifactContrac
 import type { StepDetailEntry, TimelineEntry } from '../types';
 import type { TransitionEvent } from 'react';
 import MarkdownRenderer from './MarkdownRenderer';
+import { formatTimeOfDayForDisplay, useDateDisplayPreferences } from '../app/display/dateDisplay';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { canRequestInlinePreview, InlineArtifactPreview } from './artifacts/InlineArtifactPreview';
 import { ArtifactPreviewActionBar } from './artifacts/ArtifactPreviewActionBar';
+import { PreviewActionButton } from './artifacts/PreviewActionButton';
 import { ArtifactFileList } from './artifacts/ArtifactFileList';
 import { ArtifactReviewWorkspace } from './artifacts/ArtifactReviewWorkspace';
 import type { DerivedAgentTaskArtifact, DerivedAgentTaskArtifacts } from './artifacts/artifactDerivation';
 import type { AgentRunOverviewPresentation, AgentRunPresentation } from './run/agentRunPresentation';
 import { deriveAgentRunOverviewPresentation, deriveAgentRunPresentation } from './run/agentRunPresentation';
 import { AgentRunMap } from './run/AgentRunMap';
-import { RunCard, RunStageGlyph } from './run/RunCard';
+import { RunCard } from './run/RunCard';
 import ChecklistOverviewSection from './checklist/ChecklistOverviewSection';
 import { navigationTargetForStage, type RunNavigationTarget } from './run/runNavigation';
 import type { AgentTaskRunFocusSummary } from './run/agentTaskRunFocus';
-import NativeSymbolIcon, { type NativeSymbolName } from '../../../shared/icons/NativeSymbolIcon';
 import { agentTaskArtifactPreviewTransport } from '../services/bridge';
 import { wsManager, type AgentTaskEventSubscriber } from '../services/websocket';
 import {
@@ -108,33 +109,6 @@ function ArtifactDetail({ artifact, onPreviewArtifact }: {
       )}
     </section>
   );
-}
-
-function PreviewActionIcon({ action }: { action: 'open-file' | 'show-in-folder' | 'open-preview-window' | 'open-local-web-preview' | 'open-local-web-preview-server' | 'close-preview' | 'collapse-panel' }) {
-  if (action === 'open-file') {
-    return <RunStageGlyph stage={{ kind: 'artifact', state: 'completed' }} />;
-  }
-  const symbolName: NativeSymbolName = action === 'show-in-folder'
-    ? 'folder'
-    : action === 'open-preview-window'
-      ? 'openPreview'
-      : action === 'open-local-web-preview'
-        ? 'openLocalWebPreview'
-        : action === 'open-local-web-preview-server'
-          ? 'play'
-          : action === 'collapse-panel'
-            ? 'sidebar'
-            : 'close';
-  // close-preview/collapse-panel render at 14px everywhere in this tray (rather
-  // than NativeSymbolIcon's default size for those symbols) so they match the
-  // size of the other action icons around them here -- there's no spot in this
-  // component where the larger default size is actually wanted.
-  const size = symbolName === 'close' || symbolName === 'sidebar' ? 14 : undefined;
-  // The run panel sits on the right, so the shared left-panel sidebar glyph is mirrored.
-  const className = symbolName === 'sidebar'
-    ? 'tray-artifact-preview-symbol tray-artifact-preview-symbol--mirrored'
-    : 'tray-artifact-preview-symbol';
-  return <NativeSymbolIcon name={symbolName} className={className} size={size} />;
 }
 
 function renderMetadata(metadata?: Record<string, unknown>) {
@@ -362,6 +336,7 @@ export default function ExecutionDetailTray({
   onOpenRunDocuments,
   onJumpToLatestRun,
 }: Props) {
+  const dateDisplay = useDateDisplayPreferences();
   const [showRaw, setShowRaw] = useState(false);
   const formatted = useMemo(
     () => detail && !detail.artifact ? formatDetailBody(detail) : { userMarkdown: '' },
@@ -518,7 +493,7 @@ export default function ExecutionDetailTray({
   );
   return (
     <aside
-      className={`execution-detail-tray${isRunPanel ? ' execution-detail-tray--run-panel' : ''}${previewArtifact ? ' execution-detail-tray--preview' : !detail ? ' execution-detail-tray--run-card' : ''}${isResizing ? ' execution-detail-tray--resizing' : ''}`}
+      className={`execution-detail-tray${isRunPanel ? ' execution-detail-tray--run-panel' : ''}${previewArtifact ? ' execution-detail-tray--preview' : !detail ? (runs.length > 1 ? ' execution-detail-tray--run-map' : ' execution-detail-tray--run-card') : ''}${isResizing ? ' execution-detail-tray--resizing' : ''}`}
       style={trayStyle}
       data-presence-phase={presencePhase}
       aria-hidden={presencePhase !== 'present'}
@@ -544,8 +519,8 @@ export default function ExecutionDetailTray({
         <div className="tray-artifact-preview-scroll">
         <div className="tray-artifact-preview-topbar">
           <div className="tray-artifact-preview-panel-actions">
-            <button type="button" className="tray-artifact-preview-close" onClick={closePreview} aria-label="Close preview" title="Close preview"><PreviewActionIcon action="close-preview" /></button>
-            <button type="button" className="tray-artifact-preview-close" onClick={closeRunPanel} aria-label="Collapse run panel" title="Collapse run panel"><PreviewActionIcon action="collapse-panel" /></button>
+            <PreviewActionButton action="close-preview" label="Close preview" onClick={closePreview} />
+            <PreviewActionButton action="collapse-panel" label="Collapse run panel" onClick={closeRunPanel} />
           </div>
           {previewArtifact.group === 'produced' && (
             <ArtifactFileList
@@ -567,7 +542,6 @@ export default function ExecutionDetailTray({
               agentTaskId={agentTaskId}
               rootTaskId={rootTaskId}
               isCurrentFileAvailable={isPreviewArtifactFileAvailable}
-              renderIcon={action => <PreviewActionIcon action={action} />}
             />
           </div>
           {previewArtifact.group === 'produced' ? (
@@ -612,7 +586,7 @@ export default function ExecutionDetailTray({
         </div>
       ) : (
         <div className="detail-tray-header detail-tray-header--overview">
-          <button type="button" className="tray-artifact-preview-close" onClick={close} aria-label="Collapse run panel" title="Collapse run panel"><PreviewActionIcon action="collapse-panel" /></button>
+          <PreviewActionButton action="collapse-panel" label="Collapse run panel" onClick={close} />
           <div className="detail-tray-title">Run overview</div>
         </div>
       )}
@@ -632,7 +606,7 @@ export default function ExecutionDetailTray({
         <div className="detail-tray-content">
           {detail.timestamp && (
             <div className="detail-tray-timestamp">
-              {new Date(detail.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
+              {formatTimeOfDayForDisplay(detail.timestamp, dateDisplay, { includeSeconds: true })}
             </div>
           )}
           {detail.artifact ? (

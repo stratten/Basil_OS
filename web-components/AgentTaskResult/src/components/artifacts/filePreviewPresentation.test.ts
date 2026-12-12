@@ -11,6 +11,7 @@ const knownKinds: Array<[FilePreviewKind, string, FilePreviewRenderMode]> = [
   ['htmlSource', 'HTML Preview', 'live_html'],
   ['code', 'Code Preview', 'source'],
   ['text', 'Text Preview', 'source'],
+  ['csv', 'CSV Preview', 'table'],
   ['pdf', 'PDF Preview', 'native_pdf'],
   ['image', 'Image Preview', 'image'],
   ['unsupported', 'File Preview', 'unsupported'],

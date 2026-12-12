@@ -11,6 +11,8 @@ export interface HeaderDragGeometry {
   /** How far down from the top of the window a mouse-down drags it. */
   height: number;
   interactiveRanges: HeaderInteractiveRange[];
+  /** How far down from the top of the window the interactive ranges reach. Below it the same horizontal span drags the window again, so text under the window controls (the collapsed task title and status) still moves the window when it is grabbed. Left out when the controls could not be measured, and the ranges then apply at every height. */
+  interactiveHeight?: number;
 }
 
 /** The bubble at the right end of the header. It is not a control, so it drags the window like the rest of the header. */
@@ -39,26 +41,34 @@ export function measureHeaderDragGeometry(
   const controls = header.querySelector<HTMLElement>('[data-agent-task-header-controls]');
   const right = header.querySelector<HTMLElement>('[data-agent-task-header-bubble]');
   const ranges: HeaderInteractiveRange[] = [];
+  let interactiveBottom = 0;
 
   if (controls) {
-    ranges.push(...interactiveRangeOf(0, controls.getBoundingClientRect().right + CONTROLS_EDGE_SLACK_PX));
+    const controlsRect = controls.getBoundingClientRect();
+    ranges.push(...interactiveRangeOf(0, controlsRect.right + CONTROLS_EDGE_SLACK_PX));
+    interactiveBottom = Math.max(interactiveBottom, controlsRect.bottom);
   }
 
   if (right?.classList.contains('has-stop-action')) {
     const openWidth = right.classList.contains('has-pause-action')
       ? HEADER_RIGHT_WIDTH_WITH_PAUSE_PX
       : HEADER_RIGHT_WIDTH_WITH_STOP_PX;
-    const rightEdge = right.getBoundingClientRect().right;
-    ranges.push(...interactiveRangeOf(rightEdge - openWidth, rightEdge - HEADER_BUBBLE_WIDTH_PX));
+    const rightRect = right.getBoundingClientRect();
+    ranges.push(...interactiveRangeOf(rightRect.right - openWidth, rightRect.right - HEADER_BUBBLE_WIDTH_PX));
+    interactiveBottom = Math.max(interactiveBottom, rightRect.bottom);
   }
 
-  return {
+  const geometry: HeaderDragGeometry = {
     height: isCollapsed ? viewport.height : header.offsetHeight,
     interactiveRanges: ranges.map(range => ({
       start: Math.max(0, Math.round(range.start)),
       end: Math.min(viewport.width, Math.round(range.end)),
     })),
   };
+  if (ranges.length > 0 && interactiveBottom > 0) {
+    geometry.interactiveHeight = Math.round(interactiveBottom + CONTROLS_EDGE_SLACK_PX);
+  }
+  return geometry;
 }
 
 /**
@@ -83,7 +93,7 @@ export function useHeaderDragGeometry(
       const signature = JSON.stringify(geometry);
       if (signature === lastSentRef.current) return;
       lastSentRef.current = signature;
-      reportWidgetHeaderDragGeometry(geometry.height, geometry.interactiveRanges);
+      reportWidgetHeaderDragGeometry(geometry.height, geometry.interactiveRanges, geometry.interactiveHeight);
     };
 
     report();

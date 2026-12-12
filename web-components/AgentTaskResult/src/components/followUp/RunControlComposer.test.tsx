@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadComposerDraft, resetComposerDrafts } from '../../store/composerDraftStore';
+import { discardComposerDraft, loadComposerDraft, resetComposerDrafts } from '../../store/composerDraftStore';
 import { resetQueuedNotes } from '../../store/queuedNotesStore';
 import { setFollowUpComposerCollapsed } from '../../store/followUpComposerViewStore';
 import { resetTaskAutoApproveStore } from '../../store/taskAutoApproveStore';
@@ -836,12 +836,36 @@ describe('RunControlComposer keeps what was typed', () => {
     expect(editor().innerHTML).toBe('for task B');
   });
 
-  it('keeps a note apart from a follow-up for the same chain', () => {
+  it('stages the note and its attachments in the same draft the follow-up box reads, so they are waiting when the run finishes', () => {
     renderFor('root-1');
     typeHtml('a note for the running turn');
+    attach('/tmp/Plan.txt');
 
-    expect(loadComposerDraft('note', 'root-1')?.html).toBe('a note for the running turn');
+    expect(loadComposerDraft('follow-up', 'root-1')?.html).toBe('a note for the running turn');
+    expect(loadComposerDraft('follow-up', 'root-1')?.referencePaths).toEqual(['/tmp/Plan.txt']);
+    expect(loadComposerDraft('note', 'root-1')).toBeUndefined();
+  });
+
+  it('empties itself, text and attachments, when the shared draft is discarded because a follow-up was sent another way', () => {
+    renderFor('root-1');
+    typeHtml('answered by voice instead');
+    attach('/tmp/Plan.txt');
+    expect(container.textContent).toContain('Plan.txt');
+
+    act(() => discardComposerDraft('follow-up', 'root-1'));
+
+    expect(editor().innerHTML).toBe('');
+    expect(container.textContent).not.toContain('Plan.txt');
     expect(loadComposerDraft('follow-up', 'root-1')).toBeUndefined();
+  });
+
+  it('ignores a discard for another chain', () => {
+    renderFor('root-1');
+    typeHtml('keep this');
+
+    act(() => discardComposerDraft('follow-up', 'root-2'));
+
+    expect(editor().innerHTML).toBe('keep this');
   });
 
   it('starts empty after the note is sent', async () => {
@@ -1022,6 +1046,34 @@ describe('RunControlComposer auto-approve switch', () => {
     });
     expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId, allow: false });
     expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it.each([true, false])("draws native's question once, from the switch the user can see, when the box is folded=%s", async (folded) => {
+    setFollowUpComposerCollapsed('root-1', folded);
+    render('running');
+    await act(async () => {
+      (folded
+        ? container.querySelector<HTMLButtonElement>('.run-control-collapsed-actions button[role="switch"]')
+        : autoApproveSwitch())?.click();
+    });
+    const { requestId } = mocks.requestTaskAutoApprove.mock.calls[0][0];
+
+    await act(async () => {
+      for (const listener of Array.from(mocks.confirmationListeners)) {
+        listener({ requestId, title: 'Approve every command for this task?', message: 'Basil will run every command.' });
+      }
+    });
+
+    const dialogs = document.body.querySelectorAll('[role="alertdialog"]');
+    expect(dialogs).toHaveLength(1);
+    const allow = Array.from(dialogs[0].querySelectorAll('button')).find((button) => button.textContent === 'Turn on auto-approve')!;
+    // A real click is a mousedown first. A second popover would treat that mousedown as an outside click and cancel the question before the click arrived.
+    await act(async () => {
+      allow.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      allow.click();
+    });
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledTimes(1);
+    expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId, allow: true });
   });
 
   it('reads the chain\'s switch from the backend so a box that appears later shows it on', async () => {

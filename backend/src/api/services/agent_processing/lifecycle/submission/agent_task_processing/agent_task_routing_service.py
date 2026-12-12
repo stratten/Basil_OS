@@ -670,7 +670,11 @@ class AgentTaskRoutingService:
             if response:
                 title = plain_agent_task_title(response)
                 if title and 2 < len(title) < 80:
-                    await self.db_service.agent_task_service._mutations.update_agent_task_title(agent_task_id, title)
+                    written = await self.db_service.agent_task_service._mutations.update_agent_task_title(agent_task_id, title)
+                    if written is False:
+                        # The person renamed the task while the title was being generated, and their title wins.
+                        self.logger.info("📝 Kept the custom title for %s over the generated %r", agent_task_id, title)
+                        return
                     self.logger.info("📝 Generated title for %s: %r", agent_task_id, title)
                     # Windows that already show this task would otherwise keep the prompt text in their sidebar until the task is reopened from history.
                     await self.broadcast_agent_task_message(

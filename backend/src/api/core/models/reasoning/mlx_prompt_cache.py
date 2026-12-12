@@ -177,6 +177,11 @@ class MlxPromptCache:
 
     # ---- public surface -----------------------------------------------------
 
+    def disable(self) -> None:
+        """Turn the cache off for the rest of this engine's life, used when memory is too tight to keep a snapshot."""
+        self._enabled = False
+        self.clear()
+
     def acquire(self, model: Any, prompt_ids: List[int]) -> PromptCacheLease:
         if not self._enabled:
             return self._throwaway(prompt_ids, PATH_DISABLED)

@@ -10,6 +10,7 @@ from api.services.agent_processing.shared.serialization import convert_to_serial
 
 from ...infrastructure.connection import run_write_transaction_async
 from .archive_operations import clear_chain_archive_flag
+from .chain_copy import without_chain_copy
 from .root_summary import recompute_root_summary, root_task_id_for_agent_task
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ async def store_agent_task(
                 previous_task_id,
                 chain_sequence_number,
                 session_type,
-                json.dumps(accumulated_artifacts) if accumulated_artifacts else "{}",
+                json.dumps(without_chain_copy(accumulated_artifacts)) if accumulated_artifacts else "{}",
                 title,
                 origin_type,
                 origin_id,
@@ -132,7 +133,7 @@ async def update_agent_task_status(
 
         if accumulated_artifacts is not None:
             updates.append("accumulated_artifacts = ?")
-            params.append(json.dumps(convert_to_serializable_dict(accumulated_artifacts)))
+            params.append(json.dumps(convert_to_serializable_dict(without_chain_copy(accumulated_artifacts))))
 
         params.append(agent_task_id)
 

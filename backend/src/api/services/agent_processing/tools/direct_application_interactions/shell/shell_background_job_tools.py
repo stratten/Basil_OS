@@ -41,14 +41,14 @@ STOP_OUTPUT_TAIL_CHARS = 2_000
 _START_DOC = (
     "Start a command that needs longer than execute_command's 60-second limit, such as a test suite, a build, a download, or a long script, and keep working while it runs. "
     "It follows the same command rules and approval as execute_command, so send purpose and whitelist_advice. "
-    "The job runs in the background with its output written to a log file in this task's workspace, keeps running after this turn ends, and stops when the task is canceled or archived, after 6 hours, or when Basil quits. "
+    "The job runs in the background with its output written to a log file in this task's workspace, keeps running after this turn ends, and stops when the task is canceled or archived, after 24 hours, or when Basil quits unless the person keeps it running. "
     "It cannot read input, so pass every answer as a flag or a file. A task may run 3 jobs at once. "
     "Do not use nohup, a trailing &, or disown to background a command: Basil could not see or stop it. "
     "After starting, call wait_before_checking_again; the wait ends the moment the job exits. Then call shell_service_check_background_job."
 )
 _START_SLIM_DOC = (
     "Start a long-running command (test suite, build, download) in the background and keep working. Same command rules and approval as execute_command, so send purpose and whitelist_advice. "
-    "Output goes to a log in this task's workspace; the job outlives this turn, stops when the task is canceled or Basil quits, runs at most 6 hours, and cannot read input. At most 3 at once. "
+    "Output goes to a log in this task's workspace; the job outlives this turn, stops when the task is canceled or Basil quits unless the person keeps it running, runs at most 24 hours, and cannot read input. At most 3 at once. "
     "Never use nohup, &, or disown. Then use wait_before_checking_again (it ends when the job exits) and shell_service_check_background_job."
 )
 _CHECK_DOC = (
@@ -302,7 +302,7 @@ class BackgroundJobShellMixin:
             "max_running_jobs": MAX_RUNNING_JOBS_PER_CHAIN,
             "next_step": (
                 "The job is running in the background and keeps running after this turn ends. Call wait_before_checking_again to wait for it: the wait ends as soon as the job exits. "
-                "Then call shell_service_check_background_job with this job_id. For a longer wait, use schedule_agent_follow_up and finish the turn; the job survives between turns but stops if the task is canceled or Basil quits. Do not start the same job twice."
+                "Then call shell_service_check_background_job with this job_id. For a longer wait, use schedule_agent_follow_up and finish the turn; the job survives between turns but stops if the task is canceled or Basil quits, unless the person keeps it running. Do not start the same job twice."
             ),
         }
         if approval_note:

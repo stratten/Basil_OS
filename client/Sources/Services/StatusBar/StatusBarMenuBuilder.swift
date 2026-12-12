@@ -184,20 +184,14 @@ final class StatusBarMenuBuilder {
         menu.addItem(developerMenuItem)
         #endif
 
-        // Separator before the support items and quit
+        // Separator before the support item and quit
         menu.addItem(NSMenuItem.separator())
 
-        // Report a problem. Always available so a failure can be reported from anywhere.
+        // Report a problem. Always available so a failure can be reported from anywhere. It asks whether to report by email or on GitHub, so one item covers both.
         let reportProblemItem = NSMenuItem(title: "Report a Problem…", action: #selector(StatusBarManager.reportProblem), keyEquivalent: "")
         reportProblemItem.target = target
         reportProblemItem.tag = MenuItemTag.reportProblem.rawValue
         menu.addItem(reportProblemItem)
-
-        // The GitHub issue stays available for people who prefer a public issue.
-        let reportProblemOnGitHubItem = NSMenuItem(title: "Report a Problem on GitHub…", action: #selector(StatusBarManager.reportProblemOnGitHub), keyEquivalent: "")
-        reportProblemOnGitHubItem.target = target
-        reportProblemOnGitHubItem.tag = MenuItemTag.reportProblemOnGitHub.rawValue
-        menu.addItem(reportProblemOnGitHubItem)
 
         // Quit
         let quitItem = NSMenuItem(title: "Quit", action: #selector(StatusBarManager.quitApp), keyEquivalent: "")

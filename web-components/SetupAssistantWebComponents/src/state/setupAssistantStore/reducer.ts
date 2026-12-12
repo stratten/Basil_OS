@@ -75,6 +75,17 @@ export function reducer(
   switch (action.type) {
     case 'set_stage':
       return { ...state, setupStage: action.setupStage }
+    // Going back from orientation drops what the abandoned orientation run produced, so continuing again starts from a clean screen instead of showing every observation twice.
+    case 'leave_orientation':
+      return {
+        ...state,
+        setupStage: action.setupStage,
+        messages: [],
+        observations: [],
+        isStreaming: false,
+        lastStreamActivity: null,
+        latestProgressNarration: null,
+      }
     case 'set_interaction_style':
       return { ...state, interactionStyle: action.interactionStyle }
     case 'set_guided_profile':

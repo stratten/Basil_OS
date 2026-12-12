@@ -159,6 +159,7 @@ describe('MonitoringRow', () => {
 
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('[data-testid="inner"]')?.textContent).toBe('original cards');
+    expect(container.querySelector('.basil-collapsible-region [data-testid="inner"]')).not.toBeNull();
 
     act(() => toggle.click());
     expect(container.querySelector('[data-testid="inner"]')).toBeNull();

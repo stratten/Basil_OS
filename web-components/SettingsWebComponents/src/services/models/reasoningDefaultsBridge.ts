@@ -16,6 +16,7 @@ type OutgoingReasoningDefaultsMessage =
   | { type: 'requestUpdateKeepModelLoadedWhileWindowOpen'; requestId: string; enabled: boolean }
   | { type: 'requestUpdateAgentTaskDefaultModality'; requestId: string; modality: AgentTaskInputModality }
   | { type: 'requestUpdateAgentTaskAutoReopenOnCompletion'; requestId: string; enabled: boolean }
+  | { type: 'requestUpdateAgentTaskStopBackgroundJobsOnQuit'; requestId: string; enabled: boolean }
   | { type: 'requestUpdateAgentTaskChainExpansion'; requestId: string; value: 'single' | 'multiple' }
   | { type: 'requestUpdateAgentTaskPushToTalk'; requestId: string; enabled: boolean }
   | { type: 'requestUpdateAgentTaskPushToTalkThreshold'; requestId: string; thresholdMs: number }
@@ -114,6 +115,12 @@ export function requestUpdateAgentTaskDefaultModality(modality: AgentTaskInputMo
 export function requestUpdateAgentTaskAutoReopenOnCompletion(enabled: boolean): string {
   const id = requestId('updateAgentTaskAutoReopenOnCompletion')
   postMessage({ type: 'requestUpdateAgentTaskAutoReopenOnCompletion', requestId: id, enabled })
+  return id
+}
+
+export function requestUpdateAgentTaskStopBackgroundJobsOnQuit(enabled: boolean): string {
+  const id = requestId('updateAgentTaskStopBackgroundJobsOnQuit')
+  postMessage({ type: 'requestUpdateAgentTaskStopBackgroundJobsOnQuit', requestId: id, enabled })
   return id
 }
 

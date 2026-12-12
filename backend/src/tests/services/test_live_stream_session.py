@@ -221,10 +221,29 @@ def test_unavailable_engine_reports_once_and_clears_the_request() -> None:
         harness = build(engine=None)
         harness.session.request_live()
         await harness.session._enable_task
-        assert harness.sent == [status_payload(LIVE_TRANSCRIPTION_UNAVAILABLE_STATUS)]
+        assert harness.sent == [
+            status_payload(LIVE_TRANSCRIPTION_UNAVAILABLE_STATUS, detail="The live transcription engine could not be loaded.")
+        ]
         assert harness.session.is_live is False
         assert harness.session._live_requested is False
     asyncio.run(run())
+
+
+def test_unavailable_engine_reports_the_services_failure_reason() -> None:
+    async def run() -> None:
+        harness = build(engine=None)
+        harness.session._unavailable_reason = lambda: "OSError: model download blocked"
+        harness.session.request_live()
+        await harness.session._enable_task
+        assert harness.sent == [
+            status_payload(LIVE_TRANSCRIPTION_UNAVAILABLE_STATUS, detail="OSError: model download blocked")
+        ]
+    asyncio.run(run())
+
+
+def test_a_status_payload_carries_detail_only_when_given() -> None:
+    assert "detail" not in status_payload("recording_only")
+    assert status_payload("recording_only", detail="why")["detail"] == "why"
 
 
 def test_pause_flushes_unhandled_audio_and_shifts_later_samples() -> None:

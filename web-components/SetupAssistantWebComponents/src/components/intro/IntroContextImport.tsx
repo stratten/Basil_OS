@@ -46,7 +46,7 @@ export function IntroContextImport({ modelAccess, onContextImported, onContextIm
   return (
     <DisclosureSection className="intro-context-import" summary="Optional: bring in what you already have">
       <p className="intro-step-lede">
-        Notes about you, a profile you wrote, or a memory export from another app. I will skip questions your import already answers. To bring in individual memories or activity captures one at a time, do that afterward in <em>Personalization &gt; Personal Context</em>.
+        Notes about you, a profile you wrote, or a memory export from another app. I will skip questions your import already answers. To add a single memory or a batch of activity captures later, use <em>Personalization &gt; Personal Context</em>, where I propose each memory and you approve it one at a time.
       </p>
       <ProfileImportPanel
         client={client}

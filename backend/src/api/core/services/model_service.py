@@ -681,21 +681,26 @@ class ModelService:
             handler_class = AnthropicCompatibleModel
         elif handler_str == ModelHandler.LLAMA_CPP.value:
             handler_class = LlamaCppModel
+        elif handler_str == ModelHandler.MLX.value:
+            handler_class = MlxModel
         else:
             raise ValueError(f"Unknown handler type for custom model: {handler_str}")
         
         api_logger.info(f"Instantiating custom model with handler: {handler_str}")
         
         try:
-            # Handle local models (llama_cpp) differently from API models.
-            if handler_str == ModelHandler.LLAMA_CPP.value:
+            # Handle local models (llama_cpp and mlx) differently from API models.
+            if handler_str in (ModelHandler.LLAMA_CPP.value, ModelHandler.MLX.value):
                 # Local model - requires a valid model_path.
                 model_path_str = cfg.get("model_path")
                 if not model_path_str:
                     raise ValueError(f"Local custom model '{model_id}' has no model_path configured")
                 
-                model_path = Path(model_path_str)
-                if not model_path.exists():
+                model_path = Path(model_path_str).expanduser()
+                if handler_str == ModelHandler.MLX.value:
+                    if not model_path.is_dir():
+                        raise ValueError(f"MLX model folder not found: {model_path}")
+                elif not model_path.exists():
                     raise ValueError(f"Model file not found: {model_path}")
                 
                 api_logger.info(f"Loading local custom model from: {model_path}")
@@ -706,8 +711,9 @@ class ModelService:
                     required_capabilities=capabilities
                 )
                 
-                # Set the model name to load any additional config from registry.
-                model.set_model_name(model_id)
+                # Name the model after its registry ID and apply its registry settings (context window, output limit, tool format). Local reasoning models take these through apply_registry_config, not set_model_name.
+                model.model_name = model_id
+                model.apply_registry_config(cfg)
                 
             else:
                 # API models don't need a real path, but the base class requires one.

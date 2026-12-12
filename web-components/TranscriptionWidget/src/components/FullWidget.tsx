@@ -1,7 +1,7 @@
 // web-components/TranscriptionWidget/src/components/FullWidget.tsx
 
 import { memo } from 'react';
-import { clearTranscription, closeWidget, openSystemMicrophoneSettings, toggleMinimizedState, toggleRecording } from '../bridge/transcriptionWidgetBridge';
+import { clearTranscription, closeWidget, minimizeWindow, openSystemMicrophoneSettings, toggleMinimizedState, toggleRecording } from '../bridge/transcriptionWidgetBridge';
 import { TranscriptionAudioBubble } from './TranscriptionAudioBubble';
 import { TimerDisplay } from './TimerDisplay';
 import { TranscriptionModelPickerMenu } from './TranscriptionModelPickerMenu';
@@ -29,7 +29,10 @@ export const FullWidget = memo(function FullWidget({ state }: { state: Transcrip
         <WindowMoveHandle />
         <div className="transcription-widget__header-left">
           <WindowControlButton kind="close" label="Close" className="transcription-widget__icon-button transcription-widget__icon-button--close" onClick={handleCloseClick} />
-          <WindowControlButton kind="minimize" label="Minimize widget" className="transcription-widget__icon-button" onClick={() => toggleMinimizedState()} />
+          <WindowControlButton kind="minimize" label="Minimize window" className="transcription-widget__icon-button" onClick={() => minimizeWindow()} />
+          <button type="button" className="transcription-widget__icon-button" aria-label="Collapse to mini widget" title="Collapse to mini widget" onClick={() => toggleMinimizedState()}>
+            <TranscriptionSymbol name="minimize" size={13} />
+          </button>
           <span className="transcription-widget__mic-icon"><TranscriptionSymbol name="micFill" size={16} /></span>
           <span className="transcription-widget__title">Transcription</span>
         </div>

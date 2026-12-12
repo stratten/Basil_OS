@@ -28,9 +28,7 @@ const meeting: MeetingListItemDTO = {
   sessionId: null,
   audioSource: null,
   members: null,
-  formattedDate: '2026-08-14 11:02 am',
   shortFormattedDuration: '49m',
-  relativeDateString: 'Yesterday, 11:02 AM',
 };
 
 const filters = {

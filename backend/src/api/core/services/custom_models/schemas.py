@@ -18,6 +18,12 @@ API_HANDLERS = {
     ModelHandler.ANTHROPIC_COMPATIBLE.value,
 }
 
+# Handler types that run a model on this Mac (require model_path or download_url)
+LOCAL_HANDLERS = {
+    ModelHandler.LLAMA_CPP.value,
+    ModelHandler.MLX.value,
+}
+
 SERVER_TYPE_OPENAI_COMPATIBLE = "openai_compatible"
 SERVER_TYPE_OLLAMA = "ollama"
 SERVER_TYPES = (SERVER_TYPE_OPENAI_COMPATIBLE, SERVER_TYPE_OLLAMA)
@@ -41,14 +47,14 @@ class CustomModelCreate(BaseModel):
     
     model_id: str = Field(..., description="Unique identifier for the model")
     display_name: str = Field(..., description="Human-readable name")
-    handler: str = Field(..., description="Handler type: 'openai_compatible', 'anthropic_compatible', or 'llama_cpp'")
+    handler: str = Field(..., description="Handler type: 'openai_compatible', 'anthropic_compatible', 'llama_cpp' (a GGUF file), or 'mlx' (an MLX model folder)")
     
     # API model fields (required for openai_compatible/anthropic_compatible)
     base_url: Optional[str] = Field(default=None, description="API endpoint URL (e.g., 'http://localhost:11434/v1')")
     model_identifier: Optional[str] = Field(default=None, description="Model name sent in API calls (e.g., 'llama3.2')")
     
-    # Local model fields (for llama_cpp handler)
-    model_path: Optional[str] = Field(default=None, description="Path to local model file (e.g., '/path/to/model.gguf')")
+    # Local model fields (for the llama_cpp and mlx handlers)
+    model_path: Optional[str] = Field(default=None, description="Path to a local model file (a .gguf file for llama_cpp) or model folder (for mlx)")
     download_url: Optional[str] = Field(default=None, description="HuggingFace repo URL for downloading")
     
     # Common fields
@@ -104,10 +110,10 @@ class CustomModelCreate(BaseModel):
                 raise ValueError(f"base_url is required for {self.handler} handler")
             if not self.model_identifier:
                 raise ValueError(f"model_identifier is required for {self.handler} handler")
-        elif self.handler == ModelHandler.LLAMA_CPP.value:
+        elif self.handler in LOCAL_HANDLERS:
             # Local models require either model_path or download_url
             if not self.model_path and not self.download_url:
-                raise ValueError("llama_cpp handler requires either model_path or download_url")
+                raise ValueError(f"{self.handler} handler requires either model_path or download_url")
         return self
 
 
@@ -227,6 +233,9 @@ class HFProbeResponse(BaseModel):
     gguf_files: List[HFFileInfo]
     safetensor_files: List[HFFileInfo]
     model_metadata: Optional[HFModelMetadata] = None
+    mlx_repo: bool = Field(default=False, description="True when the repository has a config.json and safetensors weights and no GGUF file, so it can be downloaded whole and run with the mlx handler")
+    total_size_bytes: Optional[int] = Field(default=None, description="Combined size of every file in the repository, when Hugging Face reports sizes")
+    total_size_human: Optional[str] = None
     error: Optional[str] = None
 
 
@@ -267,7 +276,7 @@ class PathValidationResponse(BaseModel):
 class DownloadRequest(BaseModel):
     """Request body for initiating a model download."""
     
-    filename: str = Field(..., description="Specific file to download from the repo")
+    filename: Optional[str] = Field(default=None, description="Specific file to download from the repo. Required for llama_cpp models; ignored for mlx models, which download the whole repository")
 
 
 class DownloadResponse(BaseModel):

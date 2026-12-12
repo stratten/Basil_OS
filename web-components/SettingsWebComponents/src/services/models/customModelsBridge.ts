@@ -1,6 +1,9 @@
 import { postToSwiftHandler } from '@shared/swiftBridge'
 import type { CustomModelsNativeEvent } from '../../types'
 
+/** What the native file picker should choose. A GGUF file is the default; an MLX model is a folder. */
+export type LocalPickKind = 'mlxFolder'
+
 export interface CreateModelPayload {
   modelId: string
   displayName: string
@@ -57,7 +60,7 @@ type OutgoingMessage =
   | { type: 'requestProbeHFRepo'; requestId: string; url: string }
   | { type: 'requestFetchGGUFMetadata'; requestId: string; repoId: string; filename: string }
   | { type: 'requestFetchLocalGGUFMetadata'; requestId: string; filePath: string }
-  | { type: 'requestPickLocalFile'; requestId: string }
+  | { type: 'requestPickLocalFile'; requestId: string; kind?: LocalPickKind }
 
 declare global {
   interface Window {
@@ -152,8 +155,8 @@ export function requestFetchLocalGGUFMetadata(filePath: string): string {
   return requestIdValue
 }
 
-export function requestPickLocalFile(): string {
+export function requestPickLocalFile(kind?: LocalPickKind): string {
   const requestIdValue = requestId('requestPickLocalFile')
-  postMessage({ type: 'requestPickLocalFile', requestId: requestIdValue })
+  postMessage(kind ? { type: 'requestPickLocalFile', requestId: requestIdValue, kind } : { type: 'requestPickLocalFile', requestId: requestIdValue })
   return requestIdValue
 }

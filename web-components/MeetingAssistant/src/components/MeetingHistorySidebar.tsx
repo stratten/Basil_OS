@@ -3,6 +3,8 @@ import { HistorySidebarHeader } from '../../../shared/history/HistorySidebarCont
 import PresenceRegion from '@shared/motion/PresenceRegion';
 import TokenizedSelect from '@shared/inputs/TokenizedSelect';
 import { useHistoryRowRevealDelete } from '@shared/history/useHistoryRowRevealDelete';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay';
 import { InlineDeleteConfirm } from '@shared/dialogs/InlineDeleteConfirm';
 import type { MeetingHistorySearchFiltersDTO, MeetingListItemDTO, MeetingSearchTermModeDTO } from '../bridge/types';
 import { deleteMeeting, loadMoreMeetings, selectMeeting, setMeetingSearch, setMeetingSearchFilters, setSidebarCollapsed, startNewMeeting, viewAnalysis } from '../bridge/meetingBridge';
@@ -171,6 +173,7 @@ function MeetingHistoryRow({
   onDeleteCancel,
   onDeleteConfirm,
 }: MeetingHistoryRowProps) {
+  const dateDisplay = useDateDisplayPreferences();
   const revealDelete = useHistoryRowRevealDelete({ enabled: !isAnalyzing && !pendingDelete });
   const requestDelete = () => {
     if (isAnalyzing) return;
@@ -211,7 +214,7 @@ function MeetingHistoryRow({
         <button type="button" className="meeting-history-item-button" onClick={handleSelectMeeting}>
           <span className="meeting-history-item-name">{meeting.name}</span>
           <span className="meeting-history-item-date-row">
-            <span className="meeting-history-item-date">{meeting.formattedDate}</span>
+            <span className="meeting-history-item-date">{formatBackendTimestampForDisplay(meeting.startTime, dateDisplay)}</span>
             {meeting.durationSeconds !== null && (
               <span className="meeting-history-item-duration"><ClockIcon />{meeting.shortFormattedDuration}</span>
             )}

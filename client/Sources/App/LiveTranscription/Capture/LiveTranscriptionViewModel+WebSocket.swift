@@ -147,6 +147,14 @@ extension LiveTranscriptionViewModel {
                 
                 // Signal the connection task with an error
                 Task { @MainActor [weak self] in
+                    if let task = self?.microphoneWebSocketTask {
+                        let httpStatus = (task.response as? HTTPURLResponse)?.statusCode
+                        let closeReason = task.closeReason.flatMap { String(data: $0, encoding: .utf8) } ?? "none"
+                        // Recorded in release builds too, so it is clear why the connection never produced a first message.
+                        LiveTranscriptionViewModel.logReleaseDiagnostic("microphone WebSocket failed before its first message. error=\(error.localizedDescription) httpStatus=\(httpStatus.map(String.init) ?? "none") closeCode=\(task.closeCode.rawValue) closeReason=\(closeReason)")
+                    } else {
+                        LiveTranscriptionViewModel.logReleaseDiagnostic("microphone WebSocket failed before its first message. error=\(error.localizedDescription)")
+                    }
                     self?.connectionError = error
                     self?.connectionTask?.cancel()
                 }
@@ -539,7 +547,7 @@ extension LiveTranscriptionViewModel {
             guard let self = self else { return }
             
             if response.status == Self.liveTranscriptionUnavailableStatus {
-                self.handleLiveTranscriptionUnavailable()
+                self.handleLiveTranscriptionUnavailable(detail: response.detail)
                 return
             }
             if response.status == Self.recordingOnlyStatus {
@@ -577,7 +585,7 @@ extension LiveTranscriptionViewModel {
             guard let self = self else { return }
             
             if response.status == Self.liveTranscriptionUnavailableStatus {
-                self.handleLiveTranscriptionUnavailable()
+                self.handleLiveTranscriptionUnavailable(detail: response.detail)
                 return
             }
             if response.status == Self.recordingOnlyStatus {

@@ -52,8 +52,53 @@ final class FilePreviewKindResolverTests: XCTestCase {
         XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "md"), "markdown")
         XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "html"), "htmlSource")
         XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "py"), "code")
-        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "csv"), "text")
+        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "txt"), "text")
+        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "log"), "text")
         XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "pdf"), "pdf")
+    }
+
+    func testCSVAndTSVPreviewAsATableCaseInsensitively() {
+        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "csv"), "csv")
+        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "CSV"), "csv")
+        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "tsv"), "csv")
+    }
+
+    func testSpreadsheetWorkbooksAreStillNotPreviewable() {
+        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "xlsx"), "unsupported")
+        XCTAssertEqual(FilePreviewKindResolver.kind(forExtension: "xls"), "unsupported")
+    }
+
+    func testReadTextReadsUTF8ForEveryKind() throws {
+        let url = temporaryDirectory.appendingPathComponent("plain.txt")
+        try "café, naïve".write(to: url, atomically: true, encoding: .utf8)
+
+        XCTAssertEqual(try FilePreviewKindResolver.readText(at: url, kind: "text"), "café, naïve")
+        XCTAssertEqual(try FilePreviewKindResolver.readText(at: url, kind: "csv"), "café, naïve")
+    }
+
+    func testReadTextRefusesANonUTF8FileOfAnyKindExceptATable() throws {
+        let url = temporaryDirectory.appendingPathComponent("latin.txt")
+        try XCTUnwrap("caf\u{E9}".data(using: .isoLatin1)).write(to: url)
+
+        XCTAssertThrowsError(try FilePreviewKindResolver.readText(at: url, kind: "text"))
+        XCTAssertThrowsError(try FilePreviewKindResolver.readText(at: url, kind: "code"))
+    }
+
+    func testReadTextReadsAWindows1252TableAndAUTF16Table() throws {
+        let windows = temporaryDirectory.appendingPathComponent("excel.csv")
+        // 0x93 and 0x94 are curly quotes in Windows-1252 and are not valid UTF-8 on their own.
+        try Data([0x61, 0x2C, 0x93, 0x62, 0x94, 0x0A]).write(to: windows)
+        XCTAssertEqual(try FilePreviewKindResolver.readText(at: windows, kind: "csv"), "a,\u{201C}b\u{201D}\n")
+
+        let utf16 = temporaryDirectory.appendingPathComponent("sheet.csv")
+        try XCTUnwrap("name,city\nZoë,Zürich\n".data(using: .utf16)).write(to: utf16)
+        XCTAssertEqual(try FilePreviewKindResolver.readText(at: utf16, kind: "csv"), "name,city\nZoë,Zürich\n")
+    }
+
+    func testReadTextStillRefusesAMissingFile() {
+        let missing = temporaryDirectory.appendingPathComponent("missing.csv")
+
+        XCTAssertThrowsError(try FilePreviewKindResolver.readText(at: missing, kind: "csv"))
     }
 
     func testEveryBackendReviewableCodeExtensionPreviewsAsCode() {

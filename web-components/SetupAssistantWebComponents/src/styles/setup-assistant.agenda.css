@@ -32,11 +32,13 @@
 }
 
 .setup-workspace {
+  /* The agenda rail takes up to 260px but gives way on a narrow window, so the conversation keeps its width. */
+  --setup-agenda-width: clamp(190px, 22vw, 260px);
   align-items: stretch;
   display: grid;
   flex: 1 1 auto;
   gap: var(--padding-l);
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: var(--setup-agenda-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   transition: grid-template-columns var(--setup-motion-reveal-ms) var(--setup-motion-ease-out);
@@ -47,7 +49,7 @@
 }
 
 .setup-workspace.with-artifact {
-  grid-template-columns: 260px minmax(0, 1fr) minmax(0, 360px);
+  grid-template-columns: var(--setup-agenda-width) minmax(0, 1fr) minmax(0, 360px);
 }
 
 .setup-workspace.with-artifact.with-collapsed-agenda {

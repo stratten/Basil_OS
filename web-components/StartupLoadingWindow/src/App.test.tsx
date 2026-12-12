@@ -72,6 +72,16 @@ describe('StartupLoadingWindow', () => {
     expect(container.querySelector('.startup-loading-spinner')?.textContent).toBe('⠙')
   })
 
+  it('draws the status as a card with a header band holding the spinner, and the current step in the body', () => {
+    act(() => state.initHandler!(init))
+
+    const card = container.querySelector('.startup-loading-card')!
+    expect(card.querySelector('.startup-loading-band .startup-loading-spinner')).not.toBeNull()
+    expect(card.querySelector('.startup-loading-band-label')?.textContent).toBe('Starting up')
+    expect(card.querySelector('.startup-loading-message')?.textContent).toBe('Starting Basil...')
+    expect(container.querySelector('.startup-loading-body')?.getAttribute('aria-label')).toBe('Starting Basil...')
+  })
+
   it('replaces the status line when Swift sends a later message', () => {
     act(() => state.initHandler!(init))
     act(() => state.statusHandler!({ message: 'Launching interface' }))

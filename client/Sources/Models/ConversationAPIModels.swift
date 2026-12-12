@@ -23,10 +23,6 @@ struct ConversationListItem: Identifiable, Codable {
         title ?? "New Conversation"
     }
 
-    /// Formatted date for display.
-    var formattedDate: String {
-        DateFormattingUtils.formatTimestamp(updatedAt)
-    }
 }
 
 struct ConversationHistory: Codable {

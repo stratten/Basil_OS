@@ -60,6 +60,7 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
   const [filter, setFilter] = useState<Filter>('open');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [sentSignal, setSentSignal] = useState(0);
   const cardRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<HTMLUListElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -107,6 +108,13 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
   useEffect(() => {
     if (tab === 'decisions' && snapshot && decisionCount === 0) setTab('items');
   }, [tab, snapshot, decisionCount]);
+
+  // A send that Basil took in whole, with no decision left to answer, has nothing more for the reader to do here, so the window closes and leaves them on the task. The count is looked at once, on the render that follows the send, so a later change to the decisions never closes the window on its own.
+  useEffect(() => {
+    if (sentSignal === 0) return;
+    setSentSignal(0);
+    if (isOpen && openDecisions === 0) closeChecklistWindow();
+  }, [sentSignal, isOpen, openDecisions]);
 
   if (!isOpen) return null;
 
@@ -262,7 +270,7 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
                     />
                   </DecisionActions>
                 </div>
-                <DecisionsSection items={items} actions={actions} deliver={deliverDecisions} />
+                <DecisionsSection items={items} actions={actions} deliver={deliverDecisions} onAllSent={() => setSentSignal(count => count + 1)} />
               </>
             )}
             {snapshot && tab === 'notes' && (

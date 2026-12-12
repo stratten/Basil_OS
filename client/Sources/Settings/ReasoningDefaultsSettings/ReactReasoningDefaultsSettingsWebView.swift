@@ -14,6 +14,7 @@ final class ReactReasoningDefaultsSettingsWebView: NSObject {
     var onRequestUpdateKeepModelLoadedWhileWindowOpen: ((String, Bool) -> Void)?
     var onRequestUpdateAgentTaskDefaultModality: ((String, AgentTaskInputModality) -> Void)?
     var onRequestUpdateAgentTaskAutoReopenOnCompletion: ((String, Bool) -> Void)?
+    var onRequestUpdateAgentTaskStopBackgroundJobsOnQuit: ((String, Bool) -> Void)?
     var onRequestUpdateAgentTaskChainExpansion: ((String, String) -> Void)?
     var onRequestUpdateAgentTaskPushToTalk: ((String, Bool) -> Void)?
     var onRequestUpdateAgentTaskPushToTalkThreshold: ((String, Int) -> Void)?
@@ -112,6 +113,12 @@ final class ReactReasoningDefaultsSettingsWebView: NSObject {
                 return
             }
             onRequestUpdateAgentTaskAutoReopenOnCompletion?(requestId, enabled)
+        case "requestUpdateAgentTaskStopBackgroundJobsOnQuit":
+            guard let requestId = body["requestId"] as? String, let enabled = body["enabled"] as? Bool else {
+                onMalformedIntent?("requestUpdateAgentTaskStopBackgroundJobsOnQuit")
+                return
+            }
+            onRequestUpdateAgentTaskStopBackgroundJobsOnQuit?(requestId, enabled)
         case "requestUpdateAgentTaskChainExpansion":
             guard let requestId = body["requestId"] as? String,
                   let value = body["value"] as? String,

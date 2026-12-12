@@ -5,19 +5,24 @@ from __future__ import annotations
 import pytest
 
 from api.services.agent_processing.lifecycle.execution_graph.discovery_handoff import DiscoveryHandoff
-from api.services.agent_processing.lifecycle.execution_graph.system_prompts import AGENT_SYSTEM_PROMPT_TEMPLATE
+from api.services.agent_processing.lifecycle.execution_graph import system_prompts
+from api.services.agent_processing.lifecycle.execution_graph.system_prompts import (
+    AGENT_SYSTEM_PROMPT_TEMPLATE,
+    COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE,
+    COMPACT_PROMPT_BUDGET_TOKENS,
+    get_agent_system_prompt,
+    use_compact_agent_prompt,
+)
 from api.services.agent_processing.tools.internal_basil_tools.iterative_work_tool import (
     SLIM_DESCRIPTION as ITERATIVE_SLIM_DESCRIPTION,
     create_iterative_work_tool,
 )
 
-# The template was 39,144 characters before the reduction and 30,128 after it. The ceiling leaves room for small
-# wording fixes; raising it needs a reason, because every character is paid on every cold call.
-# Raised from 31,000 to 31,500 for the one bullet that routes "search or read local text" to the read-only file_service tools: the choice between the shell and a file tool is made before any tool family loads, so the steer cannot live in the tool descriptions.
-# Raised from 31,500 to 31,850 for the one checklist bullet saying that waiting for a reply is not an item: without it the agent keeps finished items open as "waiting on them" and the list stops showing what the user or agent still has to do.
-# Raised from 31,850 to 31,950 for the one shell clause that sends work outliving a command timeout to shell_service.start_background_job: the choice between a foreground command, nohup or & and the job tool is made before the shell family loads, so the steer cannot live in the tool descriptions.
-# Raised from 31,950 to 32,100 for the one clause telling the agent to lean toward early follow-up checks and to start at 1 to 5 minutes without timing evidence: the choice between waiting and scheduling is made here before the schedule tool loads, and unguided delays of about two hours were booked for work that finishes in minutes. The detailed delay guidance stays in the tool descriptions.
-TEMPLATE_CHAR_CEILING = 32_100
+# The full template was 39,144 characters before the reduction, 30,128 after it, and about 32,300 once the guidance added since then was counted.
+# The full prompt goes to API models and large local models, whose windows leave plenty of room, so its ceiling is a sanity check against pasting in thousands of characters by accident, not a budget.
+# The budget that matters is the compact prompt below, which models with a small prompt budget get. Every character there is paid on every cold call by the models that can least afford it, so raising that ceiling needs a reason.
+TEMPLATE_CHAR_CEILING = 48_000
+COMPACT_TEMPLATE_CHAR_CEILING = 21_500
 
 REMOVED_FROM_TEMPLATE = (
     "ITERATIVE WORK STRATEGY:",
@@ -149,3 +154,121 @@ def test_input_discovery_handoff_block_carries_its_own_guidance():
         "rather than silently substituting another source",
     ):
         assert phrase in block
+
+
+# What the compact prompt must still say. These are the routing steers that are made before any tool family loads, the safety and honesty rules, and the formats the backend parses.
+STEERS_THAT_MUST_STAY_IN_THE_COMPACT_PROMPT = (
+    "load_tool_family",
+    "load the `browser` tool family before asking whether a website or browser tab is open",
+    "browser_tabs first",
+    "outcome_unknown",
+    "permission_blocked=true",
+    "start with a simple bounded first pass",
+    "file_service_edit_text_file",
+    "- For email operations",
+    "use `external_catalog` with the discover-then-call pattern",
+    "reformulate",
+    "use shell_service.start_background_job, not nohup or &",
+    "load the `provider` family",
+    "schedule_agent_follow_up",
+    "do not treat an unverified empty result as clean success",
+    "say so plainly in your handoff",
+    "you MUST call `request_user_input` with a clear prompt and then STOP",
+    "name where it is saved and which tool call holds its final saved text",
+    "FILE DELETION SAFETY",
+    "ASYNCHRONOUS WORK IS NOT A PARTIAL RESULT",
+    "one item per record",
+    "waiting_user",
+    "does not complete an item",
+    "STEP_START:",
+    "STEP_COMPLETE:",
+    "FAIL_NOTE:",
+    "Successfully created file '[filename]' at '[path]'",
+    "STEP_COMPLETE: Successfully deleted file '[filename]'",
+    "{user_identity}",
+    "LAST-RESORT SCRIPTING FLOOR",
+)
+
+
+def test_compact_template_is_smaller_than_the_full_one_and_under_its_own_ceiling():
+    assert len(COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE) <= COMPACT_TEMPLATE_CHAR_CEILING
+    assert len(COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE) < len(AGENT_SYSTEM_PROMPT_TEMPLATE) * 0.75
+
+
+def test_every_compact_rule_matches_a_line_or_block_of_the_full_template():
+    _, unmatched = system_prompts._apply_compact_rules(AGENT_SYSTEM_PROMPT_TEMPLATE)
+
+    assert unmatched == []
+
+
+@pytest.mark.parametrize("phrase", STEERS_THAT_MUST_STAY_IN_THE_COMPACT_PROMPT)
+def test_compact_prompt_keeps_the_pre_load_steers_and_parsed_formats(phrase):
+    assert phrase in COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE
+
+
+@pytest.mark.parametrize(
+    "removed",
+    (
+        "OPTIONAL HELPER TOOLS AND LIBRARIES:",
+        "VISION/IMAGE ANALYSIS:",
+        "PERMISSION HANDLING:",
+        "EXAMPLES:",
+        "Before running a recursive scan",
+        "For a history review spanning more than one day",
+        "`checklist_notes` holds",
+        "ARBITRARY SCRIPT OUTCOMES",
+    ),
+)
+def test_compact_prompt_leaves_out_what_the_tool_descriptions_already_carry(removed):
+    assert removed not in COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE
+    assert removed in AGENT_SYSTEM_PROMPT_TEMPLATE
+
+
+def test_compact_template_keeps_one_identity_placeholder_and_no_runs_of_blank_lines():
+    assert COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE.count("{user_identity}") == 1
+    assert "\n\n\n" not in COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE
+    assert COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE.startswith("You are an AI assistant that executes tasks using available tools.")
+
+
+def test_compact_prompt_is_chosen_only_for_a_known_small_prompt_budget():
+    assert use_compact_agent_prompt(30_000) is True
+    assert use_compact_agent_prompt(COMPACT_PROMPT_BUDGET_TOKENS - 1) is True
+    assert use_compact_agent_prompt(COMPACT_PROMPT_BUDGET_TOKENS) is False
+    assert use_compact_agent_prompt(170_000) is False
+    # An unknown, zero, negative, or non-number budget keeps the full prompt: shrinking by guess is worse than not shrinking.
+    for unknown in (None, 0, -5, True, "30000"):
+        assert use_compact_agent_prompt(unknown) is False
+
+
+def test_the_built_prompt_follows_the_budget_and_stays_stable_for_a_given_model():
+    small = get_agent_system_prompt(user_profile_context="Test User", prompt_budget_tokens=30_000)
+    large = get_agent_system_prompt(user_profile_context="Test User", prompt_budget_tokens=170_000)
+    unknown = get_agent_system_prompt(user_profile_context="Test User")
+
+    assert "OPTIONAL HELPER TOOLS AND LIBRARIES:" not in small
+    assert "OPTIONAL HELPER TOOLS AND LIBRARIES:" in large
+    assert large == unknown
+    assert len(small) < len(large)
+    assert "Test User" in small and "{user_identity}" not in small
+    assert small == get_agent_system_prompt(user_profile_context="Test User", prompt_budget_tokens=30_000)
+
+
+def test_the_loop_builds_the_prompt_for_the_budget_and_a_resumed_task_keeps_its_stored_prompt():
+    from types import SimpleNamespace
+
+    from api.services.agent_processing.lifecycle.execution_graph.agent_loop_runner import (
+        build_system_prompt,
+        resolve_system_prompt_text,
+    )
+
+    def request(state):
+        return SimpleNamespace(user_profile_context="Test User", custom_instructions_section="", state=state)
+
+    fresh = request(SimpleNamespace(agent_system_prompt_text=None, agent_resume_input=None))
+    assert "OPTIONAL HELPER TOOLS AND LIBRARIES:" not in resolve_system_prompt_text(fresh, 30_000)
+    assert "OPTIONAL HELPER TOOLS AND LIBRARIES:" in resolve_system_prompt_text(fresh, 170_000)
+    assert resolve_system_prompt_text(fresh) == build_system_prompt(fresh)
+
+    resumed = request(SimpleNamespace(agent_system_prompt_text="STORED PROMPT", agent_resume_input={"answer": "yes"}))
+    assert resolve_system_prompt_text(resumed, 30_000) == "STORED PROMPT"
+    assert resolve_system_prompt_text(resumed, 170_000) == "STORED PROMPT"

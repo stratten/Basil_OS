@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
-import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/display/dateDisplay';
+import { formatTimestampForDisplay, useDateDisplayPreferences } from '../../app/display/dateDisplay';
 import type { UserInteraction } from './userInteractions';
 
 const SUMMARY_LIMIT = 140;
@@ -18,11 +19,11 @@ export function latestCheckSummary(check: UserInteraction): string {
 export default function MonitoringRow({ checks, children }: { checks: UserInteraction[]; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const regionId = useId();
-  const dateDisplayStyle = useDateDisplayStyle();
+  const dateDisplay = useDateDisplayPreferences();
   const latest = checks[checks.length - 1];
   const latestTime = useMemo(
-    () => (latest ? formatTimestampForDisplay(latest.askedAt, dateDisplayStyle) : ''),
-    [latest, dateDisplayStyle],
+    () => (latest ? formatTimestampForDisplay(latest.askedAt, dateDisplay) : ''),
+    [latest, dateDisplay],
   );
   if (!latest) return null;
   const summary = latestCheckSummary(latest);
@@ -42,11 +43,11 @@ export default function MonitoringRow({ checks, children }: { checks: UserIntera
         {summary && <span className="monitoring-row__summary">{summary}</span>}
         <ExecutionDisclosureChevron expanded={expanded} color="var(--secondary)" />
       </button>
-      {expanded && (
-        <div className="monitoring-row__body" id={regionId}>
+      <CollapsiblePresence visible={expanded} id={regionId}>
+        <div className="monitoring-row__body">
           {children}
         </div>
-      )}
+      </CollapsiblePresence>
     </section>
   );
 }

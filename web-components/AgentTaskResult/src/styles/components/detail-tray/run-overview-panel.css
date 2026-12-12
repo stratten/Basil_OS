@@ -16,9 +16,22 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  /* The small gap between the divider and the overview below it. */
-  padding-top: var(--padding-s);
+  /* No top padding: the sticky task map header pins to the top of this scroller's content box, so any top padding leaves a gap above it where rows scroll past. The gap under the divider is a margin on the first child instead, which scrolls away with the content. */
+  padding-top: 0;
   overflow-x: hidden;
   overflow-y: auto;
   padding-bottom: var(--padding-m);
+}
+
+.run-overview-body > :first-child {
+  margin-top: var(--padding-s);
+}
+
+/* The overview column runs to the window edge: the checklist and task map drop their right margin, border, and corner radius so the edge of the window is their right edge. The scrollbar, when the content really overflows, then sits between them and the edge. */
+.run-overview-body > .checklist-overview,
+.run-overview-body > .agent-run-map {
+  margin-right: 0;
+  border-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }

@@ -58,6 +58,10 @@ export function cancelRecording(): void {
 export function toggleMinimizedState(): void {
   postToSwift({ type: 'toggleMinimizedState' });
 }
+/** Sends the whole widget window to the Dock, like a normal window's yellow button. It is separate from toggleMinimizedState, which only swaps the full widget for the mini one. */
+export function minimizeWindow(): void {
+  postToSwift({ type: 'minimizeWindow' });
+}
 export function closeWidget(): void {
   postToSwift({ type: 'close' });
 }

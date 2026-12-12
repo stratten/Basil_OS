@@ -2,7 +2,10 @@
 
 import sqlite3
 import logging
-from typing import Dict, List, Any, Set, Optional, Tuple
+import time
+from typing import Callable, Dict, List, Any, Set, Optional, Tuple
+
+from api.core.runtime import startup_progress
 
 from ...schema import get_schema_statements
 from .connection import get_sync_connection
@@ -63,6 +66,9 @@ from ..schema_management.fts.tables import (
 
 logger = logging.getLogger(__name__)
 
+# A migration step that takes at least this long is logged with its name, so the next slow launch shows where the time went.
+SLOW_MIGRATION_STEP_SECONDS = 0.5
+
 
 class SchemaManager:
     """Owns all schema migration, column validation, and introspection logic.
@@ -80,12 +86,26 @@ class SchemaManager:
     # Initialization & migration
     # ------------------------------------------------------------------
 
+    def _step(self, step: Callable[[sqlite3.Connection], None], conn: sqlite3.Connection) -> None:
+        """Run one migration step, naming it in the startup progress file and logging it when it is slow.
+
+        The whole of ``initialize_db`` holds the database's write lock, so a launcher waiting for the backend can only tell a long migration from a hang if the step in progress is named, and the log can only show which step cost the time if each one is timed.
+        """
+        label = step.__name__.lstrip("_").replace("_", " ").removeprefix("migrate ")
+        startup_progress.begin_phase(f"Database migration: {label}")
+        started = time.monotonic()
+        step(conn)
+        elapsed = time.monotonic() - started
+        if elapsed >= SLOW_MIGRATION_STEP_SECONDS:
+            logger.info("Database migration step '%s' took %.1fs", label, elapsed)
+
     def initialize_db(self) -> None:
         """Initialize database schema if needed, applying incremental migrations."""
         logger.info(f"Initializing database at {self.db_path}")
+        startup_progress.begin_phase("Opening the database")
         try:
             with get_sync_connection(self.db_path) as conn:
-                self._migrate_american_spelling(conn)
+                self._step(self._migrate_american_spelling, conn)
                 cursor = conn.execute("""
                     SELECT name FROM sqlite_master 
                     WHERE type='table' AND name='activities'
@@ -101,42 +121,42 @@ class SchemaManager:
                     logger.info("Created initial database schema successfully")
                 else:
                     logger.info("Activities table exists, checking for schema updates")
-                    self._migrate_activities_table(conn)
-                    self._migrate_agent_tasks_table(conn)
-                    self._migrate_agent_task_artifact_revisions(conn)
-                    self._migrate_delegated_agent_tables(conn)
-                    self._migrate_assistant_outputs_table(conn)
-                    self._migrate_scheduled_agent_tasks_tables(conn)
-                    self._migrate_transcriptions_table(conn)
-                    self._migrate_mcp_call_log_table(conn)
-                    self._migrate_agent_work_session_tables(conn)
-                    self._migrate_provider_run_tables(conn)
-                    self._migrate_provider_discovery_tables(conn)
-                    self._migrate_provider_interaction_tables(conn)
-                    self._migrate_execution_approval_tables(conn)
-                    self._migrate_contact_identity_observations_table(conn)
-                    self._migrate_activity_work_contexts(conn)
-                    self._migrate_zettel_tables(conn)
-                    self._migrate_retrieval_tables(conn)
-                    self._migrate_personalization_profile_table(conn)
+                    self._step(self._migrate_activities_table, conn)
+                    self._step(self._migrate_agent_tasks_table, conn)
+                    self._step(self._migrate_agent_task_artifact_revisions, conn)
+                    self._step(self._migrate_delegated_agent_tables, conn)
+                    self._step(self._migrate_assistant_outputs_table, conn)
+                    self._step(self._migrate_scheduled_agent_tasks_tables, conn)
+                    self._step(self._migrate_transcriptions_table, conn)
+                    self._step(self._migrate_mcp_call_log_table, conn)
+                    self._step(self._migrate_agent_work_session_tables, conn)
+                    self._step(self._migrate_provider_run_tables, conn)
+                    self._step(self._migrate_provider_discovery_tables, conn)
+                    self._step(self._migrate_provider_interaction_tables, conn)
+                    self._step(self._migrate_execution_approval_tables, conn)
+                    self._step(self._migrate_contact_identity_observations_table, conn)
+                    self._step(self._migrate_activity_work_contexts, conn)
+                    self._step(self._migrate_zettel_tables, conn)
+                    self._step(self._migrate_retrieval_tables, conn)
+                    self._step(self._migrate_personalization_profile_table, conn)
 
                 # Runs for both fresh and existing databases: source tables are
                 # created without zettel_id in either path, and this adds it
                 # idempotently. Presence of zettel_id replaces the watermark.
-                self._migrate_delegated_agent_tables(conn)
-                self._migrate_zettel_backreference(conn)
-                migrate_conversation_memory_projection(conn)
-                self._migrate_retrieval_tables(conn)
-                self._migrate_conversation_indexes(conn)
-                self._migrate_todo_tables(conn)
-                self._migrate_basil_board_tables(conn)
-                self._migrate_execution_approval_tables(conn)
-                self._migrate_managed_file_history_tables(conn)
-                self._migrate_agent_follow_up_tables(conn)
-                self._migrate_agent_conversation_thread_tables(conn)
-                self._migrate_writing_samples_table(conn)
+                self._step(self._migrate_delegated_agent_tables, conn)
+                self._step(self._migrate_zettel_backreference, conn)
+                self._step(migrate_conversation_memory_projection, conn)
+                self._step(self._migrate_retrieval_tables, conn)
+                self._step(self._migrate_conversation_indexes, conn)
+                self._step(self._migrate_todo_tables, conn)
+                self._step(self._migrate_basil_board_tables, conn)
+                self._step(self._migrate_execution_approval_tables, conn)
+                self._step(self._migrate_managed_file_history_tables, conn)
+                self._step(self._migrate_agent_follow_up_tables, conn)
+                self._step(self._migrate_agent_conversation_thread_tables, conn)
+                self._step(self._migrate_writing_samples_table, conn)
 
-                self._ensure_fts_tables(conn)
+                self._step(self._ensure_fts_tables, conn)
                 conn.commit()
         except Exception as e:
             logger.error(f"Error initializing database: {e}", exc_info=True)

@@ -345,27 +345,6 @@ final class MeetingDataModelsTests: XCTestCase {
         XCTAssertNil(summary.pendingActionCount)
     }
 
-    func testAnalysisMetadataLegacyUTCTimestampMatchesExplicitUTCFormatting() {
-        let originalStyle = DateDisplayPreferenceStore.shared.style
-        defer { DateDisplayPreferenceStore.shared.update(originalStyle) }
-        DateDisplayPreferenceStore.shared.update(.absolute)
-
-        let legacyTimestamp = AnalysisMetadataEntry(
-            timestamp: "2026-07-15T18:30:00.000000",
-            filename: "analysis_20260715_183000.json",
-            modes: ["summary"],
-            modelUsed: "test-model"
-        )
-        let explicitUTCTimestamp = AnalysisMetadataEntry(
-            timestamp: "2026-07-15T18:30:00.000000Z",
-            filename: "analysis_20260715_183001.json",
-            modes: ["summary"],
-            modelUsed: "test-model"
-        )
-
-        XCTAssertEqual(legacyTimestamp.formattedDate, explicitUTCTimestamp.formattedDate)
-    }
-    
     // MARK: - Transcript Segment Tests
     
     func testTranscriptSegmentEncoding() throws {

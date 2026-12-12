@@ -19,7 +19,6 @@ import {
   registerValidationManagedHistoryRestoreHandler,
   registerValidationRunStateRequestHandler,
   registerThemeHandler,
-  registerDateStyleHandler,
   registerDetachedRootsHandler,
   reportResultWidgetReady,
   startFollowUpCapture,
@@ -29,7 +28,6 @@ import * as api from '../../services/api';
 import { agentStore } from '../../store/agentStore';
 import { hydrateActiveFollowUpChild, hydrateAgentFromBackend, isInFlightAgentStatus } from '../agents/agentHydration';
 import { applyHostFonts, applyHostTheme } from './themeBootstrap';
-import { applyHostDateStyle } from '../display/dateDisplay';
 import { applyHostChainExpansion } from '../display/chainExpansionPreference';
 import { refreshApprovalPresentationFromBackend } from '../display/approvalPresentationPreference';
 import {
@@ -225,6 +223,8 @@ interface UseHostBridgeArgs {
   setCreateScheduledMode: Dispatch<SetStateAction<boolean>>;
   setMissedRunToasts: Dispatch<SetStateAction<MissedRunToast[]>>;
   setDetachedRootTaskId: Dispatch<SetStateAction<string | null>>;
+  /** Receives the window's pin state from the init message, or null when the host window cannot be pinned. */
+  setWindowPinned?: Dispatch<SetStateAction<boolean | null>>;
   setDetachedRootsElsewhere: Dispatch<SetStateAction<Set<string>>>;
   viewedDetailRef: MutableRefObject<DisplayableAgentTask | null>;
   onValidationRunStateRequest: (requestId: string) => void;
@@ -250,6 +250,7 @@ export function useHostBridge({
   setCreateScheduledMode,
   setMissedRunToasts,
   setDetachedRootTaskId,
+  setWindowPinned,
   setDetachedRootsElsewhere,
   viewedDetailRef,
   onValidationRunStateRequest,
@@ -269,13 +270,13 @@ export function useHostBridge({
       applyHostFonts(config.fonts);
     }
 
-    applyHostDateStyle(config.dateDisplayStyle);
     applyHostChainExpansion(config.taskChainExpansion);
     void refreshApprovalPresentationFromBackend();
     detachedScopeRef.current = config.detachedRootTaskId
       ? new DetachedAgentTaskScope(config.detachedRootTaskId)
       : null;
     setDetachedRootTaskId(config.detachedRootTaskId || null);
+    setWindowPinned?.(typeof config.pinned === 'boolean' ? config.pinned : null);
 
     if (config.initialSidebarExpanded) {
       setSidebarExpanded(true);
@@ -325,7 +326,7 @@ export function useHostBridge({
     wsManager.connect(config.wsUrl);
     setInitialized(true);
     reportResultWidgetReady();
-  }, [setDetachedRootTaskId, setInitialized, setInitiallyProcessing, setSidebarExpanded]);
+  }, [setDetachedRootTaskId, setWindowPinned, setInitialized, setInitiallyProcessing, setSidebarExpanded]);
 
   useEffect(() => {
     registerInitHandler(handleInit);
@@ -333,9 +334,6 @@ export function useHostBridge({
     registerThemeHandler((theme, fonts) => {
       applyHostTheme(theme);
       applyHostFonts(fonts);
-    });
-    registerDateStyleHandler((style) => {
-      applyHostDateStyle(style);
     });
     registerDetachedRootsHandler((rootTaskIds) => {
       agentStore.setDetachedRootsElsewhere(rootTaskIds);

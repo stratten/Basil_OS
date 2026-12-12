@@ -323,3 +323,56 @@ def test_stop_signal_for_a_missing_process_is_ignored():
     import signal
 
     runner_module._signal_process_group(2**22 - 3, signal.SIGKILL)
+
+
+_INHERITED_PATH = "/opt/homebrew/bin:/usr/bin:/bin"
+
+
+def test_login_shell_script_gets_the_inherited_path_restored():
+    argv = runner_module.keep_inherited_path_in_login_shell(["bash", "-lc", "railway list"], {"PATH": _INHERITED_PATH})
+    assert argv[:2] == ["bash", "-lc"]
+    assert argv[2] == f'PATH={_INHERITED_PATH}:"$PATH"; export PATH\nrailway list'
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["bash", "-c", "railway list"],
+        ["bash", "railway.sh"],
+        ["bash", "-l", "railway.sh"],
+        ["python3", "-lc", "print(1)"],
+        ["railway", "list"],
+        ["bash", "-lc"],
+        ["bash", "-lc", "--"],
+    ],
+)
+def test_other_commands_are_left_exactly_as_given(argv):
+    assert runner_module.keep_inherited_path_in_login_shell(argv, {"PATH": _INHERITED_PATH}) == argv
+
+
+def test_login_shell_without_an_inherited_path_is_left_alone():
+    argv = ["zsh", "-lc", "echo hi"]
+    assert runner_module.keep_inherited_path_in_login_shell(argv, {}) == argv
+
+
+@pytest.mark.parametrize("flags", [["-lc"], ["-lic"], ["--login", "-c"], ["-l", "-c"]])
+def test_every_login_flag_spelling_is_recognized(flags):
+    argv = runner_module.keep_inherited_path_in_login_shell(["bash", *flags, "tool"], {"PATH": _INHERITED_PATH})
+    assert argv[-1].endswith("\ntool") and argv[-1].startswith("PATH=")
+
+
+def test_a_path_with_a_quote_is_quoted_safely():
+    argv = runner_module.keep_inherited_path_in_login_shell(["bash", "-lc", "tool"], {"PATH": "/odd'dir:/usr/bin"})
+    assert argv[2].startswith("PATH='/odd'\"'\"'dir:/usr/bin':\"$PATH\"; export PATH\n")
+
+
+@pytest.mark.asyncio
+async def test_login_shell_keeps_the_callers_path_first(tmp_path):
+    """A login shell's profile puts system directories first; the caller's own order must win afterward."""
+    first = tmp_path / "first"
+    first.mkdir()
+    env = _env()
+    env["PATH"] = f"{first}:{env.get('PATH', '/usr/bin:/bin')}"
+    outcome = await run_shell_process(["bash", "-lc", "echo $PATH"], cwd=None, env=env, timeout_seconds=30)
+    assert outcome.exit_code == 0
+    assert outcome.stdout_bytes.decode().strip().startswith(f"{first}:")

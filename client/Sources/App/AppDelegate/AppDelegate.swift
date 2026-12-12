@@ -41,8 +41,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     
     // Add a dedicated escape key monitor
     var escapeKeyMonitor: Any?
-    // Add a local key monitor for diagnostic purposes
-    var localKeyMonitor: Any?
     var plainTextPasteShortcutMonitor: PlainTextPasteShortcutMonitor?
     var textSizeShortcutMonitor: TextSizeShortcutMonitor?
     
@@ -155,8 +153,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainThreadStallWatchdog.shared.start()
 
         if !BasilRuntimeProfile.suppressesAmbientBehavior {
-            // Set up diagnostic local key monitor
-            setupLocalKeyMonitor()
             plainTextPasteShortcutMonitor = PlainTextPasteShortcutMonitor()
             let textSizeMonitor = TextSizeShortcutMonitor()
             textSizeMonitor.start()
@@ -240,12 +236,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Check if this activation is from a URL event
         // If it is, the URL handler should have already been called
         
-        if !BasilRuntimeProfile.suppressesAmbientBehavior {
-            // Ensure the local key monitor is set up
-            setupLocalKeyMonitor()
-        }
-        
-        print("📢 APPLICATION BECAME ACTIVE - KEY MONITORS RESET 📢")
     }
 
     private func applyRuntimeCircularDockIcon() {

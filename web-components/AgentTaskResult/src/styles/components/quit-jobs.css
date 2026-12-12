@@ -1,0 +1,129 @@
+/* The window shown when Basil is quit while background jobs run (see components/quitJobs/QuitJobsApp.tsx). It is drawn like every other Basil web window: the shared frame, border and header, the tray's job rows, and the shared dialog buttons. This file adds only the layout between them. Text is set with the font-family tokens and never with a font weight, one even hairline goes around each row, and no container has a one-sided accent edge. */
+@import '../../../../shared/windowChrome/webkit-window-chrome.css';
+@import '../../../../shared/windowChrome/basil-window-chrome.css';
+@import '../../../../shared/dialogs/basil-modal-dialog.css';
+@import './background-jobs.css';
+
+.quit-jobs-window {
+  color: var(--text-primary);
+}
+
+.quit-jobs__body {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--padding-m);
+  min-height: 0;
+  padding: var(--padding-l);
+  background: var(--background-secondary);
+}
+
+.quit-jobs__title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-title3);
+}
+
+.quit-jobs__intro,
+.quit-jobs__status {
+  margin: 0;
+  font-size: var(--font-size-callout);
+  line-height: 1.4;
+}
+
+.quit-jobs__summary {
+  margin: 0;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+}
+
+.quit-jobs__bulk {
+  display: flex;
+  gap: var(--padding-m);
+  font-size: var(--font-size-callout);
+}
+
+.quit-jobs__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* Rows keep their own height and the list scrolls, so a long list never squeezes the rows together. */
+.quit-jobs__list > .background-job {
+  flex: 0 0 auto;
+}
+
+.quit-jobs__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--padding-s);
+  min-width: 0;
+}
+
+label.quit-jobs__choice {
+  cursor: pointer;
+}
+
+.quit-jobs__checkbox,
+.quit-jobs__checkbox-spacer {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin: 1px 0 0;
+}
+
+.quit-jobs__checkbox {
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.quit-jobs__checkbox:disabled {
+  cursor: default;
+}
+
+.quit-jobs__checkbox:focus-visible {
+  outline: var(--border-thin) solid var(--secondary);
+  outline-offset: 2px;
+}
+
+.quit-jobs__job {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* A hairline all the way around, the same on every side, like the other notices in a window. */
+.quit-jobs__notice {
+  margin: 0;
+  padding: var(--padding-xs) var(--padding-s);
+  border: var(--border-thin) solid var(--separator-color);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+  font-size: var(--font-size-footnote);
+}
+
+.quit-jobs__error {
+  margin: 0;
+  color: var(--error-base);
+  font-size: var(--font-size-callout);
+  overflow-wrap: anywhere;
+}
+
+.quit-jobs__footer {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  padding: var(--padding-m) var(--padding-l);
+  border-top: var(--border-thin) solid var(--separator-color);
+  background: var(--background-primary);
+}

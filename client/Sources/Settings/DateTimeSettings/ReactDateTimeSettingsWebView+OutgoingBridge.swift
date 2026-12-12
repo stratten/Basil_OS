@@ -2,21 +2,21 @@ import Foundation
 
 @MainActor
 protocol ReactDateTimeSettingsBridgeOutput: AnyObject {
-    func sendInit(dateDisplayStyle: String)
-    func sendSnapshot(dateDisplayStyle: String)
+    func sendInit(settings: GeneralSettings)
+    func sendSnapshot(settings: GeneralSettings)
     func sendIntentResult(requestId: String, status: String, message: String?)
     func sendLoadError(message: String)
 }
 
 extension ReactDateTimeSettingsWebView: ReactDateTimeSettingsBridgeOutput {
-    func sendInit(dateDisplayStyle: String) {
-        var event = stateEvent(type: "init", dateDisplayStyle: dateDisplayStyle)
+    func sendInit(settings: GeneralSettings) {
+        var event = stateEvent(type: "init", settings: settings)
         event["protocolVersion"] = 1
         callJS("window.basilDateTimeSettings && window.basilDateTimeSettings.onEvent", args: event)
     }
 
-    func sendSnapshot(dateDisplayStyle: String) {
-        let event = stateEvent(type: "snapshot", dateDisplayStyle: dateDisplayStyle)
+    func sendSnapshot(settings: GeneralSettings) {
+        let event = stateEvent(type: "snapshot", settings: settings)
         callJS("window.basilDateTimeSettings && window.basilDateTimeSettings.onEvent", args: event)
     }
 
@@ -33,7 +33,12 @@ extension ReactDateTimeSettingsWebView: ReactDateTimeSettingsBridgeOutput {
         callJS("window.basilDateTimeSettings && window.basilDateTimeSettings.onEvent", args: event)
     }
 
-    private func stateEvent(type: String, dateDisplayStyle: String) -> [String: Any] {
-        ["type": type, "dateDisplayStyle": dateDisplayStyle]
+    private func stateEvent(type: String, settings: GeneralSettings) -> [String: Any] {
+        [
+            "type": type,
+            "dateDisplayStyle": settings.dateDisplayStyle,
+            "dateFormat": settings.dateFormat,
+            "timeFormat": settings.timeFormat,
+        ]
     }
 }

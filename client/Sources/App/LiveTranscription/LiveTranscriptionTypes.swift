@@ -234,6 +234,8 @@ struct LiveTranscriptionResponse: Codable {
     let accumulated_duration: Double?
     let trigger_reason: String?
     let status: String?
+    /// A human-readable reason that accompanies a status message, such as why live transcription is unavailable.
+    let detail: String?
     
     enum CodingKeys: String, CodingKey {
         case lines
@@ -245,6 +247,7 @@ struct LiveTranscriptionResponse: Codable {
         case accumulated_duration
         case trigger_reason
         case status
+        case detail
     }
 }
 

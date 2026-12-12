@@ -1,5 +1,7 @@
 import type { CompanionTimelineState } from './companionReducer';
 import type { CompanionStatus } from '../types';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatTimeOfDayForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay';
 
 export type CompanionStatusTone = 'off' | 'on' | 'busy' | 'warn';
 
@@ -14,14 +16,14 @@ export function companionStatusLabel(status: CompanionStatus): { label: string; 
   return { label: 'Listening', tone: 'on' };
 }
 
-/** `HH:MM:SS` in the reader's locale, for "last checked at". */
-export function formatCheckedAt(at: Date): string {
-  return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/** Hours, minutes and seconds in the user's chosen time format, for "last checked at". */
+export function formatCheckedAt(at: Date, preferences: DateDisplayPreferences = getDateDisplayPreferences()): string {
+  return formatTimeOfDayForDisplay(at, preferences, { includeSeconds: true });
 }
 
 /** The label shown in the status row. A Companion that is simply listening says when it last looked, so a quiet pane does not look stalled. Any other state, and a Companion that has not looked yet, keeps its plain label. */
-export function companionDisplayLabel(label: string, lastCheckedAt: Date | null): string {
-  return label === 'Listening' && lastCheckedAt !== null ? `Listening, last checked at ${formatCheckedAt(lastCheckedAt)}` : label;
+export function companionDisplayLabel(label: string, lastCheckedAt: Date | null, preferences: DateDisplayPreferences = getDateDisplayPreferences()): string {
+  return label === 'Listening' && lastCheckedAt !== null ? `Listening, last checked at ${formatCheckedAt(lastCheckedAt, preferences)}` : label;
 }
 
 export function companionCapacityNotice(status: CompanionStatus): string | null {

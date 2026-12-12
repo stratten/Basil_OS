@@ -1,3 +1,5 @@
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore'
+import { formatTimeOfDayForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay'
 import type { ActionStatus, FeedPhase, HostState, ModelRole, ShadowRecord, TranscriptLine, VoiceModeStatus, VoiceRoute } from '../types'
 
 export const DOWNLOAD_SIZE_DESCRIPTION = 'about 358 MB'
@@ -173,9 +175,9 @@ export const HEARING_PLACEHOLDER = '…'
 export const OVERHEARD_LABEL = 'Heard, not acted on'
 export const OVERHEARD_FALLBACK_NOTE = 'Heard, but not acted on'
 export const THINKING_LABEL = 'Thinking…'
-/** The time a turn was said, in the person's own locale, as the Conversation window shows the time of its messages. `at` is seconds since the epoch. */
-export function formatTurnTime(at: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(at * 1000))
+/** The time a turn was said, in the person's chosen time format, as the Conversation window shows the time of its messages. `at` is seconds since the epoch. */
+export function formatTurnTime(at: number, preferences: DateDisplayPreferences = getDateDisplayPreferences()): string {
+  return formatTimeOfDayForDisplay(at * 1000, preferences)
 }
 
 /** What the empty feed says: how to begin when Voice Mode is running, and how to start it when it is not. */

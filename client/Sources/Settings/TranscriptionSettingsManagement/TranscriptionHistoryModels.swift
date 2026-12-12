@@ -64,17 +64,14 @@ struct TranscriptionRecord: Codable, Identifiable {
     let errorMessage: String?
 
     // Computed properties
-    var formattedDate: String {
-        DateFormattingUtils.formatTimestamp(timestamp)
-    }
-
-    var formattedLastTranscribedDate: String? {
+    /// The raw time of the latest transcription when it differs from the recording time, or nil when there is nothing more to show. The web UI writes it with the user's date and time preferences.
+    var distinctLastTranscribedAt: String? {
         guard let lastTranscribedAt,
               !lastTranscribedAt.isEmpty,
               lastTranscribedAt != timestamp else {
             return nil
         }
-        return DateFormattingUtils.formatTimestamp(lastTranscribedAt)
+        return lastTranscribedAt
     }
     
     var displayText: String {

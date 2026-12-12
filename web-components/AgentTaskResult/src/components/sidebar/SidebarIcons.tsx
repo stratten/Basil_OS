@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import NativeSymbolIcon from '../../../../shared/icons/NativeSymbolIcon';
 
 // --- SVG Icon Components (matching original SF Symbols) ---
 
@@ -215,6 +216,15 @@ export function ArchiveBoxIcon({ size = 14 }: { size?: number }) {
   );
 }
 
+export function RenameIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.0" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+      <path d="M11 2.5l2.5 2.5-7.5 7.5-3.2.7.7-3.2z" />
+      <line x1="9.5" y1="4" x2="12" y2="6.5" />
+    </svg>
+  );
+}
+
 export function CalendarIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.0" strokeLinecap="round" strokeLinejoin="round">
@@ -224,4 +234,9 @@ export function CalendarIcon({ size = 14 }: { size?: number }) {
       <line x1="2.5" y1="6" x2="13.5" y2="6" />
     </svg>
   );
+}
+
+/** The sidebar glyph on the button that folds and opens the task list. */
+export function AgentTaskSidebarToggleIcon() {
+  return <NativeSymbolIcon name="sidebar" className="sidebar-toggle-symbol" />;
 }

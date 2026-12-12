@@ -7,6 +7,7 @@ import {
   requestUpdateAgentTaskDefaultModality,
   requestUpdateAgentTaskPushToTalk,
   requestUpdateAgentTaskPushToTalkThreshold,
+  requestUpdateAgentTaskStopBackgroundJobsOnQuit,
   requestUpdateAssistantSessionDefaultModality,
   requestUpdateAssistantSessionPushToTalk,
   requestUpdateAssistantSessionPushToTalkThreshold,
@@ -61,6 +62,11 @@ describe('reasoningDefaultsBridge', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'requestUpdateAgentTaskPushToTalk', requestId: pttId, enabled: true })
     const thresholdId = requestUpdateAgentTaskPushToTalkThreshold(1200)
     expect(postMessage).toHaveBeenCalledWith({ type: 'requestUpdateAgentTaskPushToTalkThreshold', requestId: thresholdId, thresholdMs: 1200 })
+  })
+
+  it('sends the stop-jobs-on-quit request with the boolean', () => {
+    const id = requestUpdateAgentTaskStopBackgroundJobsOnQuit(true)
+    expect(postMessage).toHaveBeenCalledWith({ type: 'requestUpdateAgentTaskStopBackgroundJobsOnQuit', requestId: id, enabled: true })
   })
 
   it('sends AssistantSession requests with the raw modality value and numeric threshold', () => {

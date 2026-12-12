@@ -11,9 +11,11 @@ with valid arguments.
 
 State is kept in the per-run ``agent_runtime_context`` dict (the same store
 used for the run token cache and rate-limit coalescing), so nothing leaks
-across runs and no new mechanism is introduced. The guard never validates
-arguments against the schema (Basil has no ``jsonschema`` dependency); it only
-enforces that the schema has been *surfaced*.
+across runs and no new mechanism is introduced. When ``arguments`` are supplied,
+the guard performs lightweight pure-Python validation against the tool's JSON
+Schema (required fields, unknown parameter names, basic types, and enum values)
+so valid cold calls execute without a wasted round-trip while malformed or
+incomplete calls still receive the corrective ``schema_required`` envelope.
 """
 
 from __future__ import annotations
@@ -147,17 +149,91 @@ async def _live_fetch_schema(
     return schema
 
 
+def _matches_json_type(value: Any, declared_type: Any) -> bool:
+    """Check whether a Python value satisfies a JSON Schema 'type' declaration (string or list of strings)."""
+    if isinstance(declared_type, list):
+        return any(_matches_json_type(value, item) for item in declared_type)
+    if not isinstance(declared_type, str):
+        return True
+    kind = declared_type.strip().lower()
+    if kind == "string":
+        return isinstance(value, str)
+    if kind == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if kind == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind == "boolean":
+        return isinstance(value, bool)
+    if kind == "array":
+        return isinstance(value, list)
+    if kind == "object":
+        return isinstance(value, dict)
+    if kind == "null":
+        return value is None
+    return True
+
+
+def _arguments_satisfy_schema(arguments: Any, schema: Dict[str, Any]) -> bool:
+    """Lightweight pure-Python validation of supplied arguments against a tool's JSON Schema.
+
+    Returns True only when ``arguments`` is a dict that includes every declared
+    required parameter, uses no unknown parameter names, and matches declared
+    primitive/array/object types and enum constraints. Any mismatch returns
+    False so the guard surfaces the full schema before touching the remote server.
+    """
+    if not isinstance(arguments, dict):
+        return False
+    required = schema.get("required") or []
+    for field in required:
+        if field not in arguments or arguments[field] is None:
+            return False
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return True
+    for key, value in arguments.items():
+        if key not in properties:
+            return False
+        prop_schema = properties[key]
+        if not isinstance(prop_schema, dict):
+            continue
+        if value is None:
+            declared = prop_schema.get("type")
+            if declared is not None and not _matches_json_type(None, declared):
+                return False
+            continue
+        declared = prop_schema.get("type")
+        if declared is not None and not _matches_json_type(value, declared):
+            return False
+        enum_values = prop_schema.get("enum")
+        if isinstance(enum_values, list) and value not in enum_values:
+            return False
+        if isinstance(value, list):
+            items_schema = prop_schema.get("items")
+            if isinstance(items_schema, dict):
+                item_type = items_schema.get("type")
+                if item_type is not None and any(not _matches_json_type(elem, item_type) for elem in value):
+                    return False
+    return True
+
+
 async def ensure_tool_schema_surfaced(
-    record: Any, connection_id: str, tool_name: str
+    record: Any,
+    connection_id: str,
+    tool_name: str,
+    *,
+    arguments: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
     """Guard a ``call_tool`` dispatch. Return None to proceed, or a corrective envelope.
 
     Resolution order for the tool's schema: per-run cache (from a prior
     describe/fetch this run) -> persisted ``record.cached_tools`` -> a single
     live ``list_tools`` per connection per run. A tool with no parameters, only
-    optional parameters, or an unresolvable schema is marked surfaced and allowed
-    through so it never incurs a corrective round-trip; only tools that declare
-    required parameters have their schema surfaced before the first call.
+    optional parameters, an unresolvable schema, or already-valid supplied
+    arguments is marked surfaced and allowed through without an extra round-trip.
+    When ``arguments`` is omitted or fails validation (missing required fields,
+    unknown parameter names, wrong types, or invalid enum values), the full
+    schema is returned in a ``schema_required`` envelope so the model can fix
+    and retry cleanly.
     """
     if is_tool_surfaced(connection_id, tool_name):
         return None
@@ -176,9 +252,14 @@ async def ensure_tool_schema_surfaced(
     # A schema whose parameters are all optional can be called with an empty or
     # partial arguments dict without risking a malformed required-field call, so
     # proceed cold rather than forcing a corrective schema round-trip (e.g. a
-    # list tool where every filter is optional). Tools that declare required
-    # parameters still get their schema surfaced first.
+    # list tool where every filter is optional). When arguments are supplied,
+    # still validate them so unknown or mistyped optional fields get surfaced.
     if not schema.get("required"):
+        if arguments is None or _arguments_satisfy_schema(arguments, schema):
+            mark_tools_surfaced(connection_id, [tool_name])
+            return None
+
+    if arguments is not None and _arguments_satisfy_schema(arguments, schema):
         mark_tools_surfaced(connection_id, [tool_name])
         return None
 

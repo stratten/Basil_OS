@@ -12,6 +12,7 @@ import {
   registerEmbeddedFlagHandler,
   registerExpandChromeForTaskCompletionHandler,
   reportUnfocusedAgentTaskCompleted,
+  setWindowPinned as postWindowPinned,
   startFollowUpCapture,
 } from './services/bridge';
 import * as api from './services/api';
@@ -61,6 +62,8 @@ export default function App() {
   const [textFollowUpMode, setTextFollowUpMode] = useState(false);
   const [detachedRootTaskId, setDetachedRootTaskId] = useState<string | null>(null);
   const [detachedRootsElsewhere, setDetachedRootsElsewhere] = useState<Set<string>>(new Set());
+  // Null while the host window cannot be pinned (the Agent Tasks window, an embedded copy); the header draws a pin button only once the host reports a state.
+  const [windowPinned, setWindowPinned] = useState<boolean | null>(null);
   const [initialized, setInitialized] = useState(false);
   const [embedded, setEmbedded] = useState(
     () => document.documentElement.dataset.agentTaskEmbedded === 'true',
@@ -118,7 +121,15 @@ export default function App() {
     selectedDetailEntry.id !== latestForOwner.detail.id
   );
 
+  const handleToggleWindowPinned = useCallback(() => {
+    if (windowPinned === null) return;
+    const next = !windowPinned;
+    setWindowPinned(next);
+    postWindowPinned(next);
+  }, [windowPinned]);
+
   useHostBridge({
+    setWindowPinned,
     setSidebarExpanded,
     setCaptureState,
     setInitialized,
@@ -418,6 +429,8 @@ export default function App() {
       embedded={embedded}
       isChromeCollapsed={isChromeCollapsed}
       detachedRootTaskId={detachedRootTaskId}
+      windowPinned={windowPinned}
+      onToggleWindowPinned={handleToggleWindowPinned}
       displaySourceDetached={displaySourceDetached}
       detachedDisplayRootId={detachedDisplayRootId}
       detachedRootsElsewhere={detachedRootsElsewhere}

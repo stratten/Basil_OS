@@ -8,12 +8,14 @@ enum BasilWebViewConfigurationFactory {
 
     /// - Parameter blueprintReveal: Whether the page should play the blueprint reveal as it appears. Defaults to the user's setting. Embedded panes, which have no window chrome of their own, pass `false`.
     /// - Parameter textScale: The app-wide text size the page starts at, applied as `--text-scale` before its first paint. Defaults to the user's setting.
+    /// - Parameter dateDisplay: The date and time preferences the page starts with, set as `window.__basilDateDisplay` before its first render. Defaults to the user's setting.
     static func makeConfiguration(
         credentialStore: BackendCredentialStore = .shared,
         backendPortProvider: @escaping @MainActor () -> Int = { APIClient.shared.currentPort },
         trustedAssetRootPath: String? = Bundle.main.resourceURL?.standardizedFileURL.path,
         blueprintReveal: Bool = AestheticSystem.blueprintReveal,
-        textScale: Double = AestheticSystem.textScale
+        textScale: Double = AestheticSystem.textScale,
+        dateDisplay: DateDisplayPreferences = DateDisplayPreferenceStore.shared.preferences
     ) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         applyBundledPageAccess(to: configuration)
@@ -29,6 +31,14 @@ enum BasilWebViewConfigurationFactory {
         configuration.userContentController.addUserScript(
             WKUserScript(
                 source: TextScaleStep.firstPaintScriptSource(scale: textScale),
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true
+            )
+        )
+        // Dates and times have to read correctly on the first render, so the preferences are set before the page's own scripts run; later changes are pushed by `DateDisplayBroadcaster`.
+        configuration.userContentController.addUserScript(
+            WKUserScript(
+                source: dateDisplay.firstPaintScriptSource,
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: true
             )

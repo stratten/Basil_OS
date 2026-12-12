@@ -1,3 +1,5 @@
+import type { DateDisplayStyle, DateFormatKind, TimeFormatKind } from '@shared/format/timestampDisplay'
+
 export interface AppearanceSettings {
   backgroundColorRed: number
   backgroundColorGreen: number
@@ -555,6 +557,8 @@ export interface ReasoningDefaultsSettingsSnapshot {
   useRegionSelection: boolean
   agentTaskDefaultModality: AgentTaskInputModality
   agentTaskAutoReopenOnCompletion: boolean
+  /** Whether quitting Basil always stops background jobs that are still running. Absent or false means quitting asks which to keep running. */
+  agentTaskStopBackgroundJobsOnQuit?: boolean
   /** Whether the Paprika result window keeps several earlier turns open at once. Stored with the appearance settings; defaults to one at a time. */
   agentTaskChainExpansion?: 'single' | 'multiple'
   agentTaskPushToTalk: boolean
@@ -971,11 +975,18 @@ export type MeetingAutomationNativeEvent =
   | { type: 'intentResult'; requestId: string; status: 'success' | 'error'; message?: string }
   | { type: 'loadError'; message: string }
 
-export type DateDisplayStyle = 'relative' | 'absolute'
+export type { DateDisplayStyle, DateFormatKind, TimeFormatKind }
+
+/** The three Date & Time settings, exactly as the backend stores them in General settings. */
+export interface DateTimeSettingsFields {
+  dateDisplayStyle: DateDisplayStyle
+  dateFormat: DateFormatKind
+  timeFormat: TimeFormatKind
+}
 
 export type DateTimeNativeEvent =
-  | { type: 'init'; protocolVersion: 1; dateDisplayStyle: DateDisplayStyle }
-  | { type: 'snapshot'; dateDisplayStyle: DateDisplayStyle }
+  | ({ type: 'init'; protocolVersion: 1 } & DateTimeSettingsFields)
+  | ({ type: 'snapshot' } & DateTimeSettingsFields)
   | { type: 'intentResult'; requestId: string; status: 'success' | 'error'; message?: string }
   | { type: 'loadError'; message: string }
 
@@ -1002,6 +1013,7 @@ export type HomeQuickToggleField =
   | 'activityCaptureEnabled'
   | 'meetingDetectionEnabled'
   | 'proactiveSuggestionsEnabled'
+  | 'diagnosticLoggingEnabled'
 
 export interface HomeSettingsFields {
   setupAssistantPending: boolean
@@ -1030,6 +1042,8 @@ export interface HomeSettingsFields {
   apiTranscriptionModels: HomeTranscriptionModelOption[]
   selectedTranscriptionModelId: string
   transcriptionModelsAvailable: boolean
+  /** Whether each run's logs are also saved to a folder on the Desktop. It is a local preference, so it is always available. */
+  diagnosticLoggingEnabled: boolean
 }
 
 export interface HomeInitEvent {
@@ -1224,6 +1238,10 @@ export interface CustomModelsHFProbeResultEvent {
   repoId: string
   ggufFiles: HFFileSummary[]
   modelMetadata: HFModelMetadataSummary | null
+  /** True when the repository can be downloaded whole and run as an MLX model. */
+  mlxRepo?: boolean
+  totalSizeBytes?: number | null
+  totalSizeHuman?: string | null
   error: string | null
 }
 
@@ -1392,8 +1410,10 @@ export type TranscriptionRecordStatus = 'pending' | 'completed' | 'failed'
 
 export interface TranscriptionRecordFields {
   id: string
-  formattedDate: string
-  formattedLastTranscribedDate: string | null
+  /** When the recording was made, exactly as the backend stored it; the page formats it in the user's chosen date and time format. */
+  recordedAt: string
+  /** When it was last transcribed, or null when that is the same moment as `recordedAt` or unknown. */
+  lastTranscribedAt: string | null
   formattedDuration: string
   displayText: string
   modelName: string
@@ -1776,8 +1796,6 @@ export interface ConnectionsSettingsFields {
   isLoadingCallLog: boolean
   gmailTransport: GmailTransport
   gmailTransportPinnedByEnvironment: boolean
-  /** The Date & Time setting; times in this tab follow it. Treated as relative when the host omits it. */
-  dateDisplayStyle?: DateDisplayStyle
   errorMessage: string | null
   statusMessage: string | null
   pendingFlowFriendlyName: string | null

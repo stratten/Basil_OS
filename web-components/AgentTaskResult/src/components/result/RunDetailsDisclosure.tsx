@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import { runDetailsHint, type RunDetailItem } from './resultContentUtils';
 
@@ -19,7 +20,7 @@ export function RunDetailsDisclosure({ details }: { details: RunDetailItem[] }) 
         {hint && <span className="run-details-hint">{hint}</span>}
         <ExecutionDisclosureChevron expanded={expanded} color="var(--secondary)" />
       </button>
-      {expanded && (
+      <CollapsiblePresence visible={expanded}>
         <dl className="run-details-list">
           {details.map(detail => (
             <div className="run-details-row" key={`${detail.key}:${detail.value}`}>
@@ -28,7 +29,7 @@ export function RunDetailsDisclosure({ details }: { details: RunDetailItem[] }) 
             </div>
           ))}
         </dl>
-      )}
+      </CollapsiblePresence>
     </div>
   );
 }

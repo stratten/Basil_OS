@@ -7,6 +7,7 @@ import type { AgentState } from '../../types';
 import { createAgentState } from '../../store/agentStore/stateFactory';
 import type { AgentTaskRowProps } from './AgentTaskRow';
 import Sidebar, { isLiveAgentTaskStatus } from './Sidebar';
+import { openDetachedAgentTask } from '../../services/bridge';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -284,6 +285,296 @@ describe('Sidebar', () => {
       await act(async () => root.unmount());
       container.remove();
     }
+  });
+
+  it('starts folded with a dot for each task from the last day, loaded without ever opening the list', async () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+    const historyTask = (id: string, prompt: string, timestamp: string) => ({
+      id,
+      original_prompt: prompt,
+      timestamp,
+      status: 'completed',
+      result_preview: 'Done',
+      file_count: 0,
+      follow_up_count: 0,
+    });
+    listAgentTasks.mockResolvedValue({
+      agentTasks: [
+        historyTask('recent-task', 'Recent finished task', hoursAgo(3)),
+        historyTask('old-task', 'Old finished task', hoursAgo(90)),
+      ],
+      total_count: 2,
+      has_more: false,
+    });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          <Sidebar
+            canLoadData
+            isExpanded={false}
+            onToggle={() => {}}
+            onViewHistoricalAgentTask={() => {}}
+            onViewAgentTask={() => {}}
+            onViewScheduledAgentTask={() => {}}
+            onCreateScheduledAgentTask={() => {}}
+          />,
+        );
+      });
+      await vi.waitFor(() => expect(container.querySelector('.collapsed-task-dot')).not.toBeNull());
+
+      const dots = Array.from(container.querySelectorAll<HTMLButtonElement>('.collapsed-task-dot'));
+      expect(dots.map(dot => dot.getAttribute('aria-label'))).toEqual(['Recent finished task. Finished']);
+      expect(container.querySelector('.sidebar-content-layer--collapsed')?.contains(dots[0])).toBe(true);
+      expect(listAgentTasks).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  describe('opening the collapsed sidebar from anywhere on the strip', () => {
+    async function mountSidebar(isExpanded: boolean, onToggle: () => void, onViewHistoricalAgentTask: () => void = () => {}) {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      await act(async () => {
+        root.render(
+          <Sidebar
+            canLoadData
+            isExpanded={isExpanded}
+            onToggle={onToggle}
+            onViewHistoricalAgentTask={onViewHistoricalAgentTask}
+            onViewAgentTask={() => {}}
+            onViewScheduledAgentTask={() => {}}
+            onCreateScheduledAgentTask={() => {}}
+          />,
+        );
+      });
+      return { container, unmount: async () => { await act(async () => root.unmount()); container.remove(); } };
+    }
+    const press = (element: Element | null) => act(() => { element?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+
+    it('opens on a press in the empty part of the strip', async () => {
+      const onToggle = vi.fn();
+      const { container, unmount } = await mountSidebar(false, onToggle);
+      try {
+        press(container.querySelector('.sidebar-content-layer--collapsed'));
+        expect(onToggle).toHaveBeenCalledTimes(1);
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('opens once, not twice, when the toggle button itself is pressed', async () => {
+      const onToggle = vi.fn();
+      const { container, unmount } = await mountSidebar(false, onToggle);
+      try {
+        press(container.querySelector('.sidebar-content-layer--collapsed .sidebar-toggle-btn'));
+        expect(onToggle).toHaveBeenCalledTimes(1);
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('opens the task for a pressed dot without also widening the strip', async () => {
+      listAgentTasks.mockResolvedValue({
+        agentTasks: [{
+          id: 'recent-task',
+          original_prompt: 'Recent finished task',
+          timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+          status: 'completed',
+          result_preview: 'Done',
+          file_count: 0,
+          follow_up_count: 0,
+        }],
+        total_count: 1,
+        has_more: false,
+      });
+      const onToggle = vi.fn();
+      const { container, unmount } = await mountSidebar(false, onToggle);
+      try {
+        await vi.waitFor(() => expect(container.querySelector('.collapsed-task-dot')).not.toBeNull());
+        press(container.querySelector('.collapsed-task-dot'));
+        expect(onToggle).not.toHaveBeenCalled();
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('does not fold the open list when its empty area is pressed', async () => {
+      const onToggle = vi.fn();
+      const { container, unmount } = await mountSidebar(true, onToggle);
+      try {
+        press(container.querySelector('.sidebar-content-layer--expanded'));
+        press(container.querySelector('.sidebar-content-layer--collapsed'));
+        expect(onToggle).not.toHaveBeenCalled();
+        press(container.querySelector('.sidebar-content-layer--expanded button[title="Hide task history"]'));
+        expect(onToggle).toHaveBeenCalledTimes(1);
+      } finally {
+        await unmount();
+      }
+    });
+  });
+
+  describe('double-clicking and right-clicking a dot on the folded strip', () => {
+    async function mountFolded(onToggle: () => void = () => {}) {
+      vi.mocked(openDetachedAgentTask).mockClear();
+      listAgentTasks.mockResolvedValue({
+        agentTasks: [{
+          id: 'recent-task',
+          original_prompt: 'Recent finished task',
+          timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+          status: 'completed',
+          result_preview: 'Done',
+          file_count: 0,
+          follow_up_count: 0,
+        }],
+        total_count: 1,
+        has_more: false,
+      });
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      await act(async () => {
+        root.render(
+          <Sidebar
+            canLoadData
+            isExpanded={false}
+            onToggle={onToggle}
+            onViewHistoricalAgentTask={() => {}}
+            onViewAgentTask={() => {}}
+            onViewScheduledAgentTask={() => {}}
+            onCreateScheduledAgentTask={() => {}}
+          />,
+        );
+      });
+      await vi.waitFor(() => expect(container.querySelector('.collapsed-task-dot')).not.toBeNull());
+      return { container, unmount: async () => { await act(async () => root.unmount()); container.remove(); } };
+    }
+    const dot = (container: HTMLElement) => container.querySelector<HTMLElement>('.collapsed-task-dot')!;
+    const rightClick = (element: Element) => act(() => {
+      element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 14, clientY: 60 }));
+    });
+    const menuItem = (container: HTMLElement, label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('.context-menu-item'))
+      .find(button => button.textContent?.includes(label));
+
+    it('opens the task in its own window on a double-click, without widening the strip', async () => {
+      const onToggle = vi.fn();
+      const { container, unmount } = await mountFolded(onToggle);
+      try {
+        act(() => { dot(container).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
+        expect(openDetachedAgentTask).toHaveBeenCalledTimes(1);
+        expect(openDetachedAgentTask).toHaveBeenCalledWith('recent-task');
+        expect(onToggle).not.toHaveBeenCalled();
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('offers the same four actions as the open list, in a menu that is not inside the inert open-list layer', async () => {
+      const { container, unmount } = await mountFolded();
+      try {
+        rightClick(dot(container));
+        const menu = container.querySelector<HTMLElement>('.context-menu');
+        expect(menu).not.toBeNull();
+        expect(menu?.closest('.sidebar-content-layer')).toBeNull();
+        expect(menu?.closest('[inert]')).toBeNull();
+        expect(Array.from(menu!.querySelectorAll('.context-menu-item')).map(item => item.textContent)).toEqual([
+          'Open in separate window',
+          'Rename',
+          'Archive',
+          'Delete',
+        ]);
+        expect(menu?.style.left).toBe('14px');
+        expect(menu?.style.top).toBe('60px');
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('opens the task in its own window from the menu and closes the menu', async () => {
+      const { container, unmount } = await mountFolded();
+      try {
+        rightClick(dot(container));
+        act(() => { menuItem(container, 'Open in separate window')?.click(); });
+        expect(openDetachedAgentTask).toHaveBeenCalledWith('recent-task');
+        expect(container.querySelector('.context-menu')).toBeNull();
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('archives from the menu and leaves the strip folded', async () => {
+      const onToggle = vi.fn();
+      const { container, unmount } = await mountFolded(onToggle);
+      try {
+        rightClick(dot(container));
+        await act(async () => { menuItem(container, 'Archive')?.click(); });
+        expect(archiveAgentTask).toHaveBeenCalledWith('recent-task');
+        expect(onToggle).not.toHaveBeenCalled();
+        expect(container.querySelector('.collapsed-task-dot')).toBeNull();
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('opens the list for Rename, so the title field is on screen, and for Delete, so the question is', async () => {
+      const onToggle = vi.fn();
+      const { container, unmount } = await mountFolded(onToggle);
+      try {
+        rightClick(dot(container));
+        act(() => { menuItem(container, 'Rename')?.click(); });
+        expect(onToggle).toHaveBeenCalledTimes(1);
+        expect(container.querySelector('.agent-task-row__title input')).not.toBeNull();
+        expect(container.querySelector('.context-menu')).toBeNull();
+
+        onToggle.mockClear();
+        rightClick(dot(container));
+        act(() => { menuItem(container, 'Delete')?.click(); });
+        expect(onToggle).toHaveBeenCalledTimes(1);
+        expect(container.querySelector('.sidebar-row--confirm-delete')).not.toBeNull();
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('does not fold or open anything else when the list is already open and Rename is chosen', async () => {
+      const onToggle = vi.fn();
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      listAgentTasks.mockResolvedValue({
+        agentTasks: [{ id: 'recent-task', original_prompt: 'Recent finished task', timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), status: 'completed', result_preview: 'Done', file_count: 0, follow_up_count: 0 }],
+        total_count: 1,
+        has_more: false,
+      });
+      try {
+        await act(async () => {
+          root.render(
+            <Sidebar
+              canLoadData
+              isExpanded
+              onToggle={onToggle}
+              onViewHistoricalAgentTask={() => {}}
+              onViewAgentTask={() => {}}
+              onViewScheduledAgentTask={() => {}}
+              onCreateScheduledAgentTask={() => {}}
+            />,
+          );
+        });
+        await vi.waitFor(() => expect(container.querySelector('.sidebar-row')).not.toBeNull());
+        rightClick(container.querySelector('.sidebar-row')!);
+        act(() => { menuItem(container, 'Rename')?.click(); });
+        expect(onToggle).not.toHaveBeenCalled();
+        expect(container.querySelector('.agent-task-row__title input')).not.toBeNull();
+      } finally {
+        await act(async () => root.unmount());
+        container.remove();
+      }
+    });
   });
 
   it('re-renders only the row for the agent whose fields actually changed (Package 3 regression)', async () => {

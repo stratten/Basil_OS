@@ -16,6 +16,7 @@ import {
 import { copyHistoryMarkdown, copyHistoryRichText, refineFromHistory } from '../../bridge/historyBridge';
 import { NativeSymbol } from '../NativeSymbol';
 import { useCopyFeedback } from '@shared/useCopyFeedback';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 
 const EDIT_MIN_HEIGHT_PX = 120;
 const EDIT_CHROME_ALLOWANCE_PX = 72;
@@ -38,6 +39,7 @@ export function HistoryDetail({
   nativeActionError: string | null;
   onClearNativeActionError: () => void;
 }) {
+  const dateDisplay = useDateDisplayPreferences();
   const [isEditMode, setIsEditMode] = useState(false);
   const [editedContent, setEditedContent] = useState('');
   const [appliedOutput, setAppliedOutput] = useState<string | null>(null);
@@ -158,7 +160,7 @@ export function HistoryDetail({
         </span>
         {entry.appName && <span className="assistant-output-history-detail__app">in {entry.appName}</span>}
         <span className="assistant-output-history-detail__time">
-          {formatDetailTimestamp(entry.timestamp)}
+          {formatDetailTimestamp(entry.timestamp, dateDisplay)}
           {entry.processingTimeMs != null ? ` (${entry.processingTimeMs}ms)` : ''}
         </span>
       </div>
@@ -222,7 +224,7 @@ export function HistoryDetail({
             <div key={`${refinement.timestamp}-${index}`} className="assistant-output-history-detail__refinement">
               <div className="assistant-output-history-detail__refinement-head">
                 <strong>Refinement #{index + 1}</strong>
-                <span>{formatRefinementTime(refinement.timestamp)}</span>
+                <span>{formatRefinementTime(refinement.timestamp, dateDisplay)}</span>
               </div>
               <p>{refinement.instruction}</p>
               <MarkdownView content={stripThinking(refinement.output)} />

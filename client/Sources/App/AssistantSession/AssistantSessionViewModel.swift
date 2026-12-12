@@ -172,6 +172,8 @@ final class AssistantSessionViewModel: ObservableObject {
     
     // MARK: - Callbacks
     var onMinimize: (() -> Void)?
+    /// Called when the person pins the widget to its desktop or lets it follow them across desktops again.
+    var onSetWindowPinned: ((_ pinned: Bool) -> Void)?
 
     // MARK: - Session Management
     var sessionId: String? = nil

@@ -21,17 +21,32 @@ export interface FollowUpTurnRequest {
 }
 
 /**
+ * The conversation a reply typed on a card really joins. A chain root never records a turn before it, so a card that does, and whose earlier turn is held by a different entry in this window, is a turn that never reached the database, such as a spoken follow-up that was canceled or had no speech in it. It is not a conversation of its own; the reply goes to the one it followed, and the empty card is dropped so it does not stay beside it as a second task.
+ */
+function resolveConversationRoot(rootId: string, displaySource?: DisplayableAgentTask): string {
+  const card = agentStore.getAgent(rootId) ?? displaySource;
+  const followedTaskId = card?.previousTaskId;
+  if (!followedTaskId || followedTaskId === rootId) return rootId;
+  const homeId = agentStore.findOpenEntryForTask(followedTaskId);
+  if (!homeId || homeId === rootId) return rootId;
+  console.warn(`[submitFollowUpTurn] ${rootId} never reached the database; sending the follow-up to ${homeId}, which it followed`);
+  agentStore.removeAgent(rootId);
+  return homeId;
+}
+
+/**
  * Starts a follow-up turn on a conversation: registers the turn in the store, carries the earlier turns over, and sends the request to the backend. The follow-up box and a note that arrived after its run had finished both start their turn here.
  */
 export function submitFollowUpTurn({
   content,
   displayPromptMarkdown,
   referencePaths,
-  rootId,
+  rootId: requestedRootId,
   agentTaskId,
   displaySource,
   modelId,
 }: FollowUpTurnRequest): void {
+  const rootId = resolveConversationRoot(requestedRootId, displaySource);
   const followUpId = crypto.randomUUID();
   const parentAgent = agentStore.getAgent(rootId);
   const previousTaskId = parentAgent

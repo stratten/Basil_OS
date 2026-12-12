@@ -11,6 +11,16 @@ export const DEFAULT_FEATURES: WizardFeature[] = [
   { id: 'json_mode', name: 'JSON Mode', isEnabled: false },
 ]
 
+// The two ways a model can run on this Mac: a GGUF file through llama.cpp, or an MLX model folder.
+export type LocalModelFormat = 'gguf' | 'mlx'
+
+export type ToolCallFormat = 'json_tool_call' | 'function_parameter_tags'
+
+export const TOOL_CALL_FORMATS: { id: ToolCallFormat; label: string }[] = [
+  { id: 'json_tool_call', label: 'JSON <tool_call>' },
+  { id: 'function_parameter_tags', label: 'Function/Parameter Tags' },
+]
+
 export type ServerType = 'openai_compatible' | 'ollama'
 
 export const SERVER_TYPE_OPTIONS: { value: ServerType; label: string }[] = [

@@ -14,6 +14,17 @@ export interface PresenceTransition<T extends HTMLElement = HTMLDivElement> {
   settle: () => void;
 }
 
+const SIZE_TRANSITION_PROPERTIES = new Set(['width', 'flex-basis']);
+
+function hasRunningSizeTransition(element: HTMLElement): boolean {
+  if (typeof element.getAnimations !== 'function') return false;
+  return element.getAnimations().some(animation => (
+    'transitionProperty' in animation
+    && SIZE_TRANSITION_PROPERTIES.has(String(animation.transitionProperty))
+    && animation.playState === 'running'
+  ));
+}
+
 export function usePresenceTransition<T extends HTMLElement = HTMLDivElement>(visible: boolean): PresenceTransition<T> {
   const [phase, setPhase] = useState<PresencePhase>(() => visible ? 'entering' : 'exited');
   const animationFrameRef = useRef<number | null>(null);
@@ -65,6 +76,8 @@ export function usePresenceTransition<T extends HTMLElement = HTMLDivElement>(vi
   const completeTransition = useCallback((event: TransitionEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.propertyName !== 'opacity' && event.propertyName !== 'width' && event.propertyName !== 'flex-basis') return;
+    // A region that fades quickly while its width is still moving is not done when the fade ends. Removing it then makes the neighboring panes jump to the final layout partway through the slide, so wait for the size transition.
+    if (event.propertyName === 'opacity' && hasRunningSizeTransition(event.currentTarget)) return;
     settle();
   }, [settle]);
 

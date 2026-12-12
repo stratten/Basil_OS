@@ -1119,11 +1119,6 @@
   overflow-x: auto;
 }
 
-.todo-worker-status-card-outcome.is-truncated {
-  max-height: 9.45em;
-  overflow: hidden;
-}
-
 .todo-worker-status-card-outcome-toggle {
   justify-self: start;
   padding: 2px 0;

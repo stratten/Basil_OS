@@ -36,6 +36,8 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
     
     var onClose: (() -> Void)?
     var onMinimize: (() -> Void)?
+    /// Called when the person pins the window to its desktop or unpins it. Only a window that can be pinned sets it.
+    var onSetWindowPinned: ((_ pinned: Bool) -> Void)?
     var onReady: (() -> Void)?
     var onResize: ((AgentTaskResultResizeRequest) -> Void)?
     var onStartFollowUpCapture: ((_ rootTaskId: String, _ previousTaskId: String?) -> Void)?
@@ -74,6 +76,8 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
     var initialSidebarExpanded: Bool = false
     var detachedRootTaskId: String?
     var isEmbedded: Bool = false
+    /// The window's pin state, sent with the init message. Nil means this window cannot be pinned, so the page draws no pin button.
+    var initialWindowPinned: Bool?
     
     override init() {
         let configuration = BasilWebViewConfigurationFactory.makeConfiguration()
@@ -150,9 +154,11 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
         // without needing per-component bridge plumbing.
         // While a follow-up is being recorded the files belong to that recording, so the drop sink gets first refusal.
         webView.onFilesDropped = { [weak self] paths in
-            guard let self else { return }
-            if self.followUpCaptureDropSink?(paths) == true { return }
-            self.callJS("window.basilAgentTask.onFilesPicked", args: paths)
+            self?.deliverDroppedFiles(paths)
+        }
+        // Files a drag source only promised are saved into the focused task's workspace folder and then attached the same way.
+        webView.onFilePromisesDropped = { [weak self] receivers in
+            self?.receivePromisedFiles(receivers)
         }
     }
     
@@ -190,11 +196,9 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
     }
 
     /// Invoked when React reports, via the `widgetHeaderDragGeometry` bridge message, how far down the window a mouse-down drags it and which horizontal spans must stay clickable. Ranges that are empty or reversed are dropped, so a bad report can never make the whole header inert or crash the overlay.
-    func updateDragAreaGeometry(height: CGFloat, interactiveRanges: [(start: CGFloat, end: CGFloat)]) {
+    func updateDragAreaGeometry(height: CGFloat, interactiveRanges: [(start: CGFloat, end: CGFloat)], interactiveHeight: CGFloat? = nil) {
         updateDragAreaHeight(height)
-        dragAreaView?.interactiveRanges = interactiveRanges
-            .filter { $0.start >= 0 && $0.end > $0.start }
-            .map { $0.start..<$0.end }
+        dragAreaView?.setInteractiveRanges(interactiveRanges, interactiveHeight: interactiveHeight)
     }
     
     func prepareEmbeddedPresentation() {

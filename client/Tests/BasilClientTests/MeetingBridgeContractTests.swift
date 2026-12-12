@@ -97,6 +97,7 @@ final class MeetingBridgeContractTests: XCTestCase {
     func testMeetingBridgeIntentRawValuesMatchClosedList() {
         XCTAssertNotNil(MeetingBridgeIntent(rawValue: "reactReady"))
         XCTAssertNotNil(MeetingBridgeIntent(rawValue: "chromeHeight"))
+        XCTAssertEqual(MeetingBridgeIntent(rawValue: "setWindowPinned"), .setWindowPinned)
         XCTAssertNotNil(MeetingBridgeIntent(rawValue: "promoteProposalToTodo"))
         XCTAssertNotNil(MeetingBridgeIntent(rawValue: "startProposalNow"))
         XCTAssertNotNil(MeetingBridgeIntent(rawValue: "openProposalTodo"))
@@ -184,11 +185,11 @@ final class MeetingBridgeContractTests: XCTestCase {
     }
 
     @MainActor
-    func testDatePreferenceChangesRepublishHistoryWithoutChangingSelectionGeneration() async throws {
+    func testHistoryCarriesTheRawStartTimeAndIgnoresDatePreferenceChanges() async throws {
         let store = DateDisplayPreferenceStore.shared
-        let originalStyle = store.style
-        defer { store.update(originalStyle) }
-        store.update(.relative)
+        let originalPreferences = store.preferences
+        defer { store.update(originalPreferences) }
+        store.update(DateDisplayPreferences())
 
         let timestamp = ISO8601DateFormatter().string(from: Date())
         let item = MeetingListItem(
@@ -215,26 +216,21 @@ final class MeetingBridgeContractTests: XCTestCase {
         publisher.attach(token: token, sink: { events.append($0) }, meterSink: { _ in })
         publisher.sendSnapshot(to: token)
 
-        XCTAssertEqual(events.last?.history?.first?.formattedDate, item.displayDate)
+        XCTAssertEqual(events.last?.history?.first?.startTime, timestamp)
         XCTAssertEqual(events.last?.selectionGeneration, 0)
         let initialDTO = try XCTUnwrap(events.last?.history?.first)
         let encoded = try JSONEncoder().encode(initialDTO)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        XCTAssertEqual(object["formattedDate"] as? String, item.displayDate)
+        XCTAssertEqual(object["startTime"] as? String, timestamp)
+        XCTAssertNil(object["formattedDate"], "the host no longer writes dates; the web UI formats the raw start time")
+        XCTAssertNil(object["relativeDateString"])
 
-        store.update(.absolute)
-        await Task.yield()
-        await Task.yield()
-        let absoluteDelta = try XCTUnwrap(events.last(where: { $0.type == MeetingBridgeEventType.historyDelta }))
-        XCTAssertEqual(absoluteDelta.history?.first?.formattedDate, DateFormattingUtils.formatTimestamp(timestamp, style: .absolute))
-        XCTAssertEqual(absoluteDelta.selectionGeneration, 0)
-
+        // The web views learn about a preference change from `DateDisplayBroadcaster`, so the meeting history has nothing to republish.
         let deltaCount = events.filter { $0.type == MeetingBridgeEventType.historyDelta }.count
-        store.update(.relative)
+        store.update(DateDisplayPreferences(style: .absolute, dateFormat: .yearMonthDayNumeric, timeFormat: .twentyFourHour))
         await Task.yield()
         await Task.yield()
-        XCTAssertEqual(events.filter { $0.type == MeetingBridgeEventType.historyDelta }.count, deltaCount + 1)
-        XCTAssertEqual(events.last?.history?.first?.formattedDate, DateFormattingUtils.formatTimestamp(timestamp, style: .relative))
+        XCTAssertEqual(events.filter { $0.type == MeetingBridgeEventType.historyDelta }.count, deltaCount)
         XCTAssertEqual(events.last?.selectionGeneration, 0)
     }
 

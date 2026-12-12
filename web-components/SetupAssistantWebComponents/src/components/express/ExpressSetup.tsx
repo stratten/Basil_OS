@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useSetupHotkeys } from '@/components/intro/useSetupHotkeys'
+import { SetupStepActions } from '@/components/layout/SetupStepActions'
 import { SetupWorkingIndicator } from '@/components/motion/SetupWorkingIndicator'
 import { applyExpressPlan, fetchExpressPlan } from '@/services/api'
 import type { SetupAgentModelAccess } from '@/types'
@@ -128,9 +129,11 @@ export function ExpressSetup({
         <h2>Checking this Mac.</h2>
         <SetupWorkingIndicator className="express-working" label="Reading this Mac's memory and free space." />
         {onBackToStart && (
-          <div className="express-actions">
-            <button type="button" className="secondary-button" onClick={onBackToStart}>← Back</button>
-          </div>
+          <SetupStepActions>
+            <div className="express-actions">
+              <button type="button" className="secondary-button" onClick={onBackToStart}>← Back</button>
+            </div>
+          </SetupStepActions>
         )}
       </section>
     )
@@ -142,11 +145,13 @@ export function ExpressSetup({
         <p className="eyebrow">Setup</p>
         <h2>I couldn't check this Mac.</h2>
         <p className="express-error" role="alert">{load.message}</p>
-        <div className="express-actions">
-          <button type="button" className="primary-button" onClick={() => { void loadPlan(false) }}>Try again</button>
-          <button type="button" className="secondary-button" onClick={onChooseManual}>Set it up step by step instead</button>
-          {onBackToStart && <button type="button" className="secondary-button" onClick={onBackToStart}>← Back</button>}
-        </div>
+        <SetupStepActions>
+          <div className="express-actions">
+            {onBackToStart && <button type="button" className="secondary-button" onClick={onBackToStart}>← Back</button>}
+            <button type="button" className="secondary-button" onClick={onChooseManual}>Set it up step by step instead</button>
+            <button type="button" className="primary-button" onClick={() => { void loadPlan(false) }}>Try again</button>
+          </div>
+        </SetupStepActions>
       </section>
     )
   }

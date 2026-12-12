@@ -155,6 +155,7 @@
 .decisions__submit-region {
   position: sticky;
   bottom: 0;
+  z-index: 2;
   margin-top: calc(var(--padding-s) * -1);
 }
 
@@ -188,20 +189,22 @@
   margin-left: auto;
 }
 
-/* The region the dock eases open and closed in. Its clip is `clip` and not `hidden`, because hidden makes the region a scroll container and the staged-answers bar inside would stop sticking to the scrolling body. The gap above the dock is padding inside the region, so it opens and closes with the dock; the scrolling body this sits in already ends with its own bottom padding, so there is no margin below. */
+/* The region the dock eases open and closed in, a row of the task view under the activity card. Its clip is `clip` and not `hidden`, because hidden makes the region a scroll container and the staged-answers bar inside would stop sticking. The side margins and the gap below, before the note box, are padding inside the region, so they open and close with the dock; the activity card above already has its own bottom margin. */
 .decisions-dock-region.basil-collapsible-region {
+  flex: 0 0 auto;
   overflow: clip;
 }
 
 .decisions-dock-region > .basil-collapsible-region__content {
-  padding-top: var(--padding-l);
+  padding: 0 var(--padding-l) var(--padding-s);
 }
 
-/* The decisions embedded in the request itself, at the end of the scrolling body after the latest turn. It is drawn like the result card beside it (a thin outline on the tertiary background, the medium radius), outlined in amber because it is waiting on the reader, and it grows with its content instead of scrolling inside itself, so the page scroll is the only scroll. The staged-answers bar sticks to the foot of the body while the panel is on screen. */
+/* The decisions under the run's activity card, outside the scrolling body, so they are in the same place whatever the latest request and result take. It is drawn like the result card (a thin outline on the tertiary background, the medium radius), outlined in amber because it is waiting on the reader. Its height is capped and the body scrolls inside it, under a header that stays put, so a long list or a tall card never pushes the request off the screen. The staged-answers bar sticks to the foot of that scrolling body. */
 .decisions-dock {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  max-height: 50vh;
   padding: var(--padding-s) var(--padding-m);
   border: var(--border-thin) solid var(--warning-base);
   border-radius: var(--corner-radius-medium);
@@ -252,16 +255,70 @@
   outline-offset: 1px;
 }
 
-/* The space under the header belongs to the body, so a folded dock is only its header row plus the frame's padding. */
+/* The space under the header belongs to the body, so a folded dock is only its header row plus the frame's padding. The body is what scrolls when the dock reaches its height cap. */
 .decisions-dock__body {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding-top: var(--padding-s);
+  overflow-y: auto;
 }
 
-/* Folding eases the body's height to nothing and back, and fades it, on the shared collapsible region, instead of removing it. The body stays mounted while folded, so unsent typing in a card is still there when it opens. The clip is `clip`, not `hidden`, so the staged-answers bar still sticks to the scrolling body. */
+/* Folding eases the body's height to nothing and back, and fades it, on the shared collapsible region, instead of removing it. The body stays mounted while folded, so unsent typing in a card is still there when it opens. The clip is `clip`, not `hidden`, so the staged-answers bar still sticks to the scrolling body. The region and its content are a column that may shrink, which is how the height cap on the dock reaches the body. */
 .decisions-dock__fold.basil-collapsible-region {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow: clip;
+}
+
+.decisions-dock__fold > .basil-collapsible-region__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* One decision on show, stepped through one at a time, with other open decisions: the list holds the room of the tallest of them, the card fills it, and its actions sit at the bottom of it, so stepping from card to card moves the question and the choices but not the buttons. */
+.decisions__list--reserved > .decision-card {
+  flex: 1 1 auto;
+}
+
+.decisions__list--reserved .decision-card__actions {
+  margin-top: auto;
+}
+
+/* One decision on show: its actions float at the foot of whatever scrolls, just above the staged-answers bar when there is one, so a tall card never leaves them below the fold. The offset is the bar's measured height, which the section keeps on `.decisions` as the bar eases open and closed, and it is 0 when no answer is staged. That height includes the strip of padding above the bar, so the row sits one padding step lower than the offset (never below 0): its own bottom padding then covers that strip, and the buttons rest one step above the bar instead of two. The row sticks inside its card, so it stops at the card's own foot when the card is short and rests there. It takes the card's own background so the content scrolling under it is hidden, and its bottom padding stands in for the card's, so the buttons sit flush against the bar with no strip of content showing between them. */
+.decisions__list--single .decision-card__actions {
+  position: sticky;
+  bottom: max(0px, calc(var(--decisions-footer-offset, 0px) - var(--padding-s)));
+  z-index: 1;
+  margin-bottom: calc(var(--padding-s) * -1);
+  padding-top: var(--padding-xs);
+  padding-bottom: var(--padding-s);
+  background: inherit;
+}
+
+/* The proposal's own scroll hands the scroll on to the panel at its ends (see `useWheelEscalation`), so it must not trap it. The shared checkpoint style that gives it its cap also contains overscroll, which would stop that hand-off wherever a script does not run, so a decision card takes it back. */
+.decision-card .decision-card__markdown {
+  overscroll-behavior: auto;
+}
+
+/* Hidden copies of the open decisions, laid out at the width of the list and only measured. They take no room, cannot be reached, and are clipped to nothing so they add nothing to what scrolls. */
+.decisions__measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  list-style: none;
 }
 
 /* A card's outline color fades between states, and reduced motion removes that. */

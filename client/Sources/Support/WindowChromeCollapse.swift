@@ -116,7 +116,8 @@ enum WindowChromeCollapse {
     ) {
         let currentFrame = window.frame
         guard let savedState = state else {
-            applyContentResize(window: window, requestedSize: fallbackSize)
+            // A window that was created already compact has no saved collapse state. It still expands through the animator proxy, like one that was collapsed here, because the blocking form starves a hosted WKWebView of repaints for the whole animation.
+            applyContentResize(window: window, requestedSize: fallbackSize, animatesWithoutBlocking: true, animated: animated)
             return
         }
 
@@ -148,8 +149,13 @@ enum WindowChromeCollapse {
         state = nil
     }
 
-    static func applyContentResize(window: NSWindow, requestedSize: NSSize) {
-        let currentFrame = window.frame
+    static func applyContentResize(
+        window: NSWindow,
+        requestedSize: NSSize,
+        animatesWithoutBlocking: Bool = false,
+        animated: Bool = true
+    ) {
+        let currentFrame = baseFrame(for: window)
         let visibleFrame = visibleFrame(for: window, frame: currentFrame)
         let targetSize = NSSize(
             width: min(max(max(requestedSize.width, currentFrame.width), window.minSize.width), visibleFrame.width),
@@ -160,11 +166,21 @@ enum WindowChromeCollapse {
             compactFrame: currentFrame,
             size: targetSize
         )
-        applyFrame(window: window, frame: targetFrame, visibleFrame: visibleFrame)
+        applyFrame(
+            window: window,
+            frame: targetFrame,
+            visibleFrame: visibleFrame,
+            animatesWithoutBlocking: animatesWithoutBlocking,
+            animated: animated
+        )
     }
 
-    static func applyLayoutResize(window: NSWindow, requestedSize: NSSize) {
-        let currentFrame = window.frame
+    static func applyLayoutResize(
+        window: NSWindow,
+        requestedSize: NSSize,
+        animatesWithoutBlocking: Bool = false
+    ) {
+        let currentFrame = baseFrame(for: window)
         let visibleFrame = visibleFrame(for: window, frame: currentFrame)
         let targetFrame = layoutResizeFrame(
             currentFrame: currentFrame,
@@ -172,7 +188,17 @@ enum WindowChromeCollapse {
             minSize: window.minSize,
             visibleFrame: visibleFrame
         )
-        applyFrame(window: window, frame: targetFrame, visibleFrame: visibleFrame)
+        applyFrame(
+            window: window,
+            frame: targetFrame,
+            visibleFrame: visibleFrame,
+            animatesWithoutBlocking: animatesWithoutBlocking
+        )
+    }
+
+    /// The frame a resize request is measured against: where a non-blocking resize is still headed, if one is running, otherwise the window's current frame. Reading `window.frame` mid-animation would let a second request retarget a growing window back to a size it has already passed.
+    private static func baseFrame(for window: NSWindow) -> NSRect {
+        inFlightExpandFrames[ObjectIdentifier(window)] ?? window.frame
     }
 
     static func layoutResizeFrame(
@@ -348,10 +374,11 @@ enum WindowChromeCollapse {
     /// `setFrame(_:display:animate:)` runs its animation in a blocking loop that
     /// starves the main run loop, so a hosted WKWebView cannot receive the
     /// repaint for each new size until the animation ends and the window looks
-    /// like it pops to full size. Expanding is the case where the page must
-    /// paint new area as the window grows, so it uses the animator proxy, which
-    /// keeps the main run loop serviced. Collapse only clips existing content
-    /// and keeps the blocking form.
+    /// like it pops to full size. Expanding, and the content and layout resizes
+    /// the page asks for, are the cases where the page must paint new area as
+    /// the window grows or fade its content back in, so they use the animator
+    /// proxy, which keeps the main run loop serviced. Collapse only clips
+    /// existing content and keeps the blocking form.
     private static func applyFrame(
         window: NSWindow,
         frame: NSRect,

@@ -1,13 +1,14 @@
 import type { DisplayableAgentTask, StepDetailEntry } from '../../types';
 import MarkdownRenderer from '../MarkdownRenderer';
 import { useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from 'react';
-import { CopyButtonGroup } from './CopyButtons';
+import { ResultCard } from './ResultCard';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import { ProgressStepsSection } from './ExecutionTimeline';
 import { FilesDisplay, ReferencePathsList } from './ResultAttachments';
 import { HistoryCard } from './HistoryCard';
 import { ThinkingSection } from './ThinkingSections';
-import { InteractionExchanges, ReasoningWithInteractions } from '../interaction/InteractionExchange';
+import { InteractionExchanges } from '../interaction/InteractionExchange';
+import CurrentTurnWork from '../interaction/CurrentTurnWork';
 import { userInteractionsFromTimeline } from '../interaction/userInteractions';
 import { hasVisibleActivity } from './activityDockPresentation';
 import {
@@ -377,6 +378,11 @@ export default function ResultContent({
             onToggle={() => toggleTurn(item.id)}
             selectedDetailId={selectedDetailOwnerId === item.id ? selectedDetailId : null}
             onSelectDetail={(detail, isLatest) => onSelectDetail?.(item.id, detail, isLatest)}
+            revealInteraction={
+              navigationRequest && navigationRequest.runId === item.id && navigationRequest.target.kind === 'interaction'
+                ? { nonce: navigationRequest.nonce, entryId: navigationRequest.target.entryId }
+                : null
+            }
           />
         </div>
       ))}
@@ -411,13 +417,19 @@ export default function ResultContent({
 
       <PresenceRegion visible={Boolean(hasThinkingSegments || agentTask.thinking || userInteractions.length > 0)} className="result-presence-region">
         {hasThinkingSegments || (userInteractions.length > 0 && !agentTask.thinking) ? (
-          <ReasoningWithInteractions
+          <CurrentTurnWork
             segments={agentTask.thinkingSegments}
             interactions={userInteractions}
             isLive={isProcessing && !agentTask.thinkingComplete}
             isRunActive={isProcessing}
             collapseForResponse={responseIsStreaming}
             runComplete={phase.kind === 'settled' || phase.kind === 'canceled'}
+            folded={hasResult || phase.kind === 'settled' || phase.kind === 'canceled'}
+            reveal={
+              navigationRequest && navigationRequest.runId === currentRunId && navigationRequest.target.kind === 'interaction'
+                ? { nonce: navigationRequest.nonce, entryId: navigationRequest.target.entryId }
+                : null
+            }
           />
         ) : agentTask.thinking ? (
           <>
@@ -453,21 +465,20 @@ export default function ResultContent({
             <ExecutionSteps stepsContent={parsed.technicalSteps} />
           )}
 
-          <div className="result-header" data-run-section="result">
-            <span className="result-label">{resultIsPartial ? 'Partial Result:' : 'Result:'}</span>
-            {resultIsProvisional && (
+          <ResultCard
+            label={resultIsPartial ? 'Partial Result:' : 'Result:'}
+            badge={resultIsProvisional ? (
               <span className="result-fallback-badge result-provisional-badge" title="This result is shown while Basil checks it against your request">
                 Provisional
               </span>
-            )}
-            <CopyButtonGroup text={presentationResult} />
-          </div>
-          <div className="result-container" style={{ position: 'relative' }}>
+            ) : undefined}
+            copyText={presentationResult}
+          >
             <MarkdownRenderer
               content={pacedNarrative.text}
               isStreaming={agentTask.isStreaming}
             />
-          </div>
+          </ResultCard>
           {!resultIsProvisional && !agentTask.isStreaming && !pacedNarrative.isRevealing && (
             <ResultFooter
               timestamp={resultDeliveredTimestamp(agentTask.executionTimeline, agentTask.timestamp)}
@@ -485,6 +496,8 @@ export default function ResultContent({
             taskContext={{ agentTaskId: currentRunId, rootTaskId: agentTask.rootTaskId }}
           />
           <DelegatedProviderReportCards cards={agentTask.delegatedProviderReportCards} />
+          {/* The suggestions and the save, good and not-useful buttons share one row: the buttons sit at the right of the first row of suggestions, or directly under the run details when there are none, instead of taking a row of their own. */}
+          <div className="result-follow-up-row">
           {agentTask.status === 'completed' && !agentTask.isStreaming && !pacedNarrative.isRevealing && phase.kind === 'settled' && phase.outcome === 'success' && (
             <SuggestedFollowUps taskKey={agentTask.rootTaskId || agentTask.agentTaskId} suggestions={agentTask.suggestedFollowUps} />
           )}
@@ -516,6 +529,7 @@ export default function ResultContent({
               </button>
             </div>
           )}
+          </div>
           <PresenceRegion visible={Boolean(feedbackMessage)} className="result-presence-region">
             {feedbackMessage && <ResultActionMessageView message={feedbackMessage} />}
           </PresenceRegion>

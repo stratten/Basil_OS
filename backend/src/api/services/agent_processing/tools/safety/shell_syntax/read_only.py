@@ -44,6 +44,18 @@ _HOME_PATH_ARGUMENT = re.compile(r'^"?\$\{?HOME\}?(?:/[A-Za-z0-9_./@+ -]*)?"?$')
 # The names a script may assign for its own use: lowercase, so never one of the uppercase variables the shell and programs read (`PATH`, `HOME`, `IFS`, `BASH_ENV`, `LD_PRELOAD`, `PAGER`, `GIT_*`).
 _SCRATCH_VARIABLE_NAME = re.compile(r'^[a-z][a-z0-9_]*$')
 # The lowercase names some shells read for themselves, which are therefore not scratch variables: zsh ties `path` to `PATH`, `fpath` and `module_path` to where it loads code, `prompt` and `psvar` to what it runs when it draws a prompt, `argv` to the arguments, and bash and zsh read `histchars` and `auto_resume`. A name ending in `_proxy` is the lowercase form of a variable programs use to pick where to connect.
+# A short uppercase name such as `D`, `WS` or `BASE`, which scripts use for a folder or file they refer to again. Only one to five letters and digits with no underscore, because the variables programs read to run other programs or change their behavior (`GIT_*`, `LD_*`, `DYLD_*`, `BASH_ENV`, `NODE_OPTIONS`, `*_PROXY`, `LC_ALL`) all have an underscore or are longer. The few short ones that do exist are listed in _RESERVED_UPPERCASE_VARIABLES.
+_SHORT_UPPERCASE_VARIABLE_NAME = re.compile(r'^[A-Z][A-Z0-9]{0,4}$')
+_RESERVED_UPPERCASE_VARIABLES = frozenset({
+    'AR', 'AS', 'BASH', 'CC', 'CPP', 'CXX', 'EDITOR', 'ENV', 'EUID', 'FPATH', 'HOME', 'HOST', 'IFS', 'LANG', 'LD', 'LESS', 'LINES',
+    'MAIL', 'MORE', 'NM', 'PAGER', 'PATH', 'PPID', 'PS1', 'PS2', 'PS3', 'PS4', 'PWD', 'SHELL', 'SHLVL', 'TEMP', 'TERM', 'TMOUT',
+    'TMP', 'TZ', 'UID', 'USER',
+})
+
+# What a script's `set` line may do: stop on an error, an unset variable, or a failed pipe, and print each command as it runs. None of these changes anything on disk. Every other `set` form is refused: `-a` and `-o allexport` export every variable to the programs that follow, `-p` changes what a shell trusts, and `set -- x` replaces the script's own arguments.
+_SAFE_SET_FLAGS = re.compile(r'^[-+]([eux]*)(o)?$')
+_SAFE_SET_OPTION_NAMES = frozenset({'pipefail', 'errexit', 'nounset', 'xtrace'})
+
 _SHELL_SPECIAL_LOWERCASE_VARIABLES = frozenset({
     'aliases', 'argv', 'auto_resume', 'cdpath', 'commands', 'fignore', 'fpath', 'functions', 'histchars', 'histfile',
     'mail', 'mailpath', 'manpath', 'module_path', 'options', 'path', 'prompt', 'psvar', 'watch',
@@ -122,7 +134,11 @@ class _Checker:
         if name_node is None or name_node.type != 'variable_name':
             raise _Refusal('it assigns to something other than a plain variable name')
         name = parsed.text(name_node)
-        if not _SCRATCH_VARIABLE_NAME.match(name) or name in _SHELL_SPECIAL_LOWERCASE_VARIABLES or name.endswith('_proxy'):
+        is_scratch_name = (
+            (_SCRATCH_VARIABLE_NAME.match(name) and name not in _SHELL_SPECIAL_LOWERCASE_VARIABLES and not name.endswith('_proxy'))
+            or (_SHORT_UPPERCASE_VARIABLE_NAME.match(name) and name not in _RESERVED_UPPERCASE_VARIABLES)
+        )
+        if not is_scratch_name:
             raise _Refusal(f"it sets '{name}', a variable the shell or a program may read")
         value = node.child_by_field_name('value')
         known = {_key(name_node)}
@@ -171,6 +187,9 @@ class _Checker:
         if base in SHELL_WRAPPERS:
             self._wrapper(parsed, node, depth)
             return
+        if name == 'set':
+            self._set_builtin(parsed, arguments)
+            return
         if base not in policy.READ_ONLY_COMMANDS and base not in policy.CONDITIONALLY_READ_ONLY_COMMANDS:
             if self._is_remembered(parsed, name, arguments, depth):
                 return
@@ -180,6 +199,24 @@ class _Checker:
         values = [self._argument(parsed, argument, base, prints_only, argument_policy, depth) for argument in arguments]
         if argument_policy and policy.violates_argument_policy(base, values):
             raise _Refusal(f"the arguments of '{base}' can change something")
+
+    def _set_builtin(self, parsed: ParsedShell, arguments: List[Node]) -> None:
+        """Accept the `set` lines scripts open with, such as `set -e`, `set -eu`, and `set -euo pipefail`, and refuse every other form."""
+        words = [literal_text(parsed, argument) for argument in arguments]
+        if not words:
+            raise _Refusal("'set' with no options prints every variable")
+        index = 0
+        while index < len(words):
+            word = words[index]
+            matched = _SAFE_SET_FLAGS.match(word) if word else None
+            if matched is None or (not matched.group(1) and not matched.group(2)):
+                raise _Refusal("'set' is used in a way that is not just stopping on errors or tracing")
+            index += 1
+            if matched.group(2):
+                option = words[index] if index < len(words) else None
+                if option not in _SAFE_SET_OPTION_NAMES:
+                    raise _Refusal("'set -o' names an option other than pipefail, errexit, nounset, or xtrace")
+                index += 1
 
     def _is_remembered(self, parsed: ParsedShell, name: str, arguments: List[Node], depth: int) -> bool:
         """Whether the user has remembered an approval that covers this command. The caller's answer only counts when the words it matched are plain text, and every argument still gets the ordinary argument check, so a computed value or a substitution refuses the command here as it would anywhere else."""

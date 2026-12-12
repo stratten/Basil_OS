@@ -3,6 +3,8 @@ import type { AgentState, AgentTaskListItem, ScheduledAgentTask } from '../../ty
 import type { ScheduledRunNowOutcome } from '../../services/scheduledRunNow';
 import type { AgentTaskRowProps } from './AgentTaskRow';
 import { plainSidebarText, stripStepMarkers, truncateTitle } from './sidebarUtils';
+import { formatTimestampForDisplay } from '../../app/display/dateDisplay';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 
 /** The backend grades `completed_with_warnings` as success, but the turn label shows it as a partial result, so the sidebar icon follows the label. */
 export function sidebarResultSeverity(resultSeverity: string | undefined, outcome: string | undefined): string | undefined {
@@ -72,6 +74,11 @@ function scheduledRunLabel(item: Pick<AgentTaskListItem, 'scheduled_agent_task_t
   return plainSidebarText(item.scheduled_agent_task_title || '') || 'Scheduled task';
 }
 
+/** The text a rename starts from: the task's own title when it has one, otherwise the prompt its row shows in place of a title. Neither is shortened. */
+function renameValueFor(title: string | undefined, prompt: string | undefined): string {
+  return plainSidebarText(title || prompt || '');
+}
+
 export function buildHistoryItems({
   allAgents,
   history,
@@ -123,6 +130,7 @@ export function buildHistoryItems({
             : agent.originalPrompt
               ? truncateTitle(plainSidebarText(agent.originalPrompt))
               : 'Processing...',
+        renameValue: renameValueFor(agent.taskTitle, agent.agentTaskHistory[0]?.agentTaskText || agent.originalPrompt),
         status: rowStatus,
         resultSeverity: sidebarResultSeverity(agent.resultSeverity, agent.outcome),
         currentStep: active ? (agent.currentStep || rowStatus) : undefined,
@@ -161,6 +169,7 @@ export function buildHistoryItems({
         title: item.title
           ? plainSidebarText(item.title)
           : truncateTitle(plainSidebarText(item.original_prompt)),
+        renameValue: renameValueFor(item.title, item.original_prompt),
         status: item.status,
         resultSeverity: sidebarResultSeverity(item.result_severity, item.outcome),
         preview: item.result_preview
@@ -191,6 +200,7 @@ export function buildHistoryItems({
         checklistRootId: item.id,
         checklistDone: item.checklist_done ?? 0,
         checklistTotal: item.checklist_total ?? 0,
+        checklistWaitingUser: item.checklist_waiting_user ?? 0,
       })),
   ];
 
@@ -230,11 +240,14 @@ export function buildScheduledItems({
 }: BuildScheduledItemsArgs): AgentTaskRowProps[] {
   const scheduledItems: AgentTaskRowProps[] = scheduled.map((item): AgentTaskRowProps => {
     const kindLabel = item.schedule_type === 'one_time' ? 'One-time' : 'Recurring';
+    const nextRunText = item.next_run_at
+      ? formatTimestampForDisplay(item.next_run_at, { ...getDateDisplayPreferences(), style: 'absolute' })
+      : '';
     const scheduleText = !item.is_active
       ? `Inactive • ${kindLabel}`
       : item.schedule_type === 'one_time'
-        ? `One-time • ${item.next_run_at ? new Date(item.next_run_at).toLocaleString() : 'unscheduled'}`
-        : `Recurring • ${item.next_run_at ? `next ${new Date(item.next_run_at).toLocaleString()}` : 'no upcoming run'}`;
+        ? `One-time • ${nextRunText || 'unscheduled'}`
+        : `Recurring • ${nextRunText ? `next ${nextRunText}` : 'no upcoming run'}`;
     // Health-state mapping for the StatusIcon. The previous mapping
     // (``is_active ? 'completed' : 'failed'``) was wrong: a successful
     // one-time schedule deactivates itself on completion (the right

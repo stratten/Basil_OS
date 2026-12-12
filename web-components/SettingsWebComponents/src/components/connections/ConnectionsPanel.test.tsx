@@ -45,6 +45,8 @@ beforeEach(() => {
   window.webkit = { messageHandlers: { basilConnectionsSettingsBridge: { postMessage } } }
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
+  // The modals are drawn inside the window surface, as they are in a real Settings window.
+  container.className = 'basil-webkit-window-surface'
   document.body.appendChild(container)
   root = createRoot(container)
 })
@@ -89,6 +91,16 @@ describe('ConnectionsPanel', () => {
     expect(container.querySelector('.connections-add-modal')).toBeNull()
     act(() => { container.querySelector<HTMLButtonElement>('.connections-add-toggle')!.click() })
     expect(container.querySelector('.connections-add-modal')).not.toBeNull()
+  })
+
+  it('draws the Add Connection backdrop as the shared modal backdrop inside the window surface, not as a fixed page-wide overlay', () => {
+    render(BASE_FIELDS)
+    act(() => { container.querySelector<HTMLButtonElement>('.connections-add-toggle')!.click() })
+    const backdrop = container.querySelector('.connections-add-modal')!.closest('.basil-modal-backdrop')
+    expect(backdrop).not.toBeNull()
+    expect(backdrop!.parentElement).toBe(container)
+    expect(backdrop!.classList.contains('basil-modal-backdrop--viewport')).toBe(false)
+    expect(document.querySelector('.connections-modal-overlay')).toBeNull()
   })
 
   it('routes the GitHub starter button (inside the modal) through requestStartGitHubDeviceFlow', () => {

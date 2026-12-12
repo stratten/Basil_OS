@@ -185,7 +185,7 @@ def _install_dispatch(monkeypatch, context):
     async def fake_token(connection_id):
         return SimpleNamespace(access_token="tok")
 
-    async def fake_schema_guard(record_arg, connection_id, tool_name):
+    async def fake_schema_guard(record_arg, connection_id, tool_name, *, arguments=None):
         return None
 
     async def fake_attribution(record_arg, tool_name, arguments, **kwargs):

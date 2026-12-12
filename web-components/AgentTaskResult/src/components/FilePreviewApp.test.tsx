@@ -18,6 +18,9 @@ const bridgeMocks = vi.hoisted(() => ({
   registerFilePreviewUpdateHandler: vi.fn(() => () => {}),
   registerThemeHandler: vi.fn(),
   reportFilePreviewChromeHeight: vi.fn(),
+  reportWidgetHeaderDragGeometry: vi.fn(),
+  toggleFilePreviewCollapse: vi.fn(),
+  setWindowPinned: vi.fn(),
   registerValidationManagedHistoryRestoreHandler: vi.fn(() => () => {}),
   agentTaskArtifactPreviewTransport: {},
   buildInlineStaticPreviewUrl: vi.fn((path: string) => `http://127.0.0.1/preview${path}`),
@@ -170,6 +173,26 @@ describe('FilePreviewApp presentation policy', () => {
       expect(view.container.textContent).toContain('Overview');
       expect(view.container.querySelector('.file-preview-window-markdown')).not.toBeNull();
       expect(view.container.querySelector('.file-preview-window-source')).toBeNull();
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('opens a CSV file as a table with a Table and Source choice', async () => {
+    const csv = { ...payload('csv', 'name,city\nAda,Paris\nGrace,Paris\n'), path: '/tmp/people.csv', name: 'people.csv' };
+    const view = await renderPreview(csv);
+
+    try {
+      expect(view.container.textContent).toContain('CSV Preview');
+      expect(Array.from(view.container.querySelectorAll('.csv-table thead th[scope="col"]:not(.csv-table-corner)')).map(node => node.textContent)).toEqual(['name', 'city']);
+      expect(view.container.querySelectorAll('.csv-table tbody tr')).toHaveLength(2);
+      expect(view.container.querySelector('.file-preview-window-source')).toBeNull();
+      expect(view.container.querySelector('.artifact-review-mode.is-active')?.textContent).toBe('Table');
+      expect(Array.from(view.container.querySelectorAll('.artifact-review-mode')).map(node => node.textContent)).toEqual(['Table', 'Source']);
+
+      const sourceButton = Array.from(view.container.querySelectorAll('.artifact-review-mode')).find(node => node.textContent === 'Source') as HTMLButtonElement;
+      act(() => sourceButton.click());
+      expect(view.container.querySelector('.file-preview-window-source')?.textContent).toBe('name,city\nAda,Paris\nGrace,Paris\n');
     } finally {
       view.cleanup();
     }
@@ -589,6 +612,245 @@ describe('FilePreviewApp task review parity', () => {
     const view = await renderPreview(payload('markdown', '# Overview'));
     try {
       expect(apiMocks.getAgentTaskDetail).not.toHaveBeenCalled();
+    } finally {
+      view.cleanup();
+    }
+  });
+});
+
+describe('FilePreviewApp window actions', () => {
+  it('offers Open File and Show in Folder as labeled icon buttons that call the bridge', async () => {
+    const view = await renderPreview(payload('text', 'hello'));
+    try {
+      const open = view.container.querySelector<HTMLButtonElement>('.file-preview-window-actions [aria-label="Open File"]');
+      const reveal = view.container.querySelector<HTMLButtonElement>('.file-preview-window-actions [aria-label="Show in Folder"]');
+      expect(open).not.toBeNull();
+      expect(reveal).not.toBeNull();
+      expect(open?.getAttribute('title')).toBe('Open File');
+      expect(reveal?.getAttribute('title')).toBe('Show in Folder');
+      expect(open?.textContent).toBe('');
+      expect(reveal?.textContent).toBe('');
+      // The same icons as the run panel's document preview: the document glyph for Open File and the folder symbol for Show in Folder.
+      expect(open?.querySelector('svg')).not.toBeNull();
+      expect(reveal?.querySelector('span')).not.toBeNull();
+      // They are the run panel's own button, only larger, so the colors and icon proportion cannot drift apart.
+      expect(open?.classList.contains('tray-artifact-preview-close')).toBe(true);
+      expect(open?.classList.contains('tray-artifact-preview-close--large')).toBe(true);
+      expect(reveal?.classList.contains('tray-artifact-preview-close--large')).toBe(true);
+      act(() => { open?.click(); });
+      act(() => { reveal?.click(); });
+      expect(bridgeMocks.openFile).toHaveBeenCalledWith('/private/reports/résumé-東京.md');
+      expect(bridgeMocks.openContainingFolder).toHaveBeenCalledWith('/private/reports/résumé-東京.md');
+    } finally {
+      view.cleanup();
+    }
+  });
+});
+
+describe('FilePreviewApp window pin', () => {
+  const pinButton = (container: HTMLElement) => container.querySelector<HTMLButtonElement>('.file-preview-window-controls [aria-label$="this desktop"]');
+
+  it('starts unpinned, pins and unpins the window from its controls, and hides the pin while collapsed', async () => {
+    const view = await renderPreview(payload('text', 'hello'));
+    try {
+      expect(pinButton(view.container)?.getAttribute('aria-label')).toBe('Pin to this desktop');
+      expect(pinButton(view.container)?.getAttribute('aria-pressed')).toBe('false');
+      expect(bridgeMocks.setWindowPinned).not.toHaveBeenCalled();
+
+      act(() => { pinButton(view.container)?.click(); });
+      expect(bridgeMocks.setWindowPinned).toHaveBeenLastCalledWith(true);
+      expect(pinButton(view.container)?.getAttribute('aria-label')).toBe('Unpin from this desktop');
+
+      const collapse = view.container.querySelector<HTMLButtonElement>('[aria-label="Collapse preview window"]');
+      act(() => { collapse?.click(); });
+      expect(pinButton(view.container)).toBeNull();
+
+      act(() => { view.container.querySelector<HTMLButtonElement>('[aria-label="Expand preview window"]')?.click(); });
+      expect(pinButton(view.container)?.getAttribute('aria-label')).toBe('Unpin from this desktop');
+
+      act(() => { pinButton(view.container)?.click(); });
+      expect(bridgeMocks.setWindowPinned.mock.calls).toEqual([[true], [false]]);
+    } finally {
+      view.cleanup();
+    }
+  });
+});
+
+describe('FilePreviewApp collapse', () => {
+  const collapseButton = (container: HTMLElement) => container.querySelector<HTMLButtonElement>('.file-preview-window-controls [aria-label$="preview window"][aria-label^="Collapse"], .file-preview-window-controls [aria-label^="Expand"]');
+
+  it('offers a collapse control beside Close and Minimize that tucks the window down to its header and expands it again', async () => {
+    const view = await renderPreview(payload('text', 'hello'));
+    try {
+      const button = collapseButton(view.container);
+      expect(button?.getAttribute('aria-label')).toBe('Collapse preview window');
+      expect(button?.getAttribute('title')).toBe('Collapse preview window (⌘E)');
+      expect(view.container.querySelector('.file-preview-window')?.classList.contains('is-collapsed')).toBe(false);
+
+      act(() => { button?.click(); });
+
+      expect(bridgeMocks.toggleFilePreviewCollapse).toHaveBeenCalledTimes(1);
+      const compactSize = bridgeMocks.toggleFilePreviewCollapse.mock.calls[0][0] as { width: number; height: number };
+      expect(compactSize.width).toBeGreaterThan(0);
+      expect(compactSize.height).toBeGreaterThan(0);
+      expect(view.container.querySelector('.file-preview-window')?.classList.contains('is-collapsed')).toBe(true);
+      expect(collapseButton(view.container)?.getAttribute('aria-label')).toBe('Expand preview window');
+
+      act(() => { collapseButton(view.container)?.click(); });
+
+      expect(bridgeMocks.toggleFilePreviewCollapse).toHaveBeenCalledTimes(2);
+      expect(bridgeMocks.toggleFilePreviewCollapse.mock.calls[1][0]).toBeUndefined();
+      expect(view.container.querySelector('.file-preview-window')?.classList.contains('is-collapsed')).toBe(false);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('collapses and expands on Command-E', async () => {
+    const view = await renderPreview(payload('text', 'hello'));
+    try {
+      act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true, bubbles: true, cancelable: true })); });
+      expect(view.container.querySelector('.file-preview-window')?.classList.contains('is-collapsed')).toBe(true);
+
+      act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true, bubbles: true, cancelable: true })); });
+      expect(view.container.querySelector('.file-preview-window')?.classList.contains('is-collapsed')).toBe(false);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('keeps the loaded file in the page while collapsed, so expanding shows it as it was', async () => {
+    const view = await renderPreview(payload('text', 'kept while collapsed'));
+    try {
+      act(() => { collapseButton(view.container)?.click(); });
+
+      expect(view.container.querySelector('.file-preview-window-source')?.textContent).toBe('kept while collapsed');
+      expect(bridgeMocks.previewFile).toHaveBeenCalledTimes(1);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('reports the header drag geometry to native so the whole gap between the buttons drags the window', async () => {
+    const view = await renderPreview(payload('text', 'hello'));
+    try {
+      expect(bridgeMocks.reportWidgetHeaderDragGeometry).toHaveBeenCalled();
+      const [, ranges] = bridgeMocks.reportWidgetHeaderDragGeometry.mock.calls[0] as [number, Array<{ start: number; end: number }>];
+      expect(Array.isArray(ranges)).toBe(true);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('does not open find while collapsed, because the text is hidden', async () => {
+    const view = await renderPreview(payload('text', 'hello'));
+    try {
+      act(() => { collapseButton(view.container)?.click(); });
+      const content = view.container.querySelector<HTMLElement>('.file-preview-window-content');
+      act(() => { content?.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true })); });
+
+      expect(view.container.querySelector('.basil-find-overlay')).toBeNull();
+    } finally {
+      view.cleanup();
+    }
+  });
+});
+
+describe('FilePreviewApp find', () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  function pressCommandF() {
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true })); });
+  }
+
+  function typeQuery(container: HTMLElement, value: string) {
+    const input = container.querySelector<HTMLInputElement>('.basil-find-bar input')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setValue.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  it('opens on Command-F inside the content area, counts and steps matches in a source file, and closes on Escape', async () => {
+    const view = await renderPreview(payload('text', 'alpha beta alpha gamma alpha'));
+    try {
+      expect(view.container.querySelector('.basil-find-bar')).toBeNull();
+      pressCommandF();
+      const bar = view.container.querySelector('.file-preview-window-content .basil-find-bar');
+      expect(bar).not.toBeNull();
+      expect(view.container.querySelector('.file-preview-window-header .basil-find-bar')).toBeNull();
+      expect(document.activeElement).toBe(bar?.querySelector('input'));
+
+      typeQuery(view.container, 'alpha');
+      expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toBe('1 of 3');
+
+      const input = view.container.querySelector<HTMLInputElement>('.basil-find-bar input')!;
+      act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+      expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toBe('2 of 3');
+      act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })); });
+      expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toBe('1 of 3');
+
+      typeQuery(view.container, 'zzz');
+      expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toBe('No results');
+
+      act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+      expect(view.container.querySelector('.basil-find-bar')).toBeNull();
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('searches the rendered text of a Markdown file, not its markup', async () => {
+    const view = await renderPreview(payload('markdown', '# Quarterly plan\n\nThe **plan** covers the plan for next quarter.'));
+    try {
+      pressCommandF();
+      typeQuery(view.container, 'plan');
+      expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toBe('1 of 3');
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('searches the cells of a CSV table', async () => {
+    const csv = { ...payload('csv', 'name,city\nAda,Paris\nGrace,Paris\n'), path: '/tmp/people.csv', name: 'people.csv' };
+    const view = await renderPreview(csv);
+    try {
+      pressCommandF();
+      typeQuery(view.container, 'paris');
+      expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toBe('1 of 2');
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('does nothing on Command-F for a PDF or an image, which have no text to search', async () => {
+    for (const kind of ['pdf', 'image'] as const) {
+      const view = await renderPreview(payload(kind));
+      try {
+        pressCommandF();
+        expect(view.container.querySelector('.basil-find-bar')).toBeNull();
+      } finally {
+        view.cleanup();
+      }
+    }
+  });
+
+  it('closes the bar when the window is pointed at another file', async () => {
+    const view = await renderPreview(payload('text', 'alpha beta alpha'));
+    try {
+      pressCommandF();
+      expect(view.container.querySelector('.basil-find-bar')).not.toBeNull();
+      const initCalls = bridgeMocks.registerFilePreviewInitHandler.mock.calls as Array<[(config: FilePreviewInitMessage) => void]>;
+      const initHandler = initCalls[initCalls.length - 1][0];
+      bridgeMocks.previewFile.mockResolvedValueOnce({ ...payload('text', 'other file'), path: '/tmp/other.txt', name: 'other.txt' });
+      await act(async () => {
+        initHandler({ path: '/tmp/other.txt' });
+        await Promise.resolve();
+      });
+      expect(view.container.querySelector('.basil-find-bar')).toBeNull();
     } finally {
       view.cleanup();
     }

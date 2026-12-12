@@ -1,3 +1,5 @@
+@import './modal-surface-tokens.css';
+
 /* The canonical Basil modal: the dim, blurred backdrop and the 1px-bordered card that the agent task "input needed" dialog (AgentTaskInputSurface) and the Basil Cloud dialog (BasilModalDialog) both use. The backdrop is absolutely positioned, so it fills whichever positioned ancestor holds it and takes that ancestor's rounded clip instead of covering the transparent area around a window. Only layout that is particular to one dialog belongs in that dialog's own stylesheet. */
 .basil-modal-backdrop {
   position: absolute;
@@ -7,9 +9,9 @@
   align-items: center;
   justify-content: center;
   padding: var(--padding-xl);
-  background: rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--modal-scrim-background);
+  backdrop-filter: var(--modal-scrim-blur);
+  -webkit-backdrop-filter: var(--modal-scrim-blur);
 }
 
 /* Inside a Basil window the title bar stays clear, so the window controls remain usable while a modal is open. The surface already clips to the window's rounded corners. */
@@ -25,7 +27,8 @@
 .basil-modal-dialog {
   padding: var(--padding-l);
   background: var(--background-primary);
-  border: var(--border-thin) solid var(--separator-color);
+  /* The separator color is a 10% hairline meant for dividers inside a surface, and it all but disappears around a card that floats over a dimmed window. */
+  border: var(--border-thin) solid var(--modal-card-border-color);
   border-radius: var(--corner-radius-large);
   box-shadow: var(--shadow-dark);
   color: var(--text-primary);

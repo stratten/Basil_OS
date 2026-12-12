@@ -237,11 +237,24 @@ extension LiveTranscriptionViewModel {
     }
 
     /// The backend could not start live transcription mid-recording; keep recording and fall back to transcribing after the meeting ends.
-    func handleLiveTranscriptionUnavailable() {
+    func handleLiveTranscriptionUnavailable(detail: String? = nil) {
         guard isRecording, sessionLiveTranscriptionEnabled else { return }
         sessionLiveTranscriptionEnabled = false
         liveTranscriptionWasDisabledThisPart = true
         sendControlToActiveSockets(Self.liveTranscriptionControlMessage(enabled: false))
-        statusMessage = "Live transcription unavailable; recording continues"
+        let message = Self.liveTranscriptionUnavailableMessage(detail: detail)
+        // Recorded in release builds too, so it is clear why live transcription stopped being available.
+        Self.logReleaseDiagnostic("live transcription unavailable; recording continues. Reason: \(detail ?? "none reported")")
+        statusMessage = message
+    }
+
+    /// Words shown when live transcription cannot run: names the reason when the backend reported one and says the audio is still being recorded.
+    nonisolated static func liveTranscriptionUnavailableMessage(detail: String?) -> String {
+        let trimmed = detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else {
+            return "Live transcription unavailable; recording continues"
+        }
+        let reason = trimmed.hasSuffix(".") ? trimmed : trimmed + "."
+        return "Live transcription unavailable: \(reason) Recording continues, and the transcript can be created after you stop."
     }
 }

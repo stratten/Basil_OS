@@ -70,6 +70,8 @@ export function InlineSetupVisualCard({ visual }: Props) {
   const isIconPair = visual.kind === 'icon_pair' && !!visual.secondaryWebPath
   const isBubbleSequence = visual.kind === 'bubble_sequence'
   const isIcon = visual.kind === 'icon'
+  // A screenshot or comparison is a stock picture of what Basil looks like, so it is labeled as an example rather than read as the person's own screen.
+  const isExample = visual.kind === 'screenshot' || visual.kind === 'composite'
   const [expandedImage, setExpandedImage] = useState<{ src: string; alt: string } | null>(null)
 
   const stateClass = isComposite
@@ -88,7 +90,7 @@ export function InlineSetupVisualCard({ visual }: Props) {
       aria-label={visual.alt}
     >
       <header className="inline-setup-visual-header">
-        <span className="inline-setup-visual-eyebrow">Reference</span>
+        <span className="inline-setup-visual-eyebrow">{isExample ? 'Example, not your screen' : 'Reference'}</span>
       </header>
 
       {isBubbleSequence ? (

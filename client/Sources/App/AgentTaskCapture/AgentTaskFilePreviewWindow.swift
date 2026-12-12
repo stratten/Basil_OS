@@ -32,6 +32,9 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
     private let rootTaskId: String?
     private let webView: WKWebView
     private var dragAreaView: WindowDragAreaView?
+    private var dragAreaHeightConstraint: NSLayoutConstraint?
+    /// Collapses the window to its header bar and back. The file stays loaded behind the bar, so the window works as tucked-away reference material.
+    private var collapseController: WindowCollapseController?
     private var nativePreviewOverlay: AgentTaskNativePreviewOverlay?
     private var windowPDFView: PDFView?
     private var activeFilePreviewRequestId: String?
@@ -133,6 +136,12 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
         keyboardShortcuts = WindowKeyboardShortcuts(window: window)
 
         self.window = window
+        // The page measures its own header and passes that as the collapsed size; this one only applies if it does not.
+        collapseController = WindowCollapseController(
+            window: window,
+            compactSize: NSSize(width: 400, height: 64),
+            fallbackExpandedSize: window.frame.size
+        )
         installDragArea()
         loadContent()
         window.makeKeyAndOrderFront(nil)
@@ -140,17 +149,37 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
 
     private func installDragArea() {
         let headerHeight: CGFloat = 54
-        // The leading 96 and trailing 270 points keep the window controls and the header actions clickable.
-        let dragView = WindowDragAreaView(leadingInteractiveWidth: 96, trailingInteractiveWidth: 270)
+        // Until the page reports where its controls are, the leading 122 (close, minimize, collapse and pin) and trailing 270 points keep the window controls and the header actions clickable. The page's report (`widgetHeaderDragGeometry`) then replaces these with the spans the controls really occupy, so the rest of the header drags at any window width.
+        let dragView = WindowDragAreaView(leadingInteractiveWidth: 122, trailingInteractiveWidth: 270)
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
+        let heightConstraint = dragView.heightAnchor.constraint(equalToConstant: headerHeight)
         NSLayoutConstraint.activate([
             dragView.topAnchor.constraint(equalTo: webView.topAnchor),
             dragView.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
             dragView.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
-            dragView.heightAnchor.constraint(equalToConstant: headerHeight),
+            heightConstraint,
         ])
+        dragAreaHeightConstraint = heightConstraint
         self.dragAreaView = dragView
+    }
+
+    /// Applies the header geometry the page reported: how far down a mouse-down drags the window and which horizontal spans stay clickable.
+    private func updateDragAreaGeometry(height: CGFloat, interactiveRanges: [(start: CGFloat, end: CGFloat)]) {
+        if height > 0, dragAreaHeightConstraint?.constant != height {
+            dragAreaHeightConstraint?.constant = height
+        }
+        dragAreaView?.setInteractiveRanges(interactiveRanges)
+    }
+
+    /// Collapses the window to the compact size the page measured, or expands it again. The native PDF view sits over the web view, so it is taken down while the window is a bar and put back when the window expands.
+    private func toggleCollapsed(compactSize: NSSize?) {
+        guard let collapseController else { return }
+        collapseController.setCollapsed(
+            !collapseController.isCollapsed,
+            preferredCompactSize: compactSize
+        )
+        updatePDFFrame()
     }
 
     // The React window (`.file-preview-window`) does not fill the web view:
@@ -182,6 +211,11 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
 
     private func updatePDFFrame() {
         guard let windowPDFView else { return }
+        // A collapsed window is only its header, so the PDF would otherwise be drawn over the bar.
+        if collapseController?.isCollapsed == true {
+            nativePreviewOverlay?.hide()
+            return
+        }
         guard let frame = AgentTaskNativePreviewGeometry.filePreviewWindowFrame(
             hostBounds: webView.bounds,
             chromeHeight: chromeHeight,
@@ -378,7 +412,7 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
 
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               ((attributes[.size] as? NSNumber)?.uint64Value ?? 0) <= maximumPreviewBytes,
-              let content = try? String(contentsOf: url, encoding: .utf8),
+              let content = try? FilePreviewKindResolver.readText(at: url, kind: kind),
               AgentTaskPreviewFileRevision(url: url) == currentRevision else {
             return
         }
@@ -510,7 +544,7 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
         }
 
         do {
-            let content = try String(contentsOf: url, encoding: .utf8)
+            let content = try FilePreviewKindResolver.readText(at: url, kind: kind)
             sendFilePreviewPayload(
                 requestId: requestId,
                 path: posixPath,
@@ -622,6 +656,8 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
             DevLogger.shared.info("[AgentTaskFilePreviewWindow] minimize requested", context: "AgentTaskCapture")
             #endif
             window?.miniaturize(nil)
+        case "setWindowPinned":
+            window?.applyDesktopPin(fromBridgeMessage: dict)
         case "previewFile":
             // Proof that React received the init and is now driving the
             // preview; stop the init retry loop.
@@ -650,6 +686,24 @@ private final class AgentTaskFilePreviewWindowHost: NSObject, WKScriptMessageHan
             if let requestId = dict["requestId"] as? String, !requestId.isEmpty {
                 clearActiveFilePreview(requestId: requestId)
             }
+        case "widgetHeaderDragGeometry":
+            if let height = dict["height"] as? NSNumber, let ranges = dict["interactiveRanges"] as? [[String: Any]] {
+                updateDragAreaGeometry(
+                    height: CGFloat(truncating: height),
+                    interactiveRanges: ranges.compactMap { range in
+                        guard let start = range["start"] as? NSNumber, let end = range["end"] as? NSNumber else { return nil }
+                        return (start: CGFloat(truncating: start), end: CGFloat(truncating: end))
+                    }
+                )
+            }
+        case "toggleCollapsePanel":
+            var compactSize: NSSize?
+            if let size = dict["compactSize"] as? [String: Any],
+               let width = size["width"] as? NSNumber,
+               let height = size["height"] as? NSNumber {
+                compactSize = NSSize(width: CGFloat(truncating: width), height: CGFloat(truncating: height))
+            }
+            toggleCollapsed(compactSize: compactSize)
         default:
             break
         }

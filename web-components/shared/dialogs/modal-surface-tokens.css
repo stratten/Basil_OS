@@ -1,0 +1,7 @@
+/* How every Basil modal looks over the window or pane behind it: the dimmed, blurred scrim and the outline around the card. The shared Basil modal (basil-modal-dialog.css) and the agent task overlays (approvals, the checklist window, the connection and command prompts, the cancel confirmation) all read these, so a modal looks the same wherever it opens. Change them here, nowhere else. */
+:root {
+  --modal-scrim-background: rgba(0, 0, 0, 0.18);
+  --modal-scrim-blur: blur(6px);
+  /* A modal floats over the task, so its edge has to read more clearly than the faint hairline between panels, yet stay short of the full-strength outline around a window. Half strength of the secondary color sits between the two and stays a 1px line. */
+  --modal-card-border-color: color-mix(in srgb, var(--secondary) 50%, transparent);
+}

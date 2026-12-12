@@ -9,6 +9,7 @@ type OutgoingHomeMessage =
   | { type: 'openSetupAssistant'; requestId: string }
   | { type: 'openPowerUserGuide'; requestId: string }
   | { type: 'reportProblem'; requestId: string }
+  | { type: 'revealDiagnosticLogs'; requestId: string }
 
 declare global {
   interface Window {
@@ -82,6 +83,12 @@ export function openHomeSetupAssistant(): string {
 export function reportHomeProblem(): string {
   const id = requestId('reportProblem')
   postMessage({ type: 'reportProblem', requestId: id })
+  return id
+}
+
+export function revealHomeDiagnosticLogs(): string {
+  const id = requestId('revealDiagnosticLogs')
+  postMessage({ type: 'revealDiagnosticLogs', requestId: id })
   return id
 }
 

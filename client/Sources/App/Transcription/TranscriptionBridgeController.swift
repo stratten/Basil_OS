@@ -8,6 +8,7 @@ final class TranscriptionBridgeController {
     private let viewModel: TranscriptionWidgetViewModel
     private weak var output: TranscriptionBridgeOutput?
     private let showErrorPopover: (String) -> Void
+    private let minimizeWindow: () -> Void
     private var cancellables = Set<AnyCancellable>()
     private var revision = 0
     private var hasSentInitialSnapshot = false
@@ -16,11 +17,13 @@ final class TranscriptionBridgeController {
     init(
         viewModel: TranscriptionWidgetViewModel,
         output: TranscriptionBridgeOutput,
-        showErrorPopover: @escaping (String) -> Void = { _ in }
+        showErrorPopover: @escaping (String) -> Void = { _ in },
+        minimizeWindow: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
         self.output = output
         self.showErrorPopover = showErrorPopover
+        self.minimizeWindow = minimizeWindow
         subscribeToViewModel()
     }
 
@@ -42,6 +45,10 @@ final class TranscriptionBridgeController {
             Task { await viewModel.cancelRecording() }
         case "toggleMinimizedState":
             viewModel.toggleMinimizedState()
+        case "minimizeWindow":
+            // The ordinary window minimize (to the Dock). Recording is untouched.
+            // toggleMinimizedState above only swaps the full widget for the mini one.
+            minimizeWindow()
         case "close":
             // Mirrors the minimized close button's cancel-then-close guard
             // (TranscriptionWidget.swift lines 86-94), applied uniformly for

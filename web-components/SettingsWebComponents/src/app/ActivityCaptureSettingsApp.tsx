@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import IconChipList from '@shared/icons/IconChipList'
 import { Switch } from '@shared/inputs/Switch'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
+import { formatTimeOfDayForDisplay } from '@shared/format/timestampDisplay'
 import {
   notifyActivityCaptureSettingsReady,
   onActivityCaptureEvent,
@@ -76,6 +78,7 @@ interface PendingActionIds {
 }
 
 export function ActivityCaptureSettingsApp() {
+  const dateDisplay = useDateDisplayPreferences()
   const [settings, setSettings] = useState<ActivityCaptureSettingsFields | null>(null)
   const [status, setStatus] = useState<ActivityCaptureStatusFields | null>(null)
   const [stats, setStats] = useState<ActivityCaptureStatsFields | null>(null)
@@ -521,7 +524,7 @@ export function ActivityCaptureSettingsApp() {
             {status?.nextCaptureTime && (
               <div className="activity-capture-status-row">
                 <span className="activity-capture-hint">Next Capture</span>
-                <span className="activity-capture-hint">{new Date(status.nextCaptureTime).toLocaleTimeString()}</span>
+                <span className="activity-capture-hint">{formatTimeOfDayForDisplay(status.nextCaptureTime, dateDisplay, { includeSeconds: true })}</span>
               </div>
             )}
             <div className="activity-capture-status-row"><span className="activity-capture-hint">Pending Captures</span><span className={(status?.pendingCaptures ?? 0) > 0 ? 'activity-capture-value-warning' : undefined}>{status?.pendingCaptures ?? 0}</span></div>

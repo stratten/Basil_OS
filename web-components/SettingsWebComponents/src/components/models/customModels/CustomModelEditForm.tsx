@@ -4,14 +4,9 @@ import { Switch } from '@shared/inputs/Switch'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { requestFetchLocalGGUFMetadata, requestPickLocalFile, requestTestConnection, requestUpdateModel } from '../../../services/models/customModelsBridge'
 import { FormField, FormSection } from './FormField'
-import { DEFAULT_FEATURES, SERVER_TYPE_HINT, SERVER_TYPE_OPTIONS, serverTypeFrom, type ServerType, type WizardFeature } from './types'
+import { DEFAULT_FEATURES, SERVER_TYPE_HINT, SERVER_TYPE_OPTIONS, TOOL_CALL_FORMATS, serverTypeFrom, type ServerType, type ToolCallFormat, type WizardFeature } from './types'
 import type { CustomModelSummary } from '../../../types'
 import type { LatestBridgeEvent } from '../CustomModelsPanel'
-
-const TOOL_CALL_FORMATS: { id: 'json_tool_call' | 'function_parameter_tags'; label: string }[] = [
-  { id: 'json_tool_call', label: 'JSON <tool_call>' },
-  { id: 'function_parameter_tags', label: 'Function/Parameter Tags' },
-]
 
 const API_HANDLER_OPTIONS = [
   { id: 'openai_compatible', label: 'OpenAI-Compatible' },
@@ -51,7 +46,7 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
     DEFAULT_FEATURES.map((feature) => ({ ...feature, isEnabled: model.features.includes(feature.id) }))
   )
   const [useSlimToolRendering, setUseSlimToolRendering] = useState(model.toolRendering === 'slim_schema')
-  const [toolCallFormat, setToolCallFormat] = useState<'json_tool_call' | 'function_parameter_tags'>(
+  const [toolCallFormat, setToolCallFormat] = useState<ToolCallFormat>(
     model.toolCallFormat === 'function_parameter_tags' ? 'function_parameter_tags' : 'json_tool_call'
   )
 
@@ -69,13 +64,18 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
   const [pendingSaveRequestId, setPendingSaveRequestId] = useState<string | null>(null)
 
   const isFunctionCallingEnabled = features.some((feature) => feature.id === 'function_calling' && feature.isEnabled)
+  const isMlx = model.handler === 'mlx'
+  // An API model and an MLX model can take tools; a GGUF model cannot be configured for them here.
+  const canConfigureTools = !model.isLocal || isMlx
   const isLocalFileSource = model.isLocal && !!model.modelPath
   const isHuggingFaceSource = model.isLocal && !!model.downloadUrl && !model.modelPath
   const handlerLabel = handler === 'openai_compatible'
     ? 'OpenAI-Compatible'
     : handler === 'anthropic_compatible'
       ? 'Anthropic-Compatible'
-      : 'Local GGUF'
+      : isMlx
+        ? 'Local MLX'
+        : 'Local GGUF'
 
   useEffect(() => {
     if (!latestEvent) return
@@ -112,7 +112,7 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
 
   function handleBrowse() {
     setFileValidationError(null)
-    const id = requestPickLocalFile()
+    const id = isMlx ? requestPickLocalFile('mlxFolder') : requestPickLocalFile()
     setPendingPickRequestId(id)
   }
 
@@ -155,8 +155,8 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
       requiresAuth: !model.isLocal ? requiresAuth : false,
       apiKey: !model.isLocal && requiresAuth && apiKey !== '' ? apiKey : undefined,
       features: features.filter((feature) => feature.isEnabled).map((feature) => feature.id),
-      toolRendering: !model.isLocal && isFunctionCallingEnabled && useSlimToolRendering ? 'slim_schema' : undefined,
-      toolCallFormat: !model.isLocal && isFunctionCallingEnabled ? toolCallFormat : undefined,
+      toolRendering: canConfigureTools && isFunctionCallingEnabled && useSlimToolRendering ? 'slim_schema' : undefined,
+      toolCallFormat: canConfigureTools && isFunctionCallingEnabled ? toolCallFormat : undefined,
       serverType: !model.isLocal && handler === 'openai_compatible' ? serverType : undefined,
       description: description === '' ? undefined : description,
     })
@@ -171,7 +171,7 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
           <span className="custom-models-edit-header-icon"><EditModelIcon isLocal={model.isLocal} /></span>
           <div>
             <p className="custom-models-wizard-progress">Edit Custom Model</p>
-            <p className="custom-models-edit-header-detail">{handlerLabel} · {model.isLocal ? 'local GGUF model' : 'remote API model'}</p>
+            <p className="custom-models-edit-header-detail">{handlerLabel} · {model.isLocal ? (isMlx ? 'local MLX model' : 'local GGUF model') : 'remote API model'}</p>
           </div>
         </div>
       </div>
@@ -219,9 +219,9 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
         )}
 
         {isLocalFileSource && (
-          <FormSection title="Local File">
-            <p className="custom-models-local-file-path">{modelPath || 'No file selected'}</p>
-            <button type="button" className="custom-models-action-button" onClick={handleBrowse}>Choose a Different File...</button>
+          <FormSection title={isMlx ? 'Local Folder' : 'Local File'}>
+            <p className="custom-models-local-file-path">{modelPath || (isMlx ? 'No folder selected' : 'No file selected')}</p>
+            <button type="button" className="custom-models-action-button" onClick={handleBrowse}>{isMlx ? 'Choose a Different Folder...' : 'Choose a Different File...'}</button>
             {fileValidationError && <p className="custom-models-error-text" role="alert">{fileValidationError}</p>}
             {isFetchingMetadata && <p className="custom-models-status" role="status">Extracting model metadata...</p>}
           </FormSection>
@@ -257,7 +257,7 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
 
         <FormSection title="Supported Features">
           {features
-            .filter((feature) => feature.id === 'streaming' || feature.id === 'system_prompts' || (feature.id === 'function_calling' && !model.isLocal))
+            .filter((feature) => feature.id === 'streaming' || feature.id === 'system_prompts' || (feature.id === 'function_calling' && canConfigureTools))
             .map((feature) => (
               <Switch
                 key={feature.id}
@@ -269,7 +269,7 @@ export function CustomModelEditForm({ model, latestEvent, onDismiss }: CustomMod
             ))}
         </FormSection>
 
-        {!model.isLocal && isFunctionCallingEnabled && (
+        {canConfigureTools && isFunctionCallingEnabled && (
           <FormSection title="Tool Runtime">
             <Switch id="custom-model-edit-use-slim-tool-rendering" label="Use Slim Tool Schema" checked={useSlimToolRendering} onChange={setUseSlimToolRendering} />
             <FormField label="Text Tool-Call Format">

@@ -74,18 +74,16 @@ describe('the unsent follow-up draft once a follow-up turn begins', () => {
     expect(loadComposerDraft('follow-up', 'turn-1')).toBeUndefined();
   });
 
-  it('is kept when the same turn is merely seen again, and for other chains and for notes', () => {
+  it('is kept when the same turn is merely seen again, and for other chains', () => {
     const store = new AgentStore();
     store.registerAgent('root-1');
     store.beginFollowUpTurn('turn-2', 'root-1');
-    rememberComposerHtml('follow-up', 'root-1', 'typed after the turn began', true);
+    rememberComposerHtml('follow-up', 'root-1', 'staged while the turn runs', true);
     rememberComposerHtml('follow-up', 'other-chain', 'a different chain', true);
-    rememberComposerHtml('note', 'root-1', 'a note for the running turn', true);
 
     store.beginFollowUpTurn('turn-2', 'root-1');
 
-    expect(loadComposerDraft('follow-up', 'root-1')?.html).toBe('typed after the turn began');
+    expect(loadComposerDraft('follow-up', 'root-1')?.html).toBe('staged while the turn runs');
     expect(loadComposerDraft('follow-up', 'other-chain')?.html).toBe('a different chain');
-    expect(loadComposerDraft('note', 'root-1')?.html).toBe('a note for the running turn');
   });
 });

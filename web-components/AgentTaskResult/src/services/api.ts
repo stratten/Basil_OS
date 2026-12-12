@@ -289,6 +289,11 @@ export async function unarchiveAgentTask(agentTaskId: string): Promise<{ success
   return request('POST', `/api/v1/agent-tasks/${agentTaskId}/unarchive`);
 }
 
+/** Gives the chain containing the task a title the person typed. Resolves with the title as the server saved it, which has its whitespace collapsed and its length capped. */
+export async function renameAgentTask(agentTaskId: string, title: string): Promise<{ success: boolean; title: string }> {
+  return request('POST', `/api/v1/agent-tasks/${encodeURIComponent(agentTaskId)}/title`, { title });
+}
+
 // Approval
 export async function evaluateApproval(
   command: string,

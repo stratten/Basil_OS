@@ -1,7 +1,9 @@
 import AnimatedBubble from '../../../shared/bubble/AnimatedBubble';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
-import { cancelOperation, enterTypedRefinement, minimizeWidget, openHistory, switchInputMode, toggleResultCollapse } from '../bridge/assistantSessionBridge';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
+import { cancelOperation, enterTypedRefinement, minimizeWidget, openHistory, setWindowPinned, switchInputMode, toggleResultCollapse } from '../bridge/assistantSessionBridge';
 import type { AssistantSessionState } from '../state/assistantSessionReducer';
 import type { AssistantSessionThemePayload } from '../bridge/types';
 import type { WidgetPhase } from '../lib/widgetPhase';
@@ -22,6 +24,7 @@ export function Header({
   onSwitchToTypedRefinement?: () => void;
 }) {
   const meterLevel = useAssistantSessionMeter();
+  const { isPinned, togglePin } = useWindowPin(setWindowPinned);
   const isRefinementRecording =
     state.isRefinementMode &&
     (state.isRecording || state.transcriptionStatus === 'running') &&
@@ -50,6 +53,10 @@ export function Header({
             pressed={state.isResultChromeCollapsed}
             onClick={toggleResultCollapse}
           />
+        )}
+        {/* Not drawn while the result is collapsed: the compact header has no room for another button. The window keeps its pin while collapsed, and the button returns on expand. */}
+        {!(showResultCollapse && state.isResultChromeCollapsed) && (
+          <WindowPinButton isPinned={isPinned} onToggle={togglePin} className="assistant-session-header__traffic" />
         )}
         <button type="button" className="assistant-session-header__ghost-btn" title="Open history" aria-label="Open history" onClick={openHistory}>
           <NativeSymbol name="history" size={10} />

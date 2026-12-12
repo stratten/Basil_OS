@@ -21,6 +21,15 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
     /// exactly so the panel does not show a larger first frame before React
     /// paints.
     private let minimizedWindowSize = NSSize(width: 142, height: 73)
+    /// The narrowest full widget that still shows its whole bottom row at 100% text size: the 130 pt model picker, the 120 pt Record button, the Clear button (72 pt), the recording timer (40 pt), three 8 pt gaps plus the timer's, 24 pt of row padding, and the 8 pt window frame. It was measured in the real page; keep it in step with `.transcription-widget__button-row` in `transcription-widget.css`.
+    private static let minimumFullWidgetBaseSize = NSSize(width: 426, height: 200)
+    /// The full widget's minimum, with its width scaled for the text size like every other window extent.
+    private var minimumFullWidgetSize: NSSize {
+        NSSize(
+            width: TextScaleStep.scaledExtent(Self.minimumFullWidgetBaseSize.width, scale: AestheticSystem.textScale),
+            height: Self.minimumFullWidgetBaseSize.height
+        )
+    }
     private var collapseController: WindowCollapseController?
     func show(autoStartRecording: Bool = false) {
         guard panel == nil else { return }
@@ -53,18 +62,37 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
             // up as the interior elements sliding into place on first appearance.
             initialSize = minimizedSize
         } else if let savedSize = cachedSavedSize {
-            initialSize = savedSize
+            // A size saved by an older build can be the mini widget's, or narrower than the bottom row, so the full widget never opens below its minimum.
+            initialSize = NSSize(
+                width: max(savedSize.width, minimumFullWidgetSize.width),
+                height: max(savedSize.height, minimumFullWidgetSize.height)
+            )
             print("📏 Restoring saved transcription widget size: \(initialSize.width) x \(initialSize.height)")
+        } else {
+            initialSize = NSSize(
+                width: max(initialSize.width, minimumFullWidgetSize.width),
+                height: max(initialSize.height, minimumFullWidgetSize.height)
+            )
         }
         if isMinimized {
             savedMinimizedSize = cachedSavedSize ?? initialSize
+            // The saved size is the full widget's last size, so a widget that opens minimized expands back to it; a value too small to be a full size (an older build saved the mini size here) is ignored and the 500 x 300 default applies.
+            if let cachedSavedSize,
+               cachedSavedSize.width >= minimumFullWidgetSize.width,
+               cachedSavedSize.height >= minimumFullWidgetSize.height {
+                savedFullSize = cachedSavedSize
+            }
         } else {
-            savedFullSize = cachedSavedSize ?? initialSize
+            savedFullSize = initialSize
         }
         print("📢 Creating new transcription panel with size: \(initialSize.width) x \(initialSize.height)")
         
         // Use borderless style for both states (as it was working before)
-        let styleMask: NSWindow.StyleMask = [.nonactivatingPanel, .borderless, .resizable]
+        var styleMask: NSWindow.StyleMask = [.nonactivatingPanel, .borderless, .resizable]
+        if !isMinimized {
+            // Only the full widget can go to the Dock; the mini widget is not minimizable (see applyMinimizedState).
+            styleMask.insert(.miniaturizable)
+        }
         
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: initialSize.width, height: initialSize.height),
@@ -72,7 +100,7 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
             backing: .buffered,
             defer: false
         )
-        panel.configureMiniPanel(title: "Transcription")
+        panel.configureMiniPanel(title: "Transcription", tier: .glanceable)
         print("📢 Setting window delegate")
         #if DEBUG
         DevLogger.shared.info("📢 Setting window delegate", context: "TranscriptionWindowController")
@@ -88,6 +116,10 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
             #if DEBUG
             DevLogger.shared.info("Applied minimized appearance before window is shown", context: "TranscriptionWindowController")
             #endif
+        } else {
+            // The full widget has a lower limit from the moment it opens, not only after it has been toggled once.
+            panel.minSize = minimumFullWidgetSize
+            panel.contentMinSize = minimumFullWidgetSize
         }
         
         let viewModel = TranscriptionWidgetViewModel()
@@ -107,6 +139,11 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
             output: webView,
             showErrorPopover: { [weak self] message in
                 self?.showErrorPopover(message)
+            },
+            minimizeWindow: { [weak self, weak panel] in
+                // Only the full widget can go to the Dock; the mini widget is not minimizable.
+                guard self?.viewModel?.isMinimized != true else { return }
+                panel?.miniaturize(nil)
             }
         )
         self.bridgeController = bridgeController
@@ -441,6 +478,13 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
         #endif
         
         let minimizedSize = minimizedWindowSize
+
+        // The mini widget and a Dock-minimized window are mutually exclusive: only the full widget can go to the Dock, so the mini one drops the style that allows it (no Cmd-M, no yellow-button path).
+        if viewModel.isMinimized {
+            panel.styleMask.remove(.miniaturizable)
+        } else {
+            panel.styleMask.insert(.miniaturizable)
+        }
         
         if viewModel.isMinimized {
             // Save current size before minimizing
@@ -453,16 +497,21 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
             }
             
             collapseController?.setCollapsed(true, preferredCompactSize: minimizedSize, animated: animated)
+            refreshPanelCompositing()
             
             #if DEBUG
             DevLogger.shared.info("Window resized to minimized size: \(panel.frame.size.width) x \(panel.frame.size.height)", context: "TranscriptionWindowController")
             #endif
         } else {
             // Restore saved size or use default
-            let targetSize = savedFullSize ?? NSSize(width: 500, height: 300)
+            let savedSize = savedFullSize ?? NSSize(width: 500, height: 300)
+            let targetSize = NSSize(
+                width: max(savedSize.width, minimumFullWidgetSize.width),
+                height: max(savedSize.height, minimumFullWidgetSize.height)
+            )
             if collapseController?.isCollapsed != true {
-                panel.minSize = NSSize(width: 300, height: 200)
-                panel.contentMinSize = NSSize(width: 300, height: 200)
+                panel.minSize = minimumFullWidgetSize
+                panel.contentMinSize = minimumFullWidgetSize
                 panel.contentMaxSize = NSSize(
                     width: CGFloat.greatestFiniteMagnitude,
                     height: CGFloat.greatestFiniteMagnitude
@@ -477,6 +526,42 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
         
         // Update corner radius to match the new state
         updateCornerRadius()
+        reportPanelStateOnceSettled(minimized: viewModel.isMinimized)
+    }
+
+    /// Asks the window server and the web view to redraw the panel from scratch. A transparent, borderless panel that shrinks through a blocking animated `setFrame` can keep stale, semi-transparent pixels from the larger widget until something invalidates it; this runs once right after the collapse and again after the page has swapped to the mini layout.
+    private func refreshPanelCompositing() {
+        guard let panel else { return }
+        func refresh() {
+            panel.invalidateShadow()
+            panel.contentView?.needsLayout = true
+            panel.contentView?.needsDisplay = true
+            panel.contentView?.layer?.setNeedsDisplay()
+            panel.displayIfNeeded()
+        }
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak panel] in
+            guard panel != nil else { return }
+            refresh()
+        }
+    }
+
+    /// Runs once after a transition has settled. It writes one summary line instead of one per animation frame, so a widget that ends up somewhere unexpected can be diagnosed from the log, and it pulls the panel back onto its screen if the transition left it partly or wholly outside the visible area.
+    private func reportPanelStateOnceSettled(minimized: Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let panel = self?.panel else { return }
+            let visibleFrame = (panel.screen ?? NSScreen.main)?.visibleFrame
+            let wasOnScreen = visibleFrame.map { $0.contains(panel.frame) } ?? true
+            print("Transcription widget settled: minimized=\(minimized) frame=\(panel.frame) visible=\(panel.isVisible) onScreen=\(wasOnScreen) screen=\(String(describing: visibleFrame))")
+            guard !wasOnScreen, let visibleFrame else { return }
+            var frame = panel.frame
+            frame.size.width = min(frame.width, visibleFrame.width)
+            frame.size.height = min(frame.height, visibleFrame.height)
+            frame.origin.x = min(max(frame.minX, visibleFrame.minX), visibleFrame.maxX - frame.width)
+            frame.origin.y = min(max(frame.minY, visibleFrame.minY), visibleFrame.maxY - frame.height)
+            print("Transcription widget was outside the visible area, moving it back to \(frame)")
+            panel.setFrame(frame, display: true)
+        }
     }
     private func setupBorderlessAppearance(for panel: NSPanel) {
         #if DEBUG
@@ -507,16 +592,14 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate, Appearanc
 // MARK: - NSWindowDelegate
 extension TranscriptionWindowController {
     func windowDidResize(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow else { return }
-        let size = window.frame.size
-        print("Transcription widget resized to: \(size.width) x \(size.height)")
+        guard notification.object is NSWindow else { return }
+        // This fires for every frame of a resize animation, so it only restarts the debounce; the settled size is logged by saveWindowSize.
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveWindowSize), object: nil)
         perform(#selector(saveWindowSize), with: nil, afterDelay: 0.5)
     }
     func windowDidMove(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow else { return }
-        let position = window.frame.origin
-        print("Transcription widget moved to: \(position.x), \(position.y)")
+        guard notification.object is NSWindow else { return }
+        // This fires continuously while the widget is dragged, so it only restarts the debounce; the settled position is logged by saveWindowPosition.
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveWindowPosition), object: nil)
         perform(#selector(saveWindowPosition), with: nil, afterDelay: 0.5)
     }
@@ -536,10 +619,11 @@ extension TranscriptionWindowController {
     @objc private func saveWindowSize() {
         guard let size = panel?.frame.size else { return }
         if viewModel?.isMinimized == true {
+            // The persisted widget size is the full widget's last size. The mini widget is a fixed size and never overwrites it, otherwise the next full widget would open at the mini size.
             savedMinimizedSize = size
-        } else {
-            savedFullSize = size
+            return
         }
+        savedFullSize = size
         print("Saving transcription widget size: \(size.width) x \(size.height)")
         Task {
             do {

@@ -1,7 +1,7 @@
 import XCTest
 @testable import BasilClient
 
-/// Pins the behavior of `DateFormattingUtils` after its formatters became shared and immutable, by comparing against freshly constructed reference formatters.
+/// Pins the behavior of `DateFormattingUtils` parsing after its formatters became shared and immutable, by comparing against freshly constructed reference formatters.
 final class DateFormattingUtilsTests: XCTestCase {
     private func referenceLocalDate(_ text: String, format: String) -> Date? {
         let formatter = DateFormatter()
@@ -70,41 +70,7 @@ final class DateFormattingUtilsTests: XCTestCase {
         XCTAssertNil(DateFormattingUtils.parseISO8601("2026-13-45T99:99:99"))
     }
 
-    func testSidebarFormatMatchesReferenceFormatter() {
-        let reference = DateFormatter()
-        reference.dateFormat = "yyyy-MM-dd h:mm a"
-        reference.amSymbol = "am"
-        reference.pmSymbol = "pm"
-        reference.timeZone = .current
-
-        for offset in [0.0, 3_600.0, 43_200.0, 86_400.0 * 40, 86_400.0 * 400] {
-            let date = Date(timeIntervalSince1970: 1_769_163_461 + offset)
-            XCTAssertEqual(DateFormattingUtils.sidebarFormat(date), reference.string(from: date))
-        }
-    }
-
-    func testRelativeFormatCoversTodayYesterdayAndOlderBranches() {
-        let now = Date()
-        let timeReference = DateFormatter()
-        timeReference.timeStyle = .short
-
-        XCTAssertEqual(DateFormattingUtils.relativeFormat(now), "Today, \(timeReference.string(from: now))")
-
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)!
-        XCTAssertEqual(DateFormattingUtils.relativeFormat(yesterday), "Yesterday, \(timeReference.string(from: yesterday))")
-
-        let old = Date(timeIntervalSince1970: 1_600_000_000)
-        let monthReference = DateFormatter()
-        monthReference.dateFormat = "MMM d, h:mm a"
-        XCTAssertEqual(DateFormattingUtils.relativeFormat(old), monthReference.string(from: old))
-    }
-
-    func testFormatTimestampReturnsRawTextWhenUnparseable() {
-        XCTAssertEqual(DateFormattingUtils.formatTimestamp("not a date", style: .absolute), "not a date")
-        XCTAssertEqual(DateFormattingUtils.formatTimestamp("not a date", style: .relative), "not a date")
-    }
-
-    func testSharedFormattersGiveIdenticalResultsUnderConcurrentUse() {
+    func testSharedParsersGiveIdenticalResultsUnderConcurrentUse() {
         let timestamps = [
             "2026-01-23T10:17:41.213Z",
             "2026-01-23T10:17:41.213599",
@@ -112,13 +78,13 @@ final class DateFormattingUtilsTests: XCTestCase {
             "2026-06-29 14:45:00",
             "2026-01-23"
         ]
-        let expected = timestamps.map { DateFormattingUtils.formatTimestamp($0, style: .absolute) }
+        let expected = timestamps.map { DateFormattingUtils.parseISO8601($0) }
         let lock = NSLock()
         var mismatches = 0
 
         DispatchQueue.concurrentPerform(iterations: 400) { iteration in
             let index = iteration % timestamps.count
-            let actual = DateFormattingUtils.formatTimestamp(timestamps[index], style: .absolute)
+            let actual = DateFormattingUtils.parseISO8601(timestamps[index])
             if actual != expected[index] {
                 lock.lock()
                 mismatches += 1
@@ -128,44 +94,90 @@ final class DateFormattingUtilsTests: XCTestCase {
 
         XCTAssertEqual(mismatches, 0)
     }
+}
 
-    func testSharedFormattersAreFasterThanConstructingFormattersPerValue() {
-        let timestamps = (0..<50).map { "2026-01-\(String(format: "%02d", ($0 % 28) + 1))T10:17:41.213Z" }
+/// The native client only carries the date and time preferences to the web views; the web side formats with them.
+final class DateDisplayPreferencesTests: XCTestCase {
+    func testDefaultsFollowTheSystem() {
+        let preferences = DateDisplayPreferences()
+        XCTAssertEqual(preferences.style, .relative)
+        XCTAssertEqual(preferences.dateFormat, .system)
+        XCTAssertEqual(preferences.timeFormat, .system)
+    }
 
-        func milliseconds(_ work: () -> Void) -> Double {
-            let start = DispatchTime.now()
-            work()
-            return Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
+    func testBuildsFromGeneralSettings() {
+        let settings = GeneralSettings(hasCompletedOnboarding: true, dateDisplayStyle: "absolute", dateFormat: "dmy_text", timeFormat: "24h")
+        let preferences = DateDisplayPreferences(settings: settings)
+        XCTAssertEqual(preferences, DateDisplayPreferences(style: .absolute, dateFormat: .dayMonthYearText, timeFormat: .twentyFourHour))
+    }
+
+    func testAnUnrecognizedValueFallsBackToItsDefault() {
+        let settings = GeneralSettings(hasCompletedOnboarding: true, dateDisplayStyle: "sometimes", dateFormat: "yy-mm", timeFormat: "36h")
+        XCTAssertEqual(DateDisplayPreferences(settings: settings), DateDisplayPreferences())
+    }
+
+    func testRawValuesMatchTheBackendAndTheWebSide() {
+        XCTAssertEqual(DateFormatKind.allCases.map(\.rawValue), ["system", "mdy_text", "dmy_text", "mdy_numeric", "dmy_numeric", "ymd_numeric"])
+        XCTAssertEqual(TimeFormatKind.allCases.map(\.rawValue), ["system", "12h", "24h"])
+    }
+
+    func testGeneralSettingsFromAnOlderBackendUseTheDefaults() throws {
+        let data = Data(#"{"has_completed_onboarding": true, "date_display_style": "absolute"}"#.utf8)
+        let settings = try JSONDecoder().decode(GeneralSettings.self, from: data)
+        XCTAssertEqual(settings.dateFormat, "system")
+        XCTAssertEqual(settings.timeFormat, "system")
+    }
+
+    func testWebPayloadCarriesAllThreeFields() {
+        let preferences = DateDisplayPreferences(style: .absolute, dateFormat: .yearMonthDayNumeric, timeFormat: .twelveHour)
+        XCTAssertEqual(preferences.webPayloadJSON, #"{"dateFormat":"ymd_numeric","style":"absolute","timeFormat":"12h"}"#)
+        XCTAssertEqual(preferences.firstPaintScriptSource, #"window.__basilDateDisplay={"dateFormat":"ymd_numeric","style":"absolute","timeFormat":"12h"};"#)
+        XCTAssertTrue(preferences.applyScriptSource.contains("window.__basilApplyDateDisplay("))
+    }
+
+    func testTheFactoryInstallsTheFirstPaintScript() async {
+        let preferences = DateDisplayPreferences(style: .absolute, dateFormat: .monthDayYearNumeric, timeFormat: .twentyFourHour)
+        let sources = await MainActor.run {
+            BasilWebViewConfigurationFactory.makeConfiguration(dateDisplay: preferences)
+                .userContentController.userScripts.map(\.source)
         }
+        XCTAssertTrue(sources.contains(preferences.firstPaintScriptSource))
+    }
 
-        // Warm one-time costs (locale data, lazy statics) so neither side pays them inside the measurement.
-        _ = DateFormattingUtils.formatTimestamp(timestamps[0], style: .absolute)
-        _ = DateFormattingUtils.formatTimestamp(timestamps[0], style: .relative)
+    func testTheStoreOnlyPublishesRealChanges() {
+        let store = DateDisplayPreferenceStore.shared
+        let original = store.preferences
+        defer { store.update(original) }
 
-        let shared = milliseconds {
-            for _ in 0..<20 {
-                for timestamp in timestamps {
-                    _ = DateFormattingUtils.formatTimestamp(timestamp, style: .absolute)
-                    _ = DateFormattingUtils.formatTimestamp(timestamp, style: .relative)
-                }
-            }
-        }
+        store.update(DateDisplayPreferences(style: .absolute, dateFormat: .dayMonthYearNumeric, timeFormat: .twentyFourHour))
+        XCTAssertEqual(store.preferences.dateFormat, .dayMonthYearNumeric)
+        store.update(DateDisplayPreferences(style: .relative, dateFormat: .system, timeFormat: .system))
+        XCTAssertEqual(store.preferences, DateDisplayPreferences())
+    }
+}
 
-        // The pre-change cost model: a new ISO8601 formatter and a new DateFormatter for every value formatted.
-        let constructedPerValue = milliseconds {
-            for _ in 0..<20 {
-                for timestamp in timestamps {
-                    for format in ["yyyy-MM-dd h:mm a", "MMM d, h:mm a"] {
-                        let parser = ISO8601DateFormatter()
-                        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                        let formatter = DateFormatter()
-                        formatter.dateFormat = format
-                        _ = parser.date(from: timestamp).map(formatter.string(from:))
-                    }
-                }
-            }
-        }
+/// Builds the settings update a Date & Time page asks for.
+final class DateTimeSettingsIntentTests: XCTestCase {
+    func testAnyOneFieldIsEnough() {
+        XCTAssertEqual(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["dateFormat": "dmy_numeric"])?.dateFormat, "dmy_numeric")
+        XCTAssertEqual(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["timeFormat": "24h"])?.timeFormat, "24h")
+        XCTAssertEqual(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["dateDisplayStyle": "absolute"])?.dateDisplayStyle, "absolute")
+    }
 
-        XCTAssertLessThan(shared * 2, constructedPerValue, "shared \(shared) ms vs per-value construction \(constructedPerValue) ms")
+    func testOnlyTheNamedFieldsAreSet() {
+        let update = ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["dateFormat": "mdy_text"])
+        XCTAssertNil(update?.dateDisplayStyle)
+        XCTAssertNil(update?.timeFormat)
+    }
+
+    func testNamingNoFieldIsRejected() {
+        XCTAssertNil(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["requestId": "abc"]))
+    }
+
+    func testAnyUnrecognizedValueRejectsTheWholeIntent() {
+        XCTAssertNil(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["dateFormat": "yy-mm"]))
+        XCTAssertNil(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["timeFormat": "36h"]))
+        XCTAssertNil(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["dateDisplayStyle": "sometimes"]))
+        XCTAssertNil(ReactDateTimeSettingsWebView.dateDisplayUpdate(from: ["dateFormat": "mdy_text", "timeFormat": 24]))
     }
 }

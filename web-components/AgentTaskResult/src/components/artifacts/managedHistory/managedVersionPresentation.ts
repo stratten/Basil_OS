@@ -1,5 +1,7 @@
 import type { ManagedFileVersion } from './managedHistoryApi';
 import type { AgentTaskRunFocusSummary } from '../../run/agentTaskRunFocus';
+import { formatTimestampForDisplay } from '../../../app/display/dateDisplay';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 
 /**
  * Human-readable label for one entry in the managed-version dropdown.
@@ -20,7 +22,8 @@ export function managedVersionLabel(
   const name = producingRun
     ? (producingRun.displayNumber ? `Run ${producingRun.displayNumber}` : producingRun.label)
     : `Run ${versions.length - index}`;
-  return `${name} · ${version.operation} · ${new Date(version.createdAt).toLocaleString()}`;
+  const when = formatTimestampForDisplay(version.createdAt, { ...getDateDisplayPreferences(), style: 'absolute' });
+  return `${name} · ${version.operation} · ${when}`;
 }
 
 /**

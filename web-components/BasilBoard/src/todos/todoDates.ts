@@ -7,6 +7,9 @@
 // produces a 1-day mismatch between the sidebar and the detail pane. These
 // helpers always operate on the date-only substring instead.
 
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatDateOnlyForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay';
+
 export function todoDateOnly(value: string): string {
   return value.slice(0, 10);
 }
@@ -16,8 +19,9 @@ export function parseTodoDateOnlyAsLocalDate(value: string): Date {
   return new Date(year, (month || 1) - 1, day || 1);
 }
 
-export function formatTodoDateOnly(value: string): string {
-  return parseTodoDateOnlyAsLocalDate(value).toLocaleDateString();
+/** The calendar day of a stored To-Do date, in the user's chosen date format. Components pass the value from `useDateDisplayPreferences` so the text follows a change without a reload. */
+export function formatTodoDateOnly(value: string, preferences: Partial<DateDisplayPreferences> = getDateDisplayPreferences()): string {
+  return formatDateOnlyForDisplay(parseTodoDateOnlyAsLocalDate(value), preferences);
 }
 
 export function localTodayDateOnly(): string {

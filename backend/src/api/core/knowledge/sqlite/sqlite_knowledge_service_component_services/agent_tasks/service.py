@@ -5,7 +5,7 @@ Internally delegates to events, mutations, and queries modules.
 """
 
 import logging
-from typing import List, Dict, Any, Optional, Callable
+from typing import List, Dict, Any, Optional, Callable, Tuple
 from datetime import datetime
 
 from ....models import AgentTask
@@ -320,6 +320,10 @@ class AgentTaskService:
         """Archive the whole chain containing the task ("ok", "not_found" or "active" while it is still running)."""
         return await self._mutations.archive_agent_task_chain(agent_task_id)
 
+    async def rename_agent_task_chain(self, agent_task_id: str, title: str) -> Tuple[str, Optional[str]]:
+        """Give the chain containing the task a title the person typed ("ok" or "not_found", plus the renamed root id)."""
+        return await self._mutations.rename_agent_task_chain(agent_task_id, title)
+
     async def unarchive_agent_task_chain(self, agent_task_id: str) -> str:
         """Return the chain containing the task to the main list ("ok" or "not_found")."""
         return await self._mutations.unarchive_agent_task_chain(agent_task_id)
@@ -437,6 +441,10 @@ class AgentTaskService:
     async def mark_interrupted_active_agent_tasks(self) -> int:
         """Mark in-process task rows as failed during backend startup."""
         return await self._mutations.mark_interrupted_active_agent_tasks()
+
+    async def close_stale_waiting_interactions(self) -> int:
+        """Close waiting user interactions left on finished tasks; run after startup, not inside it."""
+        return await self._mutations.close_stale_waiting_interactions()
 
     async def clear_agent_task_execution_timeline(self, agent_task_id: str) -> None:
         """Clear visible execution details before retrying a task."""

@@ -38,6 +38,7 @@ export function useSetupAssistantStore() {
     state,
     dispatch,
     setStage: (setupStage: SetupStage) => dispatch({ type: 'set_stage', setupStage }),
+    leaveOrientation: (setupStage: SetupStage) => dispatch({ type: 'leave_orientation', setupStage }),
     setModelAccess: (setupAgentModelAccess: SetupAgentModelAccess | null) => (
       dispatch({ type: 'set_model_access', setupAgentModelAccess })
     ),

@@ -57,6 +57,34 @@ class TestAPISettings(unittest.TestCase):
         self.assertEqual(get_response.status_code, 200)
         self.assertIs(get_response.json()["settings"]["auto_reopen_on_completion"], False)
 
+    def test_agent_task_stop_background_jobs_on_quit_defaults_off_and_round_trips(self):
+        """The quit preference starts off, persists through its settings route, and leaves its neighbors alone."""
+        before = client.get("/settings/agent-task").json()["settings"]
+        self.assertIs(before["stop_background_jobs_on_quit"], False)
+
+        update_response = client.put(
+            "/settings/agent-task",
+            json={"stop_background_jobs_on_quit": True}
+        )
+
+        self.assertEqual(update_response.status_code, 200)
+        self.assertIs(update_response.json()["updated_settings"]["stop_background_jobs_on_quit"], True)
+        self.assertEqual(update_response.json()["updated_settings"]["auto_reopen_on_completion"], before["auto_reopen_on_completion"])
+
+        get_response = client.get("/settings/agent-task")
+
+        self.assertIs(get_response.json()["settings"]["stop_background_jobs_on_quit"], True)
+
+    def test_agent_task_stop_background_jobs_on_quit_rejects_a_non_boolean(self):
+        """A value that is not a boolean is refused and the stored preference is unchanged."""
+        response = client.put(
+            "/settings/agent-task",
+            json={"stop_background_jobs_on_quit": "maybe"}
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIs(client.get("/settings/agent-task").json()["settings"]["stop_background_jobs_on_quit"], False)
+
     def test_partial_behavior_update_preserves_unrelated_preferences(self):
         """A single Behavior editor cannot erase settings owned by another editor."""
         preferences = Preferences.load()

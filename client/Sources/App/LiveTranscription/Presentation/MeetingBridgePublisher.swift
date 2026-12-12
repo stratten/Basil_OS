@@ -205,14 +205,6 @@ final class MeetingBridgePublisher {
             }
             .store(in: &cancellables)
 
-        DateDisplayPreferenceStore.shared.$style
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.reconcile()
-            }
-            .store(in: &cancellables)
-
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -379,7 +371,8 @@ final class MeetingBridgePublisher {
             isCompanionWindowOpen: isCompanionWindowOpen,
             autoEndCountdown: viewModel.autoEndCountdown.map {
                 AutoEndCountdownDTO(deadlineEpochMs: $0.deadline.timeIntervalSince1970 * 1000, totalSeconds: $0.totalSeconds)
-            }
+            },
+            startFailureMessage: viewModel.startFailureMessage
         )
     }
 
@@ -438,9 +431,7 @@ final class MeetingBridgePublisher {
                         recordingPartIndex: $0.recordingPartIndex
                     )
                 },
-                formattedDate: item.displayDate,
-                shortFormattedDuration: item.shortFormattedDuration,
-                relativeDateString: item.relativeDateString
+                shortFormattedDuration: item.shortFormattedDuration
             )
         }
     }
@@ -472,7 +463,6 @@ final class MeetingBridgePublisher {
                 filename: entry.filename,
                 modes: entry.modes,
                 modelUsed: entry.modelUsed,
-                formattedDate: entry.formattedDate,
                 modesDisplay: entry.modesDisplay,
                 shortModelName: entry.shortModelName
             )

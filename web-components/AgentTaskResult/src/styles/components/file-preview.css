@@ -22,6 +22,15 @@
   z-index: 1000;
 }
 
+/* A collapsed window is its header alone. The file stays loaded behind it, so expanding brings it back as it was. */
+.file-preview-window.is-collapsed > :not(.file-preview-window-header) {
+  display: none;
+}
+
+.file-preview-window.is-collapsed .file-preview-window-header {
+  padding-bottom: var(--padding-s);
+}
+
 .file-preview-window-controls {
   display: flex;
   align-items: center;
@@ -122,6 +131,15 @@
   border-bottom: var(--border-thin) solid var(--separator-color);
   font-family: var(--font-family-light);
   font-size: var(--font-size-status-tiny);
+}
+
+/* Holds the body and the find bar, so the bar is placed against the content and never over the header. */
+.file-preview-window-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .file-preview-window-body {

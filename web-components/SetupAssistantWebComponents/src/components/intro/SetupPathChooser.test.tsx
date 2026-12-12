@@ -123,11 +123,38 @@ describe('SetupPathChooser', () => {
     expect(radio('All-in').getAttribute('aria-checked')).toBe('true')
   })
 
-  it('starts YOLO with no comfort question', () => {
+  it('explains what YOLO does before it starts, and starts it only when confirmed', () => {
     click(radio('Set it all up'))
     click(continueButton())
 
+    const dialog = document.querySelector<HTMLElement>('[data-testid="yolo-confirm-dialog"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.textContent).toContain('Activity Capture')
+    expect(dialog.textContent).toContain('Nothing changes yet')
+    expect(onChooseYolo).not.toHaveBeenCalled()
+
+    click(Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Show me the list')!)
+
     expect(onChooseYolo).toHaveBeenCalledTimes(1)
     expect(onChooseSelf).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-testid="yolo-confirm-dialog"]')).toBeNull()
+  })
+
+  it('leaves YOLO unstarted when the person chooses another way', () => {
+    click(radio('Set it all up'))
+    click(continueButton())
+    const dialog = document.querySelector<HTMLElement>('[data-testid="yolo-confirm-dialog"]')!
+
+    click(Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Choose another way')!)
+
+    expect(onChooseYolo).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-testid="yolo-confirm-dialog"]')).toBeNull()
+    expect(radio('Set it all up').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('does not ask for confirmation on the other two paths', () => {
+    click(continueButton())
+    expect(document.querySelector('[data-testid="yolo-confirm-dialog"]')).toBeNull()
+    expect(onChooseManual).toHaveBeenCalledTimes(1)
   })
 })

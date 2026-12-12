@@ -1,0 +1,430 @@
+/* The open and folded task list of the agent task window (components/sidebar/): the strip, its header and search, the rows, and the right-click menu. Split from shell-and-sidebar.css, which keeps the window shell and header; loaded straight after it so the cascade order is unchanged. */
+/* Sidebar */
+.sidebar {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--background-primary);
+  overflow: hidden;
+  transition: width var(--motion-move) var(--motion-ease);
+}
+
+.sidebar.collapsed {
+  width: var(--sidebar-collapsed-width);
+  border-top: var(--border-thin) solid var(--separator-color);
+  border-right: 0.5px solid var(--separator-color);
+}
+
+.sidebar.expanded {
+  width: var(--sidebar-expanded-width);
+  border-top: var(--border-thin) solid var(--separator-color);
+  border-right: var(--border-thin) solid var(--separator-color);
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-content-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-quick) var(--motion-ease);
+}
+
+.sidebar.collapsed .sidebar-content-layer--collapsed,
+.sidebar.expanded .sidebar-content-layer--expanded {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sidebar-content-layer--collapsed {
+  width: var(--sidebar-collapsed-width);
+  /* A press anywhere on the strip opens the task list. */
+  cursor: pointer;
+}
+
+.sidebar-content-layer--expanded {
+  width: var(--sidebar-expanded-width);
+}
+
+.widget-root--embedded .sidebar.collapsed,
+.widget-root--embedded .sidebar.expanded {
+  border-top: 0;
+}
+
+.sidebar-toggle-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--secondary);
+  font-size: calc(14px * var(--text-scale, 1));
+  padding: var(--padding-xs);
+  border-radius: var(--corner-radius-small);
+}
+
+/* A header toggle that is on, such as the Scheduled or Archived list, reads as pressed in: a tinted fill, a hairline outline on all four sides in the accent color, and the accent color on the glyph. Pressing it again goes back to the task list, so the heading text alone is not a strong enough sign of where the reader is. */
+.sidebar-toggle-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--primary) 16%, var(--background-primary));
+  box-shadow: inset 0 0 0 var(--border-thin) var(--primary);
+  color: var(--primary);
+}
+
+.sidebar-toggle-btn[aria-pressed='true']:hover {
+  background: color-mix(in srgb, var(--primary) 24%, var(--background-primary));
+}
+
+.sidebar-toggle-symbol {
+  display: block;
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  opacity: 0.85;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--padding-s) var(--padding-m);
+}
+
+.sidebar-header-title {
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+  color: var(--secondary);
+}
+
+.sidebar-search {
+  padding: 0 var(--padding-s);
+  margin-bottom: var(--padding-xs);
+}
+
+.sidebar-search-input {
+  width: 100%;
+  padding: calc(var(--padding-xs) + 2px) var(--padding-s);
+  background: var(--background-tertiary);
+  border: 0.5px solid var(--separator-color);
+  border-radius: var(--corner-radius-small);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-status-small);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.sidebar-search-input::placeholder {
+  color: var(--text-secondary);
+}
+
+/*
+ * Defensive reset: any <select> that ever picks up the .sidebar-search-input
+ * class would otherwise render the macOS WebKit native gradient pill and
+ * dark system popup, which clashes with the rest of the widget. We prefer
+ * the custom <Dropdown /> component, but if a native select sneaks in via
+ * this class, at least make it visually consistent.
+ */
+select.sidebar-search-input {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
+                    linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position: calc(100% - 14px) calc(50% - 2px),
+                       calc(100% - 9px)  calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 24px;
+}
+
+/*
+ * Native time / datetime-local inputs ship with their own intrinsic line
+ * height that's a few pixels off .sidebar-search-input, which makes any
+ * row that mixes them with text inputs look uneven. Pin them to the same
+ * height and inherit the input's typography so the schedule form's
+ * single-row layout reads as one cohesive control bar.
+ */
+.schedule-time-input[type='time'],
+.schedule-time-input[type='datetime-local'] {
+  height: calc(1em + (var(--padding-xs) + 2px) * 2 + 2px);
+  line-height: 1;
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-status-small);
+  color: var(--text-primary);
+}
+
+/*
+ * The native picker indicator inherits color: from the page in WKWebView,
+ * which can render as black-on-dark in dark mode. Force it to the same
+ * secondary text color used by .sidebar-search-input::placeholder so the
+ * indicator chevron is always visible and matches the rest of the form.
+ */
+.schedule-time-input::-webkit-calendar-picker-indicator,
+.schedule-time-input::-webkit-datetime-edit-fields-wrapper {
+  color: var(--text-secondary);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.sidebar-section-label {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  color: var(--text-secondary);
+  padding: var(--padding-xs) var(--padding-m);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Positioned so the rows can be animated: it is the offset parent their places are measured against, and a faded copy of a row that left sits in it at the old place. */
+.sidebar-list {
+  position: relative;
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* Sidebar list row */
+.sidebar-row {
+  padding: var(--padding-xs) var(--padding-s);
+  cursor: pointer;
+  border-radius: var(--corner-radius-small);
+  margin: 0 var(--padding-xs);
+  transition: background var(--motion-quick) var(--motion-ease);
+  position: relative;
+  border-bottom: var(--border-thin) solid var(--separator-color);
+}
+
+.sidebar-row:last-child {
+  border-bottom: none;
+}
+
+.sidebar-row:hover {
+  background: rgba(128, 128, 128, 0.1);
+}
+
+.sidebar-row.selected {
+  background: color-mix(in srgb, var(--primary) 85%, transparent);
+  color: var(--text-on-primary, var(--background-primary));
+}
+
+.sidebar-row.selected .row-title,
+.sidebar-row.selected .row-preview,
+.sidebar-row.selected .row-meta {
+  color: var(--text-on-primary, var(--background-primary));
+}
+
+.sidebar-row.selected .row-preview {
+  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 80%, transparent);
+}
+
+.sidebar-row.selected .row-meta {
+  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 70%, transparent);
+}
+
+.agent-detach-btn {
+  position: absolute;
+  width: 14px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  border-radius: var(--corner-radius-small);
+  background: transparent;
+  color: color-mix(in srgb, var(--text-primary) 48%, transparent);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.agent-detach-btn:hover,
+.agent-detach-btn:focus-visible {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: color-mix(in srgb, var(--text-primary) 72%, transparent);
+  outline: none;
+}
+
+.sidebar-row.selected .agent-detach-btn {
+  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 85%, transparent);
+}
+
+.sidebar-row.selected .agent-detach-btn:hover,
+.sidebar-row.selected .agent-detach-btn:focus-visible {
+  background: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 12%, transparent);
+  color: var(--text-on-primary, var(--background-primary));
+}
+
+/* Swipe-to-delete button */
+.swipe-delete-btn {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 60px;
+  background: var(--error-base);
+  color: var(--text-on-error, var(--background-primary));
+  border: none;
+  cursor: pointer;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Swipe-to-archive button, revealed beside Delete (Archive on the left of Delete). */
+.swipe-archive-btn {
+  position: absolute;
+  right: 60px;
+  top: 0;
+  bottom: 0;
+  width: 60px;
+  background: var(--secondary);
+  color: var(--background-primary);
+  border: none;
+  cursor: pointer;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Inline "Delete this task?" confirmation, rendered in place of a row's normal content (no modal/backdrop). The label, buttons, and layout come from shared/dialogs/inline-delete-confirm.css; the row only has to override its own pointer cursor. */
+.sidebar-row--confirm-delete {
+  cursor: default;
+}
+
+/* Right-click context menu */
+.context-menu {
+  background: var(--background-primary);
+  border: var(--border-thin) solid var(--separator-color);
+  border-radius: var(--corner-radius-small);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  padding: 4px 0;
+  min-width: 120px;
+}
+
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s);
+  width: 100%;
+  padding: var(--padding-xs) var(--padding-m);
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+  transition: background var(--motion-quick) var(--motion-ease);
+}
+
+.context-menu-item:hover {
+  background: rgba(128, 128, 128, 0.1);
+}
+
+.context-menu-item.danger {
+  color: var(--error-text);
+}
+
+.row-title {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-preview {
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-status-tiny);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.row-meta {
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-status-tiny);
+  color: var(--text-tertiary);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: var(--padding-xs);
+}
+
+/* Active agent row */
+.agent-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.agent-status-dot.processing {
+  background: var(--processing-base);
+  animation: pulse-dot 0.8s ease-in-out infinite alternate;
+}
+
+.agent-status-dot.awaiting {
+  background: var(--warning-base);
+}
+
+.agent-status-dot.completed {
+  background: var(--success-base);
+}
+
+.agent-status-dot.failed {
+  background: var(--error-base);
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+
+/* Cancel button on active agent row hover */
+.agent-cancel-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* Unread badge */
+.unread-badge {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--secondary);
+  color: var(--text-on-secondary, var(--background-primary));
+  font-size: calc(10px * var(--text-scale, 1));
+  font-family: var(--font-family-medium);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar-content-layer,
+  .agent-task-surface-layer,
+  .missed-run-toast {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+

@@ -156,9 +156,9 @@ final class BasilWebViewConfigurationFactoryTests: XCTestCase {
             trustedAssetRootPath: trustedRoot
         )
 
-        // The blueprint reveal flag script comes first, then the text size script, then the backend authorization script.
+        // The blueprint reveal flag script comes first, then the text size script, then the date and time preferences, then the backend authorization script.
         let scripts = configuration.userContentController.userScripts
-        XCTAssertEqual(scripts.count, 3)
+        XCTAssertEqual(scripts.count, 4)
         XCTAssertEqual(scripts.last?.injectionTime, .atDocumentStart)
         XCTAssertEqual(scripts.last?.isForMainFrameOnly, true)
         XCTAssertTrue(scripts.last?.source.contains(validToken) ?? false)
@@ -173,22 +173,27 @@ final class BasilWebViewConfigurationFactoryTests: XCTestCase {
         )
 
         let source = try XCTUnwrap(configuration.userContentController.userScripts.last?.source)
-        XCTAssertEqual(configuration.userContentController.userScripts.count, 3)
+        XCTAssertEqual(configuration.userContentController.userScripts.count, 4)
         XCTAssertTrue(source.contains("let token = null;"))
     }
 
-    func testMakeConfigurationWithoutATrustedRootInstallsOnlyTheBlueprintRevealFlagAndTheTextScale() {
+    func testMakeConfigurationWithoutATrustedRootInstallsOnlyTheBlueprintRevealFlagTheTextScaleAndTheDatePreferences() {
+        let dateDisplay = DateDisplayPreferences(style: .absolute, dateFormat: .dayMonthYearText, timeFormat: .twentyFourHour)
         let configuration = BasilWebViewConfigurationFactory.makeConfiguration(
             credentialStore: store,
             backendPortProvider: { 8123 },
             trustedAssetRootPath: nil,
-            blueprintReveal: false
+            blueprintReveal: false,
+            dateDisplay: dateDisplay
         )
 
         let scripts = configuration.userContentController.userScripts
-        XCTAssertEqual(scripts.count, 2)
-        XCTAssertEqual(scripts.first?.source, "window.basilBlueprintReveal = false;")
-        XCTAssertEqual(scripts.last?.source, TextScaleStep.firstPaintScriptSource(scale: AestheticSystem.textScale))
+        XCTAssertEqual(scripts.count, 3)
+        XCTAssertEqual(scripts[0].source, "window.basilBlueprintReveal = false;")
+        XCTAssertEqual(scripts[1].source, TextScaleStep.firstPaintScriptSource(scale: AestheticSystem.textScale))
+        XCTAssertEqual(scripts[2].source, dateDisplay.firstPaintScriptSource)
+        XCTAssertEqual(scripts[2].injectionTime, .atDocumentStart)
+        XCTAssertTrue(scripts[2].isForMainFrameOnly)
     }
 
     func testMakeConfigurationInstallsTheTextScaleAtDocumentStartForTheMainFrame() throws {
@@ -199,7 +204,7 @@ final class BasilWebViewConfigurationFactoryTests: XCTestCase {
             textScale: 1.25
         )
 
-        let script = try XCTUnwrap(configuration.userContentController.userScripts.last)
+        let script = configuration.userContentController.userScripts[1]
         XCTAssertTrue(script.source.contains("var v='1.25';"))
         XCTAssertTrue(script.source.contains("--text-scale"))
         XCTAssertEqual(script.injectionTime, .atDocumentStart)
@@ -216,7 +221,7 @@ final class BasilWebViewConfigurationFactoryTests: XCTestCase {
             trustedAssetRootPath: nil
         )
 
-        XCTAssertTrue(try XCTUnwrap(configuration.userContentController.userScripts.last).source.contains("var v='1.4';"))
+        XCTAssertTrue(configuration.userContentController.userScripts[1].source.contains("var v='1.4';"))
     }
 
     func testMakeConfigurationInstallsTheBlueprintRevealFlagAtDocumentStartForTheMainFrame() {

@@ -29,7 +29,10 @@ final class StartupLoadingWindowController: NSWindowController, NSWindowDelegate
         super.init(window: window)
         window.delegate = self
 
-        let viewModel = StartupLoadingViewModel()
+        let viewModel = StartupLoadingViewModel(progressProvider: { BackendStartupProgress.read() })
+        viewModel.onFailure { reason in
+            BackendStartFailurePresenter.shared.present(reason: reason)
+        }
         self.viewModel = viewModel
 
         let webViewHost = StartupLoadingWebView()

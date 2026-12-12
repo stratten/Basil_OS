@@ -14,7 +14,8 @@ final class ReactCustomModelsWebView: NSObject {
     var onRequestProbeHFRepo: ((String, String) -> Void)?
     var onRequestFetchGGUFMetadata: ((String, String, String) -> Void)?
     var onRequestFetchLocalGGUFMetadata: ((String, String) -> Void)?
-    var onRequestPickLocalFile: ((String) -> Void)?
+    /// Called with the request id and what to pick: nil for a GGUF file, "mlxFolder" for an MLX model folder.
+    var onRequestPickLocalFile: ((String, String?) -> Void)?
     var onMalformedIntent: ((String) -> Void)?
 
     init(webView: WKWebView) {
@@ -117,7 +118,7 @@ final class ReactCustomModelsWebView: NSObject {
                 onMalformedIntent?("requestPickLocalFile")
                 return
             }
-            onRequestPickLocalFile?(requestId)
+            onRequestPickLocalFile?(requestId, body["kind"] as? String)
         default:
             onMalformedIntent?(type)
         }

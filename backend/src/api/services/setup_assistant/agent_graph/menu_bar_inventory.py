@@ -241,17 +241,11 @@ MENU_BAR_INVENTORY: List[MenuBarItem] = [
     MenuBarItem(
         title="Report a Problem\u2026",
         description=(
-            "Saves a diagnostics bundle with Basil's logs on this Mac, shows "
-            "it in Finder, and opens a pre-filled email to Basil support. "
-            "Nothing is sent until the user sends the email."
-        ),
-    ),
-    MenuBarItem(
-        title="Report a Problem on GitHub\u2026",
-        description=(
-            "The same report as Report a Problem, but it opens a pre-filled "
-            "public GitHub issue instead of an email. Nothing is sent until "
-            "the user submits the issue."
+            "Asks whether to report by email or on GitHub, saves a diagnostics "
+            "bundle with Basil's logs on this Mac, shows it in Finder, and opens "
+            "a pre-filled email to Basil support or a pre-filled public GitHub "
+            "issue. Nothing is sent until the user sends the email or submits "
+            "the issue."
         ),
     ),
     MenuBarItem(

@@ -174,7 +174,7 @@ export function useChecklist(rootId: string | undefined, enabled = true): Checkl
 const NO_COUNTS: ChecklistLiveCounts | undefined = undefined;
 
 /** The live counter for a chain, from the freshest event or fetch; `fallback` (a history row's counts) applies until one arrives. It never fetches. */
-export function useChecklistCounts(rootId: string | undefined, fallback?: { done: number; total: number }): ChecklistLiveCounts {
+export function useChecklistCounts(rootId: string | undefined, fallback?: { done: number; total: number; waitingUser?: number }): ChecklistLiveCounts {
   const live = useSyncExternalStore(
     subscribe,
     () => (rootId ? liveCounts.get(rootId) : NO_COUNTS),
@@ -182,9 +182,10 @@ export function useChecklistCounts(rootId: string | undefined, fallback?: { done
   );
   const fallbackDone = fallback?.done ?? 0;
   const fallbackTotal = fallback?.total ?? 0;
+  const fallbackWaitingUser = fallback?.waitingUser ?? 0;
   return useMemo(
-    () => live ?? { done: fallbackDone, total: fallbackTotal, waitingUser: 0, decisionsOpen: 0, closed: false },
-    [live, fallbackDone, fallbackTotal],
+    () => live ?? { done: fallbackDone, total: fallbackTotal, waitingUser: fallbackWaitingUser, decisionsOpen: 0, closed: false },
+    [live, fallbackDone, fallbackTotal, fallbackWaitingUser],
   );
 }
 

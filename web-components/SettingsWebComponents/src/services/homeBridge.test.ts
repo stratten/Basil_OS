@@ -66,6 +66,7 @@ describe('homeBridge', () => {
         apiTranscriptionModels: [],
         selectedTranscriptionModelId: '',
         transcriptionModelsAvailable: true,
+        diagnosticLoggingEnabled: false,
       },
     })
     const handler = vi.fn()

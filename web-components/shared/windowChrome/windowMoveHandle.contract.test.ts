@@ -34,6 +34,7 @@ const SURFACES_WITH_THE_GRIP = [
   'AgentTaskResult/src/components/FilePreviewApp.tsx',
   'AgentTaskResult/src/components/header/Header.tsx',
   'AgentTaskResult/src/components/localWebPreview/LocalWebPreviewApp.tsx',
+  'AgentTaskResult/src/components/quitJobs/QuitWindowFrame.tsx',
   'AmbientSuggestionsPanel/src/App.tsx',
   'AssistantSession/src/app/AssistantOutputHistoryApp.tsx',
   'AssistantSession/src/components/Header.tsx',

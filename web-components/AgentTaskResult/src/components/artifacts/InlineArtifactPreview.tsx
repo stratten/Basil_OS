@@ -4,6 +4,7 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import type { ArtifactPreviewTransport, FilePreviewPayload } from './transport/artifactPreviewTransport';
 import { canOpenStaticLocalWebPreview } from './artifactPreviewEligibility';
 import { presentFilePreview } from './filePreviewPresentation';
+import CsvTable from './CsvTable';
 import { useNativeArtifactPreviewSlot } from './useNativeArtifactPreviewSlot';
 import CrossfadeStack from '@shared/motion/CrossfadeStack';
 import { useLiveHtmlPreview } from './livePreview/useLiveHtmlPreview';
@@ -181,6 +182,12 @@ export function InlineArtifactPreview({
     ? presentFilePreview(renderState.payload.kind)
     : undefined;
   const isNativePDF = previewPresentation?.renderMode === 'native_pdf';
+  // A table file opens as a table, with its raw text one click away, and goes back to a table when another file is shown.
+  const [tableFileView, setTableFileView] = useState<'table' | 'source'>('table');
+  const previewedArtifactId = renderState.artifact?.artifactId;
+  useEffect(() => {
+    setTableFileView('table');
+  }, [previewedArtifactId]);
   const nativePreviewSlotRef = useNativeArtifactPreviewSlot({
     requestId: isNativePDF ? renderState.payload?.requestId : undefined,
     enabled: isNativePDF,
@@ -266,6 +273,8 @@ export function InlineArtifactPreview({
   const canRenderLiveHtml = previewPresentation?.renderMode === 'live_html'
     && Boolean(path)
     && Boolean(agentTaskId);
+  const isTableFile = previewPresentation?.renderMode === 'table' && renderState.payload?.content !== undefined;
+  const canRenderTable = isTableFile && tableFileView === 'table';
   // Without an agentTaskId (e.g. a plain "open file" preview outside an
   // agent task context) the live-preview scheme URL and session plumbing
   // have nothing to key off of, so gracefully degrade to the same escaped
@@ -273,7 +282,24 @@ export function InlineArtifactPreview({
   const canRenderSource = (
     previewPresentation?.renderMode === 'source'
     || (previewPresentation?.renderMode === 'live_html' && !canRenderLiveHtml)
+    || (isTableFile && tableFileView === 'source')
   ) && Boolean(renderState.payload?.content);
+  const tableFileToggle = isTableFile ? (
+    <div className="artifact-review-mode-toggle" role="tablist" aria-label="Preview mode">
+      {(['table', 'source'] as const).map(candidate => (
+        <button
+          key={candidate}
+          type="button"
+          role="tab"
+          aria-selected={tableFileView === candidate}
+          className={`artifact-review-mode${tableFileView === candidate ? ' is-active' : ''}`}
+          onClick={() => setTableFileView(candidate)}
+        >
+          {candidate === 'table' ? 'Table' : 'Source'}
+        </button>
+      ))}
+    </div>
+  ) : null;
   const message = renderState.status === 'loading'
     ? 'Loading preview'
     : renderState.status === 'error'
@@ -321,8 +347,20 @@ export function InlineArtifactPreview({
           <MarkdownRenderer content={renderState.payload?.content || ''} />
         ) : canRenderLiveHtml ? (
           <LiveHtmlPreviewSurface {...liveHtmlPreview} displayName={renderState.artifact.displayName} />
+        ) : canRenderTable ? (
+          <div className="inline-artifact-preview-table-file">
+            {tableFileToggle}
+            <CsvTable content={renderState.payload?.content || ''} path={path} label={`Table of ${renderState.artifact.displayName}`} />
+          </div>
         ) : canRenderSource ? (
-          <pre><code>{renderState.payload?.content}</code></pre>
+          tableFileToggle ? (
+            <div className="inline-artifact-preview-table-file">
+              {tableFileToggle}
+              <pre><code>{renderState.payload?.content}</code></pre>
+            </div>
+          ) : (
+            <pre><code>{renderState.payload?.content}</code></pre>
+          )
         ) : isNativePDF ? (
           <div
             ref={nativePreviewSlotRef}

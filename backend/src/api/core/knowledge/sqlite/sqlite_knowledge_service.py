@@ -344,6 +344,10 @@ class SQLiteKnowledgeService:
     async def get_agent_task_chain(self, root_task_id: str) -> List[AgentTask]:
         return await self.agent_task_service.get_agent_task_chain(root_task_id)
 
+    async def get_agent_task_chain_for_detail(self, root_task_id: str) -> List[AgentTask]:
+        """The chain with each task's `accumulated_artifacts` cut down to the keys the task page reads, which is also all a caller that needs only the turns' own text and results has to load."""
+        return await self.agent_task_service.get_agent_task_chain_for_detail(root_task_id)
+
     async def list_agent_tasks_by_origin(
         self, origin_type: str, origin_id: str, include_terminal: bool = True
     ) -> List[AgentTask]:

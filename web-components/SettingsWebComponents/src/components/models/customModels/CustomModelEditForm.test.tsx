@@ -177,6 +177,57 @@ describe('CustomModelEditForm', () => {
   })
 })
 
+const MLX_MODEL: CustomModelSummary = {
+  modelId: 'heretic-mlx', displayName: 'Heretic MLX', handler: 'mlx', isLocal: true,
+  baseUrl: null, modelIdentifier: null, modelPath: '/Users/test/heretic-mlx', downloadUrl: null,
+  contextWindow: 262144, maxOutputTokens: 4096, requiresAuth: false, capabilities: ['reasoning'],
+  features: ['function_calling', 'quantization', 'gpu_acceleration'], toolRendering: 'slim_schema', toolCallFormat: 'function_parameter_tags',
+  serverType: null, description: null, fileSize: null, fileSizeHuman: null, needsDownload: false,
+}
+
+describe('CustomModelEditForm MLX models', () => {
+  it('labels the model as a local MLX model and offers a folder, not a file', () => {
+    render(MLX_MODEL, null)
+
+    expect(container.textContent).toContain('Local MLX · local MLX model')
+    expect(container.textContent).toContain('/Users/test/heretic-mlx')
+    expect(findButton('Choose a Different Folder...')).toBeDefined()
+    expect(Array.from(container.querySelectorAll('button')).some((button) => button.textContent === 'Choose a Different File...')).toBe(false)
+  })
+
+  it('asks the native picker for a folder', () => {
+    render(MLX_MODEL, null)
+    ;(requestPickLocalFile as unknown as ReturnType<typeof vi.fn>).mockReturnValue('pick-mlx')
+
+    act(() => { findButton('Choose a Different Folder...').click() })
+
+    expect(requestPickLocalFile).toHaveBeenCalledWith('mlxFolder')
+  })
+
+  it('shows the saved tool settings and saves them without rewriting the handler', () => {
+    render(MLX_MODEL, null)
+    expect(container.textContent).toContain('Tool Runtime')
+
+    ;(requestUpdateModel as unknown as ReturnType<typeof vi.fn>).mockReturnValue('update-mlx')
+    act(() => { findButton('Save Changes').click() })
+
+    const [modelId, payload] = (requestUpdateModel as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
+    expect(modelId).toBe('heretic-mlx')
+    expect(payload.handler).toBeUndefined()
+    expect(payload.modelPath).toBe('/Users/test/heretic-mlx')
+    expect(payload.features).toContain('function_calling')
+    expect(payload.toolRendering).toBe('slim_schema')
+    expect(payload.toolCallFormat).toBe('function_parameter_tags')
+  })
+
+  it('does not show tool settings for a GGUF model', () => {
+    render(LOCAL_FILE_MODEL, null)
+
+    expect(container.textContent).not.toContain('Tool Runtime')
+    expect(container.textContent).toContain('Local GGUF · local GGUF model')
+  })
+})
+
 describe('CustomModelEditForm close control', () => {
   it('puts a close button first in the header, at the top left, that dismisses the form', () => {
     render(API_MODEL, null)

@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { closeWindow, minimizeWindow, reportChromeHeight } from '../bridge/meetingBridge';
+import { closeWindow, minimizeWindow, reportChromeHeight, setWindowPinned } from '../bridge/meetingBridge';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
 
 interface WindowChromeProps {
   title: string;
@@ -33,6 +35,7 @@ export default function WindowChrome({
   canCollapse = true,
 }: WindowChromeProps) {
   const headerRef = useRef<HTMLDivElement>(null);
+  const { isPinned, togglePin } = useWindowPin(setWindowPinned);
 
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -72,6 +75,8 @@ export default function WindowChrome({
               onClick={onToggleCollapse}
             />
           )}
+          {/* Not drawn while collapsed: the compact header has no room for a fourth button beside Pause, End, and the bubble. The window keeps whatever it was when collapsed, and the pin returns on expand. */}
+          {!hideWindowControls && !isCollapsed && <WindowPinButton isPinned={isPinned} onToggle={togglePin} className="meeting-chrome-button" />}
         </div>
       )}
       {featureIcon === 'microphone' ? (

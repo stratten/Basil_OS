@@ -277,38 +277,22 @@ extension SettingsShellWindowController {
 
     private func performConnectionsDeleteConnection(requestId: String, connectionId: String) {
         guard let webView = connectionsWebView else { return }
-        guard let window else {
-            webView.sendIntentResult(requestId: requestId, status: "error", message: "The Settings window is unavailable.")
-            return
-        }
         guard let connection = connectionsViewModel.connections.first(where: { $0.id == connectionId }) else {
             webView.sendIntentResult(requestId: requestId, status: "error", message: "That connection no longer exists.")
             return
         }
-        let alert = NSAlert(
-            title: "Remove \(connection.friendlyName)?",
-            message: "Basil will no longer be able to use this connection's tools. You can add it again later.",
-            style: .warning,
-            buttons: ["Remove", "Cancel"]
-        )
-
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else {
-                webView.sendIntentResult(requestId: requestId, status: "canceled", message: nil)
-                return
-            }
-            Task { @MainActor in
-                guard let self else { return }
-                let vm = self.connectionsViewModel
-                await vm.deleteConnection(connection)
-                let actionSucceeded = vm.errorMessage == nil
-                self.sendCombinedSnapshot()
-                webView.sendIntentResult(
-                    requestId: requestId,
-                    status: actionSucceeded ? "success" : "error",
-                    message: actionSucceeded ? nil : vm.errorMessage
-                )
-            }
+        // The Settings page asks "Remove <name>?" inside the connection's row before it sends this intent, so there is no native confirmation sheet here.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let vm = self.connectionsViewModel
+            await vm.deleteConnection(connection)
+            let actionSucceeded = vm.errorMessage == nil
+            self.sendCombinedSnapshot()
+            webView.sendIntentResult(
+                requestId: requestId,
+                status: actionSucceeded ? "success" : "error",
+                message: actionSucceeded ? nil : vm.errorMessage
+            )
         }
     }
 
@@ -493,30 +477,14 @@ extension SettingsShellWindowController {
 
     private func performConnectionsRemoveProviderProfile(requestId: String, profileId: String, expectedRevision: Int) {
         guard let webView = connectionsWebView else { return }
-        guard let window else {
-            webView.sendIntentResult(requestId: requestId, status: "error", message: "The Settings window is unavailable.")
-            return
-        }
         guard let profile = findProviderProfile(profileId, expectedRevision: expectedRevision, requestId: requestId, webView: webView) else { return }
-        let alert = NSAlert(
-            title: "Remove \(profile.displayName)?",
-            message: "This removes the profile from future provider catalog eligibility. Historical provider runs are preserved, no provider process is stopped, and no local files are deleted.",
-            style: .warning,
-            buttons: ["Remove", "Cancel"]
-        )
-
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else {
-                webView.sendIntentResult(requestId: requestId, status: "canceled", message: nil)
-                return
-            }
-            Task { @MainActor in
-                guard let self else { return }
-                let vm = self.providerProfilesViewModel
-                let didSave = await vm.removeProfile(profile)
-                self.sendCombinedSnapshot()
-                webView.sendIntentResult(requestId: requestId, status: didSave ? "success" : "error", message: didSave ? nil : vm.errorMessage)
-            }
+        // The Settings page asks "Remove <name>?" inside the profile's row before it sends this intent, so there is no native confirmation sheet here.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let vm = self.providerProfilesViewModel
+            let didSave = await vm.removeProfile(profile)
+            self.sendCombinedSnapshot()
+            webView.sendIntentResult(requestId: requestId, status: didSave ? "success" : "error", message: didSave ? nil : vm.errorMessage)
         }
     }
 
@@ -609,10 +577,6 @@ extension SettingsShellWindowController {
 
     private func performConnectionsRevokeWorkspaceGrant(requestId: String, profileId: String, grantId: String, expectedRevision: Int) {
         guard let webView = connectionsWebView else { return }
-        guard let window else {
-            webView.sendIntentResult(requestId: requestId, status: "error", message: "The Settings window is unavailable.")
-            return
-        }
         guard let profile = providerProfilesViewModel.profiles.first(where: { $0.id == profileId }) else {
             webView.sendIntentResult(requestId: requestId, status: "error", message: "That provider profile no longer exists.")
             return
@@ -625,25 +589,13 @@ extension SettingsShellWindowController {
             webView.sendIntentResult(requestId: requestId, status: "error", message: "This workspace authorization was changed elsewhere. Reload and try again.")
             return
         }
-        let alert = NSAlert(
-            title: "Revoke \(grant.workspaceLabel)?",
-            message: "This revokes future workspace authorization, preserves history, and does not delete local files.",
-            style: .warning,
-            buttons: ["Revoke", "Cancel"]
-        )
-
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else {
-                webView.sendIntentResult(requestId: requestId, status: "canceled", message: nil)
-                return
-            }
-            Task { @MainActor in
-                guard let self else { return }
-                let vm = self.providerProfilesViewModel
-                let didSave = await vm.revokeWorkspaceGrant(profile: profile, grant: grant)
-                self.sendCombinedSnapshot()
-                webView.sendIntentResult(requestId: requestId, status: didSave ? "success" : "error", message: didSave ? nil : vm.errorMessage)
-            }
+        // The Settings page asks "Revoke <workspace>?" inside the grant's row before it sends this intent, so there is no native confirmation sheet here.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let vm = self.providerProfilesViewModel
+            let didSave = await vm.revokeWorkspaceGrant(profile: profile, grant: grant)
+            self.sendCombinedSnapshot()
+            webView.sendIntentResult(requestId: requestId, status: didSave ? "success" : "error", message: didSave ? nil : vm.errorMessage)
         }
     }
 }

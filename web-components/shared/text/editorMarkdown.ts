@@ -137,23 +137,33 @@ function inlineText(element: HTMLElement): string {
     .replace(/\n$/, '');
 }
 
+// A nested list is indented by the width of its parent's marker ("- " is 2, "1. " is 3, "10. " is 4), because a nested item must line up with the parent's text for Markdown readers to treat it as nested. The browser's indent command (Tab in the composer) puts the nested list either inside the item or directly inside the parent list after it, so both shapes are read; a list directly inside a list nests under the item before it.
 function listMarkdown(list: HTMLElement, indent = ''): string {
   const ordered = list.tagName.toLowerCase() === 'ol';
-  return Array.from(list.children)
-    .filter((child) => child.tagName.toLowerCase() === 'li')
-    .map((item, index) => {
-      const element = item as HTMLElement;
-      const nested = Array.from(element.children).filter((child) => ['ol', 'ul'].includes(child.tagName.toLowerCase())) as HTMLElement[];
-      const content = Array.from(element.childNodes)
-        .filter((child) => !nested.includes(child as HTMLElement))
-        .map((child) => inlineMarkdown(child))
-        .join('')
-        .trim()
-        .split('\n')
-        .join(`\n${indent}  `);
-      return `${indent}${ordered ? `${index + 1}.` : '-'} ${content}\n${nested.map((child) => listMarkdown(child, `${indent}  `)).join('')}`;
-    })
-    .join('');
+  let number = 0;
+  let childIndent = `${indent}  `;
+  let text = '';
+  for (const child of Array.from(list.children) as HTMLElement[]) {
+    const tag = child.tagName.toLowerCase();
+    if (tag === 'ul' || tag === 'ol') {
+      text += listMarkdown(child, childIndent);
+      continue;
+    }
+    if (tag !== 'li') continue;
+    number += 1;
+    const marker = ordered ? `${number}.` : '-';
+    childIndent = `${indent}${' '.repeat(marker.length + 1)}`;
+    const nested = Array.from(child.children).filter((grandchild) => ['ol', 'ul'].includes(grandchild.tagName.toLowerCase())) as HTMLElement[];
+    const content = Array.from(child.childNodes)
+      .filter((node) => !nested.includes(node as HTMLElement))
+      .map((node) => inlineMarkdown(node))
+      .join('')
+      .trim()
+      .split('\n')
+      .join(`\n${childIndent}`);
+    text += `${indent}${marker} ${content}\n${nested.map((grandchild) => listMarkdown(grandchild, childIndent)).join('')}`;
+  }
+  return text;
 }
 
 function preformattedText(node: Node): string {

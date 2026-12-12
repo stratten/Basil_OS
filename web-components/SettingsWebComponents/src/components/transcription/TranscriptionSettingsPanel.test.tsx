@@ -106,4 +106,9 @@ describe('TranscriptionSettingsPanel', () => {
     })
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestUpdatePushToTalkThreshold', thresholdMs: 1200 }))
   })
+
+  it('says live meeting transcription ignores the default model, so the choice is not mistaken for the meeting model', () => {
+    render(BASE_SETTINGS)
+    expect(container.textContent).toContain('Live meeting transcription always uses Whisper Base')
+  })
 })

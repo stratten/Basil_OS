@@ -32,7 +32,7 @@ function renderRow(message: ConversationMessageItem) {
 }
 
 function bubbleText(container: HTMLElement): string {
-  return (container.querySelector('.conversation-message__bubble')?.textContent ?? '').trim();
+  return (container.querySelector('.conversation-message__body')?.textContent ?? '').trim();
 }
 
 describe('ConversationMessageRow streaming', () => {
@@ -120,5 +120,42 @@ describe('ConversationMessageRow search anchor', () => {
     const { container } = renderRow(assistantMessage('anchor-row-1', 'Plan the Lisbon offsite'));
 
     expect(container.querySelector('article')?.getAttribute('data-message-id')).toBe('anchor-row-1');
+  });
+});
+
+describe('ConversationMessageRow card presentation', () => {
+  it('draws a Basil reply as a card with a Basil header band that holds the copy buttons, and leaves the footer to the time', () => {
+    const { container } = renderRow(assistantMessage('card-row-1', 'The answer is 42.'));
+
+    const bubble = container.querySelector('.conversation-message__bubble')!;
+    expect(container.querySelector('.conversation-message--card')).not.toBeNull();
+    expect(container.querySelector('.conversation-message__icon')).toBeNull();
+    expect(bubble.querySelector('.conversation-message__band-label')?.textContent).toBe('Basil');
+    expect(bubble.querySelector('.conversation-message__band')?.querySelectorAll('button')).toHaveLength(2);
+    expect(bubble.querySelector('.conversation-message__body')?.textContent).toContain('The answer is 42.');
+    expect(container.querySelector('.conversation-message__footer button')).toBeNull();
+    expect(container.querySelector('.conversation-message__footer time')).not.toBeNull();
+  });
+
+  it('shows no copy buttons while the reply is still loading', () => {
+    const { container } = renderRow(assistantMessage('card-row-2', '', { loading: true }));
+    expect(container.querySelector('.conversation-message__band button')).toBeNull();
+  });
+
+  it('draws the person turn as a plain bubble with no band and no chip', () => {
+    const { container } = renderRow({ id: 'user-row-1', role: 'user', content: 'Hello', timestamp: '2026-09-30T12:27:00Z', metadata: {} });
+    expect(container.querySelector('.conversation-message--user.conversation-message--card')).not.toBeNull();
+    expect(container.querySelector('.conversation-message__band')).toBeNull();
+    expect(container.querySelector('.conversation-message__icon')).toBeNull();
+    expect(container.querySelector('.conversation-message__bubble')?.textContent).toContain('Hello');
+  });
+
+  it('keeps the thinking text mounted but folded until it is opened, so it opens with a smooth height', () => {
+    const { container } = renderRow(assistantMessage('card-row-3', 'Done.', { thinking: 'Weighing the options.' }));
+    const region = container.querySelector('.chats-thinking .basil-collapsible-region')!;
+    expect(region.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /view thinking/i }));
+    expect(container.querySelector('.chats-thinking .basil-collapsible-region')?.getAttribute('aria-hidden')).toBeNull();
+    expect(container.querySelector('.chats-thinking')?.textContent).toContain('Weighing the options.');
   });
 });

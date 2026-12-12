@@ -30,7 +30,6 @@ const history: AnalysisMetadataEntryDTO[] = [{
   filename: 'analysis.json',
   modes: ['summary'],
   modelUsed: 'local-model',
-  formattedDate: '2026-08-14 11:00 am',
   modesDisplay: 'Summary',
   shortModelName: 'Local Model',
 }];

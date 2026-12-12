@@ -39,6 +39,7 @@ final class DetachedConversationThreadWindowController: NSObject, NSWindowDelega
         host.hostWindow = window
         host.onClose = { [weak self] in self?.dismiss() }
         host.onMinimize = { [weak window] in window?.miniaturize(nil) }
+        host.onSetWindowPinned = { [weak window] pinned in window?.applyDesktopPin(pinned) }
         host.onCollapseRequested = { [weak self] in self?.collapseController?.setCollapsed(true) }
         host.onExpandRequested = { [weak self] in self?.collapseController?.setCollapsed(false) }
         window.contentView = host.webView

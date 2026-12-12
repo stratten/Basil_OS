@@ -68,9 +68,7 @@ export interface MeetingListItemDTO {
   sessionId: string | null;
   audioSource: string | null;
   members: MeetingMemberDTO[] | null;
-  formattedDate: string;
   shortFormattedDuration: string;
-  relativeDateString: string;
 }
 
 export interface AnalysisMetadataEntryDTO {
@@ -79,7 +77,6 @@ export interface AnalysisMetadataEntryDTO {
   filename: string;
   modes: string[];
   modelUsed: string;
-  formattedDate: string;
   modesDisplay: string;
   shortModelName: string;
 }
@@ -221,12 +218,9 @@ export interface MeetingAnalysisResultDTO {
   meetingPurpose: string | null;
   participants: string[] | null;
   /**
-   * When the meeting itself took place, already formatted by the host with the
-   * user's relative/absolute date display preference (same source as
-   * `MeetingListItemDTO.formattedDate`). Absent or null when the host does not
-   * know the meeting's start time; render nothing in that case.
+   * When the meeting itself took place, as the raw backend timestamp (the same value as `MeetingListItemDTO.startTime`). The page formats it with the user's date and time preferences. Absent or null when the host does not know the meeting's start time; render nothing in that case.
    */
-  meetingFormattedDate?: string | null;
+  meetingStartTime?: string | null;
   formattedDuration: string;
   formattedProcessingTime: string;
   /**
@@ -350,6 +344,8 @@ export interface MeetingUIStateDTO {
   isCompanionWindowOpen?: boolean;
   /** Present while a detected meeting is about to be ended automatically; absent or null otherwise, and from older native clients. */
   autoEndCountdown?: AutoEndCountdownDTO | null;
+  /** Why the last Start did not reach recording; null or absent when it succeeded, none has been tried, and from older native clients. */
+  startFailureMessage?: string | null;
   /** The meeting being recorded right now (microphone id, else system-audio id); null or absent when not recording. */
   recordingMeetingId?: string | null;
   /** macOS thermal pressure for the resource advisor; absent from older native clients. */
@@ -431,6 +427,7 @@ export type MeetingBridgeIntent =
   | { type: 'reactReady'; protocolVersion: number }
   | { type: 'closeWindow' }
   | { type: 'minimizeWindow' }
+  | { type: 'setWindowPinned'; pinned: boolean }
   | { type: 'toggleWindowCollapse'; collapsed: boolean }
   | { type: 'chromeHeight'; height: number }
   | { type: 'toggleRecording' }

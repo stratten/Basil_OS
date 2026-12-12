@@ -45,6 +45,41 @@ describe('editorHtmlToDisplayMarkdown fidelity', () => {
       .toBe('| Name | Value |\n| --- | --- |\n| a\\|b | 2 |');
   });
 
+  describe('nested lists', () => {
+    it('keeps a list inside an item, indented under its parent', () => {
+      expect(convert('<ul><li>one<ul><li>inner</li></ul></li><li>two</li></ul>')).toBe('- one\n  - inner\n- two');
+    });
+
+    it('keeps a list placed directly inside the parent list, which is what the browser indent command produces', () => {
+      expect(convert('<ul><li>one</li><ul><li>inner</li><li>inner two</li></ul><li>two</li></ul>'))
+        .toBe('- one\n  - inner\n  - inner two\n- two');
+    });
+
+    it('indents under a numbered item by the width of its number so readers nest it', () => {
+      expect(convert('<ol><li>one</li><ul><li>bullet</li></ul><li>two</li></ol>')).toBe('1. one\n   - bullet\n2. two');
+    });
+
+    it('numbers each level on its own and nests several levels', () => {
+      expect(convert('<ol><li>a</li><ol><li>b</li><ol><li>c</li></ol><li>d</li></ol><li>e</li></ol>'))
+        .toBe('1. a\n   1. b\n      1. c\n   2. d\n2. e');
+    });
+
+    it('widens the indent for two-digit numbers', () => {
+      const items = Array.from({ length: 10 }, (_item, index) => `<li>item ${index + 1}</li>`).join('');
+      const lines = convert(`<ol>${items}<ul><li>child</li></ul></ol>`).split('\n');
+      expect(lines[9]).toBe('10. item 10');
+      expect(lines[10]).toBe('    - child');
+    });
+
+    it('does not drop a nested list that has no item before it', () => {
+      expect(convert('<ul><ul><li>only</li></ul></ul>')).toBe('- only');
+    });
+
+    it('keeps a wrapped line of an item aligned with the item text', () => {
+      expect(convert('<ol><li>first<br>second</li></ol>')).toBe('1. first\n   second');
+    });
+  });
+
   it('escapes typed Markdown syntax at the start of a line', () => {
     expect(convert('<div># not a heading</div><div>1. not a list</div><div>- dash</div>'))
       .toBe('\\# not a heading\n1\\. not a list\n\\- dash');

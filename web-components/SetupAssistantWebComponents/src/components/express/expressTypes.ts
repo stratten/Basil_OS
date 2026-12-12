@@ -40,6 +40,13 @@ export interface ExpressItem {
   default_ticked: boolean
 }
 
+/** A cloud route that already runs the assistant, in the terms the model-access route selects. `label` reads naturally after "keep thinking with", for example "Basil Cloud" or "your Anthropic key". */
+export interface ExistingCloudRoute {
+  mode: 'provider_key' | 'basil_cloud'
+  provider: string | null
+  label: string
+}
+
 export interface ExpressPlan {
   comfort: ComfortLevel
   device: ExpressDevice
@@ -47,6 +54,10 @@ export interface ExpressPlan {
   items: ExpressItem[]
   notes: string[]
   thinking_model_available: boolean
+  /** The cloud route that already runs the assistant, or null when it uses local models only. Express keeps it. Absent from an older backend. */
+  existing_cloud_route?: ExistingCloudRoute | null
+  /** Plain advice that an API model suits this Mac better, or null when a local model fits. Absent from an older backend. */
+  cloud_advisory?: string | null
 }
 
 export interface ExpressItemResult {
@@ -59,6 +70,8 @@ export interface ExpressApplyResult {
   comfort: ComfortLevel
   results: ExpressItemResult[]
   thinking_model_id: string | null
+  /** The cloud route that already runs the assistant, so setup keeps it instead of switching to the local thinking model. Null or absent when the assistant uses local models only, and from an older backend. */
+  existing_route?: ExistingCloudRoute | null
 }
 
 export interface ReceiptItem {

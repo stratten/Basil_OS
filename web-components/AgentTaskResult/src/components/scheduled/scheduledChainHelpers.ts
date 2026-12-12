@@ -1,5 +1,5 @@
 import type { ExclusionWindow, ScheduledChainConfig } from '../../types';
-import { WEEKDAY_LABELS, formatTime12h } from './scheduledAgentTaskHelpers';
+import { WEEKDAY_LABELS, formatScheduleTime } from './scheduledAgentTaskHelpers';
 
 export const MAX_EXCLUSION_WINDOWS = 8;
 export const MAX_CHAIN_RUNS = 1000;
@@ -195,7 +195,7 @@ export function describeExclusionWindows(windows: ExclusionWindow[]): string {
     .map(window => {
       const days = (window.days ?? []).map(day => WEEKDAY_LABELS[day] ?? String(day)).join(', ');
       if (window.start === window.end) return `${days || 'Every day'}, all day`;
-      const span = `${formatTime12h(window.start)} to ${formatTime12h(window.end)}`;
+      const span = `${formatScheduleTime(window.start)} to ${formatScheduleTime(window.end)}`;
       return days ? `${span} on ${days}` : span;
     })
     .join('; ');

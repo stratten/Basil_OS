@@ -71,6 +71,8 @@
 
 /* The count of decisions waiting on the reader: an amber-bordered badge on its own line below the done count, so a long count never crowds the rail. It stays legible in both themes and stands apart from the done count. */
 .agent-run-rail-checklist-pill__decisions {
+  /* A block box, not the inline span it would otherwise be: an inline element's border is drawn outside its line box, so the easing region around the badge, which clips its overflow and is exactly one line tall, sanded the bottom border off. A block includes its borders in the height the region measures. */
+  display: block;
   min-width: 14px;
   padding: 0 3px;
   border: var(--border-thin) solid var(--warning-base);

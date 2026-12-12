@@ -19,7 +19,7 @@ extension MeetingAssistantWebView {
             return
         }
 
-        // `closeWindow`, `minimizeWindow`, `toggleWindowCollapse`,
+        // `closeWindow`, `minimizeWindow`, `setWindowPinned`, `toggleWindowCollapse`,
         // `chromeHeight`, and `setCompanionPaneExtent` are handled here because they are pure
         // chrome concerns of this host;
         // every other intent is forwarded, still typed, to the coordinator via
@@ -42,6 +42,9 @@ extension MeetingAssistantWebView {
             onClose?()
         case .minimizeWindow:
             onMinimize?()
+        case .setWindowPinned:
+            guard let pinned = dict["pinned"] as? Bool else { return }
+            onSetWindowPinned?(pinned)
         case .toggleWindowCollapse:
             guard let collapsed = dict["collapsed"] as? Bool else { return }
             onToggleCollapse?(collapsed)

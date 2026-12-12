@@ -36,6 +36,17 @@ class WindowDragAreaView: NSView {
     /// Horizontal spans, in this view's coordinates, that pass clicks through to the page. When the page has reported them they replace the fixed leading and trailing widths, so the overlay follows what the header actually contains (for example a collapsed widget with no run active has nothing clickable on its right).
     var interactiveRanges: [Range<CGFloat>]?
 
+    /// How far down from the top of the strip the reported spans reach. Below it the same horizontal span drags the window, so text under the window controls (the collapsed task title and status) moves the window when it is grabbed. Nil, as before any report or when the page sent none, means the spans apply at every height.
+    var interactiveHeight: CGFloat?
+
+    /// Replaces the interactive spans with the ones the page reported. Spans that are empty, reversed, or start left of the view are dropped, so a bad report can never make the whole header inert or crash the overlay. A height that is not positive is ignored, which keeps the spans applying at every height.
+    func setInteractiveRanges(_ reported: [(start: CGFloat, end: CGFloat)], interactiveHeight reportedHeight: CGFloat? = nil) {
+        interactiveRanges = reported
+            .filter { $0.start >= 0 && $0.end > $0.start }
+            .map { $0.start..<$0.end }
+        interactiveHeight = reportedHeight.flatMap { $0 > 0 ? $0 : nil }
+    }
+
     init(leadingInteractiveWidth: CGFloat = 120, trailingInteractiveWidth: CGFloat = 136) {
         self.leadingInteractiveWidth = leadingInteractiveWidth
         self.trailingInteractiveWidth = trailingInteractiveWidth
@@ -54,7 +65,9 @@ class WindowDragAreaView: NSView {
         let local = point
         guard bounds.contains(local) else { return nil }
         if let interactiveRanges {
-            return interactiveRanges.contains(where: { $0.contains(local.x) }) ? nil : self
+            // `local.y` runs down from the top of the strip, the way the web view's own coordinates do.
+            let withinInteractiveBand = interactiveHeight.map { local.y < $0 } ?? true
+            return withinInteractiveBand && interactiveRanges.contains(where: { $0.contains(local.x) }) ? nil : self
         }
         if local.x < leadingInteractiveWidth || local.x >= bounds.width - trailingInteractiveWidth {
             return nil
@@ -91,6 +104,8 @@ class FirstClickWebView: WKWebView {
             )
         }
         super.init(frame: frameRect, configuration: configuration)
+        // Without these types a drag whose files are only promised is not offered to this view as something it can take.
+        registerForDraggedTypes(NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
     }
 
     required init?(coder: NSCoder) {
@@ -116,6 +131,9 @@ class FirstClickWebView: WKWebView {
     /// silently receiving empty path arrays on every drop. Reading the
     /// pasteboard at the AppKit layer is the only way to recover them.
     var onFilesDropped: (([String]) -> Void)?
+
+    /// Invoked instead of ``onFilesDropped`` when the drag carries file promises rather than file URLs: the source (Mail, Photos, a browser) writes the file only when asked, and the receivers are how it is asked. Only a host that has somewhere to keep the files sets this; with no handler a promise-only drop attaches nothing, as before.
+    var onFilePromisesDropped: (([NSFilePromiseReceiver]) -> Void)?
 
     /// For a web view that hosts another web view as a native subview (the Board's Agents and Meetings tabs). AppKit hands a drag over that subview to this outer view, so the inner page never sees it: no "Drop files here" overlay, and the drop reaches this view's own handler, which has no composer armed for it. Returning the inner view for a drag location passes the whole drag session on to it; returning nil keeps this view's own handling.
     var embeddedDragDestination: ((NSDraggingInfo) -> NSView?)?
@@ -195,13 +213,24 @@ class FirstClickWebView: WKWebView {
         if pb.types?.contains(.fileURL) == true,
            let urls = pb.readObjects(forClasses: [NSURL.self], options: nil) as? [URL],
            !urls.isEmpty {
-            let paths = urls.map { $0.path }
+            // A file reference URL (file:///.file/id=...), which some drag sources put on the pasteboard, has a meaningless `path`. `filePathURL` turns it into the real location, and leaves an ordinary file URL as it is.
+            let paths = urls.map { (($0 as NSURL).filePathURL ?? $0).path }
+            DevLogger.shared.info("File drop: \(paths.count) file(s) read from the pasteboard, handler \(onFilesDropped == nil ? "missing" : "attached")", context: "FileDrop")
             onFilesDropped?(paths)
             // Intentionally fall through to ``super`` so WebKit still fires
             // a JS ``drop`` event. React's drag-target components rely on
             // that event to clear their "Drop files here" highlight; they
             // harmlessly ignore the (unsupported) ``file.path`` lookup
             // because path delivery now happens through the bridge above.
+        } else if let receivers = pb.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver],
+                  !receivers.isEmpty,
+                  let onFilePromisesDropped {
+            DevLogger.shared.info("File drop: \(receivers.count) file promise source(s) read from the pasteboard", context: "FileDrop")
+            onFilePromisesDropped(receivers)
+        } else {
+            // A drop with no file URL attaches nothing. Naming what it did carry (file promises from Mail, Photos or a browser, or plain image data) is what tells a drag source Basil cannot read from a drop that never arrived.
+            let types = (pb.types ?? []).map(\.rawValue).joined(separator: ", ")
+            DevLogger.shared.info("File drop: nothing attached, no file URL on the pasteboard (types: \(types.isEmpty ? "none" : types))", context: "FileDrop")
         }
         return super.performDragOperation(sender)
     }

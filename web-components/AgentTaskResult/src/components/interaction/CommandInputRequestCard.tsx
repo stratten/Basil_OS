@@ -6,6 +6,8 @@ import { ContinueCircleIcon, DockCircleIcon, PopOutCircleIcon, StopCircleIcon } 
 import { DecisionActions, DecisionButton } from './DecisionButton';
 import ResponseCountdown from './ResponseCountdown';
 import { parseResponseTimeLimit } from './responseTimeLimit';
+import { formatTimeOfDayForDisplay } from '@shared/format/timestampDisplay';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 
 interface Props {
   agentTaskId: string;
@@ -19,7 +21,7 @@ interface Props {
 
 function formatExpiry(expiresAt?: number): string | null {
   if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return null;
-  return new Date(expiresAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return formatTimeOfDayForDisplay(expiresAt * 1000, getDateDisplayPreferences());
 }
 
 export default function CommandInputRequestCard({ agentTaskId, approval, embedded = false, inline = false, onChangePresentation }: Props) {

@@ -39,7 +39,6 @@ function extractFields(event: ConnectionsInitEvent | ConnectionsSnapshotEvent): 
     isLoadingCallLog: event.isLoadingCallLog,
     gmailTransport: event.gmailTransport,
     gmailTransportPinnedByEnvironment: event.gmailTransportPinnedByEnvironment,
-    dateDisplayStyle: event.dateDisplayStyle,
     errorMessage: event.errorMessage,
     statusMessage: event.statusMessage,
     pendingFlowFriendlyName: event.pendingFlowFriendlyName,
@@ -170,7 +169,7 @@ export function ConnectionsSettingsApp({
       {subTab === 'servers' ? (
         <div id={connectionsPanelId('servers')} role="tabpanel" aria-labelledby={connectionsTabId('servers')}>
           <ConnectionsPanel fields={f} pendingId={pendingId} onTrackRequest={trackRequest} onTrackPolicyRequest={trackPolicyRequest} requestError={requestError} />
-          <CallLogPanel dateDisplayStyle={f.dateDisplayStyle ?? 'relative'} entries={f.callLogEntries} connections={f.connections} isLoading={f.isLoadingCallLog} pendingId={pendingId} onTrackRequest={trackRequest} />
+          <CallLogPanel entries={f.callLogEntries} connections={f.connections} isLoading={f.isLoadingCallLog} pendingId={pendingId} onTrackRequest={trackRequest} />
         </div>
       ) : (
         <div id={connectionsPanelId('providerProfiles')} role="tabpanel" aria-labelledby={connectionsTabId('providerProfiles')}>

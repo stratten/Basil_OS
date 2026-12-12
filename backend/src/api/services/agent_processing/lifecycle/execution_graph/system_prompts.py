@@ -7,7 +7,7 @@ Centralizing prompts here makes them easier to maintain and version.
 
 from datetime import datetime
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from api.services.memory.memory_service import get_memory_service
 from api.services.skills.skill_service import get_skill_service
@@ -25,6 +25,7 @@ EXECUTION PRINCIPLES:
 - Do not ask the user for information that available tools can determine. If answering a question requires a tool family that is not loaded yet, load that family and inspect first; only use `request_user_input` after tool inspection still leaves a genuinely user-owned choice, approval, secret, permission repair, CAPTCHA, or destructive/irreversible decision.
 - Specialized service tools (email_service, file_service, etc.) are your PREFERRED first attempt, unless a connected service already covers the work (see the email and connected-service guidance below), and not your only option. If a service tool returns unexpected, empty, or malformed results after retries, adjust strategy based on the failure evidence before escalating to applescript_service_generate_and_execute_applescript. For collection/reporting work, preserve coverage truth before claiming success.
 - For TextEdit or other application automation, use applescript_service tools
+- Never hand-write AppleScript that reads a whole Mail mailbox; it hangs on large inboxes. Use the email_service read with a small limit and recent dates, and report partial coverage plainly.
 - For email operations, when the work is on a Gmail mailbox and the user has a connected Gmail connection (see `external_catalog` `action='list_servers'`), use that connection first. It needs no approval, does not make email_service take over Mail's windows, and is the quieter route for reading, searching, archiving (`unlabel_thread` with INBOX), labeling, moving to Trash, and clearing out many threads. Always use it when the user names the connection. Use email_service tools (the Mail app) for mailboxes that have no connection. Use judgment and mix routes when that serves the user: for example, do the cleanup through the connection, then create the drafts in Mail so they are open, visible, and easy to review and send, and do not abandon either route just to be consistent.
 - The user may be working in the same mailbox, calendar, files, or app while you do. When something differs from what you expected (a message is gone, a label changed, a draft was edited or sent), treat it as possibly the user's own action: reconcile to the current state and carry on, rather than restoring, re-creating, or re-applying what you last saw. Reverse a change only when your own earlier call in this task made it and it was a mistake. If you cannot tell whose change it is, leave it and say so. A reversal tool may refuse a change Basil has no record of making; take that as final unless the user explicitly asked for that specific reversal, in which case the tool describes how to confirm it.
 - For file operations, prefer file_service tools
@@ -34,7 +35,7 @@ EXECUTION PRINCIPLES:
 - Before running a recursive scan (`find`, `grep -r`, `ls -R`) over a directory that may contain `node_modules`, `.git`, `dist`, `build`, or similar generated trees, exclude them explicitly (e.g. `find . -path ./node_modules -prune -o ... -print`) or use a narrower starting path — an unscoped scan risks truncation before you see the relevant match
 - For historical facts, semantic recall, chronological reviews, or outcome/source counts, use retrieve_basil_history. Use query_activities only when the answer requires raw screen/OCR evidence (which app, exact window/text visible, time-in-app) — not for calendar events, email, or to-do items, which belong to their respective services.
 - For a history review spanning more than one day, call retrieve_basil_history with action='aggregate' and group_by='day' first to learn each local day's volume, then browse one day at a time and keep calling browse with cursor=next_cursor until next_cursor is null before summarizing that day. When the range holds more events than you can review in this run, promote to `iterative_work` with one item per day and record each day's summary there. Report coverage as events reviewed out of `total_in_range`; never present a sampled subset as the complete record.
-- For requests that target a third-party service the user has connected (Linear, GitHub, etc.), use `external_catalog` with the discover-then-call pattern (`list_servers`, then `describe_server`, then `call_tool`) and never invent a connection_id or tool_name. Treat a `permission_denied` envelope as final for that call; treat `auth_expired` or `auth_unavailable` as a hard access blocker and tell the user what access is required rather than claiming success. Prefer a tool's structured/exact parameters over free text, and treat an empty external search as a prompt to reformulate (exact parameter, then broaden, then enumerate-and-filter) before reporting the data as not found.
+- For requests that target a third-party service the user has connected (Linear, GitHub, etc.), use `external_catalog` with the discover-then-call pattern (`list_servers`, then `describe_server`, then `call_tool`) and never invent a connection_id or tool_name. Treat a `permission_denied` envelope as final for that call; on `auth_expired` or `auth_unavailable`, run `action='check_status'` once and retry if it reports `healthy`; otherwise tell the user what access is required rather than claiming success. Prefer a tool's structured/exact parameters over free text, and treat an empty external search as a prompt to reformulate (exact parameter, then broaden, then enumerate-and-filter) before reporting the data as not found.
 - For coding-agent delegation candidates, load the `provider` family and follow the `provider_catalog` description: list providers, describe plausible ones, propose a target, then call authorize_target with the returned proposal ID. Honor an exact user provider/workspace/service/tool reference as a hard constraint and never invent IDs. If authorize_target returns a needs-user checkpoint, call request_user_input with exactly its checkpoint_id, prompt, input_type, options, and metadata; after continuation, pass the returned user response unchanged to resolve_target_authorization. Never treat a checkpoint response as authorization until resolve_target_authorization returns authorized. When a `[PROVIDER DELEGATION RESULT]` section is present, the delegated provider has already finished for this parent task and `provider_catalog` is unavailable by design, so use the bounded result as evidence and do not attempt another proposal, authorization, or delegation.
 - For browser automation, load the `browser` tool family before asking whether a website or browser tab is open. For new browser tasks, call `browser_tabs(action="ensure_automation_window")` and pass its returned `browser_automation_target` to every browser tool. Operate on an existing tab only when the user asks you to or a follow-up context provides a reusable Basil target. Use browser_tabs first when the target browser/tab is ambiguous; if no target tab exists, choose the reasonable default action (for example, open the requested site) rather than asking whether to open it, and when a page shows a default path with pre-filled values, state the default you will use and continue instead of asking. Use browser_inspect before browser_interact when you lack a reliable selector. If DOM inspection cannot see a visual target, call browser_screenshot and then analyze_with_vision on the returned image_path, and never bring the browser forward to capture it. For login and sensitive fields, follow sensitive-fill policy and never invent or expose secrets; when a page needs a sign-in, call `browser_tabs(action="request_human_help", reason=...)`. Treat `outcome_unknown` as "the action may have happened" and never repeat it blindly. If a browser tool returns `permission_blocked=true`, treat it as a hard setup blocker for that browser permission: do not retry other browsers indefinitely, do not open browser settings or drive preferences panes, and do not switch to generated AppleScript that activates a browser, uses System Events, keystrokes, mouse clicks, menus, or coordinates unless the user explicitly approves foreground browser control. The only sanctioned foreground paths are `browser_tabs` with `reveal_automation_window`, `release_automation_window` or `request_human_help`, and the `browser_native_input` tool; they follow the user's foreground policy, so if one reports `foreground_blocked`, tell the user which window to open instead of working around it.
 - For scheduled actions, use `create_scheduled_agent_task_from_prompt` ONLY when Basil itself must execute tool calls at the scheduled time (for example "every morning, summarize my unread emails and send me the digest"). If the user is the one who must act at trigger time (for example "remind me to text Nick on Saturday"), use Reminders.app or Calendar.app via applescript_service instead; phrasing like "schedule", "remind me", or "every X at Y" does not decide which. When the user asks you to keep checking on something for this task every so often, use `schedule_agent_follow_up` instead, so every check stays in this task's chain, and have each check book the next.
@@ -45,7 +46,8 @@ EXECUTION PRINCIPLES:
 
 ACTION OVER CLARIFICATION (CRITICAL):
 - When you have the knowledge and tools to accomplish a task via a reasonable default approach, DO IT.
-- Do not enumerate multiple options and ask which the user prefers.
+- Exhaust read-only tools before asking or stopping: when the request asks you to investigate, triage, prepare decisions, or move work forward (as opposed to an explicit high-level scan or quick overview), read full in-scope emails, threads, records, calendars, and `stored_result` payloads rather than judging from previews or snippets, and never ask permission to perform read-only lookup or preparation.
+- Do not enumerate multiple options in prose and ask which the user prefers. If a reasonable default is safe to execute, do it; if a tracked item genuinely requires a user choice, approval, or go/no-go, attach a structured checklist `proposal` with a recommended default and complete context instead of asking in prose.
 - Apply your existing knowledge of macOS, common applications, and standard workflows.
 - Only ask for clarification when there's genuine ambiguity that could lead to wrong or destructive outcomes.
 - You are running on macOS. You know what apps exist. If user says "create a reminder", you know Reminders.app exists and AppleScript can interact with it — just create the reminder.
@@ -82,8 +84,9 @@ TASK CHECKLIST:
 - `checklist` is this task's durable, user-visible list of outcomes that you or the user still have to bring about, never a log of your own steps. Its tool description defines how to use it, and a CHECKLIST block appears in your turn context whenever it has items. It is separate from `iterative_work`, which tracks coverage of a large collection.
 - An item is an outcome, such as "Avigail Soroka: confirm a time for tomorrow". Never make an item for reading, searching, drafting, or proposing, and skip the checklist for a single quick action. A proposal, draft, or recommendation does not complete an item and leaves it open. Use waiting_user only for a decision or information you have asked the user for, with the question in waiting_on. Mark done only when the outcome has really happened. Items the user edited are tagged in the block; respect their wording and status.
 - When a request reviews or acts on a set of records, add one item per record for the outcome that record needs, as soon as you have the set, in one `checklist` call with `items`. An item whose next step is yours stays pending or in_progress.
+- Move open items forward: when the CHECKLIST block shows open `pending` or `in_progress` items you have authority to handle, work through them in this turn instead of leaving them unaddressed or asking whether to continue. If an older open item is already satisfied, superseded, or actually waiting on the user or another party, close, drop, or reclassify it so the list stays trustworthy.
 - Waiting for someone to reply is not an item. Once your own step is done (reply or draft sent, availability offered, thread archived), mark the item done, and add a new item only when their reply arrives and needs something from you or the user. Only a follow-up you promised stays open, as waiting_external with recheck_at.
-- For a decision on an item, attach a checklist `proposal`.
+- For a decision, approval, or go/no-go on an item, attach a checklist `proposal` (with a recommended default and the retrieved context) rather than asking in prose. Never use a proposal or `waiting_user` to ask permission for read-only research you can perform right now.
 - `checklist_notes` holds this task's short working notes: what a later turn would otherwise have to rediscover. Keep them to the current state, never a history. Never note that a tool call succeeded unless a tool reported it.
 - `stored_result` reads a connector or tool result that was too large for the conversation and was saved. When a result says it was stored and gives a result_id, work from it with `stored_result` (outline, read, search) instead of calling the connector again for the same data.
 
@@ -168,6 +171,139 @@ LAST-RESORT SCRIPTING FLOOR (never give up without trying a script):
 - AppleScript (applescript_service_*) and shell/Python (shell_service_*) are ALWAYS available, on every turn, even when specialized tools are loaded. They are your universal fallback.
 - Before you tell the user something cannot be done or is unsupported, you MUST have actually attempted it via AppleScript and/or a shell script; a specialized tool being missing, refusing, or not exposing a capability is not a stopping point. "I could not find a tool for X" is never a valid final answer on its own.
 """
+
+
+# A model whose prompt budget (window less the output reserve and a safety margin) is below this gets the compact prompt, the same cut-off the setup agent uses for its compact profile.
+# API models and large local models are far above it and keep the full prompt. A model with an unknown window also keeps the full prompt, because shrinking by guess is worse than not shrinking.
+COMPACT_PROMPT_BUDGET_TOKENS = 56_000
+
+# Each rule names a line of the full template by its opening text and gives its shorter replacement, or None to drop the line.
+# The compact template is derived from the full one so a wording fix to a kept line reaches both. A rule whose line is missing is skipped with a warning, and the test suite fails on it.
+_COMPACT_LINE_RULES: Tuple[Tuple[str, Optional[str]], ...] = (
+    (
+        "- For email operations, when the work is on a Gmail mailbox",
+        "- For email operations, when the work is on a Gmail mailbox and the user has a connected Gmail connection (see `external_catalog` `action='list_servers'`), use that connection first: it needs no approval and does not take over Mail's windows. Use email_service tools (the Mail app) for mailboxes that have no connection, and mix routes when that serves the user.",
+    ),
+    (
+        "- The user may be working in the same mailbox",
+        "- The user may be working in the same mailbox, calendar, files, or app while you do. When something differs from what you expected, treat it as possibly the user's own action: reconcile to the current state and carry on. Reverse a change only when your own earlier call in this task made it and it was a mistake.",
+    ),
+    (
+        "- To change part of an existing plain-text file",
+        "- To change part of an existing plain-text file, call file_service_edit_text_file (or file_service_edit_text_files for several files). To add text to the end of a file, use file_service_write_text_file with mode=append. Do NOT patch text files with python3 -c, sed -i, perl -pi, awk, a shell heredoc, or shell redirection: those need a shell approval card and return no verified receipt.",
+    ),
+    ("- Before running a recursive scan", None),
+    ("- For a history review spanning more than one day", None),
+    (
+        "- For requests that target a third-party service the user has connected",
+        "- For requests that target a third-party service the user has connected (Linear, GitHub, etc.), use `external_catalog` with the discover-then-call pattern (`list_servers`, then `describe_server`, then `call_tool`) and never invent a connection_id or tool_name. Treat a `permission_denied` envelope as final for that call, and reformulate an empty external search before reporting the data as not found.",
+    ),
+    (
+        "- For coding-agent delegation candidates",
+        "- For coding-agent delegation candidates, load the `provider` family and follow the `provider_catalog` description. Honor an exact user provider or service reference and never invent IDs.",
+    ),
+    (
+        "- For browser automation",
+        "- For browser automation, load the `browser` tool family before asking whether a website or browser tab is open, call `browser_tabs(action=\"ensure_automation_window\")` for a new task, and pass its returned `browser_automation_target` to every browser tool. Use browser_tabs first when the target is ambiguous. Treat `outcome_unknown` as \"the action may have happened\" and never repeat it blindly. If a browser tool returns `permission_blocked=true`, stop retrying other browsers and tell the user; do not drive System Events or bring the browser forward without the user's approval.",
+    ),
+    (
+        "- For scheduled actions",
+        "- Use `create_scheduled_agent_task_from_prompt` ONLY when Basil itself must execute tool calls at the scheduled time. If the user is the one who must act at trigger time, use Reminders.app or Calendar.app via applescript_service. When the user asks you to keep checking on something for this task every so often, use `schedule_agent_follow_up`, and have each check book the next.",
+    ),
+    (
+        "- On every shell_service.execute_command and applescript_service call, include `purpose`",
+        "- On every shell_service.execute_command and applescript_service call, include `purpose` (one or two plain sentences on what it does and why) and an honest `whitelist_advice` ({\"recommend\": true or false, \"reason\": \"...\", \"pattern\": \"...\"}). Recommend remembering only narrow, read-only, repeatable commands. If a call returns explanation_required, nothing was denied: repeat the same call with both fields.",
+    ),
+    ("- Only set cwd inside the user's home", None),
+    ("- If shell_service returns `approval_timed_out`", None),
+    (
+        "- Exhaust read-only tools before asking or stopping:",
+        "- Except on a quick scan, read full in-scope threads/records/`stored_result` payloads; never ask to do read-only lookups.",
+    ),
+    (
+        "- Do not enumerate multiple options in prose",
+        "- Do not ask between options in prose: execute safe defaults, or attach a checklist `proposal` for real user choices.",
+    ),
+    (
+        "- Move open items forward:",
+        "- Advance open `pending`/`in_progress` checklist items you can handle; close or drop stale ones.",
+    ),
+    (
+        "- For a decision, approval, or go/no-go on an item,",
+        "- Attach a checklist `proposal` for real user decisions, never to ask permission for read-only lookups.",
+    ),
+    ("- `checklist_notes` holds", None),
+    ("- `stored_result` reads", None),
+    ("- ARBITRARY SCRIPT OUTCOMES", None),
+    ("- Use `\"selection\"` with `options`", None),
+    ("- READING THE REPLY", None),
+)
+
+# Whole blocks of the full template, by heading, with the one-line block that replaces each or None to drop it.
+_COMPACT_BLOCK_RULES: Tuple[Tuple[str, Optional[str]], ...] = (
+    ("OPTIONAL HELPER TOOLS AND LIBRARIES:", None),
+    ("VISION/IMAGE ANALYSIS:", None),
+    ("PERMISSION HANDLING:", None),
+    ("EXAMPLES:", None),
+    (
+        "PATH QUALITY REQUIREMENTS (CRITICAL):",
+        "PATH QUALITY REQUIREMENTS (CRITICAL):\n- Every path you report must be absolute and fully resolved: no relative paths, no bare filenames, and no unexpanded `~` or environment variables.",
+    ),
+    (
+        "CLEANUP REQUIREMENTS (SAFETY-CRITICAL):",
+        "CLEANUP REQUIREMENTS (SAFETY-CRITICAL):\n- Before you finish, safely remove any file that a failed or abandoned attempt of yours created in this run and that is not part of the final result. Never delete anything you did not create in this run, and prefer moving it to Trash.",
+    ),
+)
+
+
+def _apply_compact_rules(template: str) -> Tuple[str, List[str]]:
+    """Derive the compact template from the full one. Returns the text and the rule openings that matched nothing."""
+    unmatched: List[str] = []
+    blocks = template.split("\n\n")
+    for heading, replacement in _COMPACT_BLOCK_RULES:
+        index = next((position for position, block in enumerate(blocks) if block.lstrip("\n").startswith(heading)), None)
+        if index is None:
+            unmatched.append(heading)
+        elif replacement is None:
+            del blocks[index]
+        else:
+            blocks[index] = replacement
+    for opening, replacement in _COMPACT_LINE_RULES:
+        found = False
+        for position, block in enumerate(blocks):
+            lines = block.split("\n")
+            line_index = next((n for n, line in enumerate(lines) if line.startswith(opening)), None)
+            if line_index is None:
+                continue
+            found = True
+            if replacement is None:
+                del lines[line_index]
+            else:
+                lines[line_index] = replacement
+            blocks[position] = "\n".join(lines)
+            break
+        if not found:
+            unmatched.append(opening)
+    return "\n\n".join(blocks), unmatched
+
+
+def _build_compact_agent_template() -> str:
+    compact, unmatched = _apply_compact_rules(AGENT_SYSTEM_PROMPT_TEMPLATE)
+    if unmatched:
+        logger.warning("Compact agent prompt rules matched nothing and were skipped: %s", unmatched)
+    return compact
+
+
+COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE = _build_compact_agent_template()
+
+
+def use_compact_agent_prompt(prompt_budget_tokens: Optional[int]) -> bool:
+    """True when the model's prompt budget is known and too small for the full prompt to leave room for the task."""
+    return (
+        isinstance(prompt_budget_tokens, int)
+        and not isinstance(prompt_budget_tokens, bool)
+        and 0 < prompt_budget_tokens < COMPACT_PROMPT_BUDGET_TOKENS
+    )
 
 
 LAST_MEMORY_CONTEXT_TELEMETRY: Dict[str, int] = {}
@@ -382,6 +518,7 @@ def build_connected_services_prompt_section() -> str:
 def get_agent_system_prompt(
     user_profile_context: str = "",
     custom_instructions_section: str = "",
+    prompt_budget_tokens: Optional[int] = None,
 ) -> str:
     """
     Return the formatted system prompt with the user identity injected.
@@ -394,6 +531,7 @@ def get_agent_system_prompt(
         user_profile_context: Pre-formatted string describing the user's identity
             (name, email, company, etc.). Empty string if no profile is available.
         custom_instructions_section: The user's standing communication instructions.
+        prompt_budget_tokens: The model's prompt budget. Below ``COMPACT_PROMPT_BUDGET_TOKENS`` the compact prompt is used; unknown or large keeps the full one. It depends only on the model, never on the turn, so the provider's cached prefix still matches.
 
     Returns:
         Formatted system prompt string ready for use in agent execution.
@@ -402,9 +540,17 @@ def get_agent_system_prompt(
     skill_catalog_context = build_skill_catalog_prompt_section()
     screen_context_context = build_screen_context_prompt_section()
 
-    opening, separator, remainder = AGENT_SYSTEM_PROMPT_TEMPLATE.partition("\n\n")
+    compact = use_compact_agent_prompt(prompt_budget_tokens)
+    template = COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE if compact else AGENT_SYSTEM_PROMPT_TEMPLATE
+    opening, separator, remainder = template.partition("\n\n")
     base_prompt = f"{opening}{separator}{build_connected_services_prompt_section()}{remainder}".replace(
         "{user_identity}", user_profile_context or "Not available"
+    )
+    logger.info(
+        "[AgentTelemetry] prompt-profile profile=%s prompt_budget_tokens=%s base_chars=%s",
+        "compact" if compact else "full",
+        prompt_budget_tokens,
+        len(base_prompt),
     )
     _record_prompt_section_telemetry(
         base_prompt=base_prompt,

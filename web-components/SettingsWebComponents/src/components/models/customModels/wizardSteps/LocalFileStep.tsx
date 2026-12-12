@@ -1,4 +1,7 @@
+import type { LocalModelFormat } from '../types'
+
 interface LocalFileStepProps {
+  localFormat: LocalModelFormat
   filePath: string
   onBrowse: () => void
   fileValidationError: string | null
@@ -18,23 +21,29 @@ function FileSelectedIcon() {
 }
 
 export function LocalFileStep({
-  filePath, onBrowse, fileValidationError, isFetchingMetadata, metadataError,
+  localFormat, filePath, onBrowse, fileValidationError, isFetchingMetadata, metadataError,
   extractedModelName, extractedArchitecture, extractedContextWindow,
 }: LocalFileStepProps) {
+  const isMlx = localFormat === 'mlx'
+  const noun = isMlx ? 'folder' : 'file'
   return (
     <div className="custom-models-wizard-step">
-      <h4 className="custom-models-wizard-step-heading">Select Local GGUF File</h4>
-      <p className="custom-models-wizard-step-introduction">Choose a GGUF file stored on this Mac. Basil will inspect its metadata before continuing.</p>
+      <h4 className="custom-models-wizard-step-heading">{isMlx ? 'Select Local MLX Folder' : 'Select Local GGUF File'}</h4>
+      <p className="custom-models-wizard-step-introduction">
+        {isMlx
+          ? 'Choose an MLX model folder stored on this Mac. Basil checks that it has a config.json and .safetensors weights, then reads its metadata before continuing.'
+          : 'Choose a GGUF file stored on this Mac. Basil will inspect its metadata before continuing.'}
+      </p>
 
       <div className="custom-models-local-file-picker">
         <div className="custom-models-local-file-picker-header">
           <span className="custom-models-local-file-picker-icon"><LocalFileIcon /></span>
           <div>
-            <strong>{filePath ? 'Model file selected' : 'No model file selected'}</strong>
-            <span>Supported format: .gguf</span>
+            <strong>{filePath ? `Model ${noun} selected` : `No model ${noun} selected`}</strong>
+            <span>{isMlx ? 'Supported format: an MLX folder (config.json and .safetensors)' : 'Supported format: .gguf'}</span>
           </div>
           <button type="button" className="custom-models-action-button custom-models-local-file-browse-button" onClick={onBrowse}>
-            {filePath ? 'Choose another file' : 'Browse files'}
+            {filePath ? `Choose another ${noun}` : (isMlx ? 'Browse folders' : 'Browse files')}
           </button>
         </div>
         {filePath && <div className="custom-models-local-file-path-card"><FileSelectedIcon /><p className="custom-models-local-file-path">{filePath}</p></div>}

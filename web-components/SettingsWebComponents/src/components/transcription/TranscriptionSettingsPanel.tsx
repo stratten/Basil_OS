@@ -72,6 +72,7 @@ export function TranscriptionSettingsPanel({
               ]}
             />
             {!hasModels && <p className="transcription-settings-hint">No transcription models available</p>}
+            <p className="transcription-settings-hint">This is the model for dictation and voice transcription. Live meeting transcription always uses Whisper Base, so it does not follow this choice.</p>
           </div>
           <div className="transcription-model-setting-field">
             <label htmlFor="transcription-unload-delay">Unload model after closing widget</label>

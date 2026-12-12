@@ -120,6 +120,7 @@ export type AssistantSessionBridgeIntent =
   | { type: 'reactReady'; protocolVersion: number }
   | { type: 'cancelOperation' }
   | { type: 'minimizeWidget' }
+  | { type: 'setWindowPinned'; pinned: boolean }
   | { type: 'toggleResultCollapse' }
   | { type: 'switchInputMode'; mode: AssistantSessionInputMode }
   | { type: 'submitTypedInstruction'; text: string }

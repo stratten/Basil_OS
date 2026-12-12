@@ -1,6 +1,7 @@
 import { createRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useCollapseShortcut } from '../../../shared/disclosure/useCollapseShortcut';
 import RichTextComposer from '../../../shared/text/RichTextComposer';
 
 function renderComposer() {
@@ -20,6 +21,20 @@ function renderComposer() {
     />,
   );
   return { editor: screen.getByRole('textbox', { name: 'Message' }), onDraftChange, onHtmlChange, onSubmit };
+}
+
+function renderComposerElement() {
+  return (
+    <RichTextComposer
+      editorRef={createRef<HTMLDivElement>()}
+      disabled={false}
+      placeholder="Write a message"
+      submitDisabled={false}
+      onDraftChange={vi.fn()}
+      onHtmlChange={vi.fn()}
+      onSubmit={vi.fn()}
+    />
+  );
 }
 
 function selectAllText(editor: HTMLElement): void {
@@ -58,7 +73,7 @@ describe('RichTextComposer formatting shortcuts', () => {
     expect(onDraftChange).toHaveBeenCalled();
   });
 
-  it('Command-E wraps the selected text in inline code, as the toolbar button does', () => {
+  it('Command-Shift-E wraps the selected text in inline code, as the toolbar button does', () => {
     const { editor, onHtmlChange } = renderComposer();
     editor.textContent = 'run this';
     editor.focus();
@@ -68,14 +83,14 @@ describe('RichTextComposer formatting shortcuts', () => {
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
 
-    const notPrevented = fireEvent.keyDown(editor, { key: 'e', metaKey: true });
+    const notPrevented = fireEvent.keyDown(editor, { key: 'E', metaKey: true, shiftKey: true });
 
     expect(notPrevented).toBe(false);
     expect(editor.innerHTML).toBe('run <code>this</code>');
     expect(onHtmlChange).toHaveBeenLastCalledWith('run <code>this</code>');
   });
 
-  it('Command-E with nothing selected changes nothing but is still not typed', () => {
+  it('Command-Shift-E with nothing selected changes nothing but is still not typed', () => {
     const { editor } = renderComposer();
     editor.textContent = 'run this';
     editor.focus();
@@ -85,10 +100,46 @@ describe('RichTextComposer formatting shortcuts', () => {
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
 
-    const notPrevented = fireEvent.keyDown(editor, { key: 'e', metaKey: true });
+    const notPrevented = fireEvent.keyDown(editor, { key: 'E', metaKey: true, shiftKey: true });
 
     expect(notPrevented).toBe(false);
     expect(editor.innerHTML).toBe('run this');
+  });
+
+  it('leaves plain Command-E alone so it can collapse the window, and it does with the caret in the editor', () => {
+    const toggle = vi.fn();
+    function Harness() {
+      useCollapseShortcut(toggle);
+      return renderComposerElement();
+    }
+    const view = render(<Harness />);
+    const editor = view.getByRole('textbox', { name: 'Message' });
+    const execCommand = vi.fn().mockReturnValue(true);
+    document.execCommand = execCommand as typeof document.execCommand;
+    editor.textContent = 'run this';
+    selectAllText(editor);
+
+    fireEvent.keyDown(editor, { key: 'e', metaKey: true });
+
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(execCommand).not.toHaveBeenCalled();
+    expect(editor.innerHTML).toBe('run this');
+  });
+
+  it('does not collapse the window on Command-Shift-E, which belongs to inline code', () => {
+    const toggle = vi.fn();
+    function Harness() {
+      useCollapseShortcut(toggle);
+      return renderComposerElement();
+    }
+    const view = render(<Harness />);
+    const editor = view.getByRole('textbox', { name: 'Message' });
+    editor.textContent = 'run this';
+    selectAllText(editor);
+
+    fireEvent.keyDown(editor, { key: 'E', metaKey: true, shiftKey: true });
+
+    expect(toggle).not.toHaveBeenCalled();
   });
 
   it('Command-Option-C turns the line into a code block and turns it back', () => {
@@ -153,7 +204,7 @@ describe('RichTextComposer formatting shortcuts', () => {
       Bold: 'Bold (⌘B)',
       Italic: 'Italic (⌘I)',
       Underline: 'Underline (⌘U)',
-      'Inline code': 'Inline code (⌘E)',
+      'Inline code': 'Inline code (⌘⇧E)',
       'Code block': 'Code block (⌘⌥C)',
       'Bullet list': 'Bullet list (⌘⇧8)',
       'Numbered list': 'Numbered list (⌘⇧7)',

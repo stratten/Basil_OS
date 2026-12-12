@@ -264,7 +264,7 @@ def _interaction_status(refreshed, interaction_id: str = "approval-1") -> str:
 
 
 @pytest.mark.asyncio
-async def test_startup_closes_waiting_interactions_on_finished_tasks(tmp_path) -> None:
+async def test_the_startup_cleanup_closes_waiting_interactions_on_finished_tasks(tmp_path) -> None:
     service = SQLiteKnowledgeService(tmp_path / "stale-waiting.db")
     for status in ("canceled", "failed", "completed"):
         await service.store_agent_task(
@@ -277,7 +277,9 @@ async def test_startup_closes_waiting_interactions_on_finished_tasks(tmp_path) -
             f"task-{status}", _waiting_interaction_timeline()
         )
 
+    # The scan of every finished task runs after startup as its own step, so it no longer holds the write lock inside the recovery transaction.
     await service.agent_task_service.mark_interrupted_active_agent_tasks()
+    await service.agent_task_service.close_stale_waiting_interactions()
 
     for status in ("canceled", "failed", "completed"):
         refreshed = await service.get_agent_task(f"task-{status}")
@@ -344,7 +346,8 @@ async def test_startup_reconciliation_is_idempotent_and_ignores_malformed_timeli
         conn.commit()
 
     await service.agent_task_service.mark_interrupted_active_agent_tasks()
-    await service.agent_task_service.mark_interrupted_active_agent_tasks()
+    await service.agent_task_service.close_stale_waiting_interactions()
+    await service.agent_task_service.close_stale_waiting_interactions()
 
     refreshed = await service.get_agent_task("task-canceled")
     assert _interaction_status(refreshed) == "canceled"

@@ -85,74 +85,57 @@ extension AppDelegate {
         #endif
         NSLog("👍 BASIL: Backend script confirmed to exist at: %@", fullScriptPathInBundle)
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = ["-c", shellCommandToExecute]
+        // A packaged backend writes its own Desktop log only when asked to, so pass the person's diagnostic logging choice along. It applies from this launch.
+        let environment = DiagnosticLoggingPreference.backendEnvironment(
+            base: ProcessInfo.processInfo.environment,
+            enabled: DiagnosticLoggingPreference.isEnabled()
+        )
 
-        let outputPipe = Pipe()
-        let errorPipe = Pipe()
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
-        
+        // Where the script writes why it failed. Only what it writes from here on belongs to this launch.
+        let backendLogURL = BackendStartFailurePresenter.backendLogURL()
+        let backendLogOffset = backendLogURL.map { BackendLaunchScript.logSize(at: $0) } ?? 0
+        // The name is a link to the newest launch's file, so remember which file it led to before this launch.
+        let backendLogTargetBeforeLaunch = backendLogURL?.resolvingSymlinksInPath()
+
         #if DEBUG
-        DevLogger.shared.info("About to call Process.run() for: /bin/bash -c \"\(shellCommandToExecute)\"", context: "Backend")
+        DevLogger.shared.info("About to run: /bin/bash -c \"\(shellCommandToExecute)\"", context: "Backend")
         #endif
-        NSLog("⚙️ BASIL: About to call Process.run() for bash -c command.")
-        
-        do {
-            try process.run()
-            #if DEBUG
-            DevLogger.shared.info("Swift Process.run() completed for bash -c command.", context: "Backend")
-            #endif
-            NSLog("✅ BASIL: Swift Process.run() completed for bash -c command.")
+        NSLog("⚙️ BASIL: About to run the backend launch script.")
 
-            let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-            if let outputString = String(data: outputData, encoding: .utf8), !outputString.isEmpty {
-                #if DEBUG
-                DevLogger.shared.info("Backend STDOUT: \(outputString)", context: "Backend")
-                #endif
-                NSLog("📜 BASIL Backend STDOUT: %@", outputString)
-            } else {
-                #if DEBUG
-                DevLogger.shared.info("Backend STDOUT: (empty)", context: "Backend")
-                #endif
-                NSLog("💨 BASIL Backend STDOUT: (empty)")
-            }
+        // The script returns only once the backend answers /health or has failed, and a backend migrating a large database can take minutes, so it runs away from the main thread and its output is read while it runs.
+        let result = await BackendLaunchScript.run(command: shellCommandToExecute, environment: environment)
 
-            let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
-            if let errorString = String(data: errorData, encoding: .utf8), !errorString.isEmpty {
-                #if DEBUG
-                DevLogger.shared.error("Backend STDERR: \(errorString)", context: "Backend")
-                #endif
-                NSLog("‼️ BASIL Backend STDERR: %@", errorString)
-            } else {
-                #if DEBUG
-                DevLogger.shared.info("Backend STDERR: (empty)", context: "Backend")
-                #endif
-                NSLog("👍 BASIL Backend STDERR: (empty)")
-            }
-            
-            process.waitUntilExit()
+        if let runError = result.runError {
             #if DEBUG
-            DevLogger.shared.info("Backend script process exited with status: \(process.terminationStatus)", context: "Backend")
+            DevLogger.shared.error("Swift failed to run backend process: \(runError)", context: "Backend")
             #endif
-            NSLog("🏁 BASIL: Backend script process exited with status: %d", process.terminationStatus)
-
-        } catch {
-            #if DEBUG
-            DevLogger.shared.error("Swift failed to run backend process: \(error.localizedDescription)", context: "Backend")
-            #endif
-            NSLog("❌ BASIL: Swift failed to run backend process: %@", error.localizedDescription)
+            NSLog("❌ BASIL: Swift failed to run backend process: %@", runError)
+            BackendStartFailurePresenter.shared.present(reason: "Basil could not run its launch script (\(runError))")
             return
         }
-        
-        if process.terminationStatus == 0 {
+
+        NSLog("📜 BASIL Backend STDOUT: %@", result.output.isEmpty ? "(empty)" : result.output)
+        NSLog("%@ BASIL Backend STDERR: %@", result.errorOutput.isEmpty ? "👍" : "‼️", result.errorOutput.isEmpty ? "(empty)" : result.errorOutput)
+        #if DEBUG
+        DevLogger.shared.info("Backend script process exited with status: \(result.status ?? -1)", context: "Backend")
+        #endif
+        NSLog("🏁 BASIL: Backend script process exited with status: %d", result.status ?? -1)
+
+        if result.succeeded {
              await waitForBackendReady(appSupportPath: writableAppSupportPath)
         } else {
             #if DEBUG
-            DevLogger.shared.error("Backend script failed (exit code \(process.terminationStatus)), not attempting to wait for readiness.", context: "Backend")
+            DevLogger.shared.error("Backend script failed (exit code \(result.status ?? -1)), not attempting to wait for readiness.", context: "Backend")
             #endif
-            NSLog("💔 BASIL: Backend script failed (exit code %d), not attempting to wait for readiness.", process.terminationStatus)
+            NSLog("💔 BASIL: Backend script failed (exit code %d), not attempting to wait for readiness.", result.status ?? -1)
+            let reason = backendLogURL.flatMap { url in
+                BackendLaunchScript.failureReason(
+                    inLogAt: url,
+                    after: BackendLaunchScript.launchLogOffset(previousTarget: backendLogTargetBeforeLaunch, previousSize: backendLogOffset, current: url)
+                )
+            }
+                ?? "the launch script exited with status \(result.status ?? -1) without saying why"
+            BackendStartFailurePresenter.shared.present(reason: reason)
         }
     }
     

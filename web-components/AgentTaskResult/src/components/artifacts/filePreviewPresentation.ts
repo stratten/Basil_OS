@@ -6,6 +6,7 @@ export type FilePreviewRenderMode =
   | 'markdown'
   | 'live_html'
   | 'source'
+  | 'table'
   | 'native_pdf'
   | 'image'
   | 'unsupported';
@@ -52,6 +53,8 @@ export function presentFilePreview(kind: FilePreviewKind | undefined): FilePrevi
       return { label: 'Code Preview', renderMode: 'source' };
     case 'text':
       return { label: 'Text Preview', renderMode: 'source' };
+    case 'csv':
+      return { label: 'CSV Preview', renderMode: 'table' };
     case 'pdf':
       return { label: 'PDF Preview', renderMode: 'native_pdf' };
     case 'image':

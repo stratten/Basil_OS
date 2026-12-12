@@ -24,12 +24,19 @@ import {
 } from './decisionPresentation';
 import { describeSubmitProblems, submitStagedDecisions } from './decisionSubmit';
 import { useDecisionDrafts } from './useDecisionDrafts';
+import { useStickyFooterOffset } from './useStickyFooterOffset';
+import { useTallestChildHeight } from './useTallestChildHeight';
+import { useWheelEscalation } from '../wheelEscalation';
+
+const noop = () => undefined;
 
 interface Props {
   items: readonly ChecklistItem[];
   actions: ChecklistActions;
   /** Hands one composed message of decisions to Basil and rejects when it could not be handed over. Absent when nothing can receive one. */
   deliver?: (text: string) => Promise<unknown>;
+  /** Called once a submit has handed every message to Basil with nothing left over, after the decisions have been marked as sent. A submit that returned, stuck or skipped any decision does not call it, because the reader still has something to read here. */
+  onAllSent?: () => void;
 }
 
 function errorText(error: unknown): string {
@@ -38,7 +45,7 @@ function errorText(error: unknown): string {
 }
 
 /** Every proposal Basil has raised on this chain's checklist, answered one at a time or staged and sent together. The reader chooses between one list of every decision and one card at a time, where answering, staging or skipping a card moves on to the next one that still needs an answer. */
-export default function DecisionsSection({ items, actions, deliver }: Props) {
+export default function DecisionsSection({ items, actions, deliver, onAllSent }: Props) {
   const drafts = useDecisionDrafts();
   const layout = useDecisionsLayout();
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
@@ -56,6 +63,10 @@ export default function DecisionsSection({ items, actions, deliver }: Props) {
   const reviewing = single && isReviewingStaged(sequence, focusedId);
   const current = single && !reviewing ? currentDecision(sequence, focusedId, drafts.skipped) : undefined;
   const shown = single ? (current ? [current] : []) : active;
+  // Stepping from one card to the next must not move the actions under them, so the card on show is given the room of the tallest open decision. Hidden copies of every open decision are measured for that, and only when there is more than one, because one card has nothing to match.
+  const measureRef = useRef<HTMLUListElement>(null);
+  const reserveRoom = Boolean(current) && sequence.length > 1;
+  const tallestCard = useTallestChildHeight(measureRef, reserveRoom, sequence.map(item => item.id).join('|'));
   const nothingWaiting = active.length === 0;
   const skippedAllLeft = single && !reviewing && nextNeedingAnswer(sequence, '', drafts.skipped) === null;
   const stagedIds = stagedDecisionIds(active);
@@ -65,6 +76,10 @@ export default function DecisionsSection({ items, actions, deliver }: Props) {
   // The panel's own sections slide when the list above them grows or shrinks, and a section that arrives or leaves fades. The staged bar is not one of them, because it eases its own height.
   useListReorderAnimation(rootRef, [...(message ? ['message'] : []), 'list', ...(reviewing ? ['review'] : []), ...(canReturnToReview ? ['back'] : []), ...(showDone ? ['done'] : []), ...(handled.length > 0 ? ['handled'] : [])]);
   const titleFor = (itemId: string) => items.find(item => item.id === itemId)?.title ?? 'An item';
+  // A long proposal scrolls inside its card; once it reaches its end the same scroll carries on through the panel, and back up the same way.
+  useWheelEscalation(rootRef, everyDecision.length > 0);
+  // The card's actions float above the staged-answers bar, so the bar's height is published for them to sit on.
+  useStickyFooterOffset(rootRef, '.decisions__submit-region', '--decisions-footer-offset', everyDecision.length > 0);
 
   /** Runs one request for some cards and reports whether it worked, so a card moves on only when its answer was kept. */
   async function guarded(itemIds: string[], work: () => Promise<void>): Promise<boolean> {
@@ -104,6 +119,7 @@ export default function DecisionsSection({ items, actions, deliver }: Props) {
       allSent = problems === null;
     });
     setSending(false);
+    if (allSent) onAllSent?.();
     return allSent;
   }
 
@@ -144,6 +160,28 @@ export default function DecisionsSection({ items, actions, deliver }: Props) {
     );
   }
 
+  /** A copy of a card for measuring only: it shows what the real one would, answers and all, and does nothing. */
+  function renderMeasuringCard(item: DecisionItem) {
+    return (
+      <DecisionCard
+        key={item.id}
+        item={item}
+        answer={drafts.answerFor(item)}
+        skipped={drafts.skipped.has(item.id)}
+        busy={false}
+        canSubmit={Boolean(deliver)}
+        onAnswerChange={noop}
+        onStage={noop}
+        onUnstage={noop}
+        onSubmitNow={noop}
+        onToggleSkipped={noop}
+        onReturnToStaged={noop}
+        onDismiss={noop}
+        onRestore={noop}
+      />
+    );
+  }
+
   if (everyDecision.length === 0) {
     return <p className="checklist-window__quiet">Basil has not asked you to decide anything on this checklist.</p>;
   }
@@ -152,7 +190,8 @@ export default function DecisionsSection({ items, actions, deliver }: Props) {
     <div className="decisions" ref={rootRef}>
       {message && <p className="checklist-window__message" role="alert" data-flip-key="message">{message}</p>}
       <ul
-        className={`decisions__list${shown.length === 0 ? ' is-empty' : ''}`}
+        className={`decisions__list${shown.length === 0 ? ' is-empty' : ''}${reserveRoom ? ' decisions__list--reserved' : ''}${single ? ' decisions__list--single' : ''}`}
+        style={reserveRoom && tallestCard > 0 ? { minHeight: tallestCard } : undefined}
         aria-label="Decisions"
         aria-hidden={shown.length === 0 ? true : undefined}
         data-flip-key="list"
@@ -160,6 +199,11 @@ export default function DecisionsSection({ items, actions, deliver }: Props) {
       >
         {shown.map(renderCard)}
       </ul>
+      {reserveRoom && (
+        <ul className="decisions__measure" ref={measureRef} aria-hidden="true" inert="">
+          {sequence.map(renderMeasuringCard)}
+        </ul>
+      )}
       {reviewing && (
         <DecisionsReview
           items={sequence}

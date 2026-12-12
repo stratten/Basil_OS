@@ -279,4 +279,27 @@ final class TextSizeShortcutMonitorTests: XCTestCase {
         XCTAssertFalse(TextSizeShortcutMonitor.isComposingText(in: nil))
         XCTAssertFalse(TextSizeShortcutMonitor.isComposingText(in: NSResponder()))
     }
+
+    func testTheSameKeyEventDeliveredAgainIsAReplayAndOnlyTheFirstDeliveryCounts() {
+        let harness = Harness()
+        XCTAssertTrue(harness.monitor.registerPress(timestamp: 36681.791642416, keyCode: 24))
+        XCTAssertFalse(harness.monitor.registerPress(timestamp: 36681.791642416, keyCode: 24))
+        XCTAssertFalse(harness.monitor.registerPress(timestamp: 36681.791642416, keyCode: 24))
+    }
+
+    func testADifferentTimestampOrKeyCodeIsANewPress() {
+        let harness = Harness()
+        XCTAssertTrue(harness.monitor.registerPress(timestamp: 10.0, keyCode: 24))
+        XCTAssertTrue(harness.monitor.registerPress(timestamp: 10.5, keyCode: 24))
+        XCTAssertTrue(harness.monitor.registerPress(timestamp: 10.0, keyCode: 27))
+    }
+
+    func testAPressOlderThanTheMemoryIsForgottenSoTheMemoryStaysBounded() {
+        let harness = Harness()
+        XCTAssertTrue(harness.monitor.registerPress(timestamp: 1.0, keyCode: 24))
+        for index in 0..<TextSizeShortcutMonitor.recentPressCapacity {
+            XCTAssertTrue(harness.monitor.registerPress(timestamp: 100.0 + Double(index), keyCode: 24))
+        }
+        XCTAssertTrue(harness.monitor.registerPress(timestamp: 1.0, keyCode: 24), "the oldest press fell out of the bounded memory")
+    }
 }

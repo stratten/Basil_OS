@@ -28,6 +28,7 @@ from api.routes.basil_board import router as basil_board_router
 from api.routes.model_routes import (
     custom_models_router,
     model_management_router,
+    model_memory_router,
     model_testing_router,
     models_router,
 )
@@ -71,6 +72,7 @@ def build_ordered_application_routers() -> list[APIRouter]:
         model_testing_router,
         manual_capture_router,
         settings_router,
+        model_memory_router,
         models_router,
         model_management_router,
         websocket.router,

@@ -148,13 +148,13 @@ describe('TodoWorkerStatusCard', () => {
 
     const preview = document.querySelector<HTMLDivElement>('.todo-worker-status-card-outcome');
     if (!preview) throw new Error('Expected the terminal result preview to render.');
-    expect(preview).toHaveClass('is-truncated');
+    expect(preview).toHaveClass('is-clamped');
     const toggle = screen.getByRole('button', { name: 'Show full result' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     await userEvent.click(toggle);
 
-    expect(preview).not.toHaveClass('is-truncated');
+    expect(preview).not.toHaveClass('is-clamped');
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
   });
 

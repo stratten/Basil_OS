@@ -72,12 +72,12 @@ def make_external_catalog_auth_unavailable(token_outcome) -> Dict[str, Any]:
 
 
 def make_external_catalog_needs_reconnect(friendly_name: str) -> Dict[str, Any]:
-    """Credentials for this connection were already rejected after a refresh attempt; skip the Keychain read and the remote call."""
+    """Credentials for this connection were rejected and Basil's check just now did not clear them; skip the Keychain read and the remote call."""
     return {
         "ok": False,
         "error": {
             "kind": "auth_expired",
-            "message": f"{friendly_name} rejected Basil's saved credentials earlier and needs to be reconnected.",
+            "message": f"{friendly_name} rejected Basil's saved credentials earlier, and Basil's check just now could not clear that, so it needs to be reconnected.",
             "retryable": False,
             "user_action_required": f"Reconnect {friendly_name} in Settings → Connections.",
             "raw": {"known_status": "needs_reconnect"},

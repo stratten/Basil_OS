@@ -12,6 +12,7 @@ from api.core.models.reasoning.local_model_failure import find_local_model_failu
 
 from ...runtime.workflow_coordinator import WorkflowCoordinator
 from ....shared.serialization import convert_to_serializable_dict
+from ..chain_history import with_chain_history
 
 
 class AgentTaskWorkflowResultService:
@@ -55,6 +56,8 @@ class AgentTaskWorkflowResultService:
                         origin_type = getattr(agent_task_record, "origin_type", None)
                         artifacts = agent_task_record.accumulated_artifacts
                         if isinstance(artifacts, dict):
+                            # A follow-up's earlier turns are no longer stored in its own row, so they are read from the chain here.
+                            artifacts = await with_chain_history(self.db_service, agent_task_record, artifacts)
                             if "todo_worker_context" in artifacts:
                                 todo_worker_context = artifacts["todo_worker_context"]
                             chain_context = artifacts

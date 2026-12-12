@@ -88,3 +88,28 @@ export function itemStatusLabel(item: ExpressItem): string | null {
   if (item.unavailable_reason) return 'Not available right now'
   return null
 }
+
+/** What each status label means, for the hover text on the label. The colors alone say little, so the words are given too. */
+export const OUTCOME_EXPLANATIONS: Record<ExpressItemResult['outcome'], string> = {
+  started: 'Green means it has begun. Its progress shows below.',
+  applied: 'Green means this is on and finished.',
+  skipped: 'Plain text means you unticked it or it was already on, so nothing was changed.',
+  failed: 'Red means this did not finish and still needs you. The message beside it says what to do.',
+}
+
+export const CHECK_EXPLANATIONS = {
+  ok: 'Green means this check passed.',
+  problem: 'Red means this check found a problem you may want to fix before starting.',
+} as const
+
+/** The bottom line of an apply result, said before any detail: how many things need the person, or that nothing does. */
+export function outcomeHeadline(result: ExpressApplyResult): string {
+  const failed = result.results.filter(item => item.outcome === 'failed').length
+  const worked = result.results.filter(item => item.outcome === 'applied' || item.outcome === 'started').length
+  if (failed > 0) {
+    const needs = failed === 1 ? '1 thing needs' : `${failed} things need`
+    return worked > 0 ? `${needs} your attention. The other ${worked} went through.` : `${needs} your attention.`
+  }
+  if (worked === 0) return 'Nothing needed changing.'
+  return worked === 1 ? 'The 1 thing you chose is set up.' : `All ${worked} things you chose are set up.`
+}

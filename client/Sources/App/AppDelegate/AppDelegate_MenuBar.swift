@@ -27,6 +27,10 @@ extension AppDelegate {
             )
             checkForUpdatesItem.target = updaterController
             appMenu.addItem(checkForUpdatesItem)
+            // Sparkle grays the item out while a check or download runs; the binding keeps the title saying so and logs each state change.
+            if let updater = updaterController?.updater {
+                UpdaterMenuItemBinding.shared.attach(menuItem: checkForUpdatesItem, updater: updater)
+            }
         }
         
         appMenu.addItem(NSMenuItem.separator())

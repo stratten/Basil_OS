@@ -51,6 +51,7 @@ type LocalWebPreviewBridgeMessage =
   | { type: 'initAck' }
   | { type: 'closeWidget' }
   | { type: 'minimizeWidget' }
+  | { type: 'setWindowPinned'; pinned: boolean }
   | { type: 'openExternalUrl'; url: string }
   | { type: 'captureScreenshot' }
   | { type: 'getConsoleEvidence' }
@@ -171,6 +172,11 @@ export function closeLocalWebPreviewWindow() {
 
 export function minimizeLocalWebPreviewWindow() {
   postToNative({ type: 'minimizeWidget' });
+}
+
+/** Tells the host to pin the window to the desktop it is on, where it stacks like a normal window, or to let it float and follow the person across every desktop again. */
+export function setLocalWebPreviewWindowPinned(pinned: boolean) {
+  postToNative({ type: 'setWindowPinned', pinned });
 }
 
 export function openExternalUrl(url: string) {

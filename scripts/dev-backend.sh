@@ -5,7 +5,7 @@
 #   scripts/dev-backend.sh restart        Stops the backend that is running, starts a new one on the same port, and returns 0 once /health answers or 1 if it does not within BASIL_DEV_BACKEND_READY_SECONDS (90 by default).
 #   scripts/dev-backend.sh stop           Stops the backend that is running.
 #
-# The backend's output goes only to "zz. Logs/uvicorn.log", never to this script's own stdout or stderr, so a caller that reads this script's pipes until they close is not held up by the backend that outlives it. ./dev.sh shows that log in its terminal.
+# The backend's output goes only to a log file, never to this script's own stdout or stderr, so a caller that reads this script's pipes until they close is not held up by the backend that outlives it. Every start writes a new file, "zz. Logs/uvicorn/uvicorn_<launch date>_<launch time>.log", so one run's log never grows into the next. "zz. Logs/uvicorn.log" is a link to the newest of those files, and ./dev.sh shows it in its terminal.
 # State files are the ones ./dev.sh already keeps in the repository root: .server_port (the port) and .backend.pid (the backend's pid).
 # BASIL_DEV_REPO_ROOT replaces the repository root, so a test can run the script against a stand-in backend.
 set -euo pipefail
@@ -14,6 +14,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="${BASIL_DEV_REPO_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd -P)}"
 BACKEND_DIR="$REPO_ROOT/backend"
 LOG_DIR="$REPO_ROOT/zz. Logs"
+# Each start writes its own file in RUNS_DIR. LOG_FILE is the one fixed name ./dev.sh follows, and it always points at the newest run's file.
+RUNS_DIR="$LOG_DIR/uvicorn"
 LOG_FILE="$LOG_DIR/uvicorn.log"
 PID_FILE="$REPO_ROOT/.backend.pid"
 PORT_FILE="$REPO_ROOT/.server_port"
@@ -89,9 +91,29 @@ stop_backend() {
     rm -f "$PID_FILE"
 }
 
+# Creates the log file for this start, named for the moment it launched, points LOG_FILE at it, and prints the new file's path.
+new_run_log() {
+    local stamp run_log
+    stamp="$(date +"%Y%m%d_%H%M%S")"
+    mkdir -p "$RUNS_DIR"
+    # Earlier versions appended every run to LOG_FILE itself. A log that has content is moved into RUNS_DIR as it is, so its history is kept, and an empty one is just removed so the link can take its name.
+    if [ -f "$LOG_FILE" ] && [ ! -L "$LOG_FILE" ]; then
+        if [ -s "$LOG_FILE" ]; then
+            mv "$LOG_FILE" "$RUNS_DIR/uvicorn_before_per_run_logs_$stamp.log"
+        else
+            rm -f "$LOG_FILE"
+        fi
+    fi
+    run_log="$RUNS_DIR/uvicorn_$stamp.log"
+    : >> "$run_log"
+    # The link is relative, so it stays valid if the repository folder is moved.
+    ln -sfn "uvicorn/uvicorn_$stamp.log" "$LOG_FILE"
+    echo "$run_log"
+}
+
 start_backend() {
     local port="$1"
-    local poetry_bin poetry_dir clean_path
+    local poetry_bin poetry_dir clean_path run_log
     if ! poetry_bin="$(find_poetry)"; then
         log "Poetry was not found on PATH or in its usual install locations"
         return 2
@@ -101,15 +123,16 @@ start_backend() {
     clean_path="$poetry_dir:$FFMPEG_LGPL_PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
 
     mkdir -p "$LOG_DIR"
+    run_log="$(new_run_log)"
     echo "$port" > "$PORT_FILE"
     cd "$BACKEND_DIR"
-    log "Starting backend on port $port (log: $LOG_FILE)"
+    log "Starting backend on port $port (log: $run_log)"
     PYTHONUNBUFFERED=1 QT_MAC_DISABLE_MENUBAR=1 NSApplicationActivationPolicy=1 \
         PYTHONPATH="$BACKEND_DIR/src:$BACKEND_DIR" \
         BASIL_ROTATE_BACKEND_CREDENTIALS=1 BASIL_CREDENTIAL_HOST=client \
         PATH="$clean_path" \
         nohup "$poetry_bin" run python -m uvicorn api.main:app --host 127.0.0.1 --port "$port" --log-level debug --use-colors \
-        >> "$LOG_FILE" 2>&1 < /dev/null &
+        >> "$run_log" 2>&1 < /dev/null &
     echo "$!" > "$PID_FILE"
     disown "$!" 2>/dev/null || true
     log "Backend launched as pid $(cat "$PID_FILE")"

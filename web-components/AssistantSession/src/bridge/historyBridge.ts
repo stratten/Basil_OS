@@ -48,6 +48,10 @@ export function closeWindow(): void {
 export function minimizeWindow(): void {
   postToSwift({ type: 'minimizeWindow' });
 }
+/** Tells the host the person pinned this window to its desktop (true) or let it follow them across every desktop again (false). */
+export function setWindowPinned(pinned: boolean): void {
+  postToSwift({ type: 'setWindowPinned', pinned });
+}
 export function toggleChromeCollapse(collapsed: boolean): void {
   postToSwift({ type: 'toggleChromeCollapse', collapsed });
 }

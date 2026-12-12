@@ -21,6 +21,8 @@ interface Props {
   /** Background the person already imported. When there is some, it leads the step and they can continue without waiting for the rest. */
   importedContext?: SetupImportedContextSummary | null
   onReadyForConversation: () => void
+  /** Returns to the step before orientation. The button shows only when this is given. */
+  onBack?: () => void
 }
 
 export function OrientationInterstitial({
@@ -31,6 +33,7 @@ export function OrientationInterstitial({
   latestProgressNarration,
   importedContext = null,
   onReadyForConversation,
+  onBack,
 }: Props) {
   const [visibleObservationCount, setVisibleObservationCount] = useState(0)
   const visibleObservations = observations.slice(0, visibleObservationCount)
@@ -166,6 +169,11 @@ export function OrientationInterstitial({
       </p>
 
       <SetupStepActions>
+        {onBack && (
+          <button type="button" className="secondary-button" onClick={onBack}>
+            ← Back
+          </button>
+        )}
         <button
           type="button"
           className="primary-button"

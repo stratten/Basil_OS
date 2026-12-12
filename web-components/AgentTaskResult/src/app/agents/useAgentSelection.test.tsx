@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hydrateAgentFromBackend } from './agentHydration';
 import { useAgentSelection } from './useAgentSelection';
 import { agentStore } from '../../store/agentStore';
+import { notifyTaskRenamed } from '../../store/taskRename';
+import type { DisplayableAgentTask } from '../../types';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -168,5 +170,50 @@ describe('useAgentSelection', () => {
       });
       container.remove();
     }
+  });
+});
+
+describe('useAgentSelection when the open finished task is renamed', () => {
+  const opened = { agentTaskId: 'root-1', rootTaskId: 'root-1', taskTitle: 'Old name', agentTaskHistory: [] } as unknown as DisplayableAgentTask;
+
+  function renameWith(current: DisplayableAgentTask | null, rename: { rootTaskId: string; title: string }): DisplayableAgentTask | null {
+    let state = current;
+    const setViewedDetail = vi.fn((update: unknown) => {
+      state = typeof update === 'function' ? (update as (value: DisplayableAgentTask | null) => DisplayableAgentTask | null)(state) : (update as DisplayableAgentTask | null);
+    });
+    function Harness() {
+      useAgentSelection({
+        setViewedDetail: setViewedDetail as never,
+        setSelectedScheduledAgentTaskId: noOp,
+        setCreateScheduledMode: noOp,
+        setScheduledListVersion: noOp,
+        setPendingAgentTaskSelection: noOp,
+        selectedAgent: null,
+        viewedDetail: current,
+      });
+      return null;
+    }
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+      act(() => { root.render(<Harness />); });
+      act(() => { notifyTaskRenamed(rename); });
+    } finally {
+      act(() => root.unmount());
+    }
+    return state;
+  }
+
+  it('gives the open task its new title so the header follows the sidebar', () => {
+    expect(renameWith(opened, { rootTaskId: 'root-1', title: 'New name' })?.taskTitle).toBe('New name');
+  });
+
+  it('leaves a different open task alone, and does nothing when no task is open', () => {
+    expect(renameWith(opened, { rootTaskId: 'other', title: 'New name' })).toBe(opened);
+    expect(renameWith(null, { rootTaskId: 'root-1', title: 'New name' })).toBeNull();
+  });
+
+  it('keeps the very same object when the title is already the new one', () => {
+    expect(renameWith(opened, { rootTaskId: 'root-1', title: 'Old name' })).toBe(opened);
   });
 });

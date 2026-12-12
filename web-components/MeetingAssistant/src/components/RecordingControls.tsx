@@ -25,7 +25,6 @@ interface RecordingControlsProps {
 }
 
 function RecordingControls({ ui }: RecordingControlsProps) {
-  const loadingModels = ui.transcriptionState === 'loadingModels';
   const cloud = useCloudTranscription(companionPort(ui));
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
@@ -63,7 +62,7 @@ function RecordingControls({ ui }: RecordingControlsProps) {
     <section className={`meeting-recording-controls${ui.isRecording ? ' is-recording' : ''}${ui.isCapturePaused ? ' is-paused' : ''}`}>
       {ui.isViewingPastMeeting ? (
         <div className="meeting-recording-button-row">
-          <button type="button" className="meeting-resume-button" onClick={resumeMeeting} disabled={loadingModels}>
+          <button type="button" className="meeting-resume-button" onClick={resumeMeeting}>
             <PlayCircleIcon />
             Resume
           </button>
@@ -77,7 +76,7 @@ function RecordingControls({ ui }: RecordingControlsProps) {
         <>
           <div className="meeting-active-recording-row">
             <div className="meeting-recording-actions">
-              <button type="button" className="meeting-record-button meeting-record-button--stop" onClick={toggleRecording} disabled={loadingModels}>
+              <button type="button" className="meeting-record-button meeting-record-button--stop" onClick={toggleRecording}>
                 <StopCircleIcon />
                 End
               </button>
@@ -131,7 +130,7 @@ function RecordingControls({ ui }: RecordingControlsProps) {
         <div className="meeting-idle-row">
           <div className="meeting-idle-controls">
             <div className="meeting-recording-button-row">
-              <button type="button" className="meeting-record-button" onClick={toggleRecording} disabled={loadingModels}>
+              <button type="button" className="meeting-record-button" onClick={toggleRecording}>
                 <RecordCircleIcon />
                 Start
               </button>

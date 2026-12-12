@@ -1,0 +1,22 @@
+/* The boxed Result of a turn (result/ResultCard.tsx): the shared emphasis card, in the same accent as the folded Reasoning and requests row so the two read as one family. The Result carries the weight because the row above it is dimmed (see `.earlier-work-row`), not because it has a hue of its own. The band across the top holds the label and the copy buttons; the body below stays the plain page background, so tables and code blocks inside it keep their own surfaces. The rule under the band runs the full width of the card, and every outer edge is the same even border. */
+.result-card {
+  margin-bottom: var(--padding-xs);
+}
+
+.result-card .result-header.result-card__band {
+  align-items: center;
+  margin: 0;
+  padding: var(--padding-s) var(--padding-m);
+  background: var(--emphasis-band);
+  border-bottom: var(--border-thin) solid var(--emphasis-accent);
+  border-radius: calc(var(--corner-radius-medium, 8px) - var(--border-thin)) calc(var(--corner-radius-medium, 8px) - var(--border-thin)) 0 0;
+}
+
+.result-card .result-container.result-card__body {
+  position: relative;
+  padding: var(--padding-m);
+  background: var(--background-primary);
+  border: 0;
+  border-radius: 0 0 calc(var(--corner-radius-medium, 8px) - var(--border-thin)) calc(var(--corner-radius-medium, 8px) - var(--border-thin));
+  word-break: break-word;
+}

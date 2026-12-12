@@ -157,13 +157,13 @@ export function formatSpeakerCount(count: number): string {
   return `${count} speaker${count === 1 ? '' : 's'}`;
 }
 
-/** Text shown under the "Meeting Analysis" window title: the meeting name and, when the host supplied it, when the meeting took place. The generic placeholder name is dropped, and a date alone is still shown. */
+/** Text shown under the "Meeting Analysis" window title: the meeting name and, when the host supplied a start time, when the meeting took place, already written in the user's date and time format. The generic placeholder name is dropped, and a date alone is still shown. */
 export function formatAnalysisSubtitle(
   meetingName: string | null | undefined,
-  meetingFormattedDate: string | null | undefined,
+  meetingDateText: string | null | undefined,
 ): string | undefined {
   const name = meetingName && meetingName !== 'Meeting Analysis' ? meetingName : '';
-  const date = meetingFormattedDate?.trim() ?? '';
+  const date = meetingDateText?.trim() ?? '';
   const parts = [name, date].filter((part) => part.length > 0);
   return parts.length > 0 ? parts.join(' \u00B7 ') : undefined;
 }

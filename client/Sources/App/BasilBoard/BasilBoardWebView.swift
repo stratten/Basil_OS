@@ -71,6 +71,8 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
     var dragAreaView: WindowDragAreaView?
     var onClose: (() -> Void)?
     var onMinimize: (() -> Void)?
+    /// Called when the person pins the window to its desktop or lets it follow them across desktops again. Only a window that can be pinned sets it.
+    var onSetWindowPinned: ((_ pinned: Bool) -> Void)?
     var onReady: (() -> Void)?
     var onDetachTab: ((String) -> Void)?
     var onBringTabToFront: ((String) -> Void)?
@@ -104,11 +106,15 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
     private(set) var meetingAssistantEmbeddedHost: MeetingAssistantEmbeddedHost?
     private var isMeetingsSurfaceActive = false
     private let meetingsPresentationObserverID = UUID()
+    /// Pushes the always-on activity the Home board colors its bubble and rail from. Only the main Board window has one; a detached tab window has no rail.
+    private(set) var boardActivityPublisher: BoardActivityPublisher?
     var meetingSessionCoordinatorProvider: () -> MeetingSessionCoordinator? = {
         (NSApp.delegate as? AppDelegate)?.statusBarManager?.windowCoordinator.meetingSessionCoordinator
     }
     private var filePreviewCoordinator: NativeArtifactFilePreviewCoordinator!
     weak var hostWindow: NSWindow?
+    /// Whether the page's own header is collapsed, as the page last reported. It sets the width of the strip over the header's buttons.
+    private(set) var isChromeCollapsed = false
 
     init(
         detachedTabId: String? = nil,
@@ -223,13 +229,26 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
         voiceCaptureTask?.cancel()
     }
 
-    func installDragArea() {
-        let headerHeight: CGFloat = 44
-        let (leadingInteractiveWidth, trailingInteractiveWidth): (CGFloat, CGFloat) = switch entryPage {
+    /// The width of the header's leading pass-through band, which covers the window buttons. An expanded header has four 22pt buttons (close, minimize, collapse, pin) with 4pt gaps; a collapsed header has no pin, so three. The conversation header's band also runs on across its feature icon.
+    nonisolated static func leadingInteractiveWidth(entryPage: BasilBoardWebViewEntryPage, collapsed: Bool) -> CGFloat {
+        switch entryPage {
         case .basilBoard:
-            (84, 76)
+            return collapsed ? 84 : 110
         case .conversation:
-            (109, 0)
+            return collapsed ? 109 : 135
+        }
+    }
+
+    /// Installs the transparent strip over the header that drags the window, or replaces it with one that matches the header's current layout. Calling it again after the header collapses or expands keeps the buttons clickable and the rest of the header draggable.
+    func installDragArea() {
+        dragAreaView?.removeFromSuperview()
+        let headerHeight: CGFloat = 44
+        let leadingInteractiveWidth = Self.leadingInteractiveWidth(entryPage: entryPage, collapsed: isChromeCollapsed)
+        let trailingInteractiveWidth: CGFloat = switch entryPage {
+        case .basilBoard:
+            76
+        case .conversation:
+            0
         }
         let dragView = WindowDragAreaView(
             leadingInteractiveWidth: leadingInteractiveWidth,
@@ -294,9 +313,17 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
             onClose?()
         case "requestWindowMinimize":
             onMinimize?()
+        case "requestWindowPinned":
+            guard let pinned = dict["pinned"] as? Bool else { return }
+            onSetWindowPinned?(pinned)
         case "requestWindowCollapse":
+            // The collapsed header has no pin button, so the strip over its buttons is narrower.
+            isChromeCollapsed = true
+            installDragArea()
             onCollapseRequested?()
         case "requestWindowExpand":
+            isChromeCollapsed = false
+            installDragArea()
             onExpandRequested?()
         case "openExistingAgentTaskWidget":
             if let agentTaskId = dict["agentTaskId"] as? String {
@@ -627,6 +654,22 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
             emitBridgeCallback("onFocusConversationComposer", payload: [:])
         }
         emitCurrentStatusIcon()
+        startBoardActivityPublisherIfNeeded()
+    }
+
+    /// Starts the always-on activity publisher for the main Board window, or sends the page the current activity again when it reloaded and sent init a second time.
+    func startBoardActivityPublisherIfNeeded() {
+        guard detachedTabId == nil, entryPage == .basilBoard else { return }
+        if let boardActivityPublisher {
+            boardActivityPublisher.republish()
+            return
+        }
+        let publisher = BoardActivityPublisher(
+            emit: { [weak self] name, payload in self?.emitBridgeCallback(name, payload: payload) },
+            meetingSessionCoordinatorProvider: { [weak self] in self?.meetingSessionCoordinatorProvider() }
+        )
+        boardActivityPublisher = publisher
+        publisher.start()
     }
 
     func setDetachedTabIds(_ tabIds: [String]) {
@@ -681,6 +724,9 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
     /// must perform the same state transition explicitly.
     func tearDown() {
         filePreviewCoordinator.tearDown()
+        // Stop the publisher first: it lets go of the presentation it holds so a recording does not outlive the window that could stop it, and it must not hold a new one while the Notetaker host below is torn down.
+        boardActivityPublisher?.stop()
+        boardActivityPublisher = nil
         DetachedConversationThreadWindowManager.shared.removeObserver(self)
         deactivateBoardAgentTasksSurface()
         deactivateBoardConversationSurface()
@@ -920,6 +966,8 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
     }
 
     private func deactivateBoardMeetingsSurface() {
+        // Leaving the Notetaker tab must not end a recording: keep the session open before the embedded host lets go of its presentation.
+        boardActivityPublisher?.retainMeetingSessionIfBusy()
         MeetingPresentationCoordinator.shared.removeObserver(id: meetingsPresentationObserverID)
         guard isMeetingsSurfaceActive else {
             tearDownMeetingsEmbedding()

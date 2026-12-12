@@ -1,6 +1,6 @@
 import './window-control-button.css';
 
-export type WindowControlKind = 'close' | 'minimize' | 'collapse';
+export type WindowControlKind = 'close' | 'minimize' | 'collapse' | 'pin';
 
 export interface WindowControlButtonProps {
   kind: WindowControlKind;
@@ -15,7 +15,7 @@ export interface WindowControlButtonProps {
   shortcutHint?: string;
 }
 
-/** One circular window-control glyph button (close, minimize, or collapse chevron). The host keeps its own button class for size, spacing, hover, and focus styling; the glyph, circle fill, and chevron rotation are shared. `pressed` adds aria-pressed only when a host asks for it. The handler is called without arguments. */
+/** One circular window-control glyph button (close, minimize, collapse chevron, or pin). The host keeps its own button class for size, spacing, hover, and focus styling; the glyph, circle fill, and chevron rotation are shared. `pressed` adds aria-pressed only when a host asks for it; on the pin it also fills the pin, so a pinned window shows a solid pin and an unpinned one an outline. The pin is opt-in: only a window that can be pinned renders it. The handler is called without arguments. */
 export function WindowControlButton({ kind, label, onClick, className, collapsed = false, pressed, disabled, shortcutHint }: WindowControlButtonProps) {
   return (
     <button
@@ -48,6 +48,18 @@ export function WindowControlButton({ kind, label, onClick, className, collapsed
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+        ) : null}
+        {kind === 'pin' ? (
+          <>
+            <path
+              className={`basil-window-control-pin${pressed ? ' is-pinned' : ''}`}
+              d="M8.6 5.6h4.8l-.5 3.6 1.9 2.4H7.2l1.9-2.4z"
+              stroke="var(--secondary)"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <line x1="11" y1="11.8" x2="11" y2="16.4" stroke="var(--secondary)" strokeWidth="1.4" strokeLinecap="round" />
+          </>
         ) : null}
       </svg>
     </button>

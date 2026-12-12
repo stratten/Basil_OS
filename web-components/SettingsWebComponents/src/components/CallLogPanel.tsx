@@ -1,9 +1,9 @@
 import { formatTimestampForDisplay } from '@shared/format/timestampDisplay'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import { requestRefreshCallLog } from '../services/connections/connectionsBridge'
-import type { DateDisplayStyle, MCPCallLogEntry, MCPConnection } from '../types'
+import type { MCPCallLogEntry, MCPConnection } from '../types'
 
 interface CallLogPanelProps {
-  dateDisplayStyle?: DateDisplayStyle
   entries: MCPCallLogEntry[]
   connections: MCPConnection[]
   isLoading: boolean
@@ -44,7 +44,8 @@ function connectionLabel(entry: MCPCallLogEntry, connectionNames: Map<string, st
   }
 }
 
-export function CallLogPanel({ dateDisplayStyle = 'relative', entries, connections, isLoading, pendingId, onTrackRequest }: CallLogPanelProps) {
+export function CallLogPanel({ entries, connections, isLoading, pendingId, onTrackRequest }: CallLogPanelProps) {
+  const dateDisplay = useDateDisplayPreferences()
   const disabled = pendingId !== null
   const connectionNames = new Map(connections.map((connection) => [connection.id, connection.friendlyName]))
 
@@ -84,7 +85,7 @@ export function CallLogPanel({ dateDisplayStyle = 'relative', entries, connectio
                 </div>
                 <div className="connections-call-log-meta">
                   <span className={statusClassName(entry)}>{statusLabel(entry)}</span>
-                  <span className="connections-call-log-timestamp">{formatTimestampForDisplay(entry.startedAt, dateDisplayStyle)}</span>
+                  <span className="connections-call-log-timestamp">{formatTimestampForDisplay(entry.startedAt, dateDisplay)}</span>
                 </div>
               </li>
             )

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { measureHeaderDragGeometry } from './headerDragGeometry';
 
-function rectAt(right: number): DOMRect {
-  return { right, left: 0, top: 0, bottom: 0, width: right, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+function rectAt(right: number, bottom = 0): DOMRect {
+  return { right, left: 0, top: 0, bottom, width: right, height: bottom, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
 }
 
-function buildHeader({ controlsRight, rightEdge, rightClasses, offsetHeight }: {
+function buildHeader({ controlsRight, controlsBottom = 0, rightEdge, rightBottom = 0, rightClasses, offsetHeight }: {
   controlsRight: number;
+  /** Where the window controls end, measured down from the top of the window. Zero stands for a header whose controls could not be measured. */
+  controlsBottom?: number;
   rightEdge: number;
+  rightBottom?: number;
   rightClasses: string;
   offsetHeight: number;
 }): HTMLElement {
@@ -15,11 +18,11 @@ function buildHeader({ controlsRight, rightEdge, rightClasses, offsetHeight }: {
   Object.defineProperty(header, 'offsetHeight', { value: offsetHeight });
   const controls = document.createElement('div');
   controls.setAttribute('data-agent-task-header-controls', '');
-  controls.getBoundingClientRect = () => rectAt(controlsRight);
+  controls.getBoundingClientRect = () => rectAt(controlsRight, controlsBottom);
   const right = document.createElement('div');
   right.setAttribute('data-agent-task-header-bubble', '');
   right.className = `header-right ${rightClasses}`.trim();
-  right.getBoundingClientRect = () => rectAt(rightEdge);
+  right.getBoundingClientRect = () => rectAt(rightEdge, rightBottom);
   header.append(controls, right);
   return header;
 }
@@ -56,6 +59,28 @@ describe('measureHeaderDragGeometry', () => {
     const header = buildHeader({ controlsRight: 112, rightEdge: 492, rightClasses: '', offsetHeight: 52 });
 
     expect(measureHeaderDragGeometry(header, { width: 500, height: 640 }, false).height).toBe(52);
+  });
+
+  it('limits the clickable span to the band the window controls occupy, so text beneath them drags the window', () => {
+    const header = buildHeader({ controlsRight: 112, controlsBottom: 36, rightEdge: 292, rightBottom: 52, rightClasses: '', offsetHeight: 70 });
+
+    expect(measureHeaderDragGeometry(header, { width: 300, height: 78 }, true)).toEqual({
+      height: 78,
+      interactiveRanges: [{ start: 0, end: 114 }],
+      interactiveHeight: 38,
+    });
+  });
+
+  it('reaches down to the Pause and Stop buttons when they are showing, whichever ends lower', () => {
+    const header = buildHeader({ controlsRight: 112, controlsBottom: 36, rightEdge: 292, rightBottom: 52, rightClasses: 'has-stop-action', offsetHeight: 70 });
+
+    expect(measureHeaderDragGeometry(header, { width: 300, height: 78 }, true).interactiveHeight).toBe(54);
+  });
+
+  it('applies the clickable spans at every height when the controls could not be measured', () => {
+    const header = buildHeader({ controlsRight: 112, controlsBottom: 0, rightEdge: 292, rightClasses: '', offsetHeight: 70 });
+
+    expect(measureHeaderDragGeometry(header, { width: 300, height: 78 }, true).interactiveHeight).toBeUndefined();
   });
 
   it('keeps every range inside the window', () => {

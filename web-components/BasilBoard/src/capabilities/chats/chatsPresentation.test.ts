@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ConversationMessageItem, WSEvent } from '../../contracts';
 import {
   acceptsConversationEvent,
@@ -157,26 +157,19 @@ describe('chatsPresentation', () => {
     )).toBe(true);
   });
 
-  it('formats valid timestamps with the device locale and preserves malformed values', () => {
-    const format = vi.fn().mockReturnValue('Jul 30, 2026, 8:00 AM');
-    class MockDateTimeFormat {
-      format = format;
-    }
-    const dateTimeFormat = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
-      MockDateTimeFormat as unknown as typeof Intl.DateTimeFormat,
-    );
+  it('writes timestamps in the date and time format the user chose and preserves malformed values', () => {
+    const instant = new Date('2026-07-30T12:00:00Z');
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const expectedYmd = `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())} ${pad(instant.getHours())}:${pad(instant.getMinutes())}`;
 
-    expect(formatConversationTimestamp('2026-07-30T12:00:00Z')).toBe('Jul 30, 2026, 8:00 AM');
-    expect(dateTimeFormat).toHaveBeenCalledWith(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-    expect(format).toHaveBeenCalledWith(new Date('2026-07-30T12:00:00Z'));
+    expect(formatConversationTimestamp('2026-07-30T12:00:00Z', { style: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '24h' })).toBe(expectedYmd);
+    expect(formatConversationTimestamp('2026-07-30T12:00:00Z', { style: 'absolute', dateFormat: 'mdy_text', timeFormat: '12h' })).toMatch(/^Jul (29|30|31), 2026, \d{1,2}:\d{2} (AM|PM)$/);
     expect(formatConversationTimestamp('not-a-date')).toBe('not-a-date');
+    expect(formatConversationTimestamp('')).toBe('');
+  });
 
-    dateTimeFormat.mockRestore();
+  it('reads an offset-less timestamp as UTC, the way the conversation store writes it', () => {
+    const preferences = { style: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '24h' } as const;
+    expect(formatConversationTimestamp('2026-07-30 12:00:00', preferences)).toBe(formatConversationTimestamp('2026-07-30T12:00:00Z', preferences));
   });
 });

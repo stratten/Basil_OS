@@ -12,6 +12,8 @@ import AttachmentArea from '../../../shared/attachments/AttachmentArea';
 import { pastedImageFiles } from '../../../shared/attachments/pastedImages';
 import { useBoardPastedImages } from '../services/useBoardPastedImages';
 import { sanitizeRichText } from './richTextSanitize';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatDateOnlyForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay';
 import { formatTodoDateOnly, isTodoDueDateOverdue, todoDateOnly } from './todoDates';
 import TodoDateField from './TodoDateField';
 import TodoDeleteConfirmation from './TodoDeleteConfirmation';
@@ -51,8 +53,8 @@ const TODO_STATUS_OPTIONS: Array<{ value: TodoStatus; label: string }> = [
   { value: 'canceled', label: 'Canceled' },
 ];
 
-function formatTodoDate(value: string): string {
-  return new Date(value).toLocaleDateString();
+function formatTodoDate(value: string, dateDisplay: DateDisplayPreferences): string {
+  return formatDateOnlyForDisplay(new Date(value), dateDisplay);
 }
 
 /** Stored rich text with the browser's empty-editor placeholders (`<br>`, empty blocks) collapsed to nothing. */
@@ -97,6 +99,7 @@ export default function TodoDetailPane({
   onAddReference, onRemoveReference,
   onAccept, onDismiss, onComplete, onReopen, onCancel, onDelete, onLaunchWorker, workerProgress, onRefreshAfterConflict, conflictMessage,
 }: TodoDetailPaneProps) {
+  const dateDisplay = useDateDisplayPreferences();
   const descriptionEditorRef = useRef<HTMLDivElement>(null);
   const notesEditorRef = useRef<HTMLDivElement>(null);
   const [referenceError, setReferenceError] = useState<string | null>(null);
@@ -274,14 +277,14 @@ export default function TodoDetailPane({
       <section className="todo-detail-dates">
         <div className="todo-detail-date-group">
           <h3>Created date</h3>
-          <span>{formatTodoDate(item.created_at)}</span>
+          <span>{formatTodoDate(item.created_at, dateDisplay)}</span>
         </div>
         <div className="todo-detail-date-group">
           <h3>Due date</h3>
           <TodoDateField
             itemId={itemId}
             serverValue={item.due_at ? todoDateOnly(item.due_at) : ''}
-            serverDisplay={item.due_at ? formatTodoDateOnly(item.due_at) : null}
+            serverDisplay={item.due_at ? formatTodoDateOnly(item.due_at, dateDisplay) : null}
             formatDraft={formatTodoDateOnly}
             emptyLabel="Add due date"
             inputLabel="Due date"
@@ -299,7 +302,7 @@ export default function TodoDetailPane({
             <TodoDateField
               itemId={itemId}
               serverValue={item.completed_at ? todoDateOnly(item.completed_at) : ''}
-              serverDisplay={item.completed_at ? formatTodoDateOnly(item.completed_at) : null}
+              serverDisplay={item.completed_at ? formatTodoDateOnly(item.completed_at, dateDisplay) : null}
               formatDraft={formatTodoDateOnly}
               emptyLabel="Add completed date"
               inputLabel="Completed date"

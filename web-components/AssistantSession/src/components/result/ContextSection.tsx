@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 
 export function ContextSection({ text }: { text: string }) {
@@ -12,7 +13,9 @@ export function ContextSection({ text }: { text: string }) {
         <span>Context</span>
         <span className="assistant-session-result__char-count">({text.length} chars)</span>
       </button>
-      {expanded && <div className="assistant-session-result__context-body">{text}</div>}
+      <CollapsiblePresence visible={expanded}>
+        <div className="assistant-session-result__context-body">{text}</div>
+      </CollapsiblePresence>
     </div>
   );
 }

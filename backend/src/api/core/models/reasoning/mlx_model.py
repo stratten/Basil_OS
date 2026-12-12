@@ -14,8 +14,11 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from ...logging.api_logger import api_logger
+from ...runtime.llama_cpp_memory_budget import memory_safe_context_window
+from ...runtime.local_model_memory_preflight import LocalModelMemoryError, assess_local_model_load
 from ...runtime.mlx_support import mlx_runtime_available
 from ..base_model import ModelMetadata, ModelState
+from ..loaded_models import resident_model_gb
 from ..model_types import ModelCapability
 from .llama_cpp_model import LlamaCppModel, LlamaCppTokenizerWrapper, _execution_lock_for_key
 from .mlx_engine import MlxChatEngine
@@ -26,6 +29,14 @@ logger = logging.getLogger(__name__)
 _MLX_ENGINE_CACHE: Dict[str, Any] = {}
 _MLX_WRAPPERS_BY_KEY: Dict[str, "weakref.WeakSet[Any]"] = {}
 _MLX_CACHE_GUARD = threading.Lock()
+
+
+def _folder_bytes(folder: Path) -> int:
+    """Size of the checkpoint's files, which is what the weights occupy once loaded."""
+    try:
+        return sum(entry.stat().st_size for entry in folder.rglob("*") if entry.is_file())
+    except OSError:
+        return 0
 
 
 def _build_engine(model_path: Path, context_window: int) -> Any:
@@ -115,6 +126,23 @@ class MlxModel(LlamaCppModel):
 
         configured_context = (getattr(self, "_registry_config", None) or {}).get("context_window")
         context_window = int(configured_context) if configured_context else self.DEFAULT_CONTEXT_WINDOW
+        weights_bytes = _folder_bytes(Path(self.model_path))
+        preflight = assess_local_model_load(
+            model_name=Path(self.model_path).name,
+            weights_gb=weights_bytes / (1 << 30),
+            static_budget_gb=self.hardware_profile.local_model_memory_budget_gb,
+            resident_gb=resident_model_gb(),
+        )
+        logger.info("MLX memory preflight for %s: %s (%s)", Path(self.model_path).name, preflight.verdict, preflight.message)
+        if preflight.verdict == "refuse":
+            self.state = ModelState.ERROR
+            raise LocalModelMemoryError(preflight, Path(self.model_path).name)
+        shrink_prompt_cache = preflight.verdict == "shrink" and preflight.usable_budget_gb is not None
+        if shrink_prompt_cache:
+            safe_context = memory_safe_context_window(
+                budget_gb=preflight.usable_budget_gb, model_bytes=weights_bytes, kv_bytes_per_token=None
+            )
+            context_window = min(context_window, safe_context)
         logger.info("Loading MLX model from %s with a %s token context", self.model_path, context_window)
         self.state = ModelState.LOADING
 
@@ -125,12 +153,19 @@ class MlxModel(LlamaCppModel):
                     return existing
                 engine = _build_engine(Path(self.model_path), context_window)
                 engine.load()
+                if shrink_prompt_cache:
+                    disable = getattr(engine, "disable_prompt_cache", None)
+                    if callable(disable):
+                        disable()
                 with _MLX_CACHE_GUARD:
                     _MLX_ENGINE_CACHE[cache_key] = engine
                 return engine
 
         try:
             engine = await asyncio.to_thread(load_or_reuse_engine)
+        except LocalModelMemoryError:
+            self.state = ModelState.ERROR
+            raise
         except Exception as exc:
             api_logger.error(f"Failed to load MLX model: {exc}")
             self.state = ModelState.ERROR

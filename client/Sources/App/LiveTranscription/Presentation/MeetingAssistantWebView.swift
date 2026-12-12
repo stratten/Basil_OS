@@ -17,6 +17,8 @@ final class MeetingAssistantWebView: NSObject, WKScriptMessageHandler, WKNavigat
 
     var onClose: (() -> Void)?
     var onMinimize: (() -> Void)?
+    /// Called when the person pins the window to its desktop or lets it follow them across desktops again. Only a window that can be pinned sets it.
+    var onSetWindowPinned: ((_ pinned: Bool) -> Void)?
     var onToggleCollapse: ((Bool) -> Void)?
     var onCompanionPaneExtent: ((CGFloat) -> Void)?
     var onIntent: ((MeetingBridgeIntent, [String: Any]) -> Void)?
@@ -49,11 +51,11 @@ final class MeetingAssistantWebView: NSObject, WKScriptMessageHandler, WKNavigat
     /// clusters sit in the same fixed-width bands on every render, so a
     /// dynamic per-element region report is unnecessary and (as observed)
     /// prone to going stale relative to the live layout. `leadingInteractiveWidth`
-    /// covers the close/minimize/collapse cluster (`.meeting-window-chrome-actions`,
-    /// 3 x 22pt buttons); `trailingInteractiveWidth` covers whichever
+    /// covers the window-button cluster (`.meeting-window-chrome-actions`):
+    /// see ``leadingInteractiveWidth(collapsed:)``; `trailingInteractiveWidth` covers whichever
     /// trailing content (recording bubble alone, or bubble/Copy All/Export)
     /// the caller's window renders.
-    func installDragArea(headerHeight: CGFloat = 44, leadingInteractiveWidth: CGFloat = 90, trailingInteractiveWidth: CGFloat = 76) {
+    func installDragArea(headerHeight: CGFloat = 44, leadingInteractiveWidth: CGFloat = MeetingAssistantWebView.leadingInteractiveWidth(collapsed: false), trailingInteractiveWidth: CGFloat = 76) {
         dragAreaView?.removeFromSuperview()
         let dragView = WindowDragAreaView(leadingInteractiveWidth: leadingInteractiveWidth, trailingInteractiveWidth: trailingInteractiveWidth)
         dragView.translatesAutoresizingMaskIntoConstraints = false
@@ -69,13 +71,22 @@ final class MeetingAssistantWebView: NSObject, WKScriptMessageHandler, WKNavigat
         self.dragAreaHeightConstraint = heightConstraint
     }
 
+    /// Width of the header's leading pass-through band, which covers the window buttons. An expanded header has four 22pt buttons (close, minimize, collapse, pin) with 4pt gaps inside 16pt of padding and inset; a collapsed header has no pin, so three buttons.
+    nonisolated static func leadingInteractiveWidth(collapsed: Bool) -> CGFloat {
+        collapsed ? 90 : 116
+    }
+
     /// Width of the header's trailing pass-through band while the window is collapsed. A collapsed recording header shows the Pause and End buttons (58pt, plus 2pt of padding) and a 6pt gap beside the 44pt status bubble, all inside the 3pt window inset and 8pt header padding, so the default band that covers only the bubble leaves Pause, and part of End, under the drag overlay: they show their hover but a click starts a window drag instead.
     static let collapsedTrailingInteractiveWidth: CGFloat = 128
 
     /// Re-installs the drag overlay with the trailing band that matches the current layout, keeping the header height the renderer last reported. Expanded windows keep the default band, which covers the bubble alone.
     func updateDragAreaForCollapse(_ collapsed: Bool) {
         let headerHeight = dragAreaHeightConstraint?.constant ?? 56
-        installDragArea(headerHeight: headerHeight, trailingInteractiveWidth: collapsed ? Self.collapsedTrailingInteractiveWidth : 76)
+        installDragArea(
+            headerHeight: headerHeight,
+            leadingInteractiveWidth: Self.leadingInteractiveWidth(collapsed: collapsed),
+            trailingInteractiveWidth: collapsed ? Self.collapsedTrailingInteractiveWidth : 76
+        )
     }
 
     func updateDragAreaHeight(_ height: CGFloat) {

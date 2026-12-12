@@ -321,6 +321,54 @@ async def test_active_time_budget_stops_the_run(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_idle_timeout_stops_a_stalled_run(monkeypatch):
+    from api.services.agent_processing.lifecycle.execution_graph.execution_limits import idle_time_limit_message
+
+    async def stalled(text: str = "") -> str:
+        await asyncio.sleep(5)
+        return "too late"
+
+    monkeypatch.setattr(runner, "agent_run_max_active_seconds", lambda _model_id=None: 60.0)
+    monkeypatch.setattr(runner, "agent_run_idle_timeout_seconds", lambda _model_id=None: 0.2)
+    tools = [_tool("shell_service_execute_command", stalled)]
+    model = ScriptedChatModel(
+        responses=[AIMessage(content="", tool_calls=[_call("shell_service_execute_command", "call-stall", text="hang")])]
+    )
+
+    run = await runner.run_agent_loop(_request(model, _state(tools)))
+
+    assert run.result["execution_timed_out"] is True
+    assert run.result["idle_timeout_exhausted"]["idle_timeout_seconds"] == 0.2
+    assert run.agent_output == idle_time_limit_message(0.2)
+
+
+@pytest.mark.asyncio
+async def test_idle_timeout_resets_when_steps_make_progress(monkeypatch):
+    async def brisk(text: str = "") -> str:
+        await asyncio.sleep(0.12)
+        return f"step:{text}"
+
+    monkeypatch.setattr(runner, "agent_run_max_active_seconds", lambda _model_id=None: 60.0)
+    monkeypatch.setattr(runner, "agent_run_idle_timeout_seconds", lambda _model_id=None: 0.35)
+    tools = [_tool("shell_service_execute_command", brisk)]
+    model = ScriptedChatModel(
+        responses=[
+            AIMessage(content="", tool_calls=[_call("shell_service_execute_command", "call-1", text="one")]),
+            AIMessage(content="", tool_calls=[_call("shell_service_execute_command", "call-2", text="two")]),
+            AIMessage(content="", tool_calls=[_call("shell_service_execute_command", "call-3", text="three")]),
+            AIMessage(content="", tool_calls=[_call("shell_service_execute_command", "call-4", text="four")]),
+            AIMessage(content="Finished all four steps."),
+            AIMessage(content="Finished all four steps."),
+        ]
+    )
+
+    run = await runner.run_agent_loop(_request(model, _state(tools)))
+
+    assert run.result.get("execution_timed_out") is not True
+    assert run.agent_output == "Finished all four steps."
+
+
+@pytest.mark.asyncio
 async def test_repetition_guard_stop_returns_guard_output():
     async def stuck(text: str = "") -> str:
         raise RepeatedInvalidToolCallStop(

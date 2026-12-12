@@ -6,6 +6,8 @@
   background: var(--background-primary);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--secondary) 12%, transparent);
   color: var(--text-primary);
+  /* The map's rounded border clips its rows, so the header and the last turn stay square. clip, unlike hidden, does not make the map a scroll container, so the sticky header still pins to the overview scroller. */
+  overflow: clip;
 }
 
 .agent-run-map-header {
@@ -53,6 +55,8 @@
 }
 
 .agent-run-map-turns {
+  /* The turn list animation positions the fading copy of a leaving turn against this list. */
+  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;

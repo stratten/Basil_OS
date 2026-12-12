@@ -3,9 +3,11 @@ import CrossfadeStack from '@shared/motion/CrossfadeStack';
 import PresenceRegion from '@shared/motion/PresenceRegion';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
-import { closeWindow, minimizeWindow, onHistoryEvent, reportHistoryReady, toggleChromeCollapse } from '../bridge/historyBridge';
+import { closeWindow, minimizeWindow, onHistoryEvent, reportHistoryReady, setWindowPinned, toggleChromeCollapse } from '../bridge/historyBridge';
 import { deleteHistoryEntry, fetchHistory, fetchHistoryDetail, type AssistantOutputHistoryDetail, type AssistantOutputHistoryEntry } from '../services/historyApi';
 import { HistorySidebar, type HistoryModalityFilter } from '../components/history/HistorySidebar';
 import { HistoryDetail } from '../components/history/HistoryDetail';
@@ -146,6 +148,8 @@ export function AssistantOutputHistoryApp() {
     }
   };
 
+  const { isPinned, togglePin } = useWindowPin(setWindowPinned);
+
   const toggleChrome = () => {
     const next = !chromeCollapsed;
     setChromeCollapsed(next);
@@ -179,6 +183,8 @@ export function AssistantOutputHistoryApp() {
               pressed={chromeCollapsed}
               onClick={toggleChrome}
             />
+            {/* Not drawn while collapsed: the compact header has no room for a fourth button. The window keeps its pin while collapsed, and the button returns on expand. */}
+            {!chromeCollapsed && <WindowPinButton isPinned={isPinned} onToggle={togglePin} />}
           </div>
           <img
             className="assistant-output-history-shell__dill"

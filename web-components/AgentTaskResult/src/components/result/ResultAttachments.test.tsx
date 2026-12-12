@@ -110,32 +110,40 @@ describe('FilesDisplay', () => {
       path: `/Users/example/file-${index}.txt`,
       operation: 'create',
     }));
+    const readFiles = (count: number) => Array.from({ length: count }, (_, index) => ({
+      name: `ref-${index}.pdf`,
+      path: `/Users/example/ref-${index}.pdf`,
+      operation: 'read',
+    }));
     const toggleText = (markup: string) => /class="basil-expandable-list__toggle"[^>]*>([^<]*)</.exec(markup)?.[1];
 
-    it.each([3, 5])('offers no collapse for %i files', count => {
+    it.each([1, 2])('offers no collapse for %i files', count => {
       const markup = renderToStaticMarkup(<FilesDisplay files={createdFiles(count)} resultText="" />);
       expect(toggleText(markup)).toBeUndefined();
     });
 
-    it.each([6, 20])('offers to show all %i files, with every file still present for the expand', count => {
+    it.each([3, 5, 20])('offers to show all %i files as soon as there are more than two, with every file still present for the expand', count => {
       const markup = renderToStaticMarkup(<FilesDisplay files={createdFiles(count)} resultText="" />);
       expect(toggleText(markup)).toBe(`Show all ${count} files`);
       expect(markup.match(/result-file-row"/g)).toHaveLength(count);
     });
 
-    it('counts the Retrieved heading and read files in the same collapsible list, changed files first', () => {
-      const markup = renderToStaticMarkup(
-        <FilesDisplay
-          files={[
-            ...createdFiles(2),
-            ...Array.from({ length: 6 }, (_, index) => ({ name: `ref-${index}.pdf`, path: `/Users/example/ref-${index}.pdf`, operation: 'read' })),
-          ]}
-          resultText=""
-        />,
-      );
-      expect(toggleText(markup)).toBe('Show all 9 files');
-      expect(markup.indexOf('Created: file-1.txt')).toBeLessThan(markup.indexOf('Retrieved</span>'));
+    it('counts files, not the Retrieved label, so the label stays with its first file, changed files first', () => {
+      const markup = renderToStaticMarkup(<FilesDisplay files={[...createdFiles(1), ...readFiles(6)]} resultText="" />);
+      expect(toggleText(markup)).toBe('Show all 7 files');
+      expect(markup.indexOf('Created: file-0.txt')).toBeLessThan(markup.indexOf('Retrieved</span>'));
       expect(markup).toContain('result-files__retrieved--after-changed');
+      const group = /<div class="result-files__retrieved-group[^"]*">(.*?)<\/div><\/div>/.exec(markup)?.[1] ?? '';
+      expect(group).toContain('Retrieved</span>');
+      expect(group).toContain('Retrieved: ref-0.pdf');
+      expect(group).not.toContain('ref-1.pdf');
+    });
+
+    it('draws no group around the label when every file was only read, and still keeps the label with the first file', () => {
+      const markup = renderToStaticMarkup(<FilesDisplay files={readFiles(3)} resultText="" />);
+      expect(toggleText(markup)).toBe('Show all 3 files');
+      expect(markup).toContain('result-files__retrieved-group');
+      expect(markup).not.toContain('result-files__retrieved--after-changed');
     });
   });
 });

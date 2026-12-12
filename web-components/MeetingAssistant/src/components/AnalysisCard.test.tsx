@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatTimestampForDisplay } from '@shared/format/timestampDisplay';
 import type { AnalysisMetadataEntryDTO, MeetingUIStateDTO } from '../bridge/types';
 import AnalysisCard from './AnalysisCard';
 
@@ -32,13 +34,26 @@ const history: AnalysisMetadataEntryDTO[] = [{
   filename: 'analysis.json',
   modes: ['summary'],
   modelUsed: 'local-model',
-  formattedDate: '2026-08-14 11:00 am',
   modesDisplay: 'Summary',
   shortModelName: 'Local Model',
 }];
 
+const SAVED_PREFERENCES = { style: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '12h' } as const;
+// The timestamp is UTC, so the expected text is worked out in the machine's own time zone.
+const ANALYSIS_DATE = formatTimestampForDisplay(new Date('2026-08-14T15:00:00Z'), SAVED_PREFERENCES);
+
 describe('AnalysisCard', () => {
-  beforeEach(() => Object.values(intents).forEach((mock) => mock.mockReset()));
+  beforeEach(() => {
+    Object.values(intents).forEach((mock) => mock.mockReset());
+    act(() => applyHostDateDisplayPreferences(SAVED_PREFERENCES));
+  });
+  afterEach(() => act(() => applyHostDateDisplayPreferences(undefined)));
+
+  it('writes each analysis date in the chosen format, reading the stored UTC timestamp as UTC', () => {
+    render(<AnalysisCard ui={ui} analysisHistory={history} />);
+    expect(screen.getByText(ANALYSIS_DATE)).toBeInTheDocument();
+    expect(screen.getByText(ANALYSIS_DATE).textContent).toMatch(/^2026-08-1[345] \d{1,2}:\d{2} (AM|PM)$/);
+  });
 
   it('renders full configuration and four-column history', () => {
     render(<AnalysisCard ui={ui} analysisHistory={history} />);
@@ -72,7 +87,7 @@ describe('AnalysisCard', () => {
     const user = userEvent.setup();
     render(<AnalysisCard ui={ui} analysisHistory={history} />);
 
-    await user.click(screen.getByRole('button', { name: 'Delete analysis from 2026-08-14 11:00 am' }));
+    await user.click(screen.getByRole('button', { name: `Delete analysis from ${ANALYSIS_DATE}` }));
     const label = screen.getByText('Delete?');
     const confirm = label.closest('.inline-delete-confirm');
     expect(label).toHaveClass('inline-delete-confirm__label');
@@ -86,7 +101,7 @@ describe('AnalysisCard', () => {
     expect(screen.queryByText('Delete?')).not.toBeInTheDocument();
     expect(intents.deleteAnalysis).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Delete analysis from 2026-08-14 11:00 am' }));
+    await user.click(screen.getByRole('button', { name: `Delete analysis from ${ANALYSIS_DATE}` }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(intents.deleteAnalysis).toHaveBeenCalledWith('analysis.json');
   });

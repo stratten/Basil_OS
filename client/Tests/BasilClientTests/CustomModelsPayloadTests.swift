@@ -84,6 +84,69 @@ final class CustomModelsPayloadTests: XCTestCase {
         XCTAssertTrue(summaries[0]["serverType"] is NSNull)
     }
 
+    func testMlxModelIsLocalAndNeedsDownloadUntilItsFolderIsSet() {
+        let undownloaded = CustomModelConfig(
+            modelId: "qwen-mlx", displayName: "Qwen MLX", handler: "mlx",
+            baseUrl: nil, modelIdentifier: nil, modelPath: nil,
+            downloadUrl: "https://huggingface.co/mlx-community/Qwen3-8B-4bit", contextWindow: 40960, maxOutputTokens: 4096,
+            requiresAuth: false, apiKeyName: nil, capabilities: ["reasoning"], features: ["function_calling"],
+            featureConfig: nil, toolRendering: "slim_schema", toolCallFormat: nil, description: nil,
+            fileSize: nil, fileSizeHuman: nil
+        )
+        var downloaded = undownloaded
+        downloaded.modelPath = "/Users/test/.basil/models/qwen-mlx"
+
+        let summaries = CustomModelsPayloadBuilder.makeModelSummaries(
+            models: [undownloaded, downloaded], downloadProgressMap: [:], downloadStatus: [:]
+        )
+
+        XCTAssertEqual(summaries[0]["handler"] as? String, "mlx")
+        XCTAssertEqual(summaries[0]["isLocal"] as? Bool, true)
+        XCTAssertEqual(summaries[0]["needsDownload"] as? Bool, true)
+        XCTAssertEqual(summaries[1]["isLocal"] as? Bool, true)
+        XCTAssertEqual(summaries[1]["needsDownload"] as? Bool, false)
+        XCTAssertEqual(summaries[1]["toolRendering"] as? String, "slim_schema")
+    }
+
+    func testHandlerTypesClassifyLocalAndApiModels() {
+        XCTAssertTrue(CustomModelHandlerType.localGguf.isLocal)
+        XCTAssertTrue(CustomModelHandlerType.localMlx.isLocal)
+        XCTAssertFalse(CustomModelHandlerType.localMlx.isAPI)
+        XCTAssertFalse(CustomModelHandlerType.openaiCompatible.isLocal)
+        XCTAssertTrue(CustomModelHandlerType.anthropicCompatible.isAPI)
+        XCTAssertEqual(CustomModelHandlerType(rawValue: "mlx"), .localMlx)
+    }
+
+    func testProbeResponseDecodesTheMlxRepositoryFields() throws {
+        let json = """
+        {"repo_id": "mlx-community/Qwen3-8B-4bit", "gguf_files": [], "safetensor_files": [],
+         "model_metadata": {"context_window": 40960, "model_type": "qwen3", "architecture": "Qwen3ForCausalLM"},
+         "mlx_repo": true, "total_size_bytes": 4600000000, "total_size_human": "4.3 GB", "error": null}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+        let response = try decoder.decode(HFProbeResponse.self, from: Data(json.utf8))
+
+        XCTAssertEqual(response.mlxRepo, true)
+        XCTAssertEqual(response.totalSizeBytes, 4_600_000_000)
+        XCTAssertEqual(response.totalSizeHuman, "4.3 GB")
+        XCTAssertEqual(response.modelMetadata?.contextWindow, 40960)
+    }
+
+    func testProbeResponseFromAnOlderBackendStillDecodes() throws {
+        let json = """
+        {"repo_id": "org/repo", "gguf_files": [], "safetensor_files": [], "model_metadata": null, "error": null}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+        let response = try decoder.decode(HFProbeResponse.self, from: Data(json.utf8))
+
+        XCTAssertNil(response.mlxRepo)
+        XCTAssertNil(response.totalSizeBytes)
+    }
+
     func testReportsChangesForEveryActiveModelDownload() {
         let initial = CustomModelsPayloadBuilder.changedDownloadProgress(
             previous: [:],

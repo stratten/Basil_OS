@@ -22,6 +22,7 @@ jobs:
           python-version: "3.11"
       - run: python scripts/spelling/check_american_spelling.py
       - run: python scripts/check_literal_structural_colors.py
+      - run: python scripts/check_date_formatting.py
       - run: build/scripts/changelog_section.sh Unreleased > /dev/null
       - run: build/scripts/test_update_appcast.sh
       - uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1

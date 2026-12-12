@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 
-import { discardSavedSetupSession, fetchSetupAssistantState } from '@/services/api'
+import { discardSavedSetupSession, fetchModelAccessOptions, fetchSetupAssistantState, selectModelAccess } from '@/services/api'
 import type { useSetupAssistantStore } from '@/state/setupAssistantStore'
 
+import { resolveResumeAccess } from '../resume/resumeAccess'
 import { buildResumeSeedMessage, parseSavedSetupSession, type SavedSetupSession } from '../resume/savedSession'
 import type { SetupAgentStreamApi } from './useSetupAgentStream'
 
@@ -54,10 +55,19 @@ export function useSavedSetupSession({
 
   const resume = () => {
     if (!offeredSession) return
+    const session = offeredSession
     onResumed()
-    store.restoreSavedSession(offeredSession.modelAccess, offeredSession.agenda, offeredSession.interactionStyle)
-    setPendingSeed(buildResumeSeedMessage(offeredSession))
     setOfferedSession(null)
+    const restore = (modelAccess: SavedSetupSession['modelAccess']) => {
+      store.restoreSavedSession(modelAccess, session.agenda, session.interactionStyle)
+      setPendingSeed(buildResumeSeedMessage(session))
+    }
+    // A saved local route is checked against the model on disk first, so a model deleted since then does not fail the first message.
+    if (session.modelAccess.mode !== 'local') {
+      restore(session.modelAccess)
+      return
+    }
+    void resolveResumeAccess(session.modelAccess, { fetchOptions: () => fetchModelAccessOptions(), selectAccess: selectModelAccess }).then(restore)
   }
 
   // The saved session is forgotten on the backend as well, so closing the window right after choosing this does not bring the turned-down session back at the next launch. A failed request leaves the normal first screen in place, and the next progress save replaces the old session anyway.

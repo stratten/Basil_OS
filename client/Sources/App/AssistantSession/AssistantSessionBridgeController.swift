@@ -35,6 +35,9 @@ final class AssistantSessionBridgeController {
             viewModel.cancelOperation()
         case "minimizeWidget":
             viewModel.minimizeWidget()
+        case "setWindowPinned":
+            guard let pinned = intent["pinned"] as? Bool else { return }
+            viewModel.setWindowPinned(pinned)
         case "toggleResultCollapse":
             viewModel.setResultChromeCollapsed(!viewModel.isResultChromeCollapsed)
         case "switchInputMode":

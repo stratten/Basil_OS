@@ -15,9 +15,10 @@ import {
   StatusIcon,
   TrashIcon,
 } from './SidebarIcons';
-import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/display/dateDisplay';
+import { formatTimestampForDisplay, useDateDisplayPreferences } from '../../app/display/dateDisplay';
 import { describeFollowUpDue } from '../../app/display/followUpTime';
 import { useChecklistCounts } from '../../store/checklistStore';
+import { RenameTitleInput } from './RenameTitleInput';
 
 export interface AgentTaskRowProps {
   id: string;
@@ -50,6 +51,13 @@ export interface AgentTaskRowProps {
   isPendingDelete?: boolean;
   onConfirmDelete?: (id: string) => void;
   onCancelDeleteRequest?: (id: string) => void;
+  // True while this row's title is being edited in place, which shows a field with the current title instead of the title text.
+  isRenaming?: boolean;
+  // The full title to edit, which is not shortened the way the row's title may be. Defaults to the shown title.
+  renameValue?: string;
+  // Saves the title the person typed. Resolves with null once it is saved, or with the reason it was not, which the field shows.
+  onRename?: (id: string, title: string) => Promise<string | null>;
+  onCancelRename?: (id: string) => void;
   // When set, this row was produced by a scheduled agent task run. The value
   // is the parent schedule's title (used as the icon's tooltip so the user
   // can hover to see *which* schedule fired this row without taking up any
@@ -76,6 +84,8 @@ export interface AgentTaskRowProps {
   // The counter from the history list, shown until a live update for the chain arrives.
   checklistDone?: number;
   checklistTotal?: number;
+  // How many open items wait on the user, from the history list; shown after the counter until a live update arrives.
+  checklistWaitingUser?: number;
 }
 
 // Archive and Delete are revealed side by side, 60px each.
@@ -118,6 +128,10 @@ function AgentTaskRowImpl({
   isPendingDelete,
   onConfirmDelete,
   onCancelDeleteRequest,
+  isRenaming = false,
+  renameValue,
+  onRename,
+  onCancelRename,
   scheduleActive,
   onToggleSchedule,
   onRunSchedule,
@@ -125,10 +139,14 @@ function AgentTaskRowImpl({
   checklistRootId,
   checklistDone = 0,
   checklistTotal = 0,
+  checklistWaitingUser = 0,
 }: AgentTaskRowProps) {
-  const checklist = useChecklistCounts(checklistRootId, { done: checklistDone, total: checklistTotal });
+  const checklist = useChecklistCounts(checklistRootId, { done: checklistDone, total: checklistTotal, waitingUser: checklistWaitingUser });
   const showChecklist = Boolean(checklistRootId) && checklist.total > 0;
   const checklistLabel = `Checklist, ${checklist.done} of ${checklist.total} done${checklist.waitingUser > 0 ? `, ${checklist.waitingUser} waiting on you` : ''}`;
+  // The figures carry no words so the row stays quiet; each icon says what its number counts on hover and to a screen reader.
+  const messageCountLabel = `${followUpCount + 1} messages in this conversation`;
+  const fileCountLabel = `${fileCount} ${fileCount === 1 ? 'file' : 'files'}`;
   const [hovered, setHovered] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const isActive = ['processing', 'routing', 'capturing', 'awaitingInput', 'paused'].includes(status);
@@ -151,8 +169,8 @@ function AgentTaskRowImpl({
   const followUpDue = nextFollowUpAt && !isActive ? describeFollowUpDue(nextFollowUpAt) : null;
   const rowPreview = isOpening ? 'Opening…' : isPaused ? 'Paused' : followUpDue ? followUpDue.rowText : currentStep || preview;
 
-  const dateDisplayStyle = useDateDisplayStyle();
-  const dateStr = timestamp ? formatTimestampForDisplay(timestamp, dateDisplayStyle) : '';
+  const dateDisplay = useDateDisplayPreferences();
+  const dateStr = timestamp ? formatTimestampForDisplay(timestamp, dateDisplay) : '';
 
   const handleClick = () => {
     if (revealDelete.isOpen) {
@@ -339,9 +357,17 @@ function AgentTaskRowImpl({
             )}
             <div className="agent-task-row__text">
               <div className="row-title agent-task-row__title">
-                <span className="agent-task-row__title-text">
-                  {title}
-                </span>
+                {isRenaming && onRename ? (
+                  <RenameTitleInput
+                    initialTitle={renameValue ?? title}
+                    onSubmit={(next) => onRename(id, next)}
+                    onCancel={() => onCancelRename?.(id)}
+                  />
+                ) : (
+                  <span className="agent-task-row__title-text">
+                    {title}
+                  </span>
+                )}
               </div>
               {isOpening ? (
                 <div className="row-preview agent-task-row__preview--waiting" role="status">Opening…</div>
@@ -400,7 +426,11 @@ function AgentTaskRowImpl({
                 <div className="agent-task-row__meta-line">
                   {dateStr && <span>{dateStr}</span>}
                   {fileCount > 0 && (
-                    <span className="agent-task-row__meta-item">
+                    <span
+                      className="agent-task-row__meta-item"
+                      title={fileCountLabel}
+                      aria-label={fileCountLabel}
+                    >
                       <DocIcon /> {fileCount}
                     </span>
                   )}
@@ -415,13 +445,22 @@ function AgentTaskRowImpl({
                         <path d="m5 8.2 2 2 4-4.4" />
                       </svg>
                       {checklist.done}/{checklist.total}
+                      {checklist.waitingUser > 0 && (
+                        <span className="agent-task-row__checklist-waiting" aria-hidden="true">
+                          {'\u2013'} {checklist.waitingUser}
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
               )}
               {followUpCount > 0 && (
-                <span className="agent-task-row__meta-item agent-task-row__meta-item--thread">
-                  <BranchIcon /> {followUpCount + 1} messages
+                <span
+                  className="agent-task-row__meta-item agent-task-row__meta-item--thread"
+                  title={messageCountLabel}
+                  aria-label={messageCountLabel}
+                >
+                  <BranchIcon /> {followUpCount + 1}
                 </span>
               )}
             </div>

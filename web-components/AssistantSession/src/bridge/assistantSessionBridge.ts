@@ -73,6 +73,10 @@ export function cancelOperation(): void {
 export function minimizeWidget(): void {
   postToSwift({ type: 'minimizeWidget' });
 }
+/** Tells the host the person pinned this window to its desktop (true) or let it follow them across every desktop again (false). */
+export function setWindowPinned(pinned: boolean): void {
+  postToSwift({ type: 'setWindowPinned', pinned });
+}
 export function toggleResultCollapse(): void {
   postToSwift({ type: 'toggleResultCollapse' });
 }

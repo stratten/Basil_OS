@@ -12,6 +12,8 @@ import type {
 import { ImportJobProgress } from './ImportJobProgress'
 import { ImportSourceInput } from './ImportSourceInput'
 import { useContextImportJob } from './useContextImportJob'
+import { useDateDisplayPreferences } from '../format/dateDisplayStore'
+import { formatDateOnlyForDisplay, type DateDisplayPreferences } from '../format/timestampDisplay'
 
 const CATEGORY_ORDER: ContextImportCategory[] = ['dated', 'undated', 'stable_fact']
 
@@ -30,15 +32,17 @@ interface Props {
   onImported?: (result: ContextImportCommitResult, preview: ContextImportPreview) => void
 }
 
-function formatDay(iso: string | null): string {
+/** The UTC calendar day of an imported item, in the chosen date format. The day is read in UTC and rebuilt as a local date so the engine does not shift it across midnight. */
+function formatDay(iso: string | null, preferences: DateDisplayPreferences): string {
   if (!iso) return ''
   const parsed = new Date(iso)
-  return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  if (Number.isNaN(parsed.getTime())) return iso
+  return formatDateOnlyForDisplay(new Date(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()), preferences)
 }
 
-function categoryHeading(category: ContextImportCategory, count: number, preview: ContextImportPreview): string {
+function categoryHeading(category: ContextImportCategory, count: number, preview: ContextImportPreview, preferences: DateDisplayPreferences): string {
   if (category === 'dated') {
-    const range = preview.earliest && preview.latest ? `, from ${formatDay(preview.earliest)} to ${formatDay(preview.latest)}` : ''
+    const range = preview.earliest && preview.latest ? `, from ${formatDay(preview.earliest, preferences)} to ${formatDay(preview.latest, preferences)}` : ''
     return `${count} dated ${count === 1 ? 'entry' : 'entries'}${range}`
   }
   if (category === 'undated') return `${count} undated ${count === 1 ? 'note' : 'notes'}`
@@ -52,6 +56,7 @@ const CATEGORY_EXPLANATION: Record<ContextImportCategory, string> = {
 }
 
 export function ContextImportPanel({ client, routeNotice, showPastImports = false, onImported }: Props) {
+  const dateDisplay = useDateDisplayPreferences()
   const [stage, setStage] = useState<Stage>('input')
   const [text, setText] = useState('')
   const [filename, setFilename] = useState('')
@@ -202,12 +207,12 @@ export function ContextImportPanel({ client, routeNotice, showPastImports = fals
             <div key={category} className="context-import-category">
               <label className="context-import-category-label">
                 <input type="checkbox" checked={chosen.has(category)} disabled={busy} onChange={() => toggleCategory(category)} />
-                <span>{categoryHeading(category, preview.counts[category], preview)}</span>
+                <span>{categoryHeading(category, preview.counts[category], preview, dateDisplay)}</span>
               </label>
               <p className="context-import-hint">{CATEGORY_EXPLANATION[category]}</p>
               <ul className="context-import-samples">
                 {preview.samples[category].map((sample, index) => (
-                  <li key={`${index}-${sample.title}`}>{sample.occurred_at ? `${formatDay(sample.occurred_at)}: ` : ''}{sample.text}</li>
+                  <li key={`${index}-${sample.title}`}>{sample.occurred_at ? `${formatDay(sample.occurred_at, dateDisplay)}: ` : ''}{sample.text}</li>
                 ))}
               </ul>
             </div>
@@ -246,7 +251,7 @@ export function ContextImportPanel({ client, routeNotice, showPastImports = fals
           <ul className="context-import-batches">
             {batches.map(batch => (
               <li key={batch.batch_id} className="context-import-batch">
-                <span className="context-import-batch-name">{batch.label || 'Imported text'}, {batch.entry_count} {batch.entry_count === 1 ? 'entry' : 'entries'}, {formatDay(batch.imported_at)}</span>
+                <span className="context-import-batch-name">{batch.label || 'Imported text'}, {batch.entry_count} {batch.entry_count === 1 ? 'entry' : 'entries'}, {formatDay(batch.imported_at, dateDisplay)}</span>
                 {confirmingUndo === batch.batch_id ? (
                   <span className="context-import-batch-confirm">
                     <button type="button" className="secondary-button" disabled={undoingId === batch.batch_id} onClick={() => setConfirmingUndo(null)}>Keep</button>

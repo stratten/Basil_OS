@@ -101,6 +101,7 @@ describe('DelegatedProviderReportCards', () => {
         container.querySelector<HTMLButtonElement>('.delegated-provider-work-chip-toggle')?.click();
       });
       expect(container.querySelector('.delegated-provider-work-details-summary')?.textContent).toBe('Updated README in docs/');
+      expect(container.querySelector('.basil-collapsible-region .delegated-provider-work-details-summary')).not.toBeNull();
     } finally {
       act(() => {
         root.unmount();

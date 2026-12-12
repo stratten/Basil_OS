@@ -226,6 +226,28 @@ describe('ReasoningDefaultsSettingsApp', () => {
     expect(lastMessageOfType('requestUpdateKeepModelLoadedWhileWindowOpen')).toEqual(expect.objectContaining({ enabled: true }))
   })
 
+  it('offers the stop-jobs-on-quit switch off by default, between auto-reopen and push-to-talk', () => {
+    sendInit()
+    const stopSwitch = container.querySelector<HTMLInputElement>('#reasoning-defaults-agent-task-stop-jobs-on-quit')!
+    expect(stopSwitch.checked).toBe(false)
+    const section = container.querySelector('[aria-labelledby="reasoning-defaults-agent-task-heading"]')!
+    const ids = Array.from(section.querySelectorAll('input[type="checkbox"], input[role="switch"]')).map((input) => input.id)
+    expect(ids.indexOf('reasoning-defaults-agent-task-stop-jobs-on-quit')).toBe(ids.indexOf('reasoning-defaults-agent-task-auto-reopen') + 1)
+    expect(ids.indexOf('reasoning-defaults-agent-task-ptt')).toBe(ids.indexOf('reasoning-defaults-agent-task-stop-jobs-on-quit') + 1)
+  })
+
+  it('sends a correlated stop-jobs-on-quit update and keeps the choice shown', () => {
+    sendInit()
+    act(() => { container.querySelector<HTMLInputElement>('#reasoning-defaults-agent-task-stop-jobs-on-quit')!.click() })
+    expect(lastMessageOfType('requestUpdateAgentTaskStopBackgroundJobsOnQuit')).toEqual(expect.objectContaining({ enabled: true }))
+    expect(container.querySelector<HTMLInputElement>('#reasoning-defaults-agent-task-stop-jobs-on-quit')!.checked).toBe(true)
+  })
+
+  it('adopts a persisted stop-jobs-on-quit value from the snapshot', () => {
+    sendInit({ agentTaskStopBackgroundJobsOnQuit: true })
+    expect(container.querySelector<HTMLInputElement>('#reasoning-defaults-agent-task-stop-jobs-on-quit')!.checked).toBe(true)
+  })
+
   it('keeps the loading state when init arrives without settings', () => {
     act(() => {
       window.basilReasoningDefaultsSettings!.onEvent({ type: 'init', protocolVersion: 1, isLoading: true, settings: null })

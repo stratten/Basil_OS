@@ -190,6 +190,26 @@ describe('InlineArtifactPreview', () => {
     }
   });
 
+  it('renders a CSV payload as a table and offers its raw text under Source', async () => {
+    const transport = fakeTransport();
+    (transport.previewFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce(payload('csv', 'name,age\nAda,36\n'));
+    const view = mount(artifact({ displayName: 'people.csv', localPath: '/private/reports/people.csv' }), 'tray', transport);
+
+    try {
+      await flushPreview();
+      expect(Array.from(view.container.querySelectorAll('.csv-table thead th[scope="col"]:not(.csv-table-corner)')).map(node => node.textContent)).toEqual(['name', 'age']);
+      expect(Array.from(view.container.querySelectorAll('.csv-table tbody td')).map(node => node.textContent)).toEqual(['Ada', '36']);
+      expect(view.container.querySelector('.artifact-review-mode.is-active')?.textContent).toBe('Table');
+
+      const sourceButton = Array.from(view.container.querySelectorAll('.artifact-review-mode')).find(node => node.textContent === 'Source') as HTMLButtonElement;
+      act(() => sourceButton.click());
+      expect(view.container.querySelector('.artifact-review-mode.is-active')?.textContent).toBe('Source');
+      expect(view.container.querySelector('.inline-artifact-preview-body pre code')?.textContent).toBe('name,age\nAda,36\n');
+    } finally {
+      view.cleanup();
+    }
+  });
+
   it('renders a scripted live iframe for HTML when an agentTaskId is available', async () => {
     const transport = fakeTransport();
     (transport.previewFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce(payload('htmlSource', '<html><body>hi</body></html>'));

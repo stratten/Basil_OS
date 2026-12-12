@@ -1,0 +1,83 @@
+/* The inside of the window that shows one background job's output (see components/jobs/BackgroundJobOutputModal.tsx). The backdrop, the card, its border and radius, the header and the buttons are the shared Basil modal (shared/dialogs/basil-modal-dialog.css), drawn inside the main pane so the sidebar stays usable. Only the layout particular to a log is here, and every border is the hairline separator color, never the text color, which is white in a dark theme. */
+.job-output__command {
+  display: block;
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  overflow-wrap: anywhere;
+}
+
+.job-output__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-xs) var(--padding-s);
+}
+
+/* The tray gives a stopped job's tag the text color as its border. In the modal that would be a hard white outline, so it takes the separator color on a quiet fill. The running, finished and failed tags keep their solid fills. */
+.job-output .background-job--stopped .background-job__tag {
+  border-color: var(--separator-color);
+  background: var(--background-secondary);
+  color: var(--text-primary);
+}
+
+/* Stop is the one action that ends something, so it is the error color, as the tray's Stop is. */
+.job-output .job-output__stop {
+  background: var(--error-base);
+  color: var(--background-primary);
+}
+
+.job-output .job-output__stop,
+.job-output .job-output__action {
+  margin-left: auto;
+}
+
+/* The log and its empty and loading states share one inset box: the secondary background and a separator hairline, like the file preview's text box. A fixed share of the window height keeps it a readable size, and the log scrolls inside it. */
+.job-output__text,
+.job-output__empty {
+  box-sizing: border-box;
+  height: clamp(160px, 45vh, 440px);
+  margin: 0;
+  border: var(--border-thin) solid var(--separator-color);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-secondary);
+  color: var(--text-primary);
+}
+
+.job-output__text {
+  padding: var(--padding-s);
+  overflow: auto;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.job-output__text:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.job-output__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.job-output__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--padding-xs) var(--padding-m);
+  font-size: var(--font-size-footnote);
+}
+
+.job-output__footer:empty {
+  display: none;
+}
+
+.job-output__error {
+  color: var(--error-base);
+  overflow-wrap: anywhere;
+}

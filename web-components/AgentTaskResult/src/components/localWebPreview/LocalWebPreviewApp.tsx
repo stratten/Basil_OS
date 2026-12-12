@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import NativeSymbolIcon from '../../../../shared/icons/NativeSymbolIcon';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
 import { createLocalWebPreviewTransport, type LocalWebPreviewSessionDTO } from '../artifacts/transport/localWebPreviewTransport';
 import { processAgentTask, setBaseUrl } from '../../services/api';
 import { applyHostFonts, applyHostTheme } from '../../app/host/themeBootstrap';
@@ -14,6 +16,7 @@ import {
   captureScreenshot,
   closeLocalWebPreviewWindow,
   minimizeLocalWebPreviewWindow,
+  setLocalWebPreviewWindowPinned,
   notifyLocalPreviewServerSessionDenied,
   notifyLocalPreviewServerSessionStarted,
   notifyLocalWebPreviewWindowWillClose,
@@ -87,6 +90,7 @@ function previewUrlWithRevision(url: string, revision: number): string {
 
 export default function LocalWebPreviewApp() {
   const [state, setState] = useState<PreviewState>({ status: 'connecting' });
+  const { isPinned, togglePin } = useWindowPin(setLocalWebPreviewWindowPinned);
   const [feedbackText, setFeedbackText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string>();
@@ -512,6 +516,7 @@ export default function LocalWebPreviewApp() {
           <div className="file-preview-window-controls" aria-label="Window controls">
             <WindowControlButton kind="close" label="Close preview window" className="file-preview-window-control header-btn" onClick={closeLocalWebPreviewWindow} />
             <WindowControlButton kind="minimize" label="Minimize preview window" className="file-preview-window-control header-btn" onClick={minimizeLocalWebPreviewWindow} />
+            <WindowPinButton isPinned={isPinned} onToggle={togglePin} className="file-preview-window-control header-btn" />
           </div>
           <div className="file-preview-window-title-group">
             <div className="file-preview-window-eyebrow">Rendered preview</div>

@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { AgentState, DisplayableAgentTask } from '../../types';
 import { agentStore } from '../../store/agentStore';
+import { useTaskRenamed } from '../../store/taskRename';
 import { hydrateAgentFromBackend } from './agentHydration';
 
 interface UseAgentSelectionArgs {
@@ -24,6 +25,15 @@ export function useAgentSelection({
   viewedDetail,
 }: UseAgentSelectionArgs) {
   const selectionEpoch = useRef(0);
+
+  // A finished task that is open here is a snapshot this hook holds rather than something in the store, so a rename of it, from the sidebar or from another window, has to reach the header through here. A live task follows the store on its own.
+  useTaskRenamed(({ rootTaskId, title }) => {
+    setViewedDetail(current => (
+      current && (current.rootTaskId === rootTaskId || current.agentTaskId === rootTaskId) && current.taskTitle !== title
+        ? { ...current, taskTitle: title }
+        : current
+    ));
+  });
   const handleViewHistoricalAgentTask = useCallback((detail: DisplayableAgentTask) => {
     agentStore.deselectAgent();
     setPendingAgentTaskSelection(null);

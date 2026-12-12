@@ -156,41 +156,47 @@ final class MeetingAnalysisDisplayNameTests: XCTestCase {
         )
     }
 
-    func testStoredMeetingDateWinsOverTheLoadedHistoryEntry() {
-        let date = LiveTranscriptionViewModel.analysisDisplayMeetingDate(
-            storedFormattedDate: "2026-01-23 3:45 pm",
+    func testStoredMeetingStartTimeWinsOverTheLoadedHistoryEntry() {
+        let startTime = LiveTranscriptionViewModel.analysisDisplayMeetingStartTime(
+            storedStartTime: "2026-01-23T15:45:00",
             resultMeetingId: "meeting-1",
-            loadedMeetings: [listItem(id: "meeting-1", startTime: "2026-02-01T09:00:00")],
-            style: .absolute
+            loadedMeetings: [listItem(id: "meeting-1", startTime: "2026-02-01T09:00:00")]
         )
-        XCTAssertEqual(date, "2026-01-23 3:45 pm")
+        XCTAssertEqual(startTime, "2026-01-23T15:45:00")
     }
 
     func testOlderAnalysisFallsBackToTheLoadedMeetingsStartTime() {
-        let date = LiveTranscriptionViewModel.analysisDisplayMeetingDate(
-            storedFormattedDate: nil,
+        let startTime = LiveTranscriptionViewModel.analysisDisplayMeetingStartTime(
+            storedStartTime: nil,
             resultMeetingId: "meeting-1",
-            loadedMeetings: [listItem(id: "meeting-2", startTime: "2026-03-01T08:00:00"), listItem(id: "meeting-1", startTime: "2026-02-01T09:00:00")],
-            style: .absolute
+            loadedMeetings: [listItem(id: "meeting-2", startTime: "2026-03-01T08:00:00"), listItem(id: "meeting-1", startTime: "2026-02-01T09:00:00")]
         )
-        XCTAssertEqual(date, "2026-02-01 9:00 am")
+        XCTAssertEqual(startTime, "2026-02-01T09:00:00")
     }
 
-    func testNoDateWhenTheMeetingIsNotLoadedAndNothingWasStored() {
+    func testNoStartTimeWhenTheMeetingIsNotLoadedAndNothingWasStored() {
         XCTAssertNil(
-            LiveTranscriptionViewModel.analysisDisplayMeetingDate(
-                storedFormattedDate: nil,
+            LiveTranscriptionViewModel.analysisDisplayMeetingStartTime(
+                storedStartTime: nil,
                 resultMeetingId: "meeting-9",
-                loadedMeetings: [listItem(id: "meeting-1", startTime: "2026-02-01T09:00:00")],
-                style: .absolute
+                loadedMeetings: [listItem(id: "meeting-1", startTime: "2026-02-01T09:00:00")]
             )
         )
         XCTAssertNil(
-            LiveTranscriptionViewModel.analysisDisplayMeetingDate(
-                storedFormattedDate: "",
+            LiveTranscriptionViewModel.analysisDisplayMeetingStartTime(
+                storedStartTime: "",
                 resultMeetingId: nil,
-                loadedMeetings: [],
-                style: .absolute
+                loadedMeetings: []
+            )
+        )
+    }
+
+    func testAnUnparseableLoadedStartTimeIsNotPassedOn() {
+        XCTAssertNil(
+            LiveTranscriptionViewModel.analysisDisplayMeetingStartTime(
+                storedStartTime: nil,
+                resultMeetingId: "meeting-1",
+                loadedMeetings: [listItem(id: "meeting-1", startTime: "not a date")]
             )
         )
     }

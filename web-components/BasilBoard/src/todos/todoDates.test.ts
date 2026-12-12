@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import {
   formatTodoDateOnly,
   isTodoDueDateOverdue,
@@ -52,10 +53,20 @@ describe('formatTodoDateOnly and isTodoDueDateOverdue', () => {
     expect(isTodoDueDateOverdue('2026-09-13T00:00:00.000Z')).toBe(false);
   });
 
-  it('formats a date-only value consistently regardless of a UTC round-trip', () => {
-    expect(formatTodoDateOnly('2026-09-13T00:00:00.000Z')).toBe(
-      parseTodoDateOnlyAsLocalDate('2026-09-13T00:00:00.000Z').toLocaleDateString(),
-    );
+  it('formats a date-only value as that calendar day regardless of a UTC round-trip', () => {
+    expect(formatTodoDateOnly('2026-09-13T00:00:00.000Z', { dateFormat: 'ymd_numeric' })).toBe('2026-09-13');
+    expect(formatTodoDateOnly('2026-09-13T00:00:00.000Z', { dateFormat: 'dmy_numeric' })).toBe('13/09/2026');
+    expect(formatTodoDateOnly('2026-09-13T00:00:00.000Z', { dateFormat: 'mdy_numeric' })).toBe('09/13/2026');
+    expect(formatTodoDateOnly('2026-09-13T00:00:00.000Z', { dateFormat: 'mdy_text' })).toMatch(/^[A-Z][a-z]{2} 13, 2026$/);
+  });
+
+  it('follows the date format the host has pushed when no format is passed', () => {
+    applyHostDateDisplayPreferences({ style: 'relative', dateFormat: 'dmy_text', timeFormat: 'system' });
+    try {
+      expect(formatTodoDateOnly('2026-09-13T00:00:00.000Z')).toMatch(/^13 [A-Z][a-z]{2} 2026$/);
+    } finally {
+      applyHostDateDisplayPreferences(undefined);
+    }
   });
 
   it('computes local "today" using the local calendar day, not the UTC day', () => {

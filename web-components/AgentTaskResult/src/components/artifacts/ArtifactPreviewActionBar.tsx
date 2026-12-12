@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
 import type { DerivedAgentTaskArtifact } from './artifactDerivation';
 import { canOpenLocalServerPreview, canOpenStaticLocalWebPreview } from './artifactPreviewEligibility';
+import { PreviewActionButton } from './PreviewActionButton';
 import {
   buildLocalServerPreview,
   buildStaticLocalWebPreview,
@@ -10,14 +10,11 @@ import {
   openLocalWebPreview,
 } from '../../services/bridge';
 
-type PreviewAction = 'open-file' | 'show-in-folder' | 'open-preview-window' | 'open-local-web-preview' | 'open-local-web-preview-server';
-
 interface ArtifactPreviewActionBarProps {
   artifact: DerivedAgentTaskArtifact;
   agentTaskId: string;
   rootTaskId: string;
   isCurrentFileAvailable: boolean;
-  renderIcon: (action: PreviewAction) => ReactNode;
 }
 
 export function ArtifactPreviewActionBar({
@@ -25,7 +22,6 @@ export function ArtifactPreviewActionBar({
   agentTaskId,
   rootTaskId,
   isCurrentFileAvailable,
-  renderIcon,
 }: ArtifactPreviewActionBarProps) {
   const path = artifact.localPath;
   if (!path) return null;
@@ -37,11 +33,23 @@ export function ArtifactPreviewActionBar({
   const canOpenServerPreview = canOpenLocalServerPreview(artifact);
   return (
     <div className="tray-artifact-preview-actions">
-      <button type="button" className="tray-artifact-preview-close" onClick={() => openFile(path)} aria-label="Open File" title="Open File">{renderIcon('open-file')}</button>
-      <button type="button" className="tray-artifact-preview-close" onClick={() => openContainingFolder(path)} aria-label="Show in Folder" title="Show in Folder">{renderIcon('show-in-folder')}</button>
-      <button type="button" className="tray-artifact-preview-close" onClick={() => openFilePreviewWindow(path, { agentTaskId, rootTaskId })} aria-label="Open Preview Window" title="Open Preview Window">{renderIcon('open-preview-window')}</button>
-      {canOpenStaticPreview && <button type="button" className="tray-artifact-preview-close" onClick={() => openLocalWebPreview(buildStaticLocalWebPreview(path, agentTaskId, artifact.artifactId, rootTaskId))} aria-label="Preview static page" title="Preview static page">{renderIcon('open-local-web-preview')}</button>}
-      {canOpenServerPreview && <button type="button" className="tray-artifact-preview-close" onClick={() => openLocalWebPreview(buildLocalServerPreview(path, agentTaskId, artifact.artifactId, rootTaskId))} aria-label="Preview with local server" title="Preview with local server">{renderIcon('open-local-web-preview-server')}</button>}
+      <PreviewActionButton action="open-file" label="Open File" onClick={() => openFile(path)} />
+      <PreviewActionButton action="show-in-folder" label="Show in Folder" onClick={() => openContainingFolder(path)} />
+      <PreviewActionButton action="open-preview-window" label="Open Preview Window" onClick={() => openFilePreviewWindow(path, { agentTaskId, rootTaskId })} />
+      {canOpenStaticPreview && (
+        <PreviewActionButton
+          action="open-local-web-preview"
+          label="Preview static page"
+          onClick={() => openLocalWebPreview(buildStaticLocalWebPreview(path, agentTaskId, artifact.artifactId, rootTaskId))}
+        />
+      )}
+      {canOpenServerPreview && (
+        <PreviewActionButton
+          action="open-local-web-preview-server"
+          label="Preview with local server"
+          onClick={() => openLocalWebPreview(buildLocalServerPreview(path, agentTaskId, artifact.artifactId, rootTaskId))}
+        />
+      )}
     </div>
   );
 }

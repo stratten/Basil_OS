@@ -207,6 +207,12 @@ extension AgentTaskResultWidgetController {
             DispatchQueue.main.async { newPanel?.miniaturize(nil) }
         }
 
+        // The widget starts unpinned, as the detached task window does: it floats and follows the person across every desktop. Pinning it keeps it on the desktop it is on and lets other windows cover it. The web view keeps the latest choice, so a page reload shows the right state.
+        webView.initialWindowPinned = false
+        webView.onSetWindowPinned = { [weak newPanel] pinned in
+            newPanel?.applyDesktopPin(pinned)
+        }
+
         webView.onResize = { [weak self, weak newPanel] request in
             guard let self, let panel = newPanel else { return }
             switch request.intent {
@@ -220,9 +226,11 @@ extension AgentTaskResultWidgetController {
                     panel.minSize = minimumSize
                     panel.contentMinSize = minimumSize
                 }
+                // Non-blocking, so the page keeps painting through the animation: it holds and fades the transcript while the window moves, and a blocking animation would starve that of repaints.
                 WindowChromeCollapse.applyContentResize(
                     window: panel,
-                    requestedSize: request.size
+                    requestedSize: request.size,
+                    animatesWithoutBlocking: true
                 )
             case .layout:
                 if let minimumWidth = request.minimumWidth {
@@ -232,7 +240,8 @@ extension AgentTaskResultWidgetController {
                 }
                 WindowChromeCollapse.applyLayoutResize(
                     window: panel,
-                    requestedSize: request.size
+                    requestedSize: request.size,
+                    animatesWithoutBlocking: true
                 )
             }
         }

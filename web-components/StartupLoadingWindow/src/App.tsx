@@ -113,8 +113,13 @@ export default function App() {
       onExpand={expandWindow}
     >
       <div className="startup-loading-body" role="status" aria-live="polite" aria-label={message}>
-        <span className="startup-loading-spinner" aria-hidden="true">{spinner}</span>
-        <p className="startup-loading-message">{message}</p>
+        <div className="startup-loading-card">
+          <div className="startup-loading-band">
+            <span className="startup-loading-spinner" aria-hidden="true">{spinner}</span>
+            <span className="startup-loading-band-label">Starting up</span>
+          </div>
+          <p className="startup-loading-message">{message}</p>
+        </div>
       </div>
     </BasilWindowChrome>
   )

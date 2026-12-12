@@ -16,6 +16,7 @@ import { AgentTaskDetailSurface } from './AgentTaskDetailSurface';
 import DetachedTaskPlaceholder from '../components/DetachedTaskPlaceholder';
 import { SurfaceActivityContext } from '../services/useFilesPickedHandler';
 import { plainMarkdownText } from '../../../shared/text/plainMarkdownText';
+import { useHostResizeFreeze } from '../../../shared/motion/useHostResizeFreeze';
 import { agentStore } from '../store/agentStore';
 import { taskNeedsCollapsedAttention } from './host/useUnfocusedTaskAttention';
 
@@ -144,6 +145,9 @@ interface AgentTaskResultBodyProps {
   embedded: boolean;
   isChromeCollapsed: boolean;
   detachedRootTaskId: string | null;
+  /** The host window's pin state, or null when it cannot be pinned. */
+  windowPinned?: boolean | null;
+  onToggleWindowPinned?: () => void;
   displaySourceDetached: boolean;
   detachedDisplayRootId: string | null;
   detachedRootsElsewhere: Set<string>;
@@ -209,6 +213,8 @@ export function AgentTaskResultBody({
   embedded,
   isChromeCollapsed,
   detachedRootTaskId,
+  windowPinned = null,
+  onToggleWindowPinned,
   displaySourceDetached,
   detachedDisplayRootId,
   detachedRootsElsewhere,
@@ -267,6 +273,8 @@ export function AgentTaskResultBody({
   validationRunRequest,
   validationManagedHistoryRestoreRequestId,
 }: AgentTaskResultBodyProps) {
+  // Opening or closing the sidebar or the detail tray changes the transcript's width, so the transcript is held at its width and faded for the motion instead of re-wrapping its text on every frame. The same page is the detached task window, so it gets this too.
+  useHostResizeFreeze(`${sidebarExpanded}|${detailTrayOpen}`);
   const isAwaitingInput =
     selectedAgent?.showApprovalPrompt === true ||
     selectedAgent?.showTokenConnectPrompt === true ||
@@ -287,7 +295,9 @@ export function AgentTaskResultBody({
   const collapsedActivityStatus = displaySource
     ? activityStatusSnapshot(displaySource.executionTimeline)
     : undefined;
-  const surfaceKey = !detachedRootTaskId && (createScheduledMode || selectedScheduledAgentTaskId)
+  // The scheduled-task surface is not about the focused agent task, so the header must not keep naming that task above it.
+  const showsScheduledSurface = !detachedRootTaskId && Boolean(createScheduledMode || selectedScheduledAgentTaskId);
+  const surfaceKey = showsScheduledSurface
     ? `scheduled:${selectedScheduledAgentTaskId ?? 'create'}`
     : displaySourceDetached && detachedDisplayRootId
       ? `detached:${detachedDisplayRootId}`
@@ -317,13 +327,15 @@ export function AgentTaskResultBody({
           onPauseRunning={onPauseRunningAgent}
           onResumeRunning={onResumeRunningAgent}
           canCollapse={!embedded}
+          isWindowPinned={windowPinned ?? undefined}
+          onToggleWindowPinned={onToggleWindowPinned}
           hideWindowControls={embedded}
           embedded={embedded}
           taskTitle={displaySource?.taskTitle}
           isCollapsed={isCollapseIconRotated}
           onToggleCollapse={onToggleChromeCollapsed}
           collapsedTaskTitle={isChromeCollapsed ? displaySource?.taskTitle : undefined}
-          expandedTaskTitle={detachedRootTaskId ? displaySource?.taskTitle : undefined}
+          expandedTaskTitle={showsScheduledSurface ? undefined : displaySource?.taskTitle}
           collapsedStatusText={isChromeCollapsed
             ? (displaySourceDetached ? 'Open in a separate window' : collapsedActivityStatus)
             : undefined}

@@ -11,6 +11,7 @@ from api.core.models.preferences import ToolExecutionSettings
 
 from . import shell_syntax
 from .shell_syntax import command_policy as policy
+from .whitelist_eligibility import is_connected_tool_command
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,9 @@ class RiskAssessor:
 
     def check_blocked_commands(self, command: str) -> Tuple[bool, Optional[str]]:
         """Check if command uses any inherently blocked commands, wherever in the command it appears."""
+        # A connected-tool call (`mcp:Slack:slack_send_message({...})`) runs no program. Its text is the message or record being sent, so a word in it such as "shred" or "sudo" is not a command, and reading it as one refused the call with no approval card shown.
+        if is_connected_tool_command(command):
+            return False, None
         # Every command counts, not only the first: `ls x; rm -rf y`, `echo $(rm y)`, `if rm y; then ls; fi`, and `bash -c 'rm y'` are all blocked for the `rm`.
         blocked_name = shell_syntax.find_blocked_command(command)
         if blocked_name is None:
@@ -76,6 +80,8 @@ class RiskAssessor:
         settings: ToolExecutionSettings
     ) -> Tuple[bool, Optional[str]]:
         """Check if command matches any dangerous patterns."""
+        if is_connected_tool_command(command):
+            return False, None
         is_blocked, block_reason = self.check_blocked_commands(command)
         if is_blocked:
             return True, block_reason
@@ -103,6 +109,8 @@ class RiskAssessor:
             return {}
 
         metadata: Dict[str, Any] = {}
+        if is_connected_tool_command(command):
+            return metadata
 
         # The blocked program can be anywhere in the string (`ls; rm x`, `bash -lc 'rm x'`, `env rm x`), so the card warns about the same program the block itself found, not only the first word.
         blocked_name = shell_syntax.find_blocked_command(command)

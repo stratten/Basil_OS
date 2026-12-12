@@ -29,14 +29,13 @@ extension APIClient {
 
     func cacheGeneralSettings(_ settings: GeneralSettings) {
         #if DEBUG
-        DevLogger.shared.info("💾 Caching general settings with dateDisplayStyle=\(settings.dateDisplayStyle)", context: "APIClient")
+        DevLogger.shared.info("💾 Caching general settings with dateDisplayStyle=\(settings.dateDisplayStyle), dateFormat=\(settings.dateFormat), timeFormat=\(settings.timeFormat)", context: "APIClient")
         #endif
         cachedGeneralSettings = settings
 
-        // Also update the shared date-display preference immediately so history
-        // surfaces re-render with the correct style (mirrors AestheticSystem on appearance).
-        let style = DateDisplayStyle(rawValue: settings.dateDisplayStyle) ?? .relative
-        DateDisplayPreferenceStore.shared.update(style)
+        // Also update the shared date-display preferences immediately; the broadcaster pushes them to every open web view
+        // (mirrors AestheticSystem on appearance).
+        DateDisplayPreferenceStore.shared.update(DateDisplayPreferences(settings: settings))
     }
 
     func getCachedGeneralSettings() -> GeneralSettings {
@@ -66,7 +65,7 @@ extension APIClient {
         #if DEBUG
         DevLogger.shared.warning("Using default general settings (no cached or server settings available)", context: "APIClient")
         #endif
-        let defaultSettings = GeneralSettings(hasCompletedOnboarding: false, dateDisplayStyle: "relative")
+        let defaultSettings = GeneralSettings(hasCompletedOnboarding: false)
         cacheGeneralSettings(defaultSettings)
         return defaultSettings
     }
@@ -178,82 +177,43 @@ extension APIClient {
     }
     
     func updateTranscriptionWidgetSize(_ size: NSSize) async throws {
-        // First, get the most recent settings from the server
-        let data = try await get("/settings/transcription")
-        let response = try JSONDecoder().decode(TranscriptionSettingsResponse.self, from: data)
-        let currentSettings = response.settings
-        // Update our cache with these fresh settings
-        cacheTranscriptionSettings(currentSettings)
-        // Convert NSSize to WidgetSize
         let widgetSize = WidgetSize(width: Int(size.width), height: Int(size.height))
-        let settings = currentSettings.applying(widgetSize: widgetSize)
-        // Encode and send
-        do {
-            let encoder = JSONEncoder()
-            let data = try encoder.encode(settings)
-            _ = try await put("/settings/transcription", data: data)
-            // Update the cached settings
-            cachedTranscriptionSettings = settings
-            #if DEBUG
-            DevLogger.shared.info("✅ Successfully updated transcription widget size to: \(size.width) x \(size.height)", context: "APIClient")
-            #endif
-        } catch {
-            #if DEBUG
-            DevLogger.shared.error("❌ Failed to update transcription widget size: \(error)", context: "APIClient")
-            #endif
-            throw error
-        }
+        try await sendTranscriptionSettingsPatch(
+            TranscriptionSettingsPatch(widgetSize: widgetSize),
+            summary: "widget size to: \(size.width) x \(size.height)"
+        )
     }
-    
+
     func updateTranscriptionWidgetPosition(_ position: NSPoint, screenID: Int) async throws {
-        // First, get the most recent settings from the server
-        let data = try await get("/settings/transcription")
-        let response = try JSONDecoder().decode(TranscriptionSettingsResponse.self, from: data)
-        let currentSettings = response.settings
-        // Update our cache with these fresh settings
-        cacheTranscriptionSettings(currentSettings)
-        // Convert NSPoint and screenID to WidgetPosition
         let widgetPosition = WidgetPosition(x: position.x, y: position.y, screenID: screenID)
-        let settings = currentSettings.applying(widgetPosition: widgetPosition)
-        // Encode and send
-        do {
-            let encoder = JSONEncoder()
-            let data = try encoder.encode(settings)
-            _ = try await put("/settings/transcription", data: data)
-            // Update the cached settings
-            cachedTranscriptionSettings = settings
-            #if DEBUG
-            DevLogger.shared.info("✅ Successfully updated transcription widget position to: \(position.x), \(position.y) on screen \(screenID)", context: "APIClient")
-            #endif
-        } catch {
-            #if DEBUG
-            DevLogger.shared.error("❌ Failed to update transcription widget position: \(error)", context: "APIClient")
-            #endif
-            throw error
-        }
+        try await sendTranscriptionSettingsPatch(
+            TranscriptionSettingsPatch(widgetPosition: widgetPosition),
+            summary: "widget position to: \(position.x), \(position.y) on screen \(screenID)"
+        )
     }
-    
+
     func updateTranscriptionWidgetMinimizedState(_ isMinimized: Bool) async throws {
-        // First, get the most recent settings from the server
-        let data = try await get("/settings/transcription")
-        let response = try JSONDecoder().decode(TranscriptionSettingsResponse.self, from: data)
-        let currentSettings = response.settings
-        // Update our cache with these fresh settings
-        cacheTranscriptionSettings(currentSettings)
-        let settings = currentSettings.applying(isWidgetMinimized: isMinimized)
-        // Encode and send
+        try await sendTranscriptionSettingsPatch(
+            TranscriptionSettingsPatch(isWidgetMinimized: isMinimized),
+            summary: "widget minimized state to: \(isMinimized)"
+        )
+    }
+
+    /// Sends only the changed fields. The server merges them into the stored settings and answers with the full result, which replaces the cached copy, so no GET is needed and a stale copy of unrelated settings can never be written back.
+    private func sendTranscriptionSettingsPatch(_ change: TranscriptionSettingsPatch, summary: String) async throws {
         do {
-            let encoder = JSONEncoder()
-            let data = try encoder.encode(settings)
-            _ = try await put("/settings/transcription", data: data)
-            // Update the cached settings
-            cachedTranscriptionSettings = settings
+            let responseData = try await patch("/settings/transcription", body: try change.encodedBody())
+            if let response = try? JSONDecoder().decode(TranscriptionSettingsUpdateResponse.self, from: responseData) {
+                cachedTranscriptionSettings = response.updatedSettings
+            } else if let cached = cachedTranscriptionSettings {
+                cachedTranscriptionSettings = cached.applying(change)
+            }
             #if DEBUG
-            DevLogger.shared.info("✅ Successfully updated transcription widget minimized state to: \(isMinimized)", context: "APIClient")
+            DevLogger.shared.info("✅ Successfully updated transcription \(summary)", context: "APIClient")
             #endif
         } catch {
             #if DEBUG
-            DevLogger.shared.error("❌ Failed to update transcription widget minimized state: \(error)", context: "APIClient")
+            DevLogger.shared.error("❌ Failed to update transcription \(summary): \(error)", context: "APIClient")
             #endif
             throw error
         }
@@ -483,7 +443,8 @@ extension APIClient {
             enablePushToTalk: false,
             pushToTalkThresholdMs: 750,
             defaultInputModality: AgentTaskInputModality.voice.rawValue,
-            autoReopenOnCompletion: true
+            autoReopenOnCompletion: true,
+            stopBackgroundJobsOnQuit: false
         )
         // Cache these default settings
         cachedAgentTaskSettings = defaultSettings
@@ -508,7 +469,8 @@ extension APIClient {
             enablePushToTalk: currentSettings.enablePushToTalk,
             pushToTalkThresholdMs: currentSettings.pushToTalkThresholdMs,
             defaultInputModality: currentSettings.defaultInputModality,
-            autoReopenOnCompletion: currentSettings.autoReopenOnCompletion
+            autoReopenOnCompletion: currentSettings.autoReopenOnCompletion,
+            stopBackgroundJobsOnQuit: currentSettings.stopBackgroundJobsOnQuit
         )
         
         // Encode and send
@@ -547,7 +509,8 @@ extension APIClient {
             enablePushToTalk: currentSettings.enablePushToTalk,
             pushToTalkThresholdMs: currentSettings.pushToTalkThresholdMs,
             defaultInputModality: currentSettings.defaultInputModality,
-            autoReopenOnCompletion: currentSettings.autoReopenOnCompletion
+            autoReopenOnCompletion: currentSettings.autoReopenOnCompletion,
+            stopBackgroundJobsOnQuit: currentSettings.stopBackgroundJobsOnQuit
         )
         
         // Encode and send

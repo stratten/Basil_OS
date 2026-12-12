@@ -1,7 +1,7 @@
 import { FormField, FormSection } from '../FormField'
 import { Switch } from '@shared/inputs/Switch'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
-import { SERVER_TYPE_HINT, SERVER_TYPE_OPTIONS, type ServerType, type WizardFeature } from '../types'
+import { SERVER_TYPE_HINT, SERVER_TYPE_OPTIONS, TOOL_CALL_FORMATS, type ServerType, type ToolCallFormat, type WizardFeature } from '../types'
 
 function ConnectionTestIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="m8.5 12.2 2.2 2.2 4.8-5" /></svg>
@@ -19,11 +19,15 @@ export interface DetailsStepValues {
   modelIdentifier: string
   serverType: ServerType
   features: WizardFeature[]
+  useSlimToolRendering: boolean
+  toolCallFormat: ToolCallFormat
 }
 
 interface DetailsStepProps {
   isLocal: boolean
   showServerType: boolean
+  /** True for a model that can take tools but is not an API model, which is an MLX model. It adds the Function Calling switch and the tool runtime settings. */
+  showToolSettings: boolean
   values: DetailsStepValues
   onChange: (partial: Partial<DetailsStepValues>) => void
   onToggleFeature: (featureId: string) => void
@@ -37,7 +41,7 @@ interface DetailsStepProps {
 }
 
 export function DetailsStep({
-  isLocal, showServerType, values, onChange, onToggleFeature, canTestConnection, onTestConnection,
+  isLocal, showServerType, showToolSettings, values, onChange, onToggleFeature, canTestConnection, onTestConnection,
   isTestingConnection, connectionTestResult, isDownloading, downloadProgress, downloadStatus,
 }: DetailsStepProps) {
   return (
@@ -103,7 +107,7 @@ export function DetailsStep({
       <FormSection title="Features">
         <p className="custom-models-form-section-description">Enable only the capabilities this model supports.</p>
         {values.features
-          .filter((feature) => feature.id === 'streaming' || feature.id === 'system_prompts')
+          .filter((feature) => feature.id === 'streaming' || feature.id === 'system_prompts' || (showToolSettings && feature.id === 'function_calling'))
           .map((feature) => (
             <Switch
               key={feature.id}
@@ -114,6 +118,21 @@ export function DetailsStep({
             />
           ))}
       </FormSection>
+
+      {showToolSettings && values.features.some((feature) => feature.id === 'function_calling' && feature.isEnabled) && (
+        <FormSection title="Tool Runtime">
+          <p className="custom-models-form-section-description">Choose how this model is shown the available tools and how it writes a tool call. Check the model's chat template if you are unsure.</p>
+          <Switch id="custom-model-use-slim-tool-rendering" label="Use Slim Tool Schema" checked={values.useSlimToolRendering} onChange={(checked) => onChange({ useSlimToolRendering: checked })} />
+          <FormField label="Text Tool-Call Format">
+            <TokenizedSelect
+              value={values.toolCallFormat}
+              ariaLabel="Text Tool-Call Format"
+              onValueChange={(value) => onChange({ toolCallFormat: value })}
+              options={TOOL_CALL_FORMATS.map((format) => ({ value: format.id, label: format.label }))}
+            />
+          </FormField>
+        </FormSection>
+      )}
 
       {!isLocal && (
         <FormSection title="Connection Test">

@@ -125,6 +125,14 @@ afterEach(() => {
   container.remove()
 })
 
+const DATE_TIME_INIT = {
+  type: 'init',
+  protocolVersion: 1,
+  dateDisplayStyle: 'relative',
+  dateFormat: 'system',
+  timeFormat: 'system',
+} as const
+
 describe('AppearanceSettingsApp', () => {
   it('does not expose fixture values as editable settings before native initialization', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe('Loading appearance settings...')
@@ -464,14 +472,14 @@ describe('AppearanceSettingsApp', () => {
   it('notifies the Date & Time bridge ready and renders the persisted style once init arrives', () => {
     expect(dateTimePostMessage).toHaveBeenCalledWith({ type: 'reactReady', protocolVersion: 1 })
     act(() => {
-      window.basilDateTimeSettings!.onEvent({ type: 'init', protocolVersion: 1, dateDisplayStyle: 'relative' })
+      window.basilDateTimeSettings!.onEvent(DATE_TIME_INIT)
     })
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')?.textContent).toContain('Relative')
   })
 
-  it('sends updateDateDisplayStyle on change and adopts the resulting snapshot', () => {
+  it('sends updateDateDisplaySettings on change and adopts the resulting snapshot', () => {
     act(() => {
-      window.basilDateTimeSettings!.onEvent({ type: 'init', protocolVersion: 1, dateDisplayStyle: 'relative' })
+      window.basilDateTimeSettings!.onEvent(DATE_TIME_INIT)
     })
     const select = container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')!
     act(() => { select.click() })
@@ -479,12 +487,12 @@ describe('AppearanceSettingsApp', () => {
     act(() => { absoluteOption.click() })
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')!.disabled).toBe(true)
     expect(dateTimePostMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'updateDateDisplayStyle', dateDisplayStyle: 'absolute' }),
+      expect.objectContaining({ type: 'updateDateDisplaySettings', dateDisplayStyle: 'absolute' }),
     )
-    const requestId = dateTimePostMessage.mock.calls.find((call) => call[0].type === 'updateDateDisplayStyle')![0].requestId as string
+    const requestId = dateTimePostMessage.mock.calls.find((call) => call[0].type === 'updateDateDisplaySettings')![0].requestId as string
     act(() => {
       window.basilDateTimeSettings!.onEvent({ type: 'intentResult', requestId, status: 'success' })
-      window.basilDateTimeSettings!.onEvent({ type: 'snapshot', dateDisplayStyle: 'absolute' })
+      window.basilDateTimeSettings!.onEvent({ ...DATE_TIME_INIT, type: 'snapshot', dateDisplayStyle: 'absolute' })
     })
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')!.disabled).toBe(false)
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')?.textContent).toContain('Absolute')
@@ -492,19 +500,57 @@ describe('AppearanceSettingsApp', () => {
 
   it('restores the last confirmed date display style when its immediate save fails', () => {
     act(() => {
-      window.basilDateTimeSettings!.onEvent({ type: 'init', protocolVersion: 1, dateDisplayStyle: 'relative' })
+      window.basilDateTimeSettings!.onEvent(DATE_TIME_INIT)
     })
     const select = container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')!
     act(() => { select.click() })
     const absoluteOption = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).find((option) => option.textContent?.startsWith('Absolute'))!
     act(() => { absoluteOption.click() })
-    const requestId = dateTimePostMessage.mock.calls.find((call) => call[0].type === 'updateDateDisplayStyle')![0].requestId as string
+    const requestId = dateTimePostMessage.mock.calls.find((call) => call[0].type === 'updateDateDisplaySettings')![0].requestId as string
     act(() => {
       window.basilDateTimeSettings!.onEvent({ type: 'intentResult', requestId, status: 'error', message: 'Backend unavailable.' })
     })
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')!.disabled).toBe(false)
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Date Display"]')?.textContent).toContain('Relative')
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('Backend unavailable.')
+  })
+
+  it('offers the six date formats, each shown as a sample of that format, and sends only the field that changed', () => {
+    act(() => {
+      window.basilDateTimeSettings!.onEvent(DATE_TIME_INIT)
+    })
+    act(() => { container.querySelector<HTMLButtonElement>('[aria-label="Date Format"]')!.click() })
+    const labels = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).map((option) => option.textContent)
+    expect(labels).toEqual(['System default', 'Sep 4, 2026', '4 Sep 2026', '09/04/2026', '04/09/2026', '2026-09-04'])
+    const dayFirst = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).find((option) => option.textContent === '04/09/2026')!
+    act(() => { dayFirst.click() })
+    expect(dateTimePostMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'updateDateDisplaySettings', dateFormat: 'dmy_numeric' }))
+    const posted = dateTimePostMessage.mock.calls.find((call) => call[0].type === 'updateDateDisplaySettings')![0]
+    expect(posted).not.toHaveProperty('timeFormat')
+    expect(posted).not.toHaveProperty('dateDisplayStyle')
+  })
+
+  it('offers an independent time format and sends it on its own', () => {
+    act(() => {
+      window.basilDateTimeSettings!.onEvent(DATE_TIME_INIT)
+    })
+    act(() => { container.querySelector<HTMLButtonElement>('[aria-label="Time Format"]')!.click() })
+    const labels = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).map((option) => option.textContent)
+    expect(labels).toEqual(['System default', '12-hour (1:52 PM)', '24-hour (13:52)'])
+    const twentyFour = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).find((option) => option.textContent?.startsWith('24-hour'))!
+    act(() => { twentyFour.click() })
+    const posted = dateTimePostMessage.mock.calls.find((call) => call[0].type === 'updateDateDisplaySettings')![0]
+    expect(posted).toMatchObject({ timeFormat: '24h' })
+    expect(posted).not.toHaveProperty('dateFormat')
+  })
+
+  it('previews the chosen formats with the same engine every window uses', () => {
+    act(() => {
+      window.basilDateTimeSettings!.onEvent({ ...DATE_TIME_INIT, dateDisplayStyle: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '24h' })
+    })
+    const preview = container.querySelector('.appearance-date-time-preview')!.textContent ?? ''
+    expect(preview).toMatch(/This morning\d{4}-\d{2}-\d{2} 09:05/)
+    expect(preview).toMatch(/Last month\d{4}-\d{2}-14 15:30/)
   })
 })
 

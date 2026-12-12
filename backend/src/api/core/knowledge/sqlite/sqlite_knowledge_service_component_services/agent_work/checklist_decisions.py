@@ -19,11 +19,11 @@ CLOSED_ITEM_STATUSES = ("done", "dropped")
 YES_NO_LABELS = ("Yes", "No")
 
 MAX_PROPOSAL_JSON_CHARS = 12000
-MAX_PROPOSAL_PROMPT_CHARS = 600
+MAX_PROPOSAL_PROMPT_CHARS = 4000
 MAX_PROPOSAL_DETAILS_CHARS = 8000
 MAX_PROPOSAL_OPTIONS = 12
 MIN_CHOICE_OPTIONS = 2
-MAX_OPTION_CHARS = 120
+MAX_OPTION_CHARS = 4000
 MAX_ANSWER_TEXT_CHARS = 4000
 MAX_ANSWER_SELECTED = 20
 MAX_EVENT_SUMMARY_CHARS = 160
@@ -60,7 +60,11 @@ def _clean_options(raw: Any) -> List[str]:
         return []
     options: List[str] = []
     for entry in raw:
-        label = clip(entry, MAX_OPTION_CHARS)
+        # An option is refused rather than cut: a cut option reads as a different choice from the one the model wrote, and the model is never told.
+        text = str(entry if entry is not None else "").strip()
+        if len(text) > MAX_OPTION_CHARS:
+            raise ValueError(f"an option is {len(text)} characters and the limit is {MAX_OPTION_CHARS}; shorten it, and put any longer explanation in details_markdown")
+        label = text
         if label and label not in options:
             options.append(label)
     return options[:MAX_PROPOSAL_OPTIONS]
@@ -98,6 +102,9 @@ def normalize_answer(proposal: Dict[str, Any], raw: Any) -> Dict[str, Any]:
         if len(selected) > 1:
             raise ValueError("Pick either Yes or No.")
     elif input_type in OPTION_INPUT_TYPES:
+        # A proposal saved before options were trimmed after the cut can hold one that ends in a space. The answer arrives trimmed, so it is matched ignoring that and stored as the proposal spells it, which keeps the card's own comparison with its options true.
+        stored_options = {option.strip(): option for option in proposal["options"]}
+        selected = [stored_options.get(value.strip(), value) for value in selected]
         unknown = [value for value in selected if value not in proposal["options"]]
         if unknown:
             raise ValueError("That choice is no longer one of the options.")
@@ -134,7 +141,9 @@ def normalize_proposal(raw: Any) -> Dict[str, Any]:
     """Validate a proposal from the model. Raises ValueError with a message the model can act on."""
     if not isinstance(raw, dict):
         raise ValueError("proposal must be an object with a prompt")
-    prompt = clip(raw.get("prompt"), MAX_PROPOSAL_PROMPT_CHARS)
+    prompt = str(raw.get("prompt") if raw.get("prompt") is not None else "").strip()
+    if len(prompt) > MAX_PROPOSAL_PROMPT_CHARS:
+        raise ValueError(f"the prompt is {len(prompt)} characters and the limit is {MAX_PROPOSAL_PROMPT_CHARS}; shorten the question, and put the background in details_markdown")
     if not prompt:
         raise ValueError("proposal needs a prompt: the question or action the user decides on")
     input_type = str(raw.get("input_type") or ("selection" if raw.get("options") else "yes_no")).strip().lower()

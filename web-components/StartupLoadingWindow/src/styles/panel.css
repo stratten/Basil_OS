@@ -26,23 +26,50 @@ body { color: var(--text-primary); font-family: var(--font-family-light); }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   min-height: 112px;
-  padding: 24px 28px 28px;
+  padding: 16px 20px 20px;
+}
+
+/* The status as the same card family an agent task Result is drawn as: a header band holding the spinner and what Basil is doing, the current step below it on the page background, one even accent border, and a soft glow. */
+.startup-loading-card {
+  --startup-accent: var(--secondary);
+  width: 100%;
+  border: var(--border-thin, 1px) solid var(--startup-accent);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--startup-accent) 14%, transparent);
+}
+
+.startup-loading-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--startup-accent) 14%, var(--background-primary));
+  border-bottom: var(--border-thin, 1px) solid var(--startup-accent);
+  border-radius: calc(var(--corner-radius-medium, 8px) - var(--border-thin, 1px)) calc(var(--corner-radius-medium, 8px) - var(--border-thin, 1px)) 0 0;
 }
 
 .startup-loading-spinner {
   color: var(--primary);
   font-family: ui-monospace, Menlo, Monaco, "Courier New", monospace;
-  font-size: calc(22px * var(--text-scale, 1));
+  font-size: calc(16px * var(--text-scale, 1));
   line-height: 1;
+}
+
+.startup-loading-band-label {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.3;
 }
 
 .startup-loading-message {
   margin: 0;
+  padding: 10px 12px 12px;
   color: var(--text-primary);
   font-family: var(--font-family-light);
-  font-size: calc(15px * var(--text-scale, 1));
-  line-height: 1.35;
+  font-size: calc(14px * var(--text-scale, 1));
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }

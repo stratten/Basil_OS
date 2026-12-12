@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { InlineDeleteConfirm } from '@shared/dialogs/InlineDeleteConfirm'
 import type { ProviderProfileSummary, ProviderProfileWorkspaceGrant } from '../../types'
 
 interface ProviderProfileRowProps {
@@ -33,6 +35,8 @@ export function ProviderProfileRow({
   onRevokeGrant,
 }: ProviderProfileRowProps) {
   const colorClass = statusColorClass(profile)
+  const [isConfirmingRemoval, setIsConfirmingRemoval] = useState(false)
+  const [confirmingGrantId, setConfirmingGrantId] = useState<string | null>(null)
   return (
     <div className="provider-profile-row">
       <div className="provider-profile-row-header">
@@ -60,8 +64,23 @@ export function ProviderProfileRow({
           {profile.status === 'enabled' ? 'Disable' : 'Enable'}
         </button>
         <button type="button" className="secondary-button" disabled={disabled} onClick={() => onAddWorkspace(profile)}>Add Workspace</button>
-        <button type="button" className="connections-device-flow-cancel provider-profile-remove" disabled={disabled} onClick={() => onRemove(profile)}>Remove</button>
+        <button type="button" className="connections-device-flow-cancel provider-profile-remove" disabled={disabled} onClick={() => setIsConfirmingRemoval(true)}>Remove</button>
       </div>
+
+      {isConfirmingRemoval && (
+        <InlineDeleteConfirm
+          className="provider-profile-confirm"
+          label={`Remove ${profile.displayName}? This removes the profile from future provider catalog eligibility. Historical provider runs are preserved, no provider process is stopped, and no local files are deleted.`}
+          ariaLabel={`Remove ${profile.displayName}?`}
+          confirmLabel="Remove"
+          busy={disabled}
+          onCancel={() => setIsConfirmingRemoval(false)}
+          onConfirm={() => {
+            setIsConfirmingRemoval(false)
+            onRemove(profile)
+          }}
+        />
+      )}
 
       <div className="provider-profile-workspace-grants">
         <span className="provider-profile-workspace-grants-title">Authorized Workspaces</span>
@@ -69,7 +88,8 @@ export function ProviderProfileRow({
           <p className="connections-row-tools-empty">No active workspace grant.</p>
         ) : (
           profile.activeWorkspaceGrants.map((grant) => (
-            <div key={grant.id} className="provider-profile-grant-row">
+            <div key={grant.id} className="provider-profile-grant-item">
+            <div className="provider-profile-grant-row">
               <div className="provider-profile-grant-body">
                 <span className="provider-profile-grant-label">{grant.workspaceLabel}</span>
                 <span className="provider-profile-grant-path">{grant.canonicalWorkspaceRoot}</span>
@@ -80,8 +100,23 @@ export function ProviderProfileRow({
               </div>
               <div className="provider-profile-grant-actions">
                 <button type="button" className="secondary-button" disabled={disabled} onClick={() => onEditGrant(profile, grant)}>Edit</button>
-                <button type="button" className="connections-device-flow-cancel" disabled={disabled} onClick={() => onRevokeGrant(profile, grant)}>Revoke</button>
+                <button type="button" className="connections-device-flow-cancel" disabled={disabled} onClick={() => setConfirmingGrantId(grant.id)}>Revoke</button>
               </div>
+            </div>
+            {confirmingGrantId === grant.id && (
+              <InlineDeleteConfirm
+                className="provider-profile-confirm"
+                label={`Revoke ${grant.workspaceLabel}? This revokes future workspace authorization, preserves history, and does not delete local files.`}
+                ariaLabel={`Revoke ${grant.workspaceLabel}?`}
+                confirmLabel="Revoke"
+                busy={disabled}
+                onCancel={() => setConfirmingGrantId(null)}
+                onConfirm={() => {
+                  setConfirmingGrantId(null)
+                  onRevokeGrant(profile, grant)
+                }}
+              />
+            )}
             </div>
           ))
         )}

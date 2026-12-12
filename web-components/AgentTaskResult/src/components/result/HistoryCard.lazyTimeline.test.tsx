@@ -84,12 +84,23 @@ afterEach(() => {
 });
 
 describe('HistoryCard with a lean timeline', () => {
-  it('shows the decisions it already holds and a plain Activity row without a count', () => {
+  it('folds the decisions it already holds into one row, shows them when opened, and a plain Activity row without a count', () => {
     render(item());
+    expect(container.textContent).toContain('1 command approved');
+    expect(container.textContent).not.toContain('Run the export?');
+    click(container.querySelector('.earlier-work-row__toggle')!);
     expect(container.textContent).toContain('Run the export?');
     expect(activityHeader()?.textContent).toBe('Activity');
     expect(container.textContent).not.toMatch(/\d+ updates?/);
     expect(getAgentTaskExecutionTimeline).not.toHaveBeenCalled();
+  });
+
+  it('opens the folded decisions when a jump targets one of them, so the card is on the page to scroll to', () => {
+    act(() => {
+      root.render(<HistoryCard item={item()} isExpanded onToggle={() => {}} revealInteraction={{ nonce: 1, entryId: 'ask-1' }} />);
+    });
+    expect(container.textContent).toContain('Run the export?');
+    expect(container.querySelector('[data-interaction-entry-id="ask-1"]')).not.toBeNull();
   });
 
   it('fetches nothing for a collapsed card', () => {

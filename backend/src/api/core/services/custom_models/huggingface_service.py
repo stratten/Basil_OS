@@ -32,6 +32,14 @@ def format_size(size_bytes: int) -> str:
     return f"{size_bytes:.1f} PB"
 
 
+def is_mlx_repository(files: List[str]) -> bool:
+    """True when a repository can be downloaded whole and run with the mlx handler: a config.json at the top level, at least one safetensors weight file, and no GGUF file (a repository with GGUF files is a llama.cpp repository)."""
+    has_config = "config.json" in files
+    has_weights = any(name.endswith(".safetensors") for name in files)
+    has_gguf = any(name.endswith(".gguf") for name in files)
+    return has_config and has_weights and not has_gguf
+
+
 def normalize_hf_url(url: str) -> str:
     """Convert various HuggingFace URL formats to a repo_id.
     
@@ -242,11 +250,17 @@ class HuggingFaceService:
             if model_metadata:
                 logger.info(f"Extracted metadata: context_window={model_metadata.context_window}, model_type={model_metadata.model_type}")
             
+            mlx_repo = is_mlx_repository(files_info)
+            total_size_bytes = sum(file_sizes.values()) if file_sizes else None
+
             return HFProbeResponse(
                 repo_id=repo_id,
                 gguf_files=gguf_files,
                 safetensor_files=safetensor_files,
                 model_metadata=model_metadata,
+                mlx_repo=mlx_repo,
+                total_size_bytes=total_size_bytes,
+                total_size_human=format_size(total_size_bytes) if total_size_bytes else None,
             )
             
         except Exception as e:

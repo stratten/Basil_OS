@@ -34,6 +34,9 @@ interface Props {
   onPauseRunning?: () => void;
   onResumeRunning?: () => void;
   canCollapse?: boolean;
+  /** Whether the window is pinned to the desktop it is on. An unpinned window follows the person across every desktop. Pass it together with `onToggleWindowPinned` from a window that can be pinned; the pin button is drawn only then, and never in an embedded copy. */
+  isWindowPinned?: boolean;
+  onToggleWindowPinned?: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   collapsedTaskTitle?: string;
@@ -89,6 +92,8 @@ export default function Header({
   onPauseRunning,
   onResumeRunning,
   canCollapse = false,
+  isWindowPinned,
+  onToggleWindowPinned,
   isCollapsed = false,
   onToggleCollapse,
   collapsedTaskTitle,
@@ -197,6 +202,15 @@ export default function Header({
               className="header-btn"
               collapsed={isCollapsed}
               onClick={onToggleCollapse}
+            />
+          )}
+          {!hideWindowControls && onToggleWindowPinned && isWindowPinned !== undefined && (
+            <WindowControlButton
+              kind="pin"
+              label={isWindowPinned ? 'Unpin from this desktop' : 'Pin to this desktop'}
+              className="header-btn"
+              pressed={isWindowPinned}
+              onClick={onToggleWindowPinned}
             />
           )}
           <img className="header-team-icon" src={paprikaIcon} alt="" aria-hidden="true" />

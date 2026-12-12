@@ -38,8 +38,10 @@ HANDOFF_CHECK_PROMPT = (
     "HANDOFF CHECK (asked once, before your final answer):\n"
     "- List every explicit requirement in the user's request, including anything they attached or pointed to.\n"
     "- Compare each one with what you actually delivered and verified in this turn.\n"
+    "- Unless the user asked only for a quick high-level scan, check whether you left any in-scope email, thread, record, calendar, or `stored_result` payload unread, or asked permission to do read-only research you can run right now — if so, read it now.\n"
+    "- Check whether you asked the user to decide or approve something in prose that should be a `checklist` `proposal`, or left a relevant open `pending`/`in_progress` checklist item unworked or uncleaned — if so, act or update the checklist now.\n"
     "- If a requirement is unmet and you have a tool or approach that could meet it, do that work now instead of answering.\n"
-    "- If you truly cannot meet it, say so plainly in your answer and name what is missing. Do not present a simpler substitute as the requested result."
+    "- If you truly cannot meet it (blocked on a missing tool, failure, or genuinely user-owned decision), say so plainly in your answer and name what is missing. Do not present a simpler substitute as the requested result."
 )
 HANDS_BACK_PROMPT = (
     "You answered without calling any tool, and your answer tells the user to run the commands themselves or says you cannot run them.\n"
@@ -102,6 +104,7 @@ class CompletionNudgeMiddleware(AgentMiddleware):
         self.discovery_handoff_used = False
         self.scripting_floor_used = False
         self.handoff_check_used = False
+        self.handoff_check_acted = False
         self.hands_back_used = False
         self.invalid_tool_call_repairs = 0
 
@@ -132,7 +135,11 @@ class CompletionNudgeMiddleware(AgentMiddleware):
             return None
         messages = _messages(state)
         last = messages[-1] if messages else None
-        if not isinstance(last, AIMessage) or last.tool_calls:
+        if not isinstance(last, AIMessage):
+            return None
+        if last.tool_calls:
+            if self.handoff_check_used:
+                self.handoff_check_acted = True
             return None
         invalid_calls = list(getattr(last, "invalid_tool_calls", None) or [])
         if invalid_calls and self.invalid_tool_call_repairs < MAX_INVALID_TOOL_CALL_REPAIRS and last.id:

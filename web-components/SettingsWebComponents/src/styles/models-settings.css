@@ -381,3 +381,24 @@
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
+
+.models-settings-loaded-summary {
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 0;
+}
+
+.models-settings-loaded-row {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
+.models-settings-loaded-row .models-settings-row-name {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

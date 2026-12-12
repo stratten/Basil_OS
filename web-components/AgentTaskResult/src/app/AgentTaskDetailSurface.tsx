@@ -19,6 +19,7 @@ import TextFollowUp from '../components/followUp/TextFollowUp';
 import ChecklistWindow from '../components/checklist/ChecklistWindow';
 import DecisionsDock from '../components/checklist/DecisionsDock';
 import BackgroundJobsTray from '../components/jobs/BackgroundJobsTray';
+import { ModalHostContext } from '../../../shared/dialogs/ModalHostContext';
 import InlinePromptDock from '../components/interaction/InlinePromptDock';
 import { refreshApprovalPresentationFromBackend, setApprovalPresentationForChat, useApprovalPresentation } from './display/approvalPresentationPreference';
 import { deliverDecisionMessage } from './agents/sendNoteToRun';
@@ -108,6 +109,8 @@ export function AgentTaskDetailSurface({
   validationRunRequest,
   validationManagedHistoryRestoreRequestId,
 }: Props) {
+  // The main pane is where this surface's modals are drawn, so a dialog dims and blurs the result and leaves the sidebar and the detail tray usable, as the "input needed" dialog does.
+  const [modalHost, setModalHost] = useState<HTMLElement | null>(null);
   const [artifactPreviewId, setArtifactPreviewId] = useState<string>();
   const [focusedRunId, setFocusedRunId] = useState<string>();
   const [showRunOverview, setShowRunOverview] = useState(false);
@@ -564,8 +567,9 @@ export function AgentTaskDetailSurface({
   });
 
   return (
+    <ModalHostContext.Provider value={modalHost}>
     <div className={`agent-detail-layout ${detailTrayOpen ? 'tray-open' : ''}`}>
-      <div className="content-area">
+      <div className="content-area" data-host-resize-region="" ref={setModalHost}>
         <ResultContent
           agentTask={displaySource}
           onRetry={onRetry}
@@ -612,10 +616,11 @@ export function AgentTaskDetailSurface({
                   />
                 )}
               </InlinePromptDock>
-              <DecisionsDock rootTaskId={checklistRootId} deliverDecisions={deliverDecisions} />
             </>
           )}
         />
+        {/* Under the activity card, outside the scrolling body, so it stays where the reader's eyes already are instead of following however much the latest request and result happen to take. */}
+        <DecisionsDock rootTaskId={checklistRootId} deliverDecisions={deliverDecisions} />
         {inlineCheckpointPresence.shouldRender && retainedInlineCheckpoint.current && retainedInteractiveAgentId.current && (
           <div
             className="checkpoint-presence-region checkpoint-presence-region--inline"
@@ -830,5 +835,6 @@ export function AgentTaskDetailSurface({
         </div>
       )}
     </div>
+    </ModalHostContext.Provider>
   );
 }

@@ -24,10 +24,32 @@ const bridgeMocks = vi.hoisted(() => ({
   requestWindowMinimize: vi.fn(),
   requestWindowCollapse: vi.fn(),
   requestWindowExpand: vi.fn(),
+  requestWindowPinned: vi.fn(),
 }));
 vi.mock('../services/bridge', () => bridgeMocks);
 
 describe('ConversationWindowChrome', () => {
+  it('pins the conversation window to its desktop and unpins it, and hides the pin while collapsed', async () => {
+    const user = userEvent.setup();
+    render(
+      <ConversationWindowChrome>
+        <div>Workspace content</div>
+      </ConversationWindowChrome>,
+    );
+    bridgeMocks.requestWindowPinned.mockClear();
+
+    await user.click(screen.getByRole('button', { name: 'Pin to this desktop' }));
+    expect(bridgeMocks.requestWindowPinned).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Unpin from this desktop' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.queryByRole('button', { name: 'Unpin from this desktop' })).toBeNull();
+
+    await expandAndSettle(user);
+    await user.click(screen.getByRole('button', { name: 'Unpin from this desktop' }));
+    expect(bridgeMocks.requestWindowPinned.mock.calls).toEqual([[true], [false]]);
+  });
+
   it('renders the title, children, and wires close/minimize to the bridge', async () => {
     render(
       <ConversationWindowChrome>

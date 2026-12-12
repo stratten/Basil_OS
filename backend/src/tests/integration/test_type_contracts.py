@@ -100,6 +100,12 @@ class TestModelSerialization:
 
         assert data["auto_reopen_on_completion"] is True
 
+    def test_agent_task_stop_background_jobs_on_quit_defaults_to_false(self):
+        """Test that quitting asks about running background jobs unless the person chose to always stop them."""
+        data = AgentTaskPreferences().model_dump()
+
+        assert data["stop_background_jobs_on_quit"] is False
+
 
 class TestResponseWrappers:
     """Test that response wrappers work correctly."""

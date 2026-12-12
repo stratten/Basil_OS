@@ -90,17 +90,19 @@ const reportFile: StructuredFile = {
 };
 
 describe('ResultContent completed activity history', () => {
-  it('moves completed activity below reasoning instead of retaining the live dock', () => {
+  it('moves completed activity below the folded reasoning instead of retaining the live dock', () => {
     const markup = renderToStaticMarkup(
       <ResultContent agentTask={completedTask} onRetry={() => {}} onContinue={() => {}} />,
     );
 
-    const thinkingIndex = markup.indexOf('thinking-segments');
+    const foldedIndex = markup.indexOf('earlier-work-row');
     const activityIndex = markup.indexOf('activity-summary');
     const resultIndex = markup.indexOf('Result:');
 
-    expect(thinkingIndex).toBeGreaterThanOrEqual(0);
-    expect(activityIndex).toBeGreaterThan(thinkingIndex);
+    expect(foldedIndex).toBeGreaterThanOrEqual(0);
+    // The reasoning of a finished turn is folded into the row, closed, exactly like an earlier turn.
+    expect(markup).not.toContain('thinking-segments');
+    expect(activityIndex).toBeGreaterThan(foldedIndex);
     expect(activityIndex).toBeLessThan(resultIndex);
     expect(markup).not.toContain('execution-activity-dock');
   });
@@ -116,6 +118,24 @@ describe('ResultContent completed activity history', () => {
 
     expect(markup).toContain('execution-activity-dock');
     expect(markup).not.toContain('activity-summary');
+  });
+
+  it('keeps the reasoning of a running turn on the page and folds it into the row only once the result is present', () => {
+    const running = renderToStaticMarkup(
+      <ResultContent
+        agentTask={{ ...completedTask, status: 'processing', result: '' }}
+        onRetry={() => {}}
+        onContinue={() => {}}
+      />,
+    );
+    expect(running).not.toContain('earlier-work-row');
+    expect(running).toContain('thinking-segments');
+
+    const finished = renderToStaticMarkup(
+      <ResultContent agentTask={completedTask} onRetry={() => {}} onContinue={() => {}} />,
+    );
+    expect(finished).toContain('earlier-work-row');
+    expect(finished).not.toContain('thinking-segments');
   });
 
   it('shows attached files before a voice turn has any transcribed prompt text', () => {
@@ -204,7 +224,7 @@ describe('ResultContent completed activity history', () => {
     }
   });
 
-  it('keeps completed reasoning present and expandable', () => {
+  it('keeps completed reasoning present, folded into the row, and expandable', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -212,6 +232,14 @@ describe('ResultContent completed activity history', () => {
     try {
       act(() => {
         root.render(<ResultContent agentTask={completedTask} onRetry={() => {}} onContinue={() => {}} />);
+      });
+      const rowToggle = container.querySelector<HTMLElement>('.earlier-work-row__toggle');
+      expect(rowToggle?.textContent).toContain('Reasoning and requests');
+      expect(rowToggle?.textContent).toContain('1 reasoning pass');
+      expect(container.querySelector('.thinking-pill')).toBeNull();
+
+      act(() => {
+        rowToggle?.click();
       });
       const reasoningHeader = container.querySelector<HTMLElement>('.thinking-pill .execution-steps-header');
       const reasoningBody = container.querySelector<HTMLElement>('.thinking-pill .thinking-collapse');
@@ -465,11 +493,66 @@ describe('ResultContent artifact integration', () => {
     expect(markup).toContain('run-status-card--neutral');
     expect(markup).toContain('Canceled');
     expect(markup).toContain('Run again');
-    expect(markup).toContain('Canceled - the run ended before this was answered');
+    // The request that was never answered is folded into the row with the rest of the turn's work, counted as an event rather than shown as a pending question.
+    expect(markup).toContain('1 other event');
     expect(markup).not.toContain('Waiting for your answer');
     expect(markup).not.toContain('Task failed');
     expect(markup).not.toContain("Couldn&#x27;t complete");
     expect(markup).not.toContain('run-status-card--danger');
+  });
+
+  it('words an unanswered request of a canceled run as canceled once the folded row is opened', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      act(() => {
+        root.render(
+          <ResultContent
+            agentTask={{
+              ...completedTask,
+              status: 'failed',
+              isCanceled: true,
+              errorMessage: 'Task failed',
+              executionTimeline: [
+                ...completedTask.executionTimeline,
+                {
+                  id: 'user_interaction_ask-1',
+                  type: 'step',
+                  timestamp: '2026-10-04T23:40:02+00:00',
+                  content: 'sed -n 2p notes.txt',
+                  detail_kind: 'user_interaction',
+                  metadata: {
+                    progress_step: 'Basil asked to run',
+                    user_interaction: {
+                      interaction_id: 'ask-1',
+                      kind: 'approval',
+                      status: 'waiting',
+                      prompt: 'sed -n 2p notes.txt',
+                      asked_at: '2026-10-04T23:40:02+00:00',
+                    },
+                  },
+                },
+              ],
+            }}
+            onRetry={() => {}}
+            onContinue={() => {}}
+          />,
+        );
+      });
+      expect(container.textContent).not.toContain('Canceled - the run ended before this was answered');
+      act(() => {
+        container.querySelector<HTMLElement>('.earlier-work-row__toggle')?.click();
+      });
+      expect(container.querySelector('.earlier-work-row')?.textContent).toContain('Canceled - the run ended before this was answered');
+      expect(container.textContent).not.toContain('Waiting for your answer');
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
   });
 
   it('does not show a status card for a clean completed run', () => {

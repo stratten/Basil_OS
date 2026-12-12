@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import PresenceRegion from '@shared/motion/PresenceRegion'
+import { useWindowModalPortal } from '@shared/dialogs/useWindowModalPortal'
 import {
   notifyCustomModelsReady,
   onCustomModelsEvent,
@@ -29,6 +31,7 @@ export interface LatestBridgeEvent {
 }
 
 export function CustomModelsPanel() {
+  const modalPortal = useWindowModalPortal()
   const [hasLoaded, setHasLoaded] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -165,7 +168,7 @@ export function CustomModelsPanel() {
           <span className="custom-models-header-icon"><PanelIcon kind="models" /></span>
           <div>
             <h2>Custom Models</h2>
-            <p>Manage local GGUF files and compatible remote endpoints.</p>
+            <p>Manage local GGUF files, MLX model folders, and compatible remote endpoints.</p>
           </div>
         </div>
         <button type="button" className="custom-models-add-button" onClick={() => setShowWizard(true)}>
@@ -186,7 +189,7 @@ export function CustomModelsPanel() {
         <div className="custom-models-empty">
           <span className="custom-models-empty-icon"><PanelIcon kind="models" /></span>
           <p>No custom models yet.</p>
-          <p className="custom-models-empty-hint">Add local GGUF models or connect to API endpoints.</p>
+          <p className="custom-models-empty-hint">Add local GGUF or MLX models, or connect to API endpoints.</p>
           <button type="button" className="custom-models-add-button" onClick={() => setShowWizard(true)}>
             <PanelIcon kind="add" />
             Add Custom Model
@@ -211,15 +214,20 @@ export function CustomModelsPanel() {
         </ul>
       )}
 
-      <PresenceRegion visible={showWizard} className="custom-models-modal-overlay basil-presence--modal" role="presentation" settleWithoutTransition>
-        <CustomModelWizard latestEvent={latestEvent} onDismiss={() => setShowWizard(false)} />
-      </PresenceRegion>
+      {modalPortal.target && createPortal(
+        <>
+          <PresenceRegion visible={showWizard} className={`${modalPortal.backdropClassName} basil-presence--modal`} role="presentation" settleWithoutTransition>
+            <CustomModelWizard latestEvent={latestEvent} onDismiss={() => setShowWizard(false)} />
+          </PresenceRegion>
 
-      <PresenceRegion visible={editingModel !== null} className="custom-models-modal-overlay basil-presence--modal" role="presentation" settleWithoutTransition>
-        {editingModel && (
-          <CustomModelEditForm model={editingModel} latestEvent={latestEvent} onDismiss={() => setEditingModel(null)} />
-        )}
-      </PresenceRegion>
+          <PresenceRegion visible={editingModel !== null} className={`${modalPortal.backdropClassName} basil-presence--modal`} role="presentation" settleWithoutTransition>
+            {editingModel && (
+              <CustomModelEditForm model={editingModel} latestEvent={latestEvent} onDismiss={() => setEditingModel(null)} />
+            )}
+          </PresenceRegion>
+        </>,
+        modalPortal.target,
+      )}
     </div>
   )
 }

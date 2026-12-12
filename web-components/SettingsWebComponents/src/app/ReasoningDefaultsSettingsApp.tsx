@@ -8,6 +8,7 @@ import {
   notifyReasoningDefaultsSettingsReady,
   onReasoningDefaultsEvent,
   requestUpdateAgentTaskAutoReopenOnCompletion,
+  requestUpdateAgentTaskStopBackgroundJobsOnQuit,
   requestUpdateAgentTaskChainExpansion,
   requestUpdateAgentTaskDefaultModality,
   requestUpdateAgentTaskPushToTalk,
@@ -275,6 +276,13 @@ export function ReasoningDefaultsSettingsApp() {
           onChange={(checked) => { setSettings({ ...s, agentTaskAutoReopenOnCompletion: checked }); submit(requestUpdateAgentTaskAutoReopenOnCompletion(checked)) }}
         />
         <p className="reasoning-defaults-field-hint">When any Paprika task completes or fails while its result window is collapsed, reopen the window to show the final update. A task other than the one the window is showing is not switched to, so its unread entry is what you see. A task that needs your approval or input reopens the window whatever this setting is.</p>
+        <Switch
+          id="reasoning-defaults-agent-task-stop-jobs-on-quit"
+          label="Always stop Paprika background jobs when Basil quits"
+          checked={s.agentTaskStopBackgroundJobsOnQuit === true}
+          onChange={(checked) => { setSettings({ ...s, agentTaskStopBackgroundJobsOnQuit: checked }); submit(requestUpdateAgentTaskStopBackgroundJobsOnQuit(checked)) }}
+        />
+        <p className="reasoning-defaults-field-hint">When this is off, quitting Basil while background jobs are running asks which of them to stop and which to keep running without Basil. A job you keep runs for up to 72 hours, finishes or stops on its own, and shows up again in its task when you reopen Basil. Turn this on to stop every job on quit without asking.</p>
         <Switch
           id="reasoning-defaults-agent-task-ptt"
           label="Enable push-to-talk mode"

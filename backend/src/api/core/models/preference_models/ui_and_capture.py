@@ -82,6 +82,10 @@ class AgentTaskPreferences(BaseModel):
         default=True,
         description="Whether a collapsed agent-task result window reopens when any task, focused or not, reaches a terminal outcome. A task that needs approval or input reopens it regardless"
     )
+    stop_background_jobs_on_quit: bool = Field(
+        default=False,
+        description="Whether quitting Basil always stops background jobs that are still running. When false, quitting while jobs are running asks which of them to keep running without Basil"
+    )
 
 
 class AssistantSessionPreferences(BaseModel):
@@ -416,5 +420,24 @@ class GeneralSettings(BaseModel):
     has_completed_onboarding: bool = Field(default=False, description="Indicates if the user has completed the initial onboarding flow")
     date_display_style: Literal["relative", "absolute"] = Field(
         default="relative",
-        description="How timestamps render in history surfaces (conversation/meeting sidebars, agent-task history). 'relative' shows Today/Yesterday/weekday/short-date; 'absolute' shows a full yyyy-MM-dd date with time."
+        description="How recent timestamps render in history surfaces (conversation/meeting sidebars, agent-task history). 'relative' shows Today/Yesterday/weekday and then the calendar date; 'absolute' always shows the calendar date with the year."
     )
+    date_format: Literal["system", "mdy_text", "dmy_text", "mdy_numeric", "dmy_numeric", "ymd_numeric"] = Field(
+        default="system",
+        description="How a calendar date is written wherever Basil shows one. 'system' follows the macOS region; the others fix both the component order and whether the month is a name or a number (for example 'Dec 8, 2026', '8 Dec 2026', '12/08/2026', '08/12/2026', '2026-12-08').",
+    )
+    time_format: Literal["system", "12h", "24h"] = Field(
+        default="system",
+        description="How a time of day is written wherever Basil shows one. 'system' follows the macOS 12-hour or 24-hour setting.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_the_look_of_an_existing_absolute_setting(cls, data: object) -> object:
+        """A file saved before `date_format` and `time_format` existed and set 'absolute' always showed `yyyy-MM-dd h:mm am/pm`, so it keeps that look instead of switching to the system's."""
+        if not isinstance(data, dict) or data.get("date_display_style") != "absolute":
+            return data
+        migrated = dict(data)
+        migrated.setdefault("date_format", "ymd_numeric")
+        migrated.setdefault("time_format", "12h")
+        return migrated

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BasilModalDialog } from './BasilModalDialog'
+import { ModalHostContext } from './ModalHostContext'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -170,6 +171,28 @@ describe('BasilModalDialog', () => {
 
     expect(document.querySelector('.basil-modal-dialog')!.classList.contains('basil-modal-dialog--wide')).toBe(true)
     expect(document.querySelector('[data-testid="modal"]')!.classList.contains('basil-modal-backdrop--viewport')).toBe(true)
+  })
+
+  it('draws inside the pane a window provides, ahead of the window surface, so a sidebar beside the pane stays usable', () => {
+    const surface = document.createElement('div')
+    surface.className = 'basil-webkit-window-surface'
+    document.body.appendChild(surface)
+    const pane = document.createElement('div')
+    surface.appendChild(pane)
+
+    act(() => {
+      root.render(
+        <ModalHostContext.Provider value={pane}>
+          <BasilModalDialog title="Review" onClose={vi.fn()} testId="modal" dialogClassName="custom-dialog"><p>Body</p></BasilModalDialog>
+        </ModalHostContext.Provider>,
+      )
+    })
+
+    const backdrop = pane.querySelector('[data-testid="modal"]')!
+    expect(backdrop).not.toBeNull()
+    expect(backdrop.classList.contains('basil-modal-backdrop--viewport')).toBe(false)
+    expect(backdrop.querySelector('.basil-modal-dialog')!.classList.contains('custom-dialog')).toBe(true)
+    expect(surface.querySelector(':scope > [data-testid="modal"]')).toBeNull()
   })
 
   it('leaves the backdrop absolutely positioned inside a Basil window surface', () => {

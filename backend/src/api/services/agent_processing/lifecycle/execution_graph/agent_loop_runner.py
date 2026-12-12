@@ -48,7 +48,12 @@ from .conversation_turns import (
     turn_input_index,
     turn_input_text,
 )
-from .execution_limits import active_time_limit_message, agent_run_max_active_seconds
+from .execution_limits import (
+    active_time_limit_message,
+    agent_run_idle_timeout_seconds,
+    agent_run_max_active_seconds,
+    idle_time_limit_message,
+)
 from .service_tooling.tool_call_repetition_guard import (
     RepeatedInvalidToolCallStop,
     wrap_tools_with_repetition_guard,
@@ -97,14 +102,17 @@ class AgentRunResult:
 class AgentDriveOutcome:
     messages: list[BaseMessage]
     budget_exhausted: bool = False
+    idle_timeout_exhausted: bool = False
     active_seconds: float = 0.0
+    idle_seconds: float = 0.0
     guard_stop: Optional[RepeatedInvalidToolCallStop] = None
 
 
-def build_system_prompt(request: AgentRunRequest) -> str:
+def build_system_prompt(request: AgentRunRequest, budget_tokens: Optional[int] = None) -> str:
     return get_agent_system_prompt(
         user_profile_context=request.user_profile_context,
         custom_instructions_section=request.custom_instructions_section,
+        prompt_budget_tokens=budget_tokens,
     )
 
 
@@ -117,13 +125,15 @@ def build_runtime_context(request: AgentRunRequest, checklist_section: str = "")
     )
 
 
-def resolve_system_prompt_text(request: AgentRunRequest) -> str:
-    """Reuse the prompt saved at pause when resuming so the provider's cached prefix still matches; otherwise build it."""
+def resolve_system_prompt_text(request: AgentRunRequest, budget_tokens: Optional[int] = None) -> str:
+    """Reuse the prompt saved at pause when resuming so the provider's cached prefix still matches; otherwise build it for the model's prompt budget.
+
+    The budget only picks the full or compact prompt, so the choice is made once, when the task first builds its prompt, and a resumed task keeps it."""
     state = request.state
     stored = getattr(state, "agent_system_prompt_text", None)
     if getattr(state, "agent_resume_input", None) is not None and isinstance(stored, str) and stored:
         return stored
-    return build_system_prompt(request)
+    return build_system_prompt(request, budget_tokens)
 
 
 def prepare_agent_tools(tools: Sequence[Any]) -> list[Any]:
@@ -180,31 +190,41 @@ async def drive_agent_loop(
     callbacks: Any,
     cancel_event: Any,
     budget_seconds: Optional[float],
+    idle_timeout_seconds: Optional[float] = None,
     workflow_deadline: Any = None,
     attach_messages_on_pause: bool = True,
 ) -> AgentDriveOutcome:
-    """Stream one graph run under a pause-aware active-time budget and cooperative cancellation."""
+    """Stream one graph run under a pause-aware active-time ceiling, no-progress idle timeout, and cooperative cancellation."""
     snapshot: list[BaseMessage] = list(messages)
     config: dict[str, Any] = {"recursion_limit": AGENT_LOOP_RECURSION_LIMIT}
     if callbacks:
         config["callbacks"] = list(callbacks)
 
+    budget_deadline = _budget_deadline(workflow_deadline)
+    started_at = time.monotonic()
+    paused_at_start = _paused_seconds(budget_deadline)
+    last_activity_at = started_at
+    paused_at_last_activity = paused_at_start
+
     async def _consume() -> None:
+        nonlocal last_activity_at, paused_at_last_activity
         async for mode, data in graph.astream(
             {"messages": list(messages)},
             config=config,
             stream_mode=["values", "messages"],
         ):
+            last_activity_at = time.monotonic()
+            paused_at_last_activity = _paused_seconds(budget_deadline)
             if mode == "values" and isinstance(data, dict) and isinstance(data.get("messages"), list):
                 snapshot[:] = data["messages"]
-
-    budget_deadline = _budget_deadline(workflow_deadline)
-    started_at = time.monotonic()
-    paused_at_start = _paused_seconds(budget_deadline)
 
     def _active_seconds() -> float:
         paused_during_run = max(0.0, _paused_seconds(budget_deadline) - paused_at_start)
         return max(0.0, (time.monotonic() - started_at) - paused_during_run)
+
+    def _idle_seconds() -> float:
+        paused_since_activity = max(0.0, _paused_seconds(budget_deadline) - paused_at_last_activity)
+        return max(0.0, (time.monotonic() - last_activity_at) - paused_since_activity)
 
     if _is_canceled(cancel_event):
         raise asyncio.CancelledError()
@@ -221,8 +241,26 @@ async def drive_agent_loop(
             if remaining is not None and remaining <= 0:
                 run_task.cancel()
                 await asyncio.gather(run_task, return_exceptions=True)
-                return AgentDriveOutcome(messages=list(snapshot), budget_exhausted=True, active_seconds=_active_seconds())
-            wait_timeout = None if remaining is None else min(remaining, _BUDGET_POLL_SECONDS)
+                return AgentDriveOutcome(
+                    messages=list(snapshot),
+                    budget_exhausted=True,
+                    active_seconds=_active_seconds(),
+                    idle_seconds=_idle_seconds(),
+                )
+            idle_remaining = (
+                None if idle_timeout_seconds is None else float(idle_timeout_seconds) - _idle_seconds()
+            )
+            if idle_remaining is not None and idle_remaining <= 0:
+                run_task.cancel()
+                await asyncio.gather(run_task, return_exceptions=True)
+                return AgentDriveOutcome(
+                    messages=list(snapshot),
+                    idle_timeout_exhausted=True,
+                    active_seconds=_active_seconds(),
+                    idle_seconds=_idle_seconds(),
+                )
+            caps = [c for c in (remaining, idle_remaining) if c is not None]
+            wait_timeout = None if not caps else min(min(caps), _BUDGET_POLL_SECONDS)
             done, _pending = await asyncio.wait(waiters, timeout=wait_timeout, return_when=asyncio.FIRST_COMPLETED)
             if cancel_task is not None and cancel_task in done:
                 run_task.cancel()
@@ -233,14 +271,23 @@ async def drive_agent_loop(
             try:
                 run_task.result()
             except RepeatedInvalidToolCallStop as guard_stop:
-                return AgentDriveOutcome(messages=list(snapshot), active_seconds=_active_seconds(), guard_stop=guard_stop)
+                return AgentDriveOutcome(
+                    messages=list(snapshot),
+                    active_seconds=_active_seconds(),
+                    idle_seconds=_idle_seconds(),
+                    guard_stop=guard_stop,
+                )
             except Exception as error:
                 if attach_messages_on_pause and is_pause_request(error):
                     error.basil_agent_messages = serialize_agent_messages(
                         [*snapshot, *getattr(error, "basil_pending_messages", ())]
                     )
                 raise
-            return AgentDriveOutcome(messages=list(snapshot), active_seconds=_active_seconds())
+            return AgentDriveOutcome(
+                messages=list(snapshot),
+                active_seconds=_active_seconds(),
+                idle_seconds=_idle_seconds(),
+            )
     except asyncio.CancelledError:
         run_task.cancel()
         await asyncio.gather(run_task, return_exceptions=True)
@@ -332,9 +379,9 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         initial_families=_initial_families(context),
         context=context,
     )
-    system_prompt_text = resolve_system_prompt_text(request)
     window_tokens = await resolve_context_window_tokens(request.langchain_llm, context)
     budget_tokens = prompt_budget_tokens(request.langchain_llm, window_tokens)
+    system_prompt_text = resolve_system_prompt_text(request, budget_tokens)
     if context is not None and window_tokens:
         # The context assembler sizes the turn text from the window of the model that is about to run, not from its fixed default.
         context["context_window"] = window_tokens
@@ -356,7 +403,9 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         source="agent_loop_runner",
     )
 
-    max_active_seconds = agent_run_max_active_seconds(context.get("model_id") if context is not None else None)
+    model_id = context.get("model_id") if context is not None else None
+    max_active_seconds = agent_run_max_active_seconds(model_id)
+    idle_timeout_seconds = float(agent_run_idle_timeout_seconds(model_id))
     budget_seconds = float(max_active_seconds)
     can_start = True
     if deadline is not None:
@@ -404,6 +453,8 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
             source="agent_loop_runner",
         )
 
+    nudge_middleware: Optional[CompletionNudgeMiddleware] = None
+    checklist_gate_middleware: Optional[ChecklistGateMiddleware] = None
     if can_start:
         if budget_tokens:
             logger.info("📏 Prompt budget %s tokens for a %s-token context window", budget_tokens, window_tokens)
@@ -414,6 +465,8 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         if agent_task_id:
             clear_run_ended(agent_task_id)
         broadcast = getattr((context or {}).get("websocket_manager"), "broadcast", None)
+        nudge_middleware = CompletionNudgeMiddleware(tracker, flags)
+        checklist_gate_middleware = ChecklistGateMiddleware(flags)
         graph = build_agent_loop_graph(
             langchain_llm=request.langchain_llm,
             tools=prepare_agent_tools(tracker.registered_tools()),
@@ -432,8 +485,8 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
                     pause_when_connection_lost=True,
                     summarize_history=True,
                 ),
-                CompletionNudgeMiddleware(tracker, flags),
-                ChecklistGateMiddleware(flags),
+                nudge_middleware,
+                checklist_gate_middleware,
             ],
         )
         runtime_context_token = set_current_agent_context(state.context)
@@ -447,6 +500,7 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
                 callbacks=request.live_callbacks,
                 cancel_event=request.cancel_event,
                 budget_seconds=budget_seconds,
+                idle_timeout_seconds=idle_timeout_seconds,
                 workflow_deadline=deadline,
             )
         except Exception as pause_error:
@@ -468,9 +522,12 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
 
     turn_messages = current_turn_messages(outcome.messages)
     steps = messages_to_intermediate_steps(turn_messages)
+    exit_reason = "completed"
     if not can_start:
+        exit_reason = "workflow_deadline_skipped"
         result: dict[str, Any] = {"output": "", "intermediate_steps": steps, "execution_timed_out": True}
     elif outcome.guard_stop is not None:
+        exit_reason = "tool_repetition_guard"
         logger.warning(
             "🛑 Tool repetition guard stopped the run: tool=%s repeat_count=%s",
             outcome.guard_stop.tool_name,
@@ -481,7 +538,26 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
             "intermediate_steps": steps,
             "tool_repetition_guard_stop": outcome.guard_stop.diagnostic,
         }
+    elif outcome.idle_timeout_exhausted:
+        exit_reason = "idle_timeout"
+        logger.warning(
+            "⏱️ Agent run stopped after %.1fs with no progress (limit %.1fs, active %.1fs)",
+            outcome.idle_seconds,
+            idle_timeout_seconds,
+            outcome.active_seconds,
+        )
+        result = {
+            "output": idle_time_limit_message(idle_timeout_seconds),
+            "intermediate_steps": steps,
+            "execution_timed_out": True,
+            "idle_timeout_exhausted": {
+                "idle_timeout_seconds": idle_timeout_seconds,
+                "idle_seconds": round(outcome.idle_seconds, 1),
+                "active_seconds": round(outcome.active_seconds, 1),
+            },
+        }
     elif outcome.budget_exhausted:
+        exit_reason = "active_budget_exhausted"
         logger.warning(
             "⏱️ Agent run budget exhausted: %.1fs active of %.1fs allowed",
             outcome.active_seconds,
@@ -502,6 +578,18 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
             "intermediate_steps": steps,
             **flags.as_result_fields(),
         }
+
+    logger.info(
+        "[AgentTelemetry] run-exit exit_reason=%s active_s=%.1f idle_s=%.1f tool_steps=%s "
+        "handoff_check_triggered=%s handoff_check_acted=%s checklist_gate_rejections=%s",
+        exit_reason,
+        outcome.active_seconds,
+        outcome.idle_seconds,
+        len(steps),
+        bool(nudge_middleware.handoff_check_used) if nudge_middleware is not None else False,
+        bool(nudge_middleware.handoff_check_acted) if nudge_middleware is not None else False,
+        int(checklist_gate_middleware.gate.rejections) if checklist_gate_middleware is not None else 0,
+    )
 
     await emit_activity_phase(
         state,

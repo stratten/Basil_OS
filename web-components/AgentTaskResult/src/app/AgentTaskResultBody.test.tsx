@@ -174,7 +174,7 @@ describe('AgentTaskResultBody', () => {
     expect(markup).toContain('data-expanded-task-title="Review the Lido token"');
   });
 
-  it('leaves the main window header without an expanded task title', () => {
+  it('keeps the task title in the main window header while expanded, so it stays visible beside the sidebar', () => {
     const markup = renderToStaticMarkup(
       <AgentTaskResultBody
         {...bodyProps({
@@ -185,6 +185,19 @@ describe('AgentTaskResultBody', () => {
       />,
     );
 
+    expect(markup).toContain('data-expanded-task-title="Review the Lido token"');
+  });
+
+  it('does not keep naming the focused task over a scheduled-task surface', () => {
+    const base = { isChromeCollapsed: false, detachedRootTaskId: null, displaySource: { ...displaySource, taskTitle: 'Review the Lido token' } };
+    expect(renderToStaticMarkup(<AgentTaskResultBody {...bodyProps({ ...base, createScheduledMode: true })} />)).toContain('data-expanded-task-title=""');
+    expect(renderToStaticMarkup(<AgentTaskResultBody {...bodyProps({ ...base, selectedScheduledAgentTaskId: 'sched-1' })} />)).toContain('data-expanded-task-title=""');
+  });
+
+  it('shows no title when there is no focused task', () => {
+    const markup = renderToStaticMarkup(
+      <AgentTaskResultBody {...bodyProps({ isChromeCollapsed: false, detachedRootTaskId: null, displaySource: null })} />,
+    );
     expect(markup).toContain('data-expanded-task-title=""');
   });
 });

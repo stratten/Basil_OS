@@ -12,6 +12,7 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent
 )
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_records import (
     MAX_NOTES_CHARS,
+    normalize_status,
 )
 
 from .agent_checklist_notes_grounding import grounding_error, receipt_exists, ungrounded_claims
@@ -27,9 +28,17 @@ from .agent_work_ledger_service import AgentWorkLedgerService
 logger = logging.getLogger(__name__)
 
 CHECKLIST_UPDATED_EVENT = "agent_checklist_updated"
-MODEL_LIST_LIMIT = 40
+MODEL_LIST_BRIEF_DEFAULT = 40
+MODEL_LIST_BRIEF_MAX = 50
+MODEL_LIST_FULL_DEFAULT = 10
+MODEL_LIST_FULL_MAX = 20
 MODEL_ADD_BATCH_LIMIT = 25
+MODEL_UPDATE_BATCH_LIMIT = 25
+BRIEF_TITLE_CLIP_CHARS = 160
+BRIEF_WAITING_CLIP_CHARS = 80
 _BATCH_ENTRY_FIELDS = frozenset({"title", "detail", "status", "required", "note", "waiting_on", "recheck_at", "refs", "proposal"})
+_UPDATE_CHANGE_FIELDS = ("title", "detail", "status", "required", "note", "waiting_on", "recheck_at")
+_UPDATE_ENTRY_FIELDS = frozenset({"item", "event_text", "ref", "proposal", *_UPDATE_CHANGE_FIELDS})
 MIN_ITEM_PREFIX_CHARS = 6
 NOTES_NEAR_LIMIT_SHARE = 0.8
 MAX_REQUIRED_SCAN = 500
@@ -61,6 +70,31 @@ def item_for_model(item: Dict[str, Any]) -> Dict[str, Any]:
             {key: ref[key] for key in ("role", "ref_kind", "source_system", "external_id", "label") if ref.get(key)}
             for ref in item["refs"]
         ]
+    return view
+
+
+def _clip_line(text: Any, limit: int) -> str:
+    value = " ".join(str(text or "").split())
+    return value if len(value) <= limit else value[: limit - 1].rstrip() + "…"
+
+
+def brief_item_for_model(item: Dict[str, Any]) -> Dict[str, Any]:
+    """The smallest useful view of one item for paging through a long list: ``get`` returns the rest."""
+    view: Dict[str, Any] = {
+        "id": short_id(item["id"]),
+        "title": _clip_line(item["title"], BRIEF_TITLE_CLIP_CHARS),
+        "status": item["status"],
+        "required": item["required"],
+    }
+    if item.get("waiting_on"):
+        view["waiting_on"] = _clip_line(item["waiting_on"], BRIEF_WAITING_CLIP_CHARS)
+    if item.get("recheck_at"):
+        view["recheck_at"] = item["recheck_at"]
+    state = proposal_state(item)
+    if state:
+        view["proposal_state"] = state
+    if item.get("detail") or item.get("note"):
+        view["has_detail"] = True
     return view
 
 
@@ -145,16 +179,23 @@ class AgentChecklistService:
             logger.warning("Could not compare the coverage ledger with the checklist", exc_info=True)
             return False
 
-    async def resolve_item(self, session_id: str, reference: str) -> Dict[str, Any]:
-        """Find an item by full id or by an unambiguous id prefix of at least six characters."""
+    async def resolve_item(self, session_id: str, reference: str, *, candidates: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        """Find an item by full id or by an unambiguous id prefix of at least six characters.
+
+        ``candidates`` is the session's items already loaded, so a batch resolves every reference without reading the whole list again.
+        """
         wanted = str(reference or "").strip()
         if not wanted:
             raise ChecklistError("item is required: pass the id shown in the checklist")
-        exact = await self._items.get_item(session_id, wanted)
+        if candidates is None:
+            exact = await self._items.get_item(session_id, wanted)
+        else:
+            exact = next((candidate for candidate in candidates if candidate["id"] == wanted), None)
         if exact:
             return exact
         if len(wanted) >= MIN_ITEM_PREFIX_CHARS:
-            matches = [item for item in await self._items.list_items(session_id, include_archived=True) if item["id"].startswith(wanted)]
+            pool = candidates if candidates is not None else await self._items.list_items(session_id, include_archived=True)
+            matches = [item for item in pool if item["id"].startswith(wanted)]
             if len(matches) == 1:
                 return matches[0]
             if len(matches) > 1:
@@ -189,17 +230,56 @@ class AgentChecklistService:
             raise ChecklistError("The checklist needs a running task. There is none in this context.")
         return session
 
-    async def model_list(self, context: Optional[Dict[str, Any]], *, include_closed: bool = False, status: Optional[str] = None) -> Dict[str, Any]:
+    async def model_list(
+        self,
+        context: Optional[Dict[str, Any]],
+        *,
+        include_closed: bool = False,
+        status: Optional[str] = None,
+        query: Optional[str] = None,
+        required: Optional[bool] = None,
+        has_proposal: Optional[bool] = None,
+        offset: Any = 0,
+        limit: Any = None,
+        view: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """One page of the checklist. Every filter narrows the same ordered list, and ``next_offset`` continues it."""
+        chosen_view = (view or "brief").strip().lower()
+        if chosen_view not in ("brief", "full"):
+            raise ChecklistError("view must be brief or full")
+        try:
+            start = max(0, int(offset or 0))
+            default_limit, max_limit = (MODEL_LIST_FULL_DEFAULT, MODEL_LIST_FULL_MAX) if chosen_view == "full" else (MODEL_LIST_BRIEF_DEFAULT, MODEL_LIST_BRIEF_MAX)
+            page_size = max(1, min(int(limit), max_limit)) if limit not in (None, "") else default_limit
+        except (TypeError, ValueError):
+            raise ChecklistError("offset and limit must be whole numbers")
+        requested = [part for part in str(status or "").replace(",", " ").split() if part]
+        statuses = [normalize_status(part) for part in requested] or (None if include_closed else ["pending", "in_progress", "waiting_external", "waiting_user"])
         session = await self.session_for_context(context, create=False)
         if session is None:
-            return {"success": True, "items": [], "counts": {"total": 0, "done": 0}, "message": "The checklist is empty."}
-        statuses = [status] if status else (None if include_closed else ["pending", "in_progress", "waiting_external", "waiting_user"])
-        items = await self._items.list_items(session["id"], statuses=statuses, limit=MODEL_LIST_LIMIT + 1)
+            return {"success": True, "items": [], "counts": {"total": 0, "done": 0}, "total": 0, "offset": 0, "returned": 0, "has_more": False, "message": "The checklist is empty."}
+        page = await self._items.page_items(
+            session["id"], statuses=statuses, query=(query or "").strip() or None, required=required, has_proposal=has_proposal, offset=start, limit=page_size,
+        )
         state = await self._items.get_state(session["id"])
-        payload: Dict[str, Any] = {"success": True, "items": [item_for_model(item) for item in items[:MODEL_LIST_LIMIT]], "counts": state["counts"]}
-        if len(items) > MODEL_LIST_LIMIT:
-            payload["truncated"] = f"Showing the first {MODEL_LIST_LIMIT}. Narrow with status or use find."
+        render = item_for_model if chosen_view == "full" else brief_item_for_model
+        items = page["items"]
+        next_offset = start + len(items)
+        payload: Dict[str, Any] = {
+            "success": True, "items": [render(item) for item in items], "counts": state["counts"],
+            "total": page["total"], "offset": start, "returned": len(items), "has_more": next_offset < page["total"],
+        }
+        if payload["has_more"]:
+            payload["next_offset"] = next_offset
+            payload["hint"] = f"{page['total'] - next_offset} more match. Call list again with offset={next_offset} for the next page."
         return payload
+
+    async def model_get(self, context: Optional[Dict[str, Any]], *, item: str) -> Dict[str, Any]:
+        """The full view of one item: detail, note, references, and proposal state."""
+        session = await self.session_for_context(context, create=False)
+        if session is None:
+            raise ChecklistError("The checklist is empty. Use checklist list to see current ids.")
+        return {"success": True, "item": item_for_model(await self.resolve_item(session["id"], item))}
 
     @staticmethod
     def _check_proposal(proposal: Any, status: Any = None) -> None:
@@ -302,7 +382,26 @@ class AgentChecklistService:
             self._check_proposal(proposal, (changes or {}).get("status"))
         session = await self._write_session(context)
         ids = self._ids(context)
-        target = await self.resolve_item(session["id"], item)
+        updated = await self._apply_update(session, ids, item=item, changes=changes, ref=ref, event_text=event_text, proposal=proposal)
+        await self.publish(session["id"], ids)
+        return {"success": True, "item": item_for_model(updated)}
+
+    async def _apply_update(
+        self,
+        session: Dict[str, Any],
+        ids: Dict[str, Any],
+        *,
+        item: str,
+        changes: Dict[str, Any],
+        ref: Optional[Dict[str, Any]] = None,
+        event_text: str = "",
+        proposal: Any = None,
+        candidates: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Write one item's changes, reference, and proposal without publishing, so a batch can publish once."""
+        if proposal is not None:
+            self._check_proposal(proposal, (changes or {}).get("status"))
+        target = await self.resolve_item(session["id"], item, candidates=candidates)
         updated: Optional[Dict[str, Any]] = target
         if changes:
             result = await self._items.update_item(
@@ -316,8 +415,44 @@ class AgentChecklistService:
             ) or updated
         if proposal is not None:
             updated = await self._attach_proposal(session["id"], ids, updated, proposal)
-        await self.publish(session["id"], ids)
-        return {"success": True, "item": item_for_model(updated)}
+        return updated
+
+    async def model_update_many(self, context: Optional[Dict[str, Any]], entries: List[Any]) -> Dict[str, Any]:
+        """Update several items in one call. A bad entry is reported and the rest are still applied; the live update is published once."""
+        if not entries:
+            raise ValueError("updates needs at least one entry")
+        if len(entries) > MODEL_UPDATE_BATCH_LIMIT:
+            raise ValueError(f"updates holds at most {MODEL_UPDATE_BATCH_LIMIT} entries per call; send the rest in another call")
+        session = await self._write_session(context)
+        ids = self._ids(context)
+        candidates = await self._items.list_items(session["id"], include_archived=True)
+        updated_views: List[Dict[str, Any]] = []
+        errors: List[str] = []
+        for position, entry in enumerate(entries):
+            try:
+                if not isinstance(entry, dict):
+                    raise ChecklistError("each entry must be an object with item and the fields to change")
+                unknown = sorted(set(entry) - _UPDATE_ENTRY_FIELDS)
+                if unknown:
+                    raise ChecklistError(f"unknown fields: {', '.join(str(name) for name in unknown)}")
+                changes = {name: entry[name] for name in _UPDATE_CHANGE_FIELDS if entry.get(name) is not None}
+                ref, proposal = entry.get("ref"), entry.get("proposal")
+                if not changes and not ref and proposal is None:
+                    raise ChecklistError("needs at least one field to change, a ref to attach, or a proposal")
+                updated = await self._apply_update(
+                    session, ids, item=str(entry.get("item") or ""), changes=changes, ref=ref,
+                    event_text=str(entry.get("event_text") or ""), proposal=proposal, candidates=candidates,
+                )
+            except ValueError as error:
+                errors.append(f"updates[{position}]: {error}")
+                continue
+            updated_views.append(brief_item_for_model(updated))
+        if updated_views:
+            await self.publish(session["id"], ids)
+        payload: Dict[str, Any] = {"success": bool(updated_views), "updated": len(updated_views), "items": updated_views}
+        if errors:
+            payload["errors"] = errors
+        return payload
 
     async def model_find(self, context: Optional[Dict[str, Any]], **criteria: Any) -> Dict[str, Any]:
         session = await self.session_for_context(context, create=False)

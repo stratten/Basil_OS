@@ -15,8 +15,8 @@ extension MeetingSessionCoordinator {
             if viewModel.isRecording {
                 viewModel.stopRecording()
             } else {
-                guard !viewModel.isViewingPastMeeting,
-                      viewModel.transcriptionState != .loadingModels else {
+                // Start is deliberately not gated on the live engine finishing its load: the backend records at once and starts live transcription when the engine is ready, so a slow or failed load must never block recording.
+                guard !viewModel.isViewingPastMeeting else {
                     publishValidationError("recording_unavailable", "Resume the selected meeting or start a new meeting first.")
                     return
                 }
@@ -31,8 +31,7 @@ extension MeetingSessionCoordinator {
             Task { await viewModel.startNewMeeting() }
         case .resumeMeeting:
             guard viewModel.isViewingPastMeeting,
-                  !viewModel.isRecording,
-                  viewModel.transcriptionState != .loadingModels else {
+                  !viewModel.isRecording else {
                 publishValidationError("resume_unavailable", "That meeting cannot be resumed right now.")
                 return
             }
@@ -407,7 +406,7 @@ extension MeetingSessionCoordinator {
         case .openExternalUrl:
             // Opened by the presenting web view (`MeetingAssistantWebView+IncomingBridge`) before it could reach this handler.
             break
-        case .exportAnalysis, .reactReady, .closeWindow, .minimizeWindow, .toggleWindowCollapse, .chromeHeight, .setCompanionPaneExtent:
+        case .exportAnalysis, .reactReady, .closeWindow, .minimizeWindow, .setWindowPinned, .toggleWindowCollapse, .chromeHeight, .setCompanionPaneExtent:
             // exportAnalysis's native save-panel side effect and every window
             // chrome intent (including chrome height) are handled by the
             // presentation host before reaching this shared handler; `exportAnalysis` still arrives

@@ -54,9 +54,9 @@ def get_starter_models(model_service: Any) -> List[Dict[str, Any]]:
     The reasoning model is the registry's onboarding default for this machine: the MLX build on an Apple Silicon Mac that can run MLX, the GGUF build everywhere else, the 4B model instead of the 9B on a Mac with less memory than the 9B declares it needs, and the 35B model instead of the 9B on an MLX Mac with at least the memory the 9B names for that upgrade. If the other build of that model is already installed, that build is reported instead, so first launch never downloads a second copy of a model the user already has.
     """
     from ..core.models.models_registry import get_model
-    from ..core.models.preference_models.defaults import _get_default_local_reasoning_model_id
+    from ..core.models.preference_models.defaults import _get_setup_local_reasoning_model_id
 
-    chosen_id = _get_default_local_reasoning_model_id() or _REASONING_STARTER_FALLBACK_ID
+    chosen_id = _get_setup_local_reasoning_model_id() or _REASONING_STARTER_FALLBACK_ID
     equivalents = next((pair for pair in _REASONING_STARTER_EQUIVALENTS_BY_MODEL if chosen_id in pair), ())
     if equivalents:
         for candidate_id in equivalents:
@@ -81,9 +81,9 @@ def starter_disk_warnings() -> List[str]:
     The starter pack then holds the smaller model, so the person using the app is told what they would gain by freeing space. The free space is read each time, so freeing it clears the warning on the next call.
     """
     from ..core.models.models_registry import get_model
-    from ..core.models.preference_models.defaults import _choose_local_reasoning_model
+    from ..core.models.preference_models.defaults import _choose_setup_local_reasoning_model
 
-    choice = _choose_local_reasoning_model()
+    choice = _choose_setup_local_reasoning_model()
     if not choice.blocked_by_disk or choice.required_disk_gb is None or choice.free_disk_gb is None:
         return []
     preferred = get_model(choice.preferred_model_id) or {}

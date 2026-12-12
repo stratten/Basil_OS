@@ -1,0 +1,42 @@
+/* The two buttons under "This task is open in a separate window": bring that window to the front, or return the task to this window. They are drawn like the Skip and Show decisions buttons (the secondary color for the border and the words, the page background inside) with the soft glow the run's cards have, so they read as raised without a solid fill. */
+.detached-task-placeholder__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--padding-s);
+  margin-top: var(--padding-xs);
+}
+
+.detached-task-btn {
+  padding: calc(var(--padding-xs) + 2px) var(--padding-m);
+  border: var(--border-thin) solid var(--secondary);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+  color: var(--secondary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--secondary) 14%, transparent);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+  cursor: pointer;
+  transition: background var(--motion-quick) var(--motion-ease), box-shadow var(--motion-quick) var(--motion-ease);
+}
+
+.detached-task-btn:hover {
+  background: color-mix(in srgb, var(--secondary) 10%, var(--background-primary));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--secondary) 24%, transparent);
+}
+
+.detached-task-btn:active {
+  background: color-mix(in srgb, var(--secondary) 16%, var(--background-primary));
+}
+
+.detached-task-btn:focus-visible {
+  outline: var(--border-thin) solid var(--secondary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detached-task-btn {
+    transition-duration: 0.01ms !important;
+  }
+}

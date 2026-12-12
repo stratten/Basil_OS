@@ -1,6 +1,8 @@
 import { useState } from 'react'
 
 import type { SetupInlineEmailContext } from '@/types'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
+import { formatBackendTimestampForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay'
 
 interface Props {
   context: SetupInlineEmailContext
@@ -10,6 +12,7 @@ const EXCERPT_COLLAPSED_CHARS = 600
 
 export function InlineEmailContextCard({ context }: Props) {
   const [expanded, setExpanded] = useState(false)
+  const dateDisplay = useDateDisplayPreferences()
 
   const trimmedBody = (context.body_excerpt ?? '').trim()
   const canCollapse = trimmedBody.length > EXCERPT_COLLAPSED_CHARS
@@ -18,7 +21,7 @@ export function InlineEmailContextCard({ context }: Props) {
     : trimmedBody
 
   const receivedLabel = context.received_at
-    ? formatReceivedLabel(context.received_at)
+    ? formatReceivedLabel(context.received_at, dateDisplay)
     : null
 
   const subject = (context.subject ?? '').trim() || '(no subject)'
@@ -80,13 +83,6 @@ export function InlineEmailContextCard({ context }: Props) {
   )
 }
 
-function formatReceivedLabel(value: string): string {
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return parsed.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
+function formatReceivedLabel(value: string, preferences: DateDisplayPreferences): string {
+  return formatBackendTimestampForDisplay(value, preferences)
 }

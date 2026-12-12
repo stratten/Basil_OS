@@ -3,6 +3,8 @@ import { copyText, exportAnalysis, toggleWindowCollapse, viewAnalysis } from './
 import { useMeetingBridgeState } from './state/useMeetingBridgeState';
 import AnalysisResults from './components/AnalysisResults';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay';
 import { useCopiedFlag } from '@shared/useCopyFeedback';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
 import WindowChrome from './components/WindowChrome';
@@ -17,6 +19,7 @@ import {
 
 export default function MeetingAnalysisApp() {
   const state = useMeetingBridgeState();
+  const dateDisplay = useDateDisplayPreferences();
   const [tab, setTab] = useState<AnalysisModeId | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const isContentCollapsed = useSettledExpand(isCollapsed);
@@ -52,7 +55,7 @@ export default function MeetingAnalysisApp() {
       <div className="basil-webkit-window-surface meeting-analysis-surface">
         <WindowChrome
           title="Meeting Analysis"
-          subtitle={formatAnalysisSubtitle(result?.meetingName, result?.meetingFormattedDate)}
+          subtitle={formatAnalysisSubtitle(result?.meetingName, formatBackendTimestampForDisplay(result?.meetingStartTime, dateDisplay))}
           titleVariant="headline"
           isCollapsed={isCollapsed}
           isRecording={false}

@@ -1,0 +1,113 @@
+/* A delimited text file drawn as a table. Shared by the task review workspace, the inline preview, and the file preview window. */
+.csv-table-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  min-width: 0;
+}
+
+.csv-table-summary,
+.csv-table-note,
+.csv-table-empty {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.csv-table-empty {
+  padding: var(--padding-m);
+}
+
+.csv-table-scroll {
+  /* One frame scrolls in both directions, so a wide file never widens the window and the header can stay in view over the rows. */
+  overflow: auto;
+  max-height: 75vh;
+  border: var(--border-thin) solid var(--separator-color);
+  border-radius: var(--corner-radius-medium);
+  background: var(--background-primary);
+}
+
+.csv-table-scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.csv-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  color: var(--text-primary);
+  font-family: var(--font-family-mono);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.45;
+}
+
+.csv-table th,
+.csv-table td {
+  padding: 4px 10px;
+  border-right: var(--border-thin) solid var(--separator-color);
+  border-bottom: var(--border-thin) solid var(--separator-color);
+  text-align: left;
+  vertical-align: top;
+  user-select: text;
+}
+
+.csv-table td {
+  min-width: 8ch;
+  max-width: 48ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.csv-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
+  font-family: var(--font-family-bold);
+  white-space: nowrap;
+  max-width: 48ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csv-table thead th.is-unnamed {
+  font-family: var(--font-family-medium);
+  font-style: italic;
+}
+
+.csv-table-row-number,
+.csv-table-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 3ch;
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  font-family: var(--font-family-medium);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.csv-table thead .csv-table-corner {
+  z-index: 3;
+  background: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
+}
+
+.csv-table tbody tr:last-child th,
+.csv-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.csv-table th:last-child,
+.csv-table td:last-child {
+  border-right: 0;
+}
+
+/* The inline preview puts its Table and Source choice above whichever view is showing. */
+.inline-artifact-preview-table-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  min-width: 0;
+}

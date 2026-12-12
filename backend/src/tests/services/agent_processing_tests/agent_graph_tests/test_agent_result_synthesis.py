@@ -530,6 +530,23 @@ def test_final_synthesis_is_concise_by_default_and_names_the_override():
     assert "standing communication instructions" in FINAL_SYNTHESIS_SYSTEM
 
 
+def test_final_synthesis_leads_with_the_bottom_line_and_why_it_matters():
+    from api.services.agent_processing.lifecycle.execution_graph.agent_result_synthesis import (
+        FINAL_SYNTHESIS_SYSTEM,
+        build_final_synthesis_system_prompt,
+    )
+
+    assert "put the bottom line first" in FINAL_SYNTHESIS_SYSTEM
+    assert "why it matters to this user" in FINAL_SYNTHESIS_SYSTEM
+    assert "State only a benefit the tool results support" in FINAL_SYNTHESIS_SYSTEM
+    assert "with long lists, per-item evidence, and any account of your steps last" in FINAL_SYNTHESIS_SYSTEM
+    assert "When the task was a first try or a demonstration, open with the concrete benefit" in FINAL_SYNTHESIS_SYSTEM
+    # The bottom line is the default, so a user's standing instructions still override it, and drafts still appear in full.
+    assert "they override this default" in FINAL_SYNTHESIS_SYSTEM
+    assert FINAL_SYNTHESIS_SYSTEM.index("put the bottom line first") < FINAL_SYNTHESIS_SYSTEM.index("SHOW DRAFTS IN FULL")
+    assert build_final_synthesis_system_prompt(None) == FINAL_SYNTHESIS_SYSTEM
+
+
 def test_final_synthesis_messages_include_standing_instructions_when_present():
     msgs = build_final_synthesis_messages(
         user_agent_task="Summarize the folder",

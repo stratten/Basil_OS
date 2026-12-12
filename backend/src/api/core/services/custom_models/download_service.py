@@ -6,12 +6,14 @@ and GGUF metadata extraction for auto-populating model configs.
 """
 
 import asyncio
+import fnmatch
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
-from api.core.models.models_registry import get_custom_models, update_custom_model
+from api.core.models.models_registry import ModelHandler, get_custom_models, update_custom_model
+from api.core.models.model_download.snapshot_downloader import build_snapshot_patterns
 from api.settings import get_models_dir
 
 from .schemas import DownloadRequest, DownloadResponse
@@ -197,6 +199,101 @@ def extract_gguf_metadata(file_path: str) -> Dict[str, Any]:
 
 
 # =============================================================================
+# MLX SNAPSHOT DOWNLOAD
+# =============================================================================
+
+# How often the download's progress is recomputed from the bytes on disk.
+MLX_PROGRESS_POLL_SECONDS = 1.0
+
+
+def expected_snapshot_bytes(repo_id: str, allow_patterns: List[str], ignore_patterns: List[str]) -> int:
+    """Combined size of the repository files a snapshot download will fetch, or 0 when Hugging Face does not report sizes."""
+    from huggingface_hub import HfApi
+
+    try:
+        info = HfApi().repo_info(repo_id, files_metadata=True)
+    except Exception as exc:
+        logger.warning(f"[CustomDownload] Could not read file sizes for {repo_id}: {exc}")
+        return 0
+    total = 0
+    for sibling in info.siblings or []:
+        size = getattr(sibling, "size", None)
+        name = sibling.rfilename
+        if size is None:
+            continue
+        if not any(fnmatch.fnmatch(name, pattern) for pattern in allow_patterns):
+            continue
+        if any(fnmatch.fnmatch(name, pattern) for pattern in ignore_patterns):
+            continue
+        total += size
+    return total
+
+
+def directory_bytes(directory: Path) -> int:
+    """Bytes under a directory, counting the partial files Hugging Face keeps in its hidden cache folder, so progress moves while a large weight file is still arriving."""
+    total = 0
+    for entry in directory.rglob("*"):
+        try:
+            if entry.is_file():
+                total += entry.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def validate_mlx_folder(folder: Path) -> Optional[str]:
+    """None when the folder looks like an MLX checkpoint (a config.json and at least one safetensors file), otherwise the reason it does not."""
+    if not folder.is_dir():
+        return f"MLX model folder not found: {folder}"
+    if not (folder / "config.json").is_file():
+        return "The folder has no config.json, so it is not an MLX model folder."
+    if not any(folder.glob("*.safetensors")):
+        return "The folder has no .safetensors weight files, so it is not an MLX model folder."
+    return None
+
+
+def read_mlx_folder_metadata(folder: Path) -> Dict[str, Any]:
+    """Context window, architecture, and name read from an MLX folder's config.json. Empty when the file is missing or unreadable."""
+    try:
+        with open(folder / "config.json", "r") as f:
+            config = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    text_config = config.get("text_config") if isinstance(config.get("text_config"), dict) else {}
+    context_window = None
+    for source in (config, text_config):
+        for key in ("max_position_embeddings", "n_positions", "max_seq_length", "seq_length", "context_length"):
+            value = source.get(key)
+            if isinstance(value, int) and value > 0:
+                context_window = value
+                break
+        if context_window:
+            break
+    architectures = config.get("architectures") or []
+    metadata: Dict[str, Any] = {"model_name": folder.name}
+    if context_window:
+        metadata["context_window"] = context_window
+    architecture = architectures[0] if architectures else config.get("model_type")
+    if architecture:
+        metadata["architecture"] = str(architecture)
+    return metadata
+
+
+async def _report_directory_progress(model_id: str, directory: Path, expected_bytes: int, repo_id: str) -> None:
+    """Write download progress every second until canceled, from the bytes on disk against the expected total."""
+    while True:
+        done = await asyncio.to_thread(directory_bytes, directory)
+        if expected_bytes > 0:
+            fraction = min(0.99, done / expected_bytes)
+            message = f"Downloading {repo_id}: {int(fraction * 100)}%"
+        else:
+            fraction = 0.0
+            message = f"Downloading {repo_id}: {done // (1024 * 1024)} MB so far"
+        write_progress(model_id, fraction, "downloading", message)
+        await asyncio.sleep(MLX_PROGRESS_POLL_SECONDS)
+
+
+# =============================================================================
 # DOWNLOAD SERVICE
 # =============================================================================
 
@@ -208,6 +305,63 @@ class CustomModelDownloadService:
         """Check if a model is currently being downloaded."""
         return model_id in _active_downloads
     
+    async def _download_mlx_model(self, model_id: str, cfg: Dict[str, Any]) -> DownloadResponse:
+        """Download a whole MLX repository into the models folder and point the model at it.
+
+        The files go straight into ``<models dir>/<model id>``, not through the Hugging Face cache, so the weights exist on disk once. A repeated call resumes a partial download.
+        """
+        from huggingface_hub import snapshot_download
+
+        repo_id = normalize_hf_url(cfg["download_url"])
+        target_dir = get_models_dir() / model_id
+        allow_patterns, ignore_patterns = build_snapshot_patterns(model_id, {"handler": ModelHandler.MLX.value})
+        reporter: Optional["asyncio.Task[None]"] = None
+        succeeded = False
+        _active_downloads[model_id] = True
+        write_progress(model_id, 0.0, "initializing", f"Starting download of {repo_id}")
+        try:
+            expected_bytes = await asyncio.to_thread(expected_snapshot_bytes, repo_id, allow_patterns, ignore_patterns)
+            target_dir.mkdir(parents=True, exist_ok=True)
+            reporter = asyncio.create_task(_report_directory_progress(model_id, target_dir, expected_bytes, repo_id))
+
+            def download_snapshot() -> str:
+                return snapshot_download(
+                    repo_id=repo_id,
+                    allow_patterns=allow_patterns,
+                    ignore_patterns=ignore_patterns,
+                    local_dir=str(target_dir),
+                )
+
+            await asyncio.to_thread(download_snapshot)
+            problem = validate_mlx_folder(target_dir)
+            if problem:
+                raise RuntimeError(problem)
+
+            cfg["model_path"] = str(target_dir)
+            write_progress(model_id, 1.0, "completed", "Download complete")
+            update_custom_model(model_id, cfg)
+            succeeded = True
+            return DownloadResponse(
+                success=True,
+                message=f"Successfully downloaded {repo_id}",
+                model_path=str(target_dir),
+            )
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(f"Failed to download MLX model: {error_msg}")
+            write_progress(model_id, 0.0, "error", f"Error: {error_msg}")
+            return DownloadResponse(success=False, message=f"Download failed: {error_msg}", error=error_msg)
+        finally:
+            if reporter is not None:
+                reporter.cancel()
+                try:
+                    await reporter
+                except asyncio.CancelledError:
+                    pass
+            _active_downloads.pop(model_id, None)
+            if succeeded:
+                cleanup_progress(model_id)
+
     async def download_model(self, model_id: str, request: DownloadRequest) -> DownloadResponse:
         """Download a custom model file from HuggingFace.
         
@@ -263,6 +417,16 @@ class CustomModelDownloadService:
                 success=False,
                 message="Download already in progress",
                 error="Download already in progress for this model"
+            )
+
+        if cfg.get("handler") == ModelHandler.MLX.value:
+            return await self._download_mlx_model(model_id, cfg)
+
+        if not request.filename:
+            return DownloadResponse(
+                success=False,
+                message="A filename is required to download a GGUF model",
+                error="No filename"
             )
         
         try:

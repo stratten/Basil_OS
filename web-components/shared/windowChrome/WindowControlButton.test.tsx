@@ -55,6 +55,21 @@ describe('WindowControlButton', () => {
     expect(container.querySelector('path.basil-window-control-chevron')).not.toBeNull();
   });
 
+  it('draws the pin as one head path and one needle line, filled through is-pinned only while pressed', () => {
+    render(<WindowControlButton kind="pin" label="Pin window" onClick={vi.fn()} />);
+    expect(container.querySelectorAll('circle.basil-window-control-circle')).toHaveLength(1);
+    expect(container.querySelectorAll('line')).toHaveLength(1);
+    expect(container.querySelector('path')?.getAttribute('class')).toBe('basil-window-control-pin');
+    expect(button().hasAttribute('aria-pressed')).toBe(false);
+    render(<WindowControlButton kind="pin" label="Pin window" pressed={false} onClick={vi.fn()} />);
+    expect(container.querySelector('path')?.getAttribute('class')).toBe('basil-window-control-pin');
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+    render(<WindowControlButton kind="pin" label="Unpin window" pressed onClick={vi.fn()} />);
+    expect(container.querySelector('path')?.getAttribute('class')).toBe('basil-window-control-pin is-pinned');
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(button().getAttribute('aria-label')).toBe('Unpin window');
+  });
+
   it('calls the handler once with no arguments', () => {
     const onClick = vi.fn();
     render(<WindowControlButton kind="close" label="Close" onClick={onClick} />);

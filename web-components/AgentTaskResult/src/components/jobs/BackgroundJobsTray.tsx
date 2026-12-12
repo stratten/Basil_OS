@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import CollapsibleRegion from '@shared/disclosure/CollapsibleRegion';
 import { useBackgroundJobs } from '../../store/backgroundJobsStore';
 import type { BackgroundJob } from '../../services/backgroundJobsApi';
+import BackgroundJobOutputModal from './BackgroundJobOutputModal';
 import { formatJobElapsed, jobOutcome, jobRuntimeSeconds, jobsSummary } from './backgroundJobPresentation';
+import { useNow } from './useNow';
 
 interface Props {
   /** Any task of the chain. The jobs belong to the whole chain, so the tray stays put from one turn to the next. */
@@ -12,22 +14,12 @@ interface Props {
 
 const FINISH_NOTICE_MS = 2500;
 
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return undefined;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [active]);
-  return now;
-}
-
-function JobRow({ job, now, onStop, onDismiss }: {
+function JobRow({ job, now, onStop, onDismiss, onViewOutput }: {
   job: BackgroundJob;
   now: number;
   onStop: (jobId: string) => Promise<void>;
   onDismiss: (jobId: string) => Promise<void>;
+  onViewOutput: (jobId: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +46,9 @@ function JobRow({ job, now, onStop, onDismiss }: {
         <span className="background-job__elapsed" aria-label={`Ran for ${formatJobElapsed(jobRuntimeSeconds(job, now))}`}>
           {formatJobElapsed(jobRuntimeSeconds(job, now))}
         </span>
+        <button type="button" className="background-job__action" onClick={() => onViewOutput(job.job_id)}>
+          View output
+        </button>
         {running ? (
           <button type="button" className="background-job__action background-job__action--stop" disabled={busy} onClick={() => void act(onStop)}>
             Stop
@@ -86,6 +81,9 @@ export default function BackgroundJobsTray({ rootTaskId }: Props) {
   const [folded, setFolded] = useState(false);
   const [justFinished, setJustFinished] = useState(false);
   const previousRunning = useRef(runningCount);
+  const [viewingJobId, setViewingJobId] = useState<string | null>(null);
+  const viewingJob = jobs.find(job => job.job_id === viewingJobId);
+  const closeOutput = useCallback(() => setViewingJobId(null), []);
 
   useEffect(() => {
     const ended = runningCount < previousRunning.current;
@@ -116,10 +114,20 @@ export default function BackgroundJobsTray({ rootTaskId }: Props) {
         <CollapsibleRegion expanded={!folded} className="background-jobs__fold">
           <ul className="background-jobs__list">
             {jobs.map(job => (
-              <JobRow key={job.job_id} job={job} now={now} onStop={actions.stop} onDismiss={actions.dismiss} />
+              <JobRow key={job.job_id} job={job} now={now} onStop={actions.stop} onDismiss={actions.dismiss} onViewOutput={setViewingJobId} />
             ))}
           </ul>
         </CollapsibleRegion>
+        {viewingJob && (
+          <BackgroundJobOutputModal
+            rootTaskId={rootTaskId}
+            job={viewingJob}
+            now={now}
+            onClose={closeOutput}
+            onStop={actions.stop}
+            onDismiss={async jobId => { await actions.dismiss(jobId); closeOutput(); }}
+          />
+        )}
       </section>
     </CollapsiblePresence>
   );

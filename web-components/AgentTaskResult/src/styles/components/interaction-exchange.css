@@ -17,11 +17,9 @@
   border-radius: var(--corner-radius-medium, 8px);
 }
 
+/* The border, background and glow of an app turn come from the shared emphasis card (emphasis-card.css). */
 .interaction-turn.is-app {
   align-self: flex-start;
-  background: var(--background-primary);
-  color: var(--text-primary);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--secondary) 14%, transparent);
 }
 
 .interaction-turn.is-user {
@@ -258,11 +256,6 @@
 /* A run of routine read-only checks, such as polling a background job, folded into one row that opens to the original cards. */
 .monitoring-row {
   margin: 0 var(--padding-xs) var(--padding-m);
-  border: var(--border-thin) solid var(--secondary);
-  border-radius: var(--corner-radius-medium, 8px);
-  background: var(--background-primary);
-  color: var(--text-primary);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--secondary) 14%, transparent);
 }
 
 .monitoring-row__toggle {
@@ -300,6 +293,62 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
+}
+
+/* Everything an earlier turn did between its request and its activity, folded into one row of counts that opens to the original reasoning and cards. The row is the box: one even hairline on all four sides, with the filled band across the top carrying the emphasis. */
+/* The folded work sits a step quieter than the Result below it: the shared emphasis accent blended toward the page, with a softer glow, so every border, band, and pill of the row dims together. */
+.earlier-work-row {
+  --emphasis-accent: color-mix(in srgb, var(--secondary) 65%, var(--background-primary));
+  --emphasis-glow-strength: 7%;
+  margin: 0 var(--padding-xs) var(--padding-m);
+  overflow: hidden;
+}
+
+.earlier-work-row__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s);
+  width: 100%;
+  min-width: 0;
+  padding: var(--padding-s) var(--padding-m);
+  border: 0;
+  background: var(--emphasis-band);
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-status-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.earlier-work-row__title {
+  flex: none;
+  font-family: var(--font-family-medium);
+  color: var(--text-primary);
+}
+
+.earlier-work-row__counts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-xs);
+  min-width: 0;
+}
+
+.earlier-work-row__count {
+  padding: 1px var(--padding-s);
+  border: var(--border-thin) solid var(--emphasis-accent);
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.earlier-work-row__body {
+  display: flex;
+  flex-direction: column;
+  padding: var(--padding-m) var(--padding-xs) 0;
+  border-top: var(--border-thin) solid var(--emphasis-accent);
 }
 
 .monitoring-row__body {

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron'
 import PresenceRegion from '@shared/motion/PresenceRegion'
+import { InlineDeleteConfirm } from '@shared/dialogs/InlineDeleteConfirm'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { formatTimestampForDisplay } from '@shared/format/timestampDisplay'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import {
   requestCheckConnectionStatus,
   requestChooseConnectionIconFile,
@@ -16,7 +18,7 @@ import {
   requestUpdateConnectionMetadata,
   requestUpdatePolicy,
 } from '../../services/connections/connectionsBridge'
-import type { DateDisplayStyle, GmailTransport, MCPConnection } from '../../types'
+import type { GmailTransport, MCPConnection } from '../../types'
 import { GmailTransportToggle, gmailTransportSummary } from '../GmailTransportToggle'
 import { ConnectionIcon } from './ConnectionIcon'
 import { LocalServerPanel } from '../localServer/LocalServerPanel'
@@ -29,7 +31,6 @@ interface ConnectionRowProps {
   onTrackPolicyRequest?: (id: string) => void
   gmailTransport?: GmailTransport
   gmailTransportPinnedByEnvironment?: boolean
-  dateDisplayStyle?: DateDisplayStyle
 }
 
 const POLICY_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
@@ -72,8 +73,8 @@ export function ConnectionRow({
   onTrackPolicyRequest,
   gmailTransport,
   gmailTransportPinnedByEnvironment = false,
-  dateDisplayStyle = 'relative',
 }: ConnectionRowProps) {
+  const dateDisplay = useDateDisplayPreferences()
   const isGmail = gmailTransport !== undefined && connection.serverUrl.includes('gmailmcp.googleapis.com')
   const [editedTransport, setEditedTransport] = useState<GmailTransport>(gmailTransport ?? 'direct')
   const runAfterRequest = useAfterRequest(pendingId)
@@ -83,6 +84,7 @@ export function ConnectionRow({
   const [editedDescription, setEditedDescription] = useState(connection.description ?? '')
   const [iconAddress, setIconAddress] = useState('')
   const [isReplacingToken, setIsReplacingToken] = useState(false)
+  const [isConfirmingRemoval, setIsConfirmingRemoval] = useState(false)
   const [replacementToken, setReplacementToken] = useState('')
   const [policyDrafts, setPolicyDrafts] = useState<Record<string, string>>({})
   const disabled = pendingId !== null
@@ -132,6 +134,13 @@ export function ConnectionRow({
       return
     }
     onTrackRequest(requestReconnectConnection(connection.id))
+  }
+
+  function confirmRemoval() {
+    const removalRequestId = requestDeleteConnection(connection.id)
+    onTrackRequest(removalRequestId)
+    // The row disappears when the connection is removed. If the removal fails the row stays, so the question closes and the failure is reported where the other row actions report theirs.
+    runAfterRequest(removalRequestId, () => setIsConfirmingRemoval(false))
   }
 
   function cancelTokenReplacement() {
@@ -234,10 +243,10 @@ export function ConnectionRow({
                 <span className="connections-row-status-dot" />
                 {statusLabel(connection.lastConnectionStatus)}
                 {connection.lastConnectionCheckAt && (
-                  <span className="connections-row-status-checked-at">Checked {formatTimestampForDisplay(connection.lastConnectionCheckAt, dateDisplayStyle)}</span>
+                  <span className="connections-row-status-checked-at">Checked {formatTimestampForDisplay(connection.lastConnectionCheckAt, dateDisplay)}</span>
                 )}
                 {connection.lastSuccessfulUseAt && (
-                  <span className="connections-row-status-checked-at">Last used successfully {formatTimestampForDisplay(connection.lastSuccessfulUseAt, dateDisplayStyle)}</span>
+                  <span className="connections-row-status-checked-at">Last used successfully {formatTimestampForDisplay(connection.lastSuccessfulUseAt, dateDisplay)}</span>
                 )}
                 {isGmail && (
                   <span className="connections-row-transport">{gmailTransportSummary(gmailTransport ?? 'direct', gmailTransportPinnedByEnvironment)}</span>
@@ -319,7 +328,7 @@ export function ConnectionRow({
                 type="button"
                 className="connections-row-action-button connections-row-action-danger"
                 disabled={disabled}
-                onClick={() => onTrackRequest(requestDeleteConnection(connection.id))}
+                onClick={() => setIsConfirmingRemoval(true)}
               >
                 Remove
               </button>
@@ -327,6 +336,19 @@ export function ConnectionRow({
           )}
         </div>
       </div>
+
+      {isConfirmingRemoval && (
+        <InlineDeleteConfirm
+          className="connections-row-remove-confirm"
+          label={`Remove ${connection.friendlyName}? Basil will no longer be able to use this connection's tools. You can add it again later.`}
+          ariaLabel={`Remove ${connection.friendlyName}?`}
+          confirmLabel="Remove"
+          busyLabel="Removing..."
+          busy={disabled}
+          onCancel={() => setIsConfirmingRemoval(false)}
+          onConfirm={confirmRemoval}
+        />
+      )}
 
       <PresenceRegion visible={isExpanded} className="basil-presence" settleWithoutTransition>
         <div className="connections-row-tools">

@@ -15,6 +15,12 @@ from typing import Callable, Set, Dict, Any, AsyncGenerator, Iterator, Optional,
 from ...logging.api_logger import api_logger
 from ...runtime.hardware_capability_service import HardwareCapabilityService
 from ...runtime.llama_cpp_load_plan import build_llama_cpp_load_plan
+from ...runtime.local_model_memory_preflight import (
+    LocalModelMemoryError,
+    MemoryPreflight,
+    assess_local_model_load,
+    hardware_profile_for_preflight,
+)
 from ...runtime.llama_cpp_memory_budget import CONTEXT_STEP, MEMORY_FLOOR_CONTEXT, read_model_memory_facts
 from ..base_model import ModelMetadata, ModelState
 from ..model_types import ModelCapability
@@ -523,8 +529,9 @@ class LlamaCppModel(BaseReasoningModel):
 
         registry_cfg = self._registry_config or {}
         memory_facts = read_model_memory_facts(self.model_path)
+        preflight = self._preflight_memory(memory_facts.model_bytes)
         load_plan = build_llama_cpp_load_plan(
-            hardware_profile=self.hardware_profile,
+            hardware_profile=hardware_profile_for_preflight(self.hardware_profile, preflight),
             registry_config=registry_cfg,
             gguf_context_window=trained_context or context_window,
             default_context_window=self.DEFAULT_CONTEXT_WINDOW,
@@ -539,6 +546,21 @@ class LlamaCppModel(BaseReasoningModel):
             f"n_ubatch={load_plan.n_ubatch}, fallback_reasons={load_plan.fallback_reasons}"
         )
         return load_plan
+
+    def _preflight_memory(self, weights_bytes: int) -> MemoryPreflight:
+        """Check this load against the memory free right now. Raises ``LocalModelMemoryError`` when the model cannot fit, and returns a verdict that shrinks the plan when it fits only with a smaller context."""
+        from ..loaded_models import resident_model_gb
+
+        preflight = assess_local_model_load(
+            model_name=self.model_path.stem,
+            weights_gb=weights_bytes / (1 << 30),
+            static_budget_gb=self.hardware_profile.local_model_memory_budget_gb,
+            resident_gb=resident_model_gb(),
+        )
+        logger.info("[LlamaCpp] Memory preflight for %s: %s (%s)", self.model_path.name, preflight.verdict, preflight.message)
+        if preflight.verdict == "refuse":
+            raise LocalModelMemoryError(preflight, self.model_path.stem)
+        return preflight
 
     def _open_native_context(self, cache_key: str, load_plan: Any) -> Any:
         """Create the native llama.cpp context for a plan, or reuse the cached one. Blocking; callers off the event loop only."""
@@ -616,6 +638,10 @@ class LlamaCppModel(BaseReasoningModel):
             
             self.state = ModelState.READY
             
+        except LocalModelMemoryError:
+            # Already plain and actionable, so it is not wrapped in the generic load failure.
+            self.state = ModelState.ERROR
+            raise
         except Exception as e:
             logger.error(f"Failed to load Llama.cpp model: {e}")
             self.state = ModelState.ERROR

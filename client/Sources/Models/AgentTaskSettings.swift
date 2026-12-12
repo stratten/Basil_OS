@@ -30,6 +30,8 @@ struct AgentTaskSettings: Codable {
     /// Raw backend string ("voice" or "text"). Use `modality` for a typed accessor.
     let defaultInputModality: String
     let autoReopenOnCompletion: Bool
+    /// True when quitting Basil always stops background jobs that are still running. False (the default) asks which of them to keep running.
+    let stopBackgroundJobsOnQuit: Bool
 
     enum CodingKeys: String, CodingKey {
         case widgetPosition = "widget_position"
@@ -38,6 +40,7 @@ struct AgentTaskSettings: Codable {
         case pushToTalkThresholdMs = "push_to_talk_threshold_ms"
         case defaultInputModality = "default_input_modality"
         case autoReopenOnCompletion = "auto_reopen_on_completion"
+        case stopBackgroundJobsOnQuit = "stop_background_jobs_on_quit"
     }
 
     /// Typed accessor for the default input modality. Falls back to `.voice` for missing
@@ -52,7 +55,8 @@ struct AgentTaskSettings: Codable {
         enablePushToTalk: Bool,
         pushToTalkThresholdMs: Int,
         defaultInputModality: String,
-        autoReopenOnCompletion: Bool = true
+        autoReopenOnCompletion: Bool = true,
+        stopBackgroundJobsOnQuit: Bool = false
     ) {
         self.widgetPosition = widgetPosition
         self.resultWidgetSize = resultWidgetSize
@@ -60,6 +64,7 @@ struct AgentTaskSettings: Codable {
         self.pushToTalkThresholdMs = pushToTalkThresholdMs
         self.defaultInputModality = defaultInputModality
         self.autoReopenOnCompletion = autoReopenOnCompletion
+        self.stopBackgroundJobsOnQuit = stopBackgroundJobsOnQuit
     }
 
     init(from decoder: Decoder) throws {
@@ -70,5 +75,6 @@ struct AgentTaskSettings: Codable {
         self.pushToTalkThresholdMs = try container.decodeIfPresent(Int.self, forKey: .pushToTalkThresholdMs) ?? 750
         self.defaultInputModality = try container.decodeIfPresent(String.self, forKey: .defaultInputModality) ?? "voice"
         self.autoReopenOnCompletion = try container.decodeIfPresent(Bool.self, forKey: .autoReopenOnCompletion) ?? true
+        self.stopBackgroundJobsOnQuit = try container.decodeIfPresent(Bool.self, forKey: .stopBackgroundJobsOnQuit) ?? false
     }
 }

@@ -859,9 +859,15 @@ sleep 1 # Give them a moment to restart
 
 # Test backend connection
 echo "🔌 Testing backend connection..."
-BACKEND_STARTUP_TIMEOUT_SECONDS=60
+# A backend that is still making progress is never failed by a clock. A cold start on a large database can take minutes, and killing it only throws the finished work away so the next launch repeats it. The backend reports the step it is in and a heartbeat (see scripts/backend_startup_verdict.sh), and this loop fails it only when the process is gone, reports a failure, stops updating, or sits in one step past a very high limit.
 BACKEND_POLL_INTERVAL_SECONDS=2
-MAX_RETRIES=$((BACKEND_STARTUP_TIMEOUT_SECONDS / BACKEND_POLL_INTERVAL_SECONDS))
+BACKEND_PROGRESS_FILE="${BASIL_STARTUP_PROGRESS_FILE:-$HOME/.basil/runtime/startup_progress.txt}"
+BACKEND_WAIT_STARTED="$(date +%s)"
+# The pid file was written when the backend was launched, so its age tells the verdict which progress records belong to this launch.
+BACKEND_LAUNCHED_AFTER="$(/usr/bin/stat -f %m ../.backend.pid 2>/dev/null || echo "")"
+BACKEND_FAILURE_REASON=""
+# shellcheck source=scripts/backend_startup_verdict.sh
+source "$REPO_ROOT/scripts/backend_startup_verdict.sh"
 RETRY_COUNT=0
 # Hard cap on how many times we will spawn a replacement backend during
 # the readiness wait. The previous loop would try to (re)spawn on every
@@ -892,20 +898,38 @@ spawn_replacement_backend() {
     return 0
 }
 
-while ! curl -s "http://localhost:$PORT/health" > /dev/null && [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-    echo "⚠️ Backend not responding, attempt $(($RETRY_COUNT + 1))/$MAX_RETRIES"
+backend_launch_was_replaced() {
+    # A replacement backend is a new launch, so the wait and the progress records start over.
+    BACKEND_WAIT_STARTED="$(date +%s)"
+    BACKEND_LAUNCHED_AFTER="$(/usr/bin/stat -f %m ../.backend.pid 2>/dev/null || echo "")"
+}
+
+while ! curl -s "http://localhost:$PORT/health" > /dev/null; do
+    RECORDED_PID=""
     if [ -f ../.backend.pid ]; then
         RECORDED_PID=$(cat ../.backend.pid)
-        if kill -0 "$RECORDED_PID" 2>/dev/null; then
-            # Recorded process is alive but the health endpoint isn't ready
-            # yet. Health check polling alone is NOT a reason to spawn a
-            # replacement - large model loads can easily push first health
-            # success past 30 seconds. Keep waiting.
-            dev_log backend "Recorded PID=$RECORDED_PID alive but /health not ready yet (attempt=$((RETRY_COUNT + 1)))"
+    fi
+
+    if [ -n "$RECORDED_PID" ] && kill -0 "$RECORDED_PID" 2>/dev/null; then
+        # The recorded process is alive but /health is not ready yet. Health polling alone is NOT a reason to fail or replace it: the backend cannot answer until every startup step is done. Ask the progress it reports instead.
+        backend_startup_verdict "$RECORDED_PID" "$BACKEND_PROGRESS_FILE" "$BACKEND_WAIT_STARTED" "$BACKEND_LAUNCHED_AFTER"
+        dev_log backend "Recorded PID=$RECORDED_PID alive but /health not ready yet (attempt=$((RETRY_COUNT + 1)), verdict=$STARTUP_VERDICT, status=$STARTUP_STATUS)"
+        if [ "$STARTUP_VERDICT" = "failed" ]; then
+            BACKEND_FAILURE_REASON="$STARTUP_REASON"
+            break
+        fi
+        # Every tenth second is enough to show the step without filling the terminal.
+        if [ $((RETRY_COUNT % 5)) -eq 0 ]; then
+            echo "⏳ Backend starting: $STARTUP_STATUS"
+        fi
+    elif [ -n "$RECORDED_PID" ]; then
+        dev_log backend "Recorded PID=$RECORDED_PID confirmed dead - attempting replacement"
+        rm -f ../.backend.pid
+        if spawn_replacement_backend "recorded_pid_dead"; then
+            backend_launch_was_replaced
         else
-            dev_log backend "Recorded PID=$RECORDED_PID confirmed dead - attempting replacement"
-            rm ../.backend.pid
-            spawn_replacement_backend "recorded_pid_dead" || true
+            BACKEND_FAILURE_REASON="the backend process (pid $RECORDED_PID) exited during startup, and a replacement could not be started"
+            break
         fi
     else
         dev_log backend "Backend PID file missing - attempting replacement"
@@ -915,19 +939,22 @@ while ! curl -s "http://localhost:$PORT/health" > /dev/null && [ $RETRY_COUNT -l
         if pkill -f "uvicorn.*api.main:app" 2>/dev/null; then
             dev_log backend "Killed orphaned uvicorn before spawn"
         fi
-        spawn_replacement_backend "pid_file_missing" || true
+        if spawn_replacement_backend "pid_file_missing"; then
+            backend_launch_was_replaced
+        else
+            BACKEND_FAILURE_REASON="no backend process is running, and a replacement could not be started"
+            break
+        fi
     fi
     sleep $BACKEND_POLL_INTERVAL_SECONDS
     RETRY_COUNT=$((RETRY_COUNT + 1))
 done
 
-if [ $RETRY_COUNT -eq $MAX_RETRIES ]; then
-    echo "❌ Error: Backend failed to respond after ${BACKEND_STARTUP_TIMEOUT_SECONDS}s"
-    echo "📝 Uvicorn log output (last 50 lines):"
-    tail -n 50 "$LOG_FILE"
+if [ -n "$BACKEND_FAILURE_REASON" ]; then
+    print_backend_startup_failure "$BACKEND_FAILURE_REASON" "$LOG_FILE"
     if [ -f ../.backend.pid ]; then
         kill $(cat ../.backend.pid) 2>/dev/null || true
-        rm ../.backend.pid
+        rm -f ../.backend.pid
     fi
     rm -f ../.server_port
     exit 1

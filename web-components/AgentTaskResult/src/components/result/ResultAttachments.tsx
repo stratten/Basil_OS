@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { ConnectionReference, StructuredFile } from '../../types';
 import { openFile, openContainingFolder, openFilePreviewWindow } from '../../services/bridge';
 import { presentFileArtifact } from './fileArtifactPresentation';
@@ -8,8 +8,8 @@ import AttachmentList from '@shared/attachments/AttachmentList';
 import { pathEntries, type AttachmentEntry } from '@shared/attachments/attachmentPaths';
 import { connectionIconSources } from '@shared/icons/connectionIcons';
 
-// Beyond this many rows (including the Retrieved heading) the list collapses so a long run does not push the rest of the result off screen.
-const FILES_COLLAPSED_COUNT = 5;
+// The list collapses as soon as it holds more files than this, and fades out under the last file shown, so a long run does not push the rest of the result off screen. Every file counts as one row, including the first Retrieved file, which carries the Retrieved label with it.
+const FILES_COLLAPSED_COUNT = 2;
 
 // The run that produced the files. The preview window uses it to review the file exactly as the side panel does (task snapshots, diffs, history).
 export interface FilesTaskContext {
@@ -27,6 +27,23 @@ export function FilesDisplay({ files, taskContext }: { files: StructuredFile[]; 
   const changedFiles = displayFiles.filter(file => (file.operation || '').toLowerCase() !== 'read');
   const readFiles = displayFiles.filter(file => (file.operation || '').toLowerCase() === 'read');
 
+  const rows: ReactNode[] = changedFiles.map((file, i) => (
+    <FileItemRow key={`changed-${i}`} file={file} taskContext={taskContext} />
+  ));
+  readFiles.forEach((file, i) => {
+    const row = <FileItemRow key={`read-${i}`} file={file} taskContext={taskContext} />;
+    // The label sits inside the first Retrieved row's own element, so the list's row count is a count of files and the label can never be left alone at the edge of the collapsed window.
+    rows.push(i === 0 ? (
+      <div
+        key="read-first"
+        className={`result-files__retrieved-group${changedFiles.length > 0 ? ' result-files__retrieved--after-changed' : ''}`}
+      >
+        <span className="result-files__retrieved-label">Retrieved</span>
+        {row}
+      </div>
+    ) : row);
+  });
+
   return (
     <div className="result-files">
       <div className="result-files__heading">
@@ -37,20 +54,11 @@ export function FilesDisplay({ files, taskContext }: { files: StructuredFile[]; 
       <div className="result-files__list">
         <ExpandableList
           collapsedCount={FILES_COLLAPSED_COUNT}
+          fadeCollapsed
           contentClassName="result-files__items"
           showAllLabel={total => `Show all ${total} files`}
         >
-          {changedFiles.map((file, i) => (
-            <FileItemRow key={`changed-${i}`} file={file} taskContext={taskContext} />
-          ))}
-          {readFiles.length > 0 && (
-            <span className={`result-files__retrieved-label${changedFiles.length > 0 ? ' result-files__retrieved--after-changed' : ''}`}>
-              Retrieved
-            </span>
-          )}
-          {readFiles.map((file, i) => (
-            <FileItemRow key={`read-${i}`} file={file} taskContext={taskContext} />
-          ))}
+          {rows}
         </ExpandableList>
       </div>
     </div>

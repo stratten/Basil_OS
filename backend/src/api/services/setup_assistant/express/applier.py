@@ -101,7 +101,13 @@ class ExpressApplier:
         thinking = items_by_id.get(DOWNLOAD_THINKING)
         thinking_ready = thinking is not None and (thinking.already_done or (thinking.selected and DOWNLOAD_THINKING in wanted))
         thinking_id = thinking.model_id if thinking_ready else None
-        return ExpressApplyResult(comfort=request.comfort, results=results, thinking_model_id=thinking_id)
+        cloud_route = self._planner.existing_cloud_route()
+        return ExpressApplyResult(
+            comfort=request.comfort,
+            results=results,
+            thinking_model_id=thinking_id,
+            existing_route=cloud_route,
+        )
 
     async def _start_download(self, item: ExpressItem) -> ExpressItemResult:
         model_type, _, variant = (item.model_id or "").partition("-")

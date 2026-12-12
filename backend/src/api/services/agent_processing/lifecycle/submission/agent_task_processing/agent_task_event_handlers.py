@@ -8,7 +8,7 @@ in the agent_task state machine.
 import asyncio
 import logging
 import time
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from datetime import datetime
 
 from api.core.knowledge.sqlite.sqlite_knowledge_service import AgentTaskEvent
@@ -128,7 +128,7 @@ class AgentTaskEventHandlers:
             "error": None,
             "original_prompt": agent_task_data.get('transcribed_prompt'),
             "agent_task_id": event.agent_task_id
-        })
+        }, chain_source=agent_task_data)
         
         return True
     
@@ -148,7 +148,7 @@ class AgentTaskEventHandlers:
             "result": "",
             "error": "Unable to understand the task. Please try again.",
             "agent_task_id": event.agent_task_id
-        })
+        }, chain_source=event.agent_task_data)
 
         # Release the lifecycle gate so wake detection can resume.
         self._release_lifecycle_for_task(event.agent_task_id, "routing_failed")
@@ -242,7 +242,7 @@ class AgentTaskEventHandlers:
             "error": None,
             "retry_count": retry_count,
             "agent_task_id": event.agent_task_id
-        })
+        }, chain_source=event.agent_task_data)
         
         return True
     
@@ -282,7 +282,7 @@ class AgentTaskEventHandlers:
             "step": "Processing request",
             "status": "started",
             "details": None
-        })
+        }, chain_source=event.agent_task_data)
         
         return True
 
@@ -323,6 +323,7 @@ class AgentTaskEventHandlers:
                 "status": "waiting",
                 "details": "Waiting for the delegated provider task to finish.",
             },
+            chain_source=event.agent_task_data,
         )
         return True
 
@@ -616,10 +617,22 @@ class AgentTaskEventHandlers:
                 result_data={"error": str(e)}
             )
     
-    def _send_frontend_notification(self, agent_task_id: str, notification_data: Dict[str, Any]) -> None:
-        """Send notification to frontend via WebSocket."""
+    def _send_frontend_notification(
+        self,
+        agent_task_id: str,
+        notification_data: Dict[str, Any],
+        chain_source: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Send notification to frontend via WebSocket.
+
+        ``chain_source`` is the task's data (``event.agent_task_data``). When it is given, its ``root_task_id`` and ``previous_task_id`` are added to the notification unless the notification already names them. A window routes an event by the chain it names, so an event with only a task id can be taken for a new, one-turn chain until a later event names the root. A retry or follow-up turn's early events were the ones that went out bare.
+        """
         if self.websocket_manager:
             try:
+                for chain_key in ("root_task_id", "previous_task_id"):
+                    chain_value = (chain_source or {}).get(chain_key)
+                    if chain_value and not notification_data.get(chain_key):
+                        notification_data[chain_key] = chain_value
                 # Add agent_task_id to notification
                 notification_data['agent_task_id'] = agent_task_id
                 notification_data['timestamp'] = datetime.now().isoformat()

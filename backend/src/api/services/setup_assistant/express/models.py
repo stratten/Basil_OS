@@ -47,6 +47,14 @@ class ExpressItem(BaseModel):
     default_ticked: bool = True
 
 
+class ExistingCloudRoute(BaseModel):
+    """A cloud route that already runs the assistant, in the terms the model-access routes select."""
+
+    mode: Literal["provider_key", "basil_cloud"]
+    provider: Optional[str] = None
+    label: str
+
+
 class ExpressPlan(BaseModel):
     comfort: ComfortLevel
     device: DeviceSummary
@@ -54,6 +62,10 @@ class ExpressPlan(BaseModel):
     items: List[ExpressItem]
     notes: List[str]
     thinking_model_available: bool
+    # The cloud route that already runs the assistant, or None when it uses local models only. Express keeps that route.
+    existing_cloud_route: Optional[ExistingCloudRoute] = None
+    # Plain advice that an API model suits this Mac better, or None when a local model fits comfortably.
+    cloud_advisory: Optional[str] = None
 
 
 class ExpressApplyRequest(BaseModel):
@@ -71,6 +83,8 @@ class ExpressApplyResult(BaseModel):
     comfort: ComfortLevel
     results: List[ExpressItemResult]
     thinking_model_id: Optional[str] = None
+    # The cloud route that already runs the assistant. The screen keeps it instead of switching to the local thinking model.
+    existing_route: Optional[ExistingCloudRoute] = None
 
 
 class ReceiptItem(BaseModel):

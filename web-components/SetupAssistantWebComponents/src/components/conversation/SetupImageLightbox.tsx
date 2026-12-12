@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton'
 
@@ -9,9 +9,12 @@ interface Props {
   onClose: () => void
 }
 
-/** Shows one setup reference image at the largest size the window allows. Escape, the close button, or a click on the dark backdrop closes it, and focus returns to whatever opened it. */
+const WINDOW_SURFACE_SELECTOR = '.basil-webkit-window-surface'
+
+/** Shows one setup reference image at the largest size the window allows. Escape, the close button, or a click on the dark backdrop closes it, and focus returns to whatever opened it. The backdrop is drawn inside the window surface when there is one, so it takes the window's rounded clip instead of covering the transparent area around it. */
 export function SetupImageLightbox({ src, alt, caption, onClose }: Props) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
+  const [portalTarget] = useState<HTMLElement>(() => document.querySelector<HTMLElement>(WINDOW_SURFACE_SELECTOR) ?? document.body)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -52,6 +55,6 @@ export function SetupImageLightbox({ src, alt, caption, onClose }: Props) {
         {caption ? <p className="setup-image-lightbox-caption">{caption}</p> : null}
       </div>
     </div>,
-    document.body,
+    portalTarget,
   )
 }

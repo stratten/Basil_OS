@@ -62,6 +62,11 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
         webView.initiallyProcessing = false
         webView.onClose = { [weak self] in self?.dismiss() }
         webView.onMinimize = { [weak panel] in panel?.miniaturize(nil) }
+        // A task window starts unpinned: it floats and follows the person across every desktop, as it always has. Pinning it keeps it on the desktop it is on and lets other windows cover it. The web view keeps the latest choice, so a page reload shows the right state.
+        webView.initialWindowPinned = false
+        webView.onSetWindowPinned = { [weak panel] pinned in
+            panel?.applyDesktopPin(pinned)
+        }
         webView.onOpenDetachedAgentTask = { [weak self] rootTaskId in
             DetachedAgentTaskWindowManager.shared.open(
                 rootTaskId: rootTaskId,
@@ -114,14 +119,15 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
                     panel.minSize = minimumSize
                     panel.contentMinSize = minimumSize
                 }
-                WindowChromeCollapse.applyContentResize(window: panel, requestedSize: request.size)
+                // Non-blocking, so the page keeps painting through the animation: it holds and fades the transcript while the window moves, and a blocking animation would starve that of repaints.
+                WindowChromeCollapse.applyContentResize(window: panel, requestedSize: request.size, animatesWithoutBlocking: true)
             case .layout:
                 if let minimumWidth = request.minimumWidth {
                     let minimumSize = NSSize(width: minimumWidth, height: 300)
                     panel.minSize = minimumSize
                     panel.contentMinSize = minimumSize
                 }
-                WindowChromeCollapse.applyLayoutResize(window: panel, requestedSize: request.size)
+                WindowChromeCollapse.applyLayoutResize(window: panel, requestedSize: request.size, animatesWithoutBlocking: true)
             }
         }
 

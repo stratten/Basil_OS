@@ -87,24 +87,21 @@ enum MeetingAnalysisResultDTOBuilder {
             meetingName: result.meetingName,
             meetingPurpose: result.meetingPurpose,
             participants: result.participants,
-            meetingFormattedDate: formattedMeetingDate(startTime: result.meetingStartTime),
+            meetingStartTime: validMeetingStartTime(result.meetingStartTime),
             formattedDuration: result.formattedDuration,
             formattedProcessingTime: result.formattedProcessingTime,
             transcript: transcript.isEmpty ? nil : transcript
         )
     }
 
-    /// The meeting's start time formatted with the same shared formatter and user preference the history list uses (`MeetingListItem.displayDate`). Returns `nil` for a missing, blank, or unparseable start time so the web UI shows nothing rather than a raw timestamp string.
-    static func formattedMeetingDate(
-        startTime: String?,
-        style: DateDisplayStyle = DateDisplayPreferenceStore.shared.style
-    ) -> String? {
+    /// The meeting's start time as the raw backend timestamp, which the web UI writes with the user's date and time preferences exactly as it does for the history list. Returns `nil` for a missing, blank, or unparseable start time so the web UI shows nothing rather than a raw timestamp string.
+    static func validMeetingStartTime(_ startTime: String?) -> String? {
         guard let startTime = startTime?.trimmingCharacters(in: .whitespacesAndNewlines),
               !startTime.isEmpty,
               DateFormattingUtils.parseISO8601(startTime) != nil else {
             return nil
         }
-        return DateFormattingUtils.formatTimestamp(startTime, style: style)
+        return startTime
     }
 
     /// Proposal DTOs built here carry only the persisted/decoded fields

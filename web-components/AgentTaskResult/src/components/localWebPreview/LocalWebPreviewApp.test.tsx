@@ -74,6 +74,7 @@ vi.mock('./localWebPreviewBridge', () => ({
   }),
   closeLocalWebPreviewWindow: vi.fn(),
   minimizeLocalWebPreviewWindow: vi.fn(),
+  setLocalWebPreviewWindowPinned: vi.fn(),
   openExternalUrl: vi.fn(),
   captureScreenshot: vi.fn().mockResolvedValue({ path: '/tmp/current-preview.png' }),
   requestConsoleEvidence: vi.fn().mockResolvedValue(''),
@@ -221,6 +222,27 @@ describe('LocalWebPreviewApp', () => {
       expect(container.querySelector('[aria-label="Refresh preview"] span[style*="mask-image"]')).not.toBeNull();
       expect(container.querySelector('[aria-label="Open in default browser"] span[style*="mask-image"]')).not.toBeNull();
       expect(container.querySelector('iframe')?.getAttribute('src')).toBe('file:///tmp/demo.html?basilPreviewRevision=0');
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('starts unpinned and pins and unpins the window from its window controls', async () => {
+    const view = mount();
+    await flush();
+
+    try {
+      const pin = () => container.querySelector<HTMLButtonElement>('.file-preview-window-controls [aria-label$="this desktop"]');
+      expect(pin()?.getAttribute('aria-label')).toBe('Pin to this desktop');
+      expect(pin()?.getAttribute('aria-pressed')).toBe('false');
+      expect(bridge.setLocalWebPreviewWindowPinned).not.toHaveBeenCalled();
+
+      act(() => { pin()?.click(); });
+      expect(bridge.setLocalWebPreviewWindowPinned).toHaveBeenLastCalledWith(true);
+      expect(pin()?.getAttribute('aria-label')).toBe('Unpin from this desktop');
+
+      act(() => { pin()?.click(); });
+      expect(vi.mocked(bridge.setLocalWebPreviewWindowPinned).mock.calls).toEqual([[true], [false]]);
     } finally {
       view.cleanup();
     }

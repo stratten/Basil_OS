@@ -20,18 +20,28 @@ final class StartupLoadingViewModel {
     private var startedAt: Date?
     private(set) var backendReached = false
 
+    /// Where the backend's own report of what it is doing comes from. The window uses it before the backend can answer a request, and the default reports nothing.
+    private let progressProvider: () -> BackendStartupProgress?
+    /// Set once the backend has reported a failure or stopped reporting. The window then stays up with the reason until the person closes it.
+    private(set) var failureReason: String?
+    /// True while the backend is starting and its heartbeat is fresh, which means a long wait is the backend working and not hung.
+    private(set) var backendIsReportingProgress = false
+    private var onFailureCallback: ((String) -> Void)?
+
     static let slowStartMessage = "Still starting. This can take a minute on a slower Mac."
 
     init(
         minimumVisibleDuration: TimeInterval = 2,
         failsafeSeconds: TimeInterval = 15,
         slowStartLimitSeconds: TimeInterval = 120,
-        slowStartRecheckSeconds: TimeInterval = 5
+        slowStartRecheckSeconds: TimeInterval = 5,
+        progressProvider: @escaping () -> BackendStartupProgress? = { nil }
     ) {
         self.minimumVisibleDuration = minimumVisibleDuration
         self.failsafeSeconds = failsafeSeconds
         self.slowStartLimitSeconds = slowStartLimitSeconds
         self.slowStartRecheckSeconds = slowStartRecheckSeconds
+        self.progressProvider = progressProvider
     }
 
     func startMonitoring() {
@@ -43,6 +53,7 @@ final class StartupLoadingViewModel {
 
         monitoringTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
+                self?.evaluateStartupProgress()
                 self?.fetchAndUpdateStatus()
             }
         }
@@ -64,20 +75,60 @@ final class StartupLoadingViewModel {
         backendReached = true
     }
 
-    /// The failsafe that keeps the splash from outliving a startup that never finishes. A backend that has answered but never reports "Launching interface" is hidden at once, as before. A backend that has not answered at all is most likely just slow, on a Mac with less memory for instance, so the window stays up with a plain "Still starting" message and is rechecked, until the limit.
+    /// Reads the backend's own startup report and shows the step it is in. Before the backend can answer a request this is the only way to know what it is doing. A report with a fresh heartbeat means the wait is the backend working, so the failsafe lets the window stay up however long it takes. A reported failure, or a heartbeat that stopped, is a failure the person is told about.
+    func evaluateStartupProgress(now: Date = Date()) {
+        guard !didComplete, failureReason == nil, let startedAt else { return }
+        guard let progress = progressProvider(), progress.belongsToLaunch(startedAfter: startedAt) else {
+            backendIsReportingProgress = false
+            return
+        }
+        switch progress.state {
+        case .ready:
+            backendIsReportingProgress = false
+        case .failed:
+            fail(reason: progress.failureReason)
+        case .starting:
+            if progress.heartbeatAge(now: now) >= BackendStartupProgress.stallSeconds {
+                fail(reason: progress.stalledReason)
+            } else {
+                backendIsReportingProgress = true
+                publish(progress.startingMessage)
+            }
+        }
+    }
+
+    func onFailure(_ callback: @escaping (String) -> Void) {
+        onFailureCallback = callback
+    }
+
+    private func fail(reason: String) {
+        failureReason = reason
+        backendIsReportingProgress = false
+        publish(BackendStartupProgress.failureMessage(reason: reason))
+        onFailureCallback?(reason)
+    }
+
+    private func publish(_ message: String) {
+        guard message != currentMessage else { return }
+        currentMessage = message
+        onMessageChanged?(message)
+    }
+
+    /// The failsafe that keeps the splash from outliving a startup that never finishes. A backend that has answered but never reports "Launching interface" is hidden at once, as before. A backend that has not answered at all is most likely just slow, on a Mac with less memory for instance, so the window stays up and is rechecked, until the limit, unless the backend is reporting live progress, in which case there is no limit. A backend that failed leaves the window up with the reason.
     func evaluateFailsafe(now: Date = Date()) {
-        guard !didComplete, let startedAt else { return }
+        guard !didComplete, failureReason == nil, let startedAt else { return }
+        evaluateStartupProgress(now: now)
+        guard failureReason == nil else { return }
         let elapsed = now.timeIntervalSince(startedAt)
-        if backendReached || elapsed >= slowStartLimitSeconds {
+        if backendReached || (elapsed >= slowStartLimitSeconds && !backendIsReportingProgress) {
             #if DEBUG
             DevLogger.shared.warning("Failsafe: Hiding startup window after \(Int(elapsed)) seconds (backend reached: \(backendReached))", context: "StartupLoadingWindow")
             #endif
             complete(immediately: true)
             return
         }
-        if currentMessage != Self.slowStartMessage {
-            currentMessage = Self.slowStartMessage
-            onMessageChanged?(Self.slowStartMessage)
+        if !backendIsReportingProgress {
+            publish(Self.slowStartMessage)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + slowStartRecheckSeconds) { [weak self] in
             Task { @MainActor in

@@ -54,6 +54,9 @@ extension ReactCustomModelsWebView: ReactCustomModelsBridgeOutput {
                     "architecture": metadata.architecture as Any? ?? NSNull(),
                 ]
             } as Any? ?? NSNull(),
+            "mlxRepo": response.mlxRepo ?? false,
+            "totalSizeBytes": response.totalSizeBytes as Any? ?? NSNull(),
+            "totalSizeHuman": response.totalSizeHuman as Any? ?? NSNull(),
             "error": response.error as Any? ?? NSNull(),
         ]
         callJS("window.basilCustomModels && window.basilCustomModels.onEvent", args: event)

@@ -72,6 +72,7 @@ export type TranscriptionBridgeIntent =
   | { type: 'toggleRecording' }
   | { type: 'cancelRecording' }
   | { type: 'toggleMinimizedState' }
+  | { type: 'minimizeWindow' }
   | { type: 'close' }
   | { type: 'clearTranscription' }
   | { type: 'copyToClipboard' }

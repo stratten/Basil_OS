@@ -384,11 +384,11 @@ describe('ExpressSetup progress', () => {
     expect(api.fetchExpressReceipt.mock.calls.length).toBeGreaterThan(before)
   })
 
-  it('points to Settings for importing history and says captures are added one memory at a time', async () => {
+  it('points to Settings for importing history and says each memory is approved one at a time', async () => {
     await applyAndShowProgress(THINKING_DOWNLOADING)
 
     expect(container.textContent).toContain('open Settings, then Personalization, then Personal Context')
-    expect(container.textContent).toContain('Captures can be added there one memory at a time.')
+    expect(container.textContent).toContain('you approve each memory one at a time before I keep it.')
   })
 
   it('keeps Continue locked and offers the manual choice when there is no thinking model', async () => {

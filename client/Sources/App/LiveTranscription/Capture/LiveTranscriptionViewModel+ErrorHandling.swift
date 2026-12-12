@@ -8,6 +8,8 @@ extension LiveTranscriptionViewModel {
     /// mid-recording can be recovered for that one source instead of tearing
     /// down both streams. It is nil for non-socket errors (e.g. audio engine).
     func handleError(_ error: Error, source: AudioSource? = nil) {
+        // Recorded in release builds too, so the error behind a failed or stopped recording can be traced afterwards.
+        Self.logReleaseDiagnostic("live transcription error source=\(source.map { String(describing: $0) } ?? "none") isRecording=\(isRecording) error=\(error.localizedDescription)")
         #if DEBUG
         DevLogger.shared.error("LiveTranscription error: \(error.localizedDescription)", context: "LiveTranscriptionViewModel")
         #endif

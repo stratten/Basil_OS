@@ -37,6 +37,7 @@ const FIELDS: HomeSettingsFields = {
   apiTranscriptionModels: [],
   selectedTranscriptionModelId: '',
   transcriptionModelsAvailable: true,
+  diagnosticLoggingEnabled: false,
 }
 
 function button(label: string): HTMLButtonElement {

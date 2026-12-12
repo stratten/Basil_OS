@@ -345,12 +345,17 @@ class SetupAssistantDiscoveryService:
             _choose_local_reasoning_model,
             _detected_free_disk_gb,
         )
+        from api.core.runtime.memory_pressure import measure_memory_pressure
 
         collected_at = utc_now_naive()
         facts: List[SetupDiscoveryFact] = []
         hardware_profile = HardwareCapabilityService().get_profile()
         free_disk_gb = _detected_free_disk_gb()
-        choice = _choose_local_reasoning_model(total_ram_gb=int(hardware_profile.total_ram_gb), free_disk_gb=free_disk_gb)
+        choice = _choose_local_reasoning_model(
+            total_ram_gb=int(hardware_profile.total_ram_gb),
+            free_disk_gb=free_disk_gb,
+            memory_pressure=measure_memory_pressure(),
+        )
 
         for model_id, config in get_local_reasoning_models().items():
             if "reasoning" not in config.get("capabilities", []):
@@ -665,6 +670,13 @@ class SetupAssistantDiscoveryService:
             "recommended_for_this_machine": str(model_id == choice.model_id).lower(),
             "best_for_this_machine_memory": str(model_id == choice.preferred_model_id).lower(),
         }
+        if choice.limited_by_memory_use:
+            # Other apps are holding a large share of this Mac's memory, so the offered model is smaller than its total memory alone would pick.
+            metadata["limited_by_memory_use"] = "true"
+            metadata["memory_use_limited_from_model_id"] = choice.memory_use_limited_from_model_id
+            pressure = choice.memory_pressure
+            if pressure is not None:
+                metadata["other_apps_memory_gb"] = f"{pressure.other_use_gb:.1f}"
         required_gb = _download_disk_required_gb(config.get("size"))
         if free_disk_gb is not None:
             metadata["free_disk_gb"] = f"{free_disk_gb:.1f}"

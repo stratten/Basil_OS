@@ -47,6 +47,18 @@ describe('RecordingControls', () => {
     expect(container).not.toHaveTextContent(/\bidle\b/i);
   });
 
+  it('never disables Start, Resume or End while the live engine is still loading, because recording does not wait for it', () => {
+    const loading = { ...ui, transcriptionState: 'loadingModels' } as MeetingUIStateDTO;
+    const idle = render(<RecordingControls ui={loading} />);
+    expect(screen.getByRole('button', { name: 'Start' })).not.toBeDisabled();
+    idle.unmount();
+    const past = render(<RecordingControls ui={{ ...loading, isViewingPastMeeting: true }} />);
+    expect(screen.getByRole('button', { name: 'Resume' })).not.toBeDisabled();
+    past.unmount();
+    render(<RecordingControls ui={{ ...recordingUi, transcriptionState: 'loadingModels' } as MeetingUIStateDTO} />);
+    expect(screen.getByRole('button', { name: 'End' })).not.toBeDisabled();
+  });
+
   it('renders icon-bearing past-meeting actions', () => {
     render(<RecordingControls ui={{ ...ui, isViewingPastMeeting: true }} />);
     expect(screen.getByRole('button', { name: 'Resume' }).querySelector('svg')).not.toBeNull();

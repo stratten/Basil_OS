@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
-import { requestWindowClose, requestWindowCollapse, requestWindowExpand, requestWindowMinimize } from '../services/bridge';
+import { requestWindowClose, requestWindowCollapse, requestWindowExpand, requestWindowMinimize, requestWindowPinned } from '../services/bridge';
 
 interface ConversationWindowChromeProps {
   children: ReactNode;
@@ -16,6 +18,7 @@ export default function ConversationWindowChrome({
 }: ConversationWindowChromeProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const isContentCollapsed = useSettledExpand(isCollapsed);
+  const { isPinned, togglePin } = useWindowPin(requestWindowPinned);
 
   const toggleCollapsed = () => {
     const next = !isCollapsed;
@@ -46,6 +49,8 @@ export default function ConversationWindowChrome({
                 pressed={isCollapsed}
                 onClick={toggleCollapsed}
               />
+              {/* Not drawn while collapsed: the compact header has no room for a fourth button. The window keeps its pin while collapsed, and the button returns on expand. */}
+              {!isCollapsed && <WindowPinButton isPinned={isPinned} onToggle={togglePin} className="basil-board-window-control" />}
             </div>
             <svg className="conversation-window-feature-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">
               <circle cx="10" cy="10" r="8" />

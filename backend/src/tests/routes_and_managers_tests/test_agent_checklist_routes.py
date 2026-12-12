@@ -157,9 +157,10 @@ def test_offering_an_item_as_a_todo_creates_a_candidate_and_logs_it(client, serv
 def test_history_list_items_carry_the_checklist_counter(client):
     first = _add(client, "One").json()["item"]
     _add(client, "Two")
+    _add(client, "Three", status="waiting_user", waiting_on="Your answer")
     client.patch(f"{BASE}/root-a/checklist/items/{first['id']}", json={"status": "done"})
 
     history = client.get(f"{BASE}/history").json()
     row = next(item for item in history["agentTasks"] if item["id"] == "root-a")
 
-    assert (row["checklist_done"], row["checklist_total"]) == (1, 2)
+    assert (row["checklist_done"], row["checklist_total"], row["checklist_waiting_user"]) == (1, 3, 1)

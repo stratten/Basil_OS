@@ -7,6 +7,7 @@ import { AssistantOutputHistoryApp } from './AssistantOutputHistoryApp';
 
 const bridge = vi.hoisted(() => ({
   listeners: [] as Array<(event: unknown) => void>,
+  setWindowPinned: vi.fn(),
 }));
 
 vi.mock('../bridge/historyBridge', () => ({
@@ -20,6 +21,7 @@ vi.mock('../bridge/historyBridge', () => ({
   reportHistoryReady: vi.fn(),
   closeWindow: vi.fn(),
   minimizeWindow: vi.fn(),
+  setWindowPinned: (pinned: boolean) => bridge.setWindowPinned(pinned),
   toggleChromeCollapse: vi.fn(),
   refineFromHistory: vi.fn(),
   copyHistoryRichText: vi.fn(),
@@ -81,10 +83,34 @@ async function renderLoadedApp() {
 
 beforeEach(() => {
   bridge.listeners.splice(0);
+  bridge.setWindowPinned.mockReset();
   api.fetchHistory.mockReset();
   api.fetchHistoryDetail.mockReset();
   api.deleteHistoryEntry.mockReset();
   api.fetchHistoryDetail.mockReturnValue(new Promise(() => undefined));
+});
+
+describe('AssistantOutputHistoryApp window pin', () => {
+  it('pins the history window to its desktop and unpins it, and keeps the pin through a refresh', async () => {
+    api.fetchHistory.mockResolvedValue([entry]);
+    await renderLoadedApp();
+
+    const pin = screen.getByRole('button', { name: 'Pin to this desktop' });
+    expect(pin).toHaveAttribute('aria-pressed', 'false');
+    expect(bridge.setWindowPinned).not.toHaveBeenCalled();
+
+    act(() => pin.click());
+    expect(bridge.setWindowPinned).toHaveBeenLastCalledWith(true);
+
+    emit({ type: 'historyUpdated' });
+    await waitFor(() => expect(api.fetchHistory).toHaveBeenCalledTimes(2));
+    const unpin = screen.getByRole('button', { name: 'Unpin from this desktop' });
+    expect(unpin).toHaveAttribute('aria-pressed', 'true');
+
+    act(() => unpin.click());
+    expect(bridge.setWindowPinned.mock.calls).toEqual([[true], [false]]);
+    expect(screen.getByRole('button', { name: 'Pin to this desktop' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });
 
 describe('AssistantOutputHistoryApp refresh continuity', () => {

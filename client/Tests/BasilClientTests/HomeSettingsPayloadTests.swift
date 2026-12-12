@@ -119,4 +119,36 @@ final class HomeSettingsPayloadTests: XCTestCase {
         XCTAssertEqual(apiPayload?["id"] as? String, "whisper-1")
         XCTAssertEqual(apiPayload?["provider"] as? String, "openai")
     }
+
+    func testDiagnosticLoggingDefaultsToOffAndIsSentWhenOn() {
+        let off = HomeSettingsPayloadBuilder.makeFieldsPayload(makeFields())
+        XCTAssertEqual(off["diagnosticLoggingEnabled"] as? Bool, false)
+
+        let on = HomeSettingsPayloadBuilder.makeFieldsPayload(HomeSettingsFields(
+            setupAssistantPending: false,
+            setupAssistantCompleted: false,
+            setupAssistantStateAvailable: true,
+            permissionsGrantedCount: 0,
+            permissionsTotalCount: 5,
+            enableMonitoringAtStartup: false,
+            enableVoiceListenerAtStartup: false,
+            startActivityCaptureAtLaunch: false,
+            startMeetingDetectionAtLaunch: false,
+            backgroundBehaviorAvailable: true,
+            activityCaptureEnabled: false,
+            activityCaptureAvailable: true,
+            meetingDetectionEnabled: false,
+            meetingDetectionAvailable: true,
+            proactiveSuggestionsEnabled: false,
+            proactiveSuggestionsAvailable: true,
+            localModels: [],
+            apiModels: [],
+            customModels: [],
+            selectedModelId: "",
+            useApiModels: false,
+            reasoningModelsAvailable: true,
+            diagnosticLoggingEnabled: true
+        ))
+        XCTAssertEqual(on["diagnosticLoggingEnabled"] as? Bool, true)
+    }
 }

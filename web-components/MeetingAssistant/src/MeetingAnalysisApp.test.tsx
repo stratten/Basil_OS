@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MeetingActionProposalDTO, MeetingAnalysisResultDTO, MeetingBridgeEvent } from './bridge/types';
 import { settleHostWindowResize } from '@shared/motion/settleHostWindowResize';
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import MeetingAnalysisApp from './MeetingAnalysisApp';
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   reportReady: vi.fn(),
   toggleWindowCollapse: vi.fn(),
   reportChromeHeight: vi.fn(),
+  setWindowPinned: vi.fn(),
 }));
 
 vi.mock('./bridge/meetingBridge', () => ({
@@ -22,6 +24,7 @@ vi.mock('./bridge/meetingBridge', () => ({
   },
   reportReady: () => mocks.reportReady(),
   toggleWindowCollapse: (collapsed: boolean) => mocks.toggleWindowCollapse(collapsed),
+  setWindowPinned: (pinned: boolean) => mocks.setWindowPinned(pinned),
   reportChromeHeight: (...args: unknown[]) => mocks.reportChromeHeight(...args),
   copyText: (...args: unknown[]) => mocks.copyText(...args),
   exportAnalysis: (...args: unknown[]) => mocks.exportAnalysis(...args),
@@ -117,6 +120,29 @@ describe('MeetingAnalysisApp', () => {
     mocks.reportReady.mockReset();
     mocks.toggleWindowCollapse.mockReset();
     mocks.reportChromeHeight.mockReset();
+    mocks.setWindowPinned.mockReset();
+  });
+
+  it('pins the window to its desktop from the title bar, and unpins it again', async () => {
+    render(<MeetingAnalysisApp />);
+    publishResult(makeResult());
+
+    const chrome = screen.getByText('Meeting Analysis').closest('.meeting-window-chrome') as HTMLElement;
+    const pin = within(chrome).getByRole('button', { name: 'Pin to this desktop' });
+    expect(pin).toHaveAttribute('aria-pressed', 'false');
+    expect(mocks.setWindowPinned).not.toHaveBeenCalled();
+
+    await userEvent.click(pin);
+
+    expect(mocks.setWindowPinned).toHaveBeenLastCalledWith(true);
+    const unpin = within(chrome).getByRole('button', { name: 'Unpin from this desktop' });
+    expect(unpin).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(unpin);
+
+    expect(mocks.setWindowPinned).toHaveBeenLastCalledWith(false);
+    expect(mocks.setWindowPinned).toHaveBeenCalledTimes(2);
+    expect(within(chrome).getByRole('button', { name: 'Pin to this desktop' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('puts Copy All and Export in the title bar and uses one tab per analysis mode', () => {
@@ -150,15 +176,23 @@ describe('MeetingAnalysisApp', () => {
 
   it('shows when the meeting took place next to the meeting name under the window title', () => {
     render(<MeetingAnalysisApp />);
-    publishResult(makeResult({ meetingFormattedDate: '2026-01-23 3:45 pm' }));
+    act(() => applyHostDateDisplayPreferences({ style: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '12h' }));
+    try {
+      publishResult(makeResult({ meetingStartTime: '2026-01-23T15:45:00' }));
 
-    const chrome = screen.getByText('Meeting Analysis').closest('.meeting-window-chrome') as HTMLElement;
-    expect(chrome.querySelector('.meeting-window-chrome-subtitle')).toHaveTextContent('Launch Review \u00B7 2026-01-23 3:45 pm');
+      const chrome = screen.getByText('Meeting Analysis').closest('.meeting-window-chrome') as HTMLElement;
+      expect(chrome.querySelector('.meeting-window-chrome-subtitle')).toHaveTextContent('Launch Review \u00B7 2026-01-23 3:45 PM');
+
+      act(() => applyHostDateDisplayPreferences({ style: 'absolute', dateFormat: 'dmy_text', timeFormat: '24h' }));
+      expect(chrome.querySelector('.meeting-window-chrome-subtitle')).toHaveTextContent(/Launch Review \u00B7 23 [A-Z][a-z]{2} 2026, 15:45/);
+    } finally {
+      act(() => applyHostDateDisplayPreferences(undefined));
+    }
   });
 
   it('shows only the meeting name when the host did not supply a date', () => {
     render(<MeetingAnalysisApp />);
-    publishResult(makeResult({ meetingFormattedDate: null }));
+    publishResult(makeResult({ meetingStartTime: null }));
 
     const chrome = screen.getByText('Meeting Analysis').closest('.meeting-window-chrome') as HTMLElement;
     const subtitle = chrome.querySelector('.meeting-window-chrome-subtitle');

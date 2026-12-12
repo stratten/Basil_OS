@@ -13,11 +13,13 @@ from . import context_updates, create_update, revision_repository
 from .archive_operations import ArchiveOutcome, set_chain_archived_async
 from .composer_drafts import ComposerDraftOutcome, read_composer_drafts_sync, write_composer_draft_async
 from .delete_operations import delete_agent_task
+from .rename_operations import RenameOutcome, rename_chain_async
 from .mappers import (
     build_agent_task_data_dict,
     row_to_agent_task,
 )
 from .restart_recovery import (
+    close_stale_waiting_interactions,
     mark_interrupted_active_agent_tasks,
 )
 from .root_summary import (
@@ -286,17 +288,25 @@ class AgentTaskMutations:
             timeline,
         )
 
-    async def update_agent_task_title(self, agent_task_id: str, title: str) -> None:
-        """Update the generated title for a agent_task."""
-        await context_updates.update_agent_task_title(
+    async def update_agent_task_title(self, agent_task_id: str, title: str) -> bool:
+        """Write a generated title for a agent_task; False when the row already has a title the person typed."""
+        return await context_updates.update_agent_task_title(
             self.db_path,
             agent_task_id,
             title,
         )
 
+    async def rename_agent_task_chain(self, agent_task_id: str, title: str) -> Tuple[RenameOutcome, Optional[str]]:
+        """Give the chain containing the task a title the person typed; returns the outcome and the root task id that was renamed."""
+        return await rename_chain_async(self.db_path, agent_task_id, title)
+
     async def mark_interrupted_active_agent_tasks(self) -> int:
         """Mark active task rows as failed after a backend restart."""
         return await mark_interrupted_active_agent_tasks(self.db_path)
+
+    async def close_stale_waiting_interactions(self) -> int:
+        """Close waiting user interactions left on finished tasks, without holding the write lock while scanning."""
+        return await close_stale_waiting_interactions(self.db_path)
 
     async def delete_agent_task(self, agent_task_id: str, cascade: bool = True) -> bool:
         """Delete a agent_task by ID."""

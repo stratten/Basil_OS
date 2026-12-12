@@ -75,7 +75,6 @@ extension ReactConnectionsSettingsWebView: ReactConnectionsSettingsBridgeOutput 
             "isLoadingCallLog": vm.isLoadingCallLog,
             "gmailTransport": vm.gmailTransport,
             "gmailTransportPinnedByEnvironment": vm.gmailTransportPinnedByEnvironment,
-            "dateDisplayStyle": DateDisplayPreferenceStore.shared.style.rawValue,
             "errorMessage": vm.errorMessage as Any,
             "statusMessage": vm.statusMessage as Any,
             "pendingFlowFriendlyName": vm.pendingFlowFriendlyName as Any,

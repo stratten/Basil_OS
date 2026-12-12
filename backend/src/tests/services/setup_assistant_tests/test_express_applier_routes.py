@@ -24,11 +24,14 @@ from api.services.setup_assistant.express.catalog import (
     LEARN_SKILLS,
     VOICE_LISTENER,
 )
-from api.services.setup_assistant.express.models import DeviceSummary, ExpressApplyRequest
+from api.services.setup_assistant.express.models import DeviceSummary, ExistingCloudRoute, ExpressApplyRequest
 from api.services.setup_assistant.express.planner import ExpressEnvironment, ExpressPlanner
 
 THINKING_ID = "Qwen-qwen35-9b-q4km"
 REGISTRY = {THINKING_ID: {"size": "5.6GB", "display_name": "Qwen 3.5 9B"}}
+
+ANTHROPIC_ROUTE = ExistingCloudRoute(mode="provider_key", provider="anthropic", label="your Anthropic key")
+BASIL_CLOUD_ROUTE = ExistingCloudRoute(mode="basil_cloud", label="Basil Cloud")
 
 
 def _starters():
@@ -44,7 +47,7 @@ def _starters():
     ]
 
 
-def _environment(*, installed=(), free=100.0, preferences=None) -> ExpressEnvironment:
+def _environment(*, installed=(), free=100.0, preferences=None, cloud_route=None) -> ExpressEnvironment:
     async def reachable() -> bool:
         return True
 
@@ -62,6 +65,7 @@ def _environment(*, installed=(), free=100.0, preferences=None) -> ExpressEnviro
         model_info=REGISTRY.get,
         can_reach_download_host=reachable,
         load_preferences=lambda: preferences if preferences is not None else Preferences(),
+        existing_cloud_route=lambda _preferences: cloud_route,
     )
 
 
@@ -184,6 +188,41 @@ async def test_the_hotkey_item_is_left_to_the_app():
     result = await _applier(manager, writer).apply(ExpressApplyRequest(comfort="cautious", selected_item_ids=[HOTKEYS]))
 
     assert result.results == [] and manager.started == [] and writer.applied == []
+
+
+@pytest.mark.asyncio
+async def test_with_a_cloud_route_the_result_says_to_keep_it_and_still_tracks_a_ticked_local_download():
+    manager = _Manager()
+
+    result = await _applier(manager, _Writer(), cloud_route=ANTHROPIC_ROUTE).apply(
+        ExpressApplyRequest(comfort="all_in", selected_item_ids=[DOWNLOAD_THINKING])
+    )
+
+    assert result.existing_route == ANTHROPIC_ROUTE
+    assert result.thinking_model_id == THINKING_ID
+    assert manager.started == [("Qwen", "qwen35-9b-q4km")]
+
+
+@pytest.mark.asyncio
+async def test_with_a_cloud_route_and_the_local_model_unticked_nothing_is_downloaded_and_the_route_is_kept():
+    manager = _Manager()
+
+    result = await _applier(manager, _Writer(), cloud_route=BASIL_CLOUD_ROUTE).apply(
+        ExpressApplyRequest(comfort="cautious", selected_item_ids=[DOWNLOAD_VOICE_FAST])
+    )
+
+    assert result.existing_route == BASIL_CLOUD_ROUTE
+    assert result.thinking_model_id is None
+    assert ("Qwen", "qwen35-9b-q4km") not in manager.started
+
+
+@pytest.mark.asyncio
+async def test_without_a_cloud_route_the_result_does_not_keep_one():
+    result = await _applier(_Manager(), _Writer()).apply(
+        ExpressApplyRequest(comfort="cautious", selected_item_ids=[DOWNLOAD_THINKING])
+    )
+
+    assert result.existing_route is None
 
 
 @pytest.mark.asyncio

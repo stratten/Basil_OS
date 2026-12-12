@@ -372,3 +372,28 @@ describe('Header bubble while a voice follow-up is captured', () => {
     expect(markup).toContain('data-bubble-base="var(--ready-base)"');
   });
 });
+
+describe('Header pin button', () => {
+  it('draws no pin when the host window cannot be pinned', () => {
+    expect(renderHeader()).not.toContain('this desktop');
+    expect(renderHeader({ isWindowPinned: true })).not.toContain('this desktop');
+    expect(renderHeader({ onToggleWindowPinned: vi.fn() })).not.toContain('this desktop');
+  });
+
+  it('draws a solid pin that offers to unpin while pinned to the desktop and an outline that offers to pin while floating', () => {
+    const pinned = renderHeader({ isWindowPinned: true, onToggleWindowPinned: vi.fn() });
+    expect(pinned).toContain('aria-label="Unpin from this desktop"');
+    expect(pinned).toContain('aria-pressed="true"');
+    expect(pinned).toContain('basil-window-control-pin is-pinned');
+
+    const unpinned = renderHeader({ isWindowPinned: false, onToggleWindowPinned: vi.fn() });
+    expect(unpinned).toContain('aria-label="Pin to this desktop"');
+    expect(unpinned).toContain('aria-pressed="false"');
+    expect(unpinned).not.toContain('is-pinned');
+  });
+
+  it('leaves the pin out of an embedded copy and of a window that hides its window controls', () => {
+    expect(renderHeader({ isWindowPinned: true, onToggleWindowPinned: vi.fn(), embedded: true })).not.toContain('this desktop');
+    expect(renderHeader({ isWindowPinned: true, onToggleWindowPinned: vi.fn(), hideWindowControls: true })).not.toContain('this desktop');
+  });
+});

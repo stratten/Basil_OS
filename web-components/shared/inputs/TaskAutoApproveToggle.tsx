@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './task-auto-approve-toggle.css';
 import TaskAutoApproveConfirmPopover from './TaskAutoApproveConfirmPopover';
 
@@ -33,7 +33,10 @@ export default function TaskAutoApproveToggle({
 }: TaskAutoApproveToggleProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const refocusWhenSettled = useRef(false);
-  const confirming = confirmation !== null;
+  // More than one switch for the same task can be mounted at once while one note box is handed over to another, or while a box is folded, and each of them reads the same open question. Whether a box is the one the reader can see is not for the box that holds the switch to say: a box on its way out, folded, or hidden has been made inert by whatever region holds it, so a switch draws the question only while it is not inside an inert region.
+  const [reachable, setReachable] = useState(false);
+  const asking = confirmation !== null && reachable;
+  const confirming = asking;
   const className = [
     'task-auto-approve-toggle',
     enabled ? 'is-on' : null,
@@ -48,6 +51,16 @@ export default function TaskAutoApproveToggle({
     refocusWhenSettled.current = false;
     if (!document.activeElement || document.activeElement === document.body) buttonRef.current?.focus();
   }, [pending]);
+
+  // Checked after every render, which is when a box's region is made inert or reachable again, and watched while a question is open because a region can change without this switch rendering.
+  useLayoutEffect(() => {
+    const check = () => setReachable(buttonRef.current !== null && buttonRef.current.closest('[inert]') === null);
+    check();
+    if (confirmation === null) return undefined;
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['inert'], subtree: true });
+    return () => observer.disconnect();
+  });
 
   function answer(allow: boolean): void {
     refocusWhenSettled.current = true;
@@ -71,7 +84,7 @@ export default function TaskAutoApproveToggle({
         <span className="task-auto-approve-toggle__track" aria-hidden="true" />
         <span className="task-auto-approve-toggle__label">{TASK_AUTO_APPROVE_LABEL}</span>
       </button>
-      {confirmation ? (
+      {confirmation && asking ? (
         <TaskAutoApproveConfirmPopover anchorRef={buttonRef} title={confirmation.title} message={confirmation.message} onAnswer={answer} />
       ) : null}
     </>

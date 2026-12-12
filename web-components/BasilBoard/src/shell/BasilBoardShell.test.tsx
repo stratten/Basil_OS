@@ -4,6 +4,7 @@ import type { BasilBoardTab, HomeTurnResponse } from '../contracts';
 import { HomeRuntimeContext } from '../home/HomeRuntimeContext';
 import { useHomeForward } from '../home/HomeForwardContext';
 import { ROUTED_NOTICE_AUTO_DISMISS_MS } from '../home/useHomeForwarding';
+import { enqueueBoardActivityChanged, resetBoardActivityBridgeForTesting } from '../services/boardActivityBridge';
 import BasilBoardShell from './BasilBoardShell';
 
 const mocks = vi.hoisted(() => ({
@@ -11,15 +12,19 @@ const mocks = vi.hoisted(() => ({
   showAgentTaskFromHome: vi.fn(),
   rerouteHomeInquiry: vi.fn(),
   getTodoBadgeCounts: vi.fn(),
+  getActiveAgentTasks: vi.fn(),
+  detachBasilBoardTab: vi.fn(),
+  openNativeBasilBoardTabWindow: vi.fn(),
 }));
 
 vi.mock('../services/bridge', () => ({
   bringBasilBoardTabToFront: vi.fn(),
-  detachBasilBoardTab: vi.fn(),
-  openNativeBasilBoardTabWindow: vi.fn(),
+  detachBasilBoardTab: mocks.detachBasilBoardTab,
+  openNativeBasilBoardTabWindow: mocks.openNativeBasilBoardTabWindow,
   reportBoardChromeGeometry: vi.fn(),
   requestWindowClose: vi.fn(),
   requestWindowMinimize: vi.fn(),
+  requestWindowPinned: vi.fn(),
   registerDetachedTabsChangedHandler: vi.fn(() => () => {}),
   registerBoardTabNavigationHandler: vi.fn((handler: (payload: { tabId: string }) => void) => {
     mocks.navigateBoardTab = handler;
@@ -30,9 +35,15 @@ vi.mock('../services/bridge', () => ({
 vi.mock('../services/api', () => ({
   rerouteHomeInquiry: mocks.rerouteHomeInquiry,
   getTodoBadgeCounts: mocks.getTodoBadgeCounts,
+  getActiveAgentTasks: mocks.getActiveAgentTasks,
 }));
 
 beforeEach(() => {
+  mocks.getActiveAgentTasks.mockReset();
+  mocks.getActiveAgentTasks.mockResolvedValue({ agents: [] });
+  mocks.detachBasilBoardTab.mockReset();
+  mocks.openNativeBasilBoardTabWindow.mockReset();
+  resetBoardActivityBridgeForTesting();
   mocks.getTodoBadgeCounts.mockReset();
   mocks.getTodoBadgeCounts.mockResolvedValue({ total: 7, due_today: 2, overdue: 1 });
 });
@@ -241,5 +252,86 @@ describe('BasilBoardShell Home forwarding', () => {
     );
 
     expect(screen.getByText('Chats content handoff:conv-1')).toBeInTheDocument();
+  });
+});
+
+describe('BasilBoardShell activity', () => {
+  const meetingsTab: BasilBoardTab = {
+    id: 'meetings',
+    title: 'Notetaker',
+    position: 4,
+    tab_kind: 'capability',
+    status: 'active',
+    configuration: { capability_id: 'meetings.history', detach_behavior: 'useNativeWindow' },
+  };
+  const detachableTabs: BasilBoardTab[] = tabs.map((tab) => (
+    tab.id === 'agent_tasks'
+      ? { ...tab, configuration: { ...tab.configuration, detach_behavior: 'useNativeWindow' } }
+      : tab.id === 'todos'
+        ? { ...tab, configuration: { ...tab.configuration, detach_behavior: 'useBoardWindow' } }
+        : tab
+  )).concat(meetingsTab);
+
+  const nativeReport = (overrides: Record<string, unknown> = {}) => ({
+    standaloneVisible: { agentTasks: false, meetings: false, chats: false },
+    detachedAgentRootIds: [],
+    meeting: 'idle',
+    ...overrides,
+  });
+
+  it('shows a running agent task on the Agents item while another tab is showing', async () => {
+    mocks.getActiveAgentTasks.mockResolvedValue({ agents: [{ id: 'a1', status: 'processing', root_task_id: 'a1', origin_type: null }] });
+
+    render(<BasilBoardShell tabs={detachableTabs} />);
+
+    expect(await screen.findByRole('status', { name: 'Agents: working' })).toBeInTheDocument();
+    expect(screen.getByText('Home content')).toBeInTheDocument();
+  });
+
+  it('shows a recording meeting on the Notetaker item even when the Agents tab is open and idle', async () => {
+    render(<BasilBoardShell tabs={detachableTabs} />);
+    act(() => mocks.navigateBoardTab?.({ tabId: 'agent_tasks' }));
+
+    act(() => enqueueBoardActivityChanged(nativeReport({ meeting: 'recording' })));
+
+    expect(screen.getByRole('status', { name: 'Notetaker: recording' })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /Agents:/ })).toBeNull();
+  });
+
+  it('shows both a running agent task and a recording meeting at once', async () => {
+    mocks.getActiveAgentTasks.mockResolvedValue({ agents: [{ id: 'a1', status: 'awaiting_user_input', root_task_id: 'a1', origin_type: null }] });
+    render(<BasilBoardShell tabs={detachableTabs} />);
+
+    act(() => enqueueBoardActivityChanged(nativeReport({ meeting: 'recording' })));
+
+    expect(await screen.findByRole('status', { name: 'Agents: needs your input' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Notetaker: recording' })).toBeInTheDocument();
+  });
+
+  it('shows nothing for a capability that is open in its own window and takes its detach button away', async () => {
+    mocks.getActiveAgentTasks.mockResolvedValue({ agents: [{ id: 'a1', status: 'processing', root_task_id: 'a1', origin_type: null }] });
+    render(<BasilBoardShell tabs={detachableTabs} />);
+    expect(await screen.findByRole('status', { name: 'Agents: working' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Agents in a separate window' })).toBeInTheDocument();
+
+    act(() => enqueueBoardActivityChanged(nativeReport({ meeting: 'recording', standaloneVisible: { agentTasks: true, meetings: false, chats: false } })));
+
+    expect(screen.queryByRole('status', { name: /Agents:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Agents in a separate window' })).toBeNull();
+    expect(screen.getByRole('status', { name: 'Notetaker: recording' })).toBeInTheDocument();
+  });
+
+  it('gives each detachable rail item a button that opens it in its own window without opening the tab', () => {
+    render(<BasilBoardShell tabs={detachableTabs} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Agents in a separate window' }));
+    expect(mocks.openNativeBasilBoardTabWindow).toHaveBeenCalledWith('agent_tasks');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open To-Dos in a separate window' }));
+    expect(mocks.detachBasilBoardTab).toHaveBeenCalledWith('todos');
+
+    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('button', { name: 'Open Home in a separate window' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Chats in a separate window' })).toBeNull();
   });
 });

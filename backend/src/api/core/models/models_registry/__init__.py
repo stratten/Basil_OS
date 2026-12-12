@@ -94,6 +94,9 @@ from .custom_models_registry import (
     add_custom_model,
     update_custom_model,
     remove_custom_model,
+    reload_custom_models,
+    CUSTOM_MODEL_HANDLERS,
+    LOCAL_CUSTOM_MODEL_HANDLERS,
 )
 
 # Also re-export ModelCapability from parent for convenience.
@@ -185,4 +188,7 @@ __all__ = [
     "add_custom_model",
     "update_custom_model",
     "remove_custom_model",
+    "reload_custom_models",
+    "CUSTOM_MODEL_HANDLERS",
+    "LOCAL_CUSTOM_MODEL_HANDLERS",
 ]

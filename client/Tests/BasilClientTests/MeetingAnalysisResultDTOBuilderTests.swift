@@ -61,34 +61,27 @@ final class MeetingAnalysisResultDTOBuilderTests: XCTestCase {
         return try! JSONDecoder().decode(MeetingAnalysisResult.self, from: Data(json.utf8))
     }
 
-    func testMeetingStartTimeDecodesFromTheBackendFieldAndFormatsWithTheSharedFormatter() {
+    func testMeetingStartTimeDecodesFromTheBackendFieldAndPassesThroughRaw() {
         let timestamp = "2026-01-23T15:45:00Z"
         let result = makeResult(meetingStartTime: timestamp)
         XCTAssertEqual(result.meetingStartTime, timestamp)
 
-        let originalStyle = DateDisplayPreferenceStore.shared.style
-        defer { DateDisplayPreferenceStore.shared.update(originalStyle) }
-        DateDisplayPreferenceStore.shared.update(.absolute)
-
         let dto = MeetingAnalysisResultDTOBuilder.build(result, filename: "analysis.json")
-        XCTAssertEqual(dto.meetingFormattedDate, DateFormattingUtils.formatTimestamp(timestamp, style: .absolute))
+        XCTAssertEqual(dto.meetingStartTime, timestamp)
     }
 
-    func testAbsoluteStyleMatchesTheHistoryListFormat() {
-        XCTAssertEqual(
-            MeetingAnalysisResultDTOBuilder.formattedMeetingDate(startTime: "2026-01-23T15:45:00", style: .absolute),
-            "2026-01-23 3:45 pm"
-        )
+    func testAStartTimeWithoutAnOffsetPassesThroughRawAndTrimmed() {
+        XCTAssertEqual(MeetingAnalysisResultDTOBuilder.validMeetingStartTime("  2026-01-23T15:45:00 "), "2026-01-23T15:45:00")
     }
 
-    func testMeetingDateIsNilForAnAnalysisSavedBeforeTheBackendRecordedIt() {
+    func testMeetingStartTimeIsNilForAnAnalysisSavedBeforeTheBackendRecordedIt() {
         let dto = MeetingAnalysisResultDTOBuilder.build(makeResult(meetingStartTime: nil), filename: "analysis.json")
-        XCTAssertNil(dto.meetingFormattedDate)
+        XCTAssertNil(dto.meetingStartTime)
     }
 
-    func testMeetingDateIsNilForBlankOrUnparseableStartTimesInsteadOfShowingARawString() {
-        XCTAssertNil(MeetingAnalysisResultDTOBuilder.formattedMeetingDate(startTime: nil, style: .absolute))
-        XCTAssertNil(MeetingAnalysisResultDTOBuilder.formattedMeetingDate(startTime: "   ", style: .absolute))
-        XCTAssertNil(MeetingAnalysisResultDTOBuilder.formattedMeetingDate(startTime: "not a date", style: .relative))
+    func testMeetingStartTimeIsNilForBlankOrUnparseableTextInsteadOfShowingARawString() {
+        XCTAssertNil(MeetingAnalysisResultDTOBuilder.validMeetingStartTime(nil))
+        XCTAssertNil(MeetingAnalysisResultDTOBuilder.validMeetingStartTime("   "))
+        XCTAssertNil(MeetingAnalysisResultDTOBuilder.validMeetingStartTime("not a date"))
     }
 }

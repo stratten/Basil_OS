@@ -149,6 +149,132 @@
   justify-content: flex-end;
 }
 
+/* The card presentation (ConversationMessage presentation="card"). A Basil turn is drawn as the card an agent task Result is drawn as (AgentTaskResult emphasis-card.css and result-card.css): a header band holding the name and the turn's actions, the answer below it on the page background, one even border on all four sides in one accent, and a soft glow. The band's rule runs the full width of the card. The person's turn is a plain bubble with no chip. */
+.conversation-message--card {
+  --message-accent: var(--secondary, #003087);
+  gap: 8px;
+}
+
+.conversation-message--card.conversation-message--assistant {
+  width: min(92%, 820px);
+}
+
+.conversation-message--card .conversation-message__column {
+  max-width: calc(100% - 38px);
+}
+
+/* The avatar beside a card turn. Basil wears the colorful app icon, the person wears a portrait on the secondary color. Both are the same size and sit level with the first line of their turn. */
+.conversation-message__avatar {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  display: block;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(0, 32, 77, 0.28);
+}
+
+.conversation-message__avatar--basil {
+  background: var(--background-primary);
+}
+
+.conversation-message__avatar--basil img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  user-select: none;
+}
+
+.conversation-message__avatar--person {
+  margin-top: 3px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--secondary, #003087) 72%, var(--background-primary)), var(--secondary, #003087));
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 70%, var(--text-primary));
+}
+
+.conversation-message__avatar--person svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: var(--text-on-secondary, var(--background-primary));
+}
+
+.conversation-message--card.conversation-message--assistant .conversation-message__bubble {
+  min-width: 160px;
+  padding: 0;
+  border: var(--border-thin, 1px) solid var(--message-accent);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--message-accent) 14%, transparent);
+}
+
+.conversation-message__band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 6px 3px 12px;
+  background: color-mix(in srgb, var(--message-accent) 14%, var(--background-primary));
+  border-bottom: var(--border-thin, 1px) solid var(--message-accent);
+  border-radius: calc(var(--corner-radius-medium, 8px) - var(--border-thin, 1px)) calc(var(--corner-radius-medium, 8px) - var(--border-thin, 1px)) 0 0;
+}
+
+.conversation-message__band-label {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.3;
+}
+
+.conversation-message__band button {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--secondary, #33559b);
+  cursor: pointer;
+}
+
+.conversation-message__band button:hover {
+  background: color-mix(in srgb, var(--message-accent) 14%, transparent);
+}
+
+.conversation-message__band button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.conversation-message__body {
+  min-width: 0;
+  padding: 9px 12px 10px;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.45;
+  user-select: text;
+}
+
+.conversation-message__body > p {
+  margin: 0;
+}
+
+.conversation-message--card.conversation-message--assistant .home-markdown code {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+/* The person's turn in the card presentation: a solid rounded bubble, with no chip beside it and no drop shadow under it. */
+.conversation-message--card.conversation-message--user .conversation-message__bubble {
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
 @media (max-width: 700px) {
   .conversation-message {
     width: 100%;

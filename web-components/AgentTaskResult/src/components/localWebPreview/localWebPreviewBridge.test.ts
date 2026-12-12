@@ -8,6 +8,7 @@ import {
   readCurrentPreviewUrl,
   registerLocalWebPreviewValidationFeedbackHandler,
   registerLocalWebPreviewValidationServerHandler,
+  setLocalWebPreviewWindowPinned,
 } from './localWebPreviewBridge';
 
 function armPostMessage() {
@@ -109,5 +110,19 @@ describe('validation callbacks', () => {
 
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith(payload);
+  });
+});
+
+describe('setLocalWebPreviewWindowPinned', () => {
+  it('posts the pin state to the native window and nothing else', () => {
+    const postMessage = armPostMessage();
+
+    setLocalWebPreviewWindowPinned(true);
+    setLocalWebPreviewWindowPinned(false);
+
+    expect(postMessage.mock.calls).toEqual([
+      [{ type: 'setWindowPinned', pinned: true }],
+      [{ type: 'setWindowPinned', pinned: false }],
+    ]);
   });
 });

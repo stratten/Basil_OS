@@ -144,7 +144,7 @@ struct ModelServiceInfo: Identifiable {
                         name: model.name,
                         displayName: model.displayName,
                         provider: model.provider,
-                        isApiModel: true
+                        isApiModel: model.isApiModel
                     ))
                     
                     #if DEBUG

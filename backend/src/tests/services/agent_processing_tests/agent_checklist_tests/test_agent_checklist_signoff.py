@@ -198,6 +198,45 @@ async def test_verifier_without_a_checklist_changes_nothing_and_never_raises(tmp
     assert await service.agent_work_session_repository.get_latest_session_for_root("root-1") is None
 
 
+@pytest.mark.asyncio
+async def test_verifier_attaches_valid_proposal_on_new_waiting_user_item_and_ignores_malformed(checklist):
+    service, session, _items, _published = checklist
+    review = parse_checklist_review({
+        "checklist_review": {
+            "new_items": [
+                {
+                    "title": "Approve Q4 contract amendment",
+                    "status": "waiting_user",
+                    "waiting_on": "Approve or request edits",
+                    "proposal": {
+                        "prompt": "Approve the Q4 contract amendment?",
+                        "input_type": "selection",
+                        "options": ["Approve and send", "Hold for legal review"],
+                        "suggested": "Approve and send",
+                    },
+                },
+                {
+                    "title": "Broken proposal item",
+                    "status": "waiting_user",
+                    "waiting_on": "Choose an option",
+                    "proposal": {"input_type": "selection", "options": ["Only one"]},  # invalid: missing prompt & <2 options
+                },
+            ],
+        }
+    })
+    assert review is not None
+    assert "proposal" in review["new_items"][0]
+    assert "proposal" not in review["new_items"][1]
+
+    summary = await apply_checklist_review(service, IDS, review)
+    assert summary["created"] == 2
+    by_title = {item["title"]: item for item in await service.agent_checklist_repository.list_items(session["id"])}
+    assert by_title["Approve Q4 contract amendment"]["proposal"] is not None
+    assert by_title["Approve Q4 contract amendment"]["proposal"]["prompt"] == "Approve the Q4 contract amendment?"
+    assert by_title["Approve Q4 contract amendment"]["proposal"]["suggested"] == {"selected": ["Approve and send"], "text": ""}
+    assert by_title["Broken proposal item"]["proposal"] is None
+
+
 def _evaluation_json(**extra):
     import json
 

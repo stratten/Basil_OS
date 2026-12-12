@@ -10,6 +10,8 @@ import type { TodoListFilter } from './todoState';
 import { formatTodoDateOnly, isTodoDueDateOverdue } from './todoDates';
 import TodoSortMenu from './TodoSortMenu';
 import { plainMarkdownText } from '@shared/text/plainMarkdownText';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatDateOnlyForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay';
 
 const FILTERS: { id: TodoListFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -54,8 +56,8 @@ function formatTodoStatus(status: string): string {
   return status === 'canceled' ? 'Canceled' : status.replace(/_/g, ' ');
 }
 
-function formatTodoDate(value: string): string {
-  return new Date(value).toLocaleDateString();
+function formatTodoDate(value: string, dateDisplay: DateDisplayPreferences): string {
+  return formatDateOnlyForDisplay(new Date(value), dateDisplay);
 }
 
 export default function TodoListPane({
@@ -204,6 +206,7 @@ function TodoListRow({
   onCancelDelete,
   onConfirmDelete,
 }: TodoListRowProps) {
+  const dateDisplay = useDateDisplayPreferences();
   const isDeleteDisabled = item.agent_status?.is_active === true;
   const agentIndicatorStatus = item.agent_status ? agentTaskIndicatorStatus(item.agent_status.status) : null;
   const revealDelete = useHistoryRowRevealDelete({ enabled: !isDeleteDisabled && !isPendingDelete });
@@ -273,17 +276,17 @@ function TodoListRow({
           </span>
           <div className="todo-list-item-meta">
             <span className={`todo-list-item-status todo-status todo-status--${item.status}`} data-status={item.status}>{formatTodoStatus(item.status)}</span>
-            <span>Created {formatTodoDate(item.created_at)}</span>
+            <span>Created {formatTodoDate(item.created_at, dateDisplay)}</span>
             {item.due_at && (
               <span
                 className={`todo-list-item-due${isTodoDueDateOverdue(item.due_at) && !['completed', 'dismissed', 'canceled'].includes(item.status) ? ' todo-list-item-due--overdue' : ''}`}
               >
-                Due {formatTodoDateOnly(item.due_at)}
+                Due {formatTodoDateOnly(item.due_at, dateDisplay)}
               </span>
             )}
             {item.status === 'completed' && item.completed_at && (
               <span className="todo-list-item-completed">
-                Completed {formatTodoDateOnly(item.completed_at)}
+                Completed {formatTodoDateOnly(item.completed_at, dateDisplay)}
               </span>
             )}
           </div>

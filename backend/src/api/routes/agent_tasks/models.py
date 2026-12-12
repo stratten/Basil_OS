@@ -233,6 +233,7 @@ class AgentTaskListItem(BaseModel):
     archived_at: Optional[datetime] = None  # Set when the chain is archived; NULL otherwise
     checklist_done: int = 0  # Done items of the chain's checklist; with checklist_total drives the sidebar badge
     checklist_total: int = 0  # Items counted by the checklist (archived and dropped items excluded); 0 when the chain has none
+    checklist_waiting_user: int = 0  # Open items waiting on the user; the sidebar shows it beside the done and total counts
 
     @field_serializer('timestamp')
     def serialize_timestamp(self, timestamp: datetime) -> str:
@@ -545,6 +546,10 @@ class ActiveAgentItem(BaseModel):
     timestamp: datetime
     status: str
     current_step: Optional[str] = None
+    # The thread the task belongs to; a root task is its own root. The Home board uses it to leave out tasks whose thread is open in its own window.
+    root_task_id: Optional[str] = None
+    # Where the task came from (conversation, scheduled_task, todo, todo_workspace), or null for a task the person started directly. The Home board uses it to say which capability the work belongs to.
+    origin_type: Optional[str] = None
 
     @field_serializer('timestamp')
     def serialize_timestamp(self, timestamp: datetime) -> str:

@@ -212,7 +212,7 @@ final class MeetingDetectedMiniPanelWindowController: NSObject, NSWindowDelegate
             backing: .buffered,
             defer: false
         )
-        panel.configureMiniPanel(title: "Meeting/Call Detected", transparency: .clearWithoutShadow)
+        panel.configureMiniPanel(title: "Meeting/Call Detected", transparency: .clearWithoutShadow, tier: .alert)
         panel.delegate = self
 
         let host = MeetingDetectedMiniPanelWebView()

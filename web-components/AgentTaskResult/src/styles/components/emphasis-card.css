@@ -1,0 +1,14 @@
+/* The boxed, high-emphasis look the run's cards share: one even full-strength border on all four sides, the page background, and a soft glow, all driven by one accent. A card sets `--emphasis-accent` to change its hue and `--emphasis-glow-strength` to change how far its glow reaches, and takes its header band from `--emphasis-band`. Imported before the stylesheets of the cards that use it, so a card's own rules (a waiting state, a margin) win. */
+.emphasis-card,
+.earlier-work-row,
+.monitoring-row,
+.interaction-turn.is-app {
+  --emphasis-accent: var(--secondary);
+  --emphasis-glow-strength: 14%;
+  --emphasis-band: color-mix(in srgb, var(--emphasis-accent) 14%, var(--background-primary));
+  border: var(--border-thin) solid var(--emphasis-accent);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--emphasis-accent) var(--emphasis-glow-strength), transparent);
+}

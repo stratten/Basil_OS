@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
+import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import type { DerivedAgentTaskArtifacts } from '../artifacts/artifactDerivation';
 import type { AgentRunOverviewPresentation } from './agentRunPresentation';
 import { isRevisionNumber, type AgentTaskRunFocusSummary } from './agentTaskRunFocus';
@@ -45,6 +47,8 @@ export function AgentRunMap({
   const turns = useMemo(() => deriveAgentRunMapTurns(runs), [runs]);
   const currentRun = runs.find(run => run.id === currentRunId);
   const showJumpToLatest = Boolean(currentRun?.isProcessing) && locationRunId !== currentRunId;
+  // A turn that is added, such as a follow-up, fades in and the turns around it slide, instead of the map jumping to its new length.
+  useListReorderAnimation(listRef, turns.map(turn => turn.run.id));
 
   useEffect(() => {
     const locationTurn = listRef.current?.querySelector<HTMLElement>('.agent-run-map-turn.is-location');
@@ -76,6 +80,7 @@ export function AgentRunMap({
           return (
             <li
               key={runId}
+              data-flip-key={runId}
               className={`agent-run-map-turn${isLocation ? ' is-location' : ''}${isExpanded ? ' is-expanded' : ''}`}
             >
               <div className="agent-run-map-turn-header">
@@ -128,7 +133,8 @@ export function AgentRunMap({
                   )}
                 </div>
               )}
-              {isExpanded && (
+              {/* The body opens and closes in height, so the turns below it slide. Its padding is on the element inside the region, which keeps it in the measured height. */}
+              <CollapsiblePresence visible={isExpanded}>
                 <div className="agent-run-map-turn-body" id={bodyId}>
                   <ModelUsedLabel className="agent-run-map-model" modelId={turn.run.modelUsed} prefix="Model:" />
                   <RunCard
@@ -140,7 +146,7 @@ export function AgentRunMap({
                     onSelectStage={stage => onNavigateRun(runId, navigationTargetForStage(stage))}
                   />
                 </div>
-              )}
+              </CollapsiblePresence>
             </li>
           );
         })}

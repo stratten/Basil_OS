@@ -38,3 +38,17 @@ export function stopBackgroundJob(taskId: string, jobId: string): Promise<Backgr
 export function dismissBackgroundJob(taskId: string, jobId: string): Promise<BackgroundJobsSnapshot> {
   return request('POST', `${base(taskId)}/${encodeURIComponent(jobId)}/dismiss`);
 }
+
+/** The end of one job's log, as the output window shows it. */
+export interface BackgroundJobOutput {
+  root_task_id: string;
+  job: BackgroundJob;
+  /** The tail of the log with terminal escapes removed and credentials redacted. */
+  output: string;
+  /** True when earlier output was left out. */
+  truncated: boolean;
+}
+
+export function getBackgroundJobOutput(taskId: string, jobId: string): Promise<BackgroundJobOutput> {
+  return request('GET', `${base(taskId)}/${encodeURIComponent(jobId)}/output`);
+}

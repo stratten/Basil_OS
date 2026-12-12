@@ -39,11 +39,12 @@
   width: 100%;
 }
 
+/* The folded thinking row above a Basil turn: the same even-bordered card family as the answer card below it, but dimmer, so the answer carries the weight. It opens and closes with a smooth height (CollapsibleRegion) instead of snapping. */
 .chats-thinking {
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--primary) 12%, transparent);
-  border-radius: var(--corner-radius-small, 6px);
-  background: color-mix(in srgb, var(--primary) 3.5%, transparent);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 38%, var(--background-primary));
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
   color: var(--text-secondary, #33559b);
   font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
 }

@@ -68,8 +68,8 @@ extension ReactTranscriptionHistoryWebView: ReactTranscriptionHistoryBridgeOutpu
     private static func recordPayload(_ record: TranscriptionRecord) -> [String: Any] {
         [
             "id": record.id,
-            "formattedDate": record.formattedDate,
-            "formattedLastTranscribedDate": record.formattedLastTranscribedDate as Any? ?? NSNull(),
+            "recordedAt": record.timestamp,
+            "lastTranscribedAt": record.distinctLastTranscribedAt as Any? ?? NSNull(),
             "formattedDuration": record.formattedDuration,
             "displayText": record.displayText,
             "modelName": record.modelName,

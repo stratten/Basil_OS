@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
+import ExpandableClamp from '@shared/disclosure/ExpandableClamp';
 
 export function RequestSection({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -11,9 +12,9 @@ export function RequestSection({ text }: { text: string }) {
         </span>
         <span>Request</span>
       </button>
-      <div className={`assistant-session-result__request-body${expanded ? ' assistant-session-result__request-body--expanded' : ''}`}>
+      <ExpandableClamp expanded={expanded} collapsedLines={4} className="assistant-session-result__request-body">
         {text}
-      </div>
+      </ExpandableClamp>
     </div>
   );
 }

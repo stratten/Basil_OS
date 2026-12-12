@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 from typing import Any, Dict, Iterable, List, Optional
@@ -94,6 +95,22 @@ def _load_one(conn: sqlite3.Connection, session_id: str, item_id: str) -> Option
     return _load_items(conn, [row])[0] if row else None
 
 
+_QUERY_COLUMNS = ("title", "detail", "note", "waiting_on")
+_QUERY_MAX_WORDS = 6
+
+
+def _query_clauses(query: str, alias: str = "") -> tuple[List[str], List[str]]:
+    """One clause per word, each matching the title, detail, note or waiting_on text, so every word must appear somewhere in the item."""
+    prefix = f"{alias}." if alias else ""
+    clauses: List[str] = []
+    params: List[str] = []
+    for word in clip(query, 200).split()[:_QUERY_MAX_WORDS]:
+        escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        clauses.append("(" + " OR ".join(f"{prefix}{column} LIKE ? ESCAPE '\\'" for column in _QUERY_COLUMNS) + ")")
+        params.extend([f"%{escaped}%"] * len(_QUERY_COLUMNS))
+    return clauses, params
+
+
 def _find_item_by_ref(conn: sqlite3.Connection, session_id: str, ref: Dict[str, str]) -> Optional[str]:
     row = conn.execute(
         """
@@ -169,6 +186,7 @@ class AgentChecklistRepository:
         agent_task_id: Optional[str] = None,
         actor: Optional[str] = None,
         carried_from_item_id: Optional[str] = None,
+        proposal_json: str = "",
     ) -> Dict[str, Any]:
         clean_title = clip(title, MAX_TITLE_CHARS)
         if not clean_title:
@@ -199,14 +217,14 @@ class AgentChecklistRepository:
                 """
                 INSERT INTO agent_checklist_items (
                     id, session_id, origin, title, detail, status, required, note, waiting_on, recheck_at,
-                    sort_order, carried_from_item_id, created_by_task_id, updated_by_task_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    sort_order, carried_from_item_id, proposal_json, created_by_task_id, updated_by_task_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     item_id, session_id, origin if origin in ("agent", "user", "carried") else "agent", clean_title,
                     clip(detail, MAX_DETAIL_CHARS), item_status, 1 if required else 0, clip(note, MAX_ITEM_NOTE_CHARS),
                     clip(waiting_on, MAX_WAITING_ON_CHARS), optional_text(recheck_at), next_order,
-                    carried_from_item_id, agent_task_id, agent_task_id,
+                    carried_from_item_id, proposal_json or "", agent_task_id, agent_task_id,
                 ),
             )
             for ref in clean_refs:
@@ -413,15 +431,53 @@ class AgentChecklistRepository:
             if ref_kind:
                 params.append(clip(ref_kind, 60))
         if query:
-            escaped = clip(query, 80).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            clauses.append("i.title LIKE ? ESCAPE '\\'")
-            params.append(f"%{escaped}%")
+            query_clauses, query_params = _query_clauses(query, "i")
+            clauses.extend(query_clauses)
+            params.extend(query_params)
         with get_sync_connection(self.db_path) as conn:
             rows = conn.execute(
                 f"SELECT i.* FROM agent_checklist_items i WHERE {' AND '.join(clauses)} ORDER BY i.sort_order, i.rowid LIMIT ?",
                 [*params, max(1, min(int(limit), 50))],
             ).fetchall()
             return _load_items(conn, rows)
+
+    @run_in_worker_thread
+    def page_items(
+        self,
+        session_id: str,
+        *,
+        statuses: Optional[List[str]] = None,
+        query: Optional[str] = None,
+        required: Optional[bool] = None,
+        has_proposal: Optional[bool] = None,
+        offset: int = 0,
+        limit: int = 40,
+        include_archived: bool = False,
+    ) -> Dict[str, Any]:
+        """One page of the items matching every given filter, in list order, plus how many items match in all."""
+        clauses, params = ["session_id = ?"], [session_id]
+        if not include_archived:
+            clauses.append("archived_at IS NULL")
+        if statuses:
+            clauses.append(f"status IN ({','.join('?' * len(statuses))})")
+            params.extend(statuses)
+        if query:
+            query_clauses, query_params = _query_clauses(query)
+            clauses.extend(query_clauses)
+            params.extend(query_params)
+        if required is not None:
+            clauses.append("required = ?")
+            params.append(1 if required else 0)
+        if has_proposal is not None:
+            clauses.append("proposal_json != ''" if has_proposal else "proposal_json = ''")
+        where = " AND ".join(clauses)
+        with get_sync_connection(self.db_path) as conn:
+            total = conn.execute(f"SELECT COUNT(*) FROM agent_checklist_items WHERE {where}", params).fetchone()[0]
+            rows = conn.execute(
+                f"SELECT * FROM agent_checklist_items WHERE {where} ORDER BY sort_order, created_at, rowid LIMIT ? OFFSET ?",
+                [*params, max(1, min(int(limit), MAX_ITEMS_PER_SESSION)), max(0, int(offset))],
+            ).fetchall()
+            return {"items": _load_items(conn, rows), "total": int(total)}
 
     @run_in_worker_thread
     def add_item_event(
@@ -621,6 +677,10 @@ class AgentChecklistRepository:
         for source in sources:
             if source["id"] in already:
                 continue
+            # Preserve an undecided proposal so carried waiting_user items keep their interactive Decisions card across scheduled runs; skip already-submitted proposals so an answered decision is not resurrected.
+            carried_proposal_json = ""
+            if source.get("proposal") and checklist_decisions.proposal_state(source) != "submitted":
+                carried_proposal_json = json.dumps(source["proposal"], ensure_ascii=False)
             result = self._add_item_blocking(
                 session_id=to_session_id,
                 title=source["title"],
@@ -635,6 +695,7 @@ class AgentChecklistRepository:
                 agent_task_id=agent_task_id,
                 actor="system",
                 carried_from_item_id=source["id"],
+                proposal_json=carried_proposal_json,
             )
             copied += 1 if result.get("created") else 0
         return copied

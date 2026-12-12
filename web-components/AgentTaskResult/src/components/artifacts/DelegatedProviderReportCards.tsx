@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import type { DelegatedProviderReportCard } from '../../artifacts/artifactContract';
 import { plainMarkdownText } from '../../../../shared/text/plainMarkdownText';
 
@@ -72,7 +73,7 @@ export function DelegatedProviderReportCards({ cards }: DelegatedProviderReportC
         <span className="delegated-provider-work-chip-state">{delegatedWorkLabel(state)}</span>
         <span className="delegated-provider-work-chip-disclosure" aria-hidden="true">{expanded ? '⌃' : '⌄'}</span>
       </button>
-      {expanded && (
+      <CollapsiblePresence visible={expanded}>
         <ul id={detailsId} className="delegated-provider-work-details" aria-label="Delegated run details">
           {cards.map((card, index) => (
             <li key={card.delegatedAgentRunId}>
@@ -82,7 +83,7 @@ export function DelegatedProviderReportCards({ cards }: DelegatedProviderReportC
             </li>
           ))}
         </ul>
-      )}
+      </CollapsiblePresence>
     </section>
   );
 }

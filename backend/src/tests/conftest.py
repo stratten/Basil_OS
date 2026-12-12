@@ -11,6 +11,8 @@ from typing import Optional
 
 # Ensure deterministic tokenizer behavior during tests without requiring CLI env
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+# The setup recommendation reads live memory use, which would make tests depend on the machine running them. The tests that cover it switch it back on.
+os.environ.setdefault("BASIL_MEMORY_PRESSURE", "off")
 
 
 def _isolate_session_home() -> None:

@@ -4,7 +4,7 @@ import type { ReasoningModel, ScheduleConnection } from '../../services/api';
 import { CONNECTIONS_LABEL, ScheduledConnectionsDisplay } from './ScheduledConnectionsField';
 import { describeScheduledModel } from './ScheduledModelField';
 import { describeChain, describeExclusionWindows, exclusionWindowsFromConfig } from './scheduledChainHelpers';
-import { formatTimestamp12h, summarizeSchedule } from './scheduledAgentTaskHelpers';
+import { formatScheduleTimestamp, summarizeSchedule } from './scheduledAgentTaskHelpers';
 
 function MetaRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -32,7 +32,7 @@ export default function ScheduledMeta({ item, models, connections, connectionsLo
       <MetaRow label="Model">{describeScheduledModel(models, item.model_id)}</MetaRow>
       {windows.length > 0 && <MetaRow label="Quiet hours">{describeExclusionWindows(windows)}</MetaRow>}
       {item.chain_config?.mode === 'chained' && <MetaRow label="Runs">{describeChain(item.chain_config)}</MetaRow>}
-      {item.next_run_at && <MetaRow label="Next run">{formatTimestamp12h(item.next_run_at)}</MetaRow>}
+      {item.next_run_at && <MetaRow label="Next run">{formatScheduleTimestamp(item.next_run_at)}</MetaRow>}
       {connectionIds.length > 0 && (
         <MetaRow label={CONNECTIONS_LABEL}>
           <ScheduledConnectionsDisplay connections={connections} selectedIds={connectionIds} loaded={connectionsLoaded} />

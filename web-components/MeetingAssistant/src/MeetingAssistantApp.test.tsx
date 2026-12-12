@@ -386,3 +386,41 @@ describe('MeetingAssistantApp embedded presentation', () => {
     expect(screen.getByTestId('bubble-audio-level')).toBeTruthy();
   });
 });
+
+describe('MeetingAssistantApp start failure notice', () => {
+  function connectWith(ui: MeetingBridgeEvent['ui']) {
+    capturedEventHandler = null;
+    render(<MeetingAssistantApp />);
+    act(() => {
+      capturedEventHandler!({
+        type: 'snapshot',
+        revision: 0,
+        selectionGeneration: 0,
+        protocolVersion: 4,
+        ui,
+        transcript: [],
+        history: [],
+        analysisHistory: [],
+        proposals: [],
+      });
+    });
+  }
+
+  it('shows why Start failed as an alert, so a failed Start is never silent', () => {
+    connectWith({ ...minimalUI, isRecording: false, startFailureMessage: 'Recording could not start while connecting the audio sources. Nothing was recorded, so you can try Start again.' });
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Recording could not start while connecting the audio sources.');
+    expect(alert).toHaveClass('meeting-audio-recovery-notice');
+  });
+
+  it('shows no alert when the last Start succeeded or was never tried', () => {
+    connectWith({ ...minimalUI, startFailureMessage: null });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('hides a stale failure once a recording is running', () => {
+    connectWith({ ...minimalUI, isRecording: true, startFailureMessage: 'Recording could not start.' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

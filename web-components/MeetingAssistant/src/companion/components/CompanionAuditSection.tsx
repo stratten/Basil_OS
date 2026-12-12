@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ThumbDownIcon, ThumbUpIcon } from '../../components/MeetingIcons';
 import CompanionActionButtons from './CompanionActionButtons';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
 import { AUDIT_KIND_LABELS, auditButtonLabel, auditCounterText, momentAsItem } from '../audit/companionAuditView';
 import { linkedActionText } from './CompanionItemCard';
@@ -96,7 +97,7 @@ export default function CompanionAuditSection(props: CompanionAuditSectionProps)
         </button>
         <button type="button" className="meeting-history-load-more-button" disabled={auditing} onClick={() => void run()}>{label}</button>
       </div>
-      {open && (
+      <CollapsiblePresence visible={open}>
         <div className="companion-audit-body">
           {auditing && <p className="companion-state-note" role="status">Reviewing the transcript and what the Companion weighed…</p>}
           {failed && !auditing && (
@@ -115,7 +116,7 @@ export default function CompanionAuditSection(props: CompanionAuditSectionProps)
             </>
           )}
         </div>
-      )}
+      </CollapsiblePresence>
     </section>
   );
 }

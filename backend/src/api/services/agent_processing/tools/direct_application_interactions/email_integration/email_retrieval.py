@@ -20,6 +20,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+READ_TIMEOUT_ADVICE = (
+    "Mail did not answer in time, which usually means a very large mailbox. "
+    "Read the newest messages with get_email_metadata, a small limit and a recent date range, then expand only the ids you need. "
+    "Do not write your own whole-mailbox Mail script."
+)
+
+
 class EmailRetrievalMixin:
     """Retrieval and search operations for emails."""
 
@@ -44,6 +51,10 @@ class EmailRetrievalMixin:
         self.applescript_service.timeout = max(previous_timeout, read_timeout)
         try:
             return await operation()
+        except Exception as error:
+            if "Timeout after" in str(error):
+                raise RuntimeError(f"{error} {READ_TIMEOUT_ADVICE}") from error
+            raise
         finally:
             self.applescript_service.timeout = previous_timeout
 

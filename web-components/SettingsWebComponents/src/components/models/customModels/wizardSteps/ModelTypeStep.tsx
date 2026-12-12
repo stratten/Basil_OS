@@ -31,7 +31,7 @@ export function ModelTypeStep({ isLocal, handlerType, onSelectLocal, onSelectApi
           <span className="custom-models-selection-card-icon"><ModelTypeIcon kind="local" /></span>
           <span className="custom-models-selection-card-content">
             <span className="custom-models-selection-card-title">Local Model</span>
-            <span className="custom-models-selection-card-subtitle">Run a GGUF model locally via llama.cpp</span>
+            <span className="custom-models-selection-card-subtitle">Run a GGUF file or an MLX model folder on this Mac</span>
           </span>
         </button>
         <button type="button" className={!isLocal ? 'custom-models-selection-card custom-models-selection-card-selected' : 'custom-models-selection-card'} onClick={() => onSelectApi('openai_compatible')} aria-pressed={!isLocal}>

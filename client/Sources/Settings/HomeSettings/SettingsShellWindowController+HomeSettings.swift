@@ -24,6 +24,9 @@ extension SettingsShellWindowController {
         webView.onReportProblem = { [weak self] requestId in
             self?.performHomeReportProblem(requestId: requestId)
         }
+        webView.onRevealDiagnosticLogs = { [weak self] requestId in
+            self?.performHomeRevealDiagnosticLogs(requestId: requestId)
+        }
         webView.onMalformedIntent = { type in
             #if DEBUG
             DevLogger.shared.error("[HOME_SETTINGS] Malformed intent: \(type)", context: "SettingsShellWindowController")
@@ -93,6 +96,15 @@ extension SettingsShellWindowController {
             proactiveSuggestionsViewModel.statusMessage = nil
             await proactiveSuggestionsViewModel.updateAmbientSuggestionsEnabled(value)
             return proactiveSuggestionsViewModel.statusMessage?.contains("Error") != true
+        case .diagnosticLoggingEnabled:
+            // The app's own log follows at once. A packaged backend reads the choice when it starts, which the switch's hint says.
+            let logger = DesktopLogger.shared
+            if value {
+                logger.enableDesktopLogging()
+            } else {
+                logger.disableDesktopLogging()
+            }
+            return logger.isEnabled == value
         }
     }
 
@@ -174,9 +186,15 @@ extension SettingsShellWindowController {
     private func performHomeReportProblem(requestId: String) {
         guard let webView = homeWebView else { return }
         Task { @MainActor in
-            await ProblemReportService.report(source: "settings_home", detail: nil)
+            await ProblemReportService.reportChoosingDestination(source: "settings_home", detail: nil)
             webView.sendIntentResult(requestId: requestId, status: "success", message: nil)
         }
+    }
+
+    private func performHomeRevealDiagnosticLogs(requestId: String) {
+        guard let webView = homeWebView else { return }
+        DiagnosticLoggingPreference.revealLogFolder()
+        webView.sendIntentResult(requestId: requestId, status: "success", message: nil)
     }
 
     private func performHomeOpenPowerUserGuide(requestId: String) {
@@ -203,6 +221,8 @@ extension SettingsShellWindowController {
             return "Failed to update Meeting/Call Detection."
         case .proactiveSuggestionsEnabled:
             return "Failed to update Proactive Suggestions."
+        case .diagnosticLoggingEnabled:
+            return "Failed to change diagnostic logging."
         }
     }
 }
@@ -288,7 +308,8 @@ extension SettingsShellWindowController {
             localTranscriptionModels: loadedTranscriptionModels.localModels,
             apiTranscriptionModels: loadedTranscriptionModels.apiModels,
             selectedTranscriptionModelId: loadedTranscriptionModels.currentModelId,
-            transcriptionModelsAvailable: true
+            transcriptionModelsAvailable: true,
+            diagnosticLoggingEnabled: DiagnosticLoggingPreference.isEnabled()
         )
     }
 }

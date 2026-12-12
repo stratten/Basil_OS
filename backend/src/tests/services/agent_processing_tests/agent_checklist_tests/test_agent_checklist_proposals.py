@@ -86,6 +86,36 @@ def test_normalize_answer_validates_against_the_proposal():
         checklist_decisions.normalize_answer(text, {"text": "  "})
 
 
+def test_a_long_option_is_kept_whole_and_can_be_chosen():
+    long_option = "Approve validating and then deploying the Usage Entry LWC, controller and tab to production (medium risk, tab placement is manual)"
+    assert len(long_option) > 120
+    proposal = checklist_decisions.normalize_proposal({"prompt": "Which?", "options": [long_option, "Brian tests it"]})
+    assert proposal["options"][0] == long_option
+    assert checklist_decisions.normalize_answer(proposal, {"selected": [long_option]})["selected"] == [long_option]
+
+
+def test_a_long_question_is_kept_whole_and_one_beyond_the_limit_is_refused_instead_of_cut():
+    long_question = "Which way should the walkthrough go? " * 30
+    assert len(long_question) > 600
+    assert checklist_decisions.normalize_proposal({"prompt": long_question, "input_type": "text"})["prompt"] == long_question.strip()
+    with pytest.raises(ValueError, match="shorten the question"):
+        checklist_decisions.normalize_proposal({"prompt": "x" * (checklist_decisions.MAX_PROPOSAL_PROMPT_CHARS + 1), "input_type": "text"})
+
+
+def test_an_option_beyond_the_limit_is_refused_with_a_message_instead_of_cut():
+    too_long = "x" * (checklist_decisions.MAX_OPTION_CHARS + 1)
+    with pytest.raises(ValueError, match="shorten it"):
+        checklist_decisions.normalize_proposal({"prompt": "Which?", "options": [too_long, "B"]})
+
+
+def test_a_saved_option_that_ends_in_a_space_matches_the_trimmed_answer_and_keeps_its_spelling():
+    saved = {"input_type": "selection", "allow_multiple": True, "options": ["Demo it", "Approve and deploy "]}
+    answered = checklist_decisions.normalize_answer(saved, {"selected": ["Approve and deploy"]})
+    assert answered["selected"] == ["Approve and deploy "]
+    with pytest.raises(ValueError):
+        checklist_decisions.normalize_answer(saved, {"selected": ["Approve and"]})
+
+
 @pytest.mark.asyncio
 async def test_set_proposal_waits_on_the_user_and_replacement_increments_the_revision(tmp_path):
     service, session = await _service_with_session(tmp_path)
@@ -237,12 +267,18 @@ async def test_a_staged_decision_does_not_count_as_a_user_edit_of_the_item(tmp_p
 
 
 @pytest.mark.asyncio
-async def test_carried_items_arrive_without_a_proposal_or_decision(tmp_path):
+async def test_carried_items_preserve_undecided_proposal_and_drop_submitted_one(tmp_path):
     service, session = await _service_with_session(tmp_path)
     repo = service.agent_checklist_repository
-    item = await _item(repo, session)
-    await repo.set_proposal(session_id=session["id"], item_id=item["id"], proposal=REPLY_PROPOSAL)
-    await repo.stage_decision(session_id=session["id"], item_id=item["id"], answer={"selected": ["Yes"]}, proposal_revision=1)
+    undecided = await _item(repo, session, title="Undecided email")
+    await repo.set_proposal(session_id=session["id"], item_id=undecided["id"], proposal=REPLY_PROPOSAL)
+    await repo.stage_decision(session_id=session["id"], item_id=undecided["id"], answer={"selected": ["Yes"]}, proposal_revision=1)
+
+    decided = await _item(repo, session, title="Decided email")
+    await repo.set_proposal(session_id=session["id"], item_id=decided["id"], proposal=REPLY_PROPOSAL)
+    await repo.stage_decision(session_id=session["id"], item_id=decided["id"], answer={"selected": ["Yes"]}, proposal_revision=1)
+    await repo.submit_decisions(session_id=session["id"], item_ids=[decided["id"]], agent_task_id="prev-task")
+
     await service.store_agent_task(
         agent_task_id="next-root", original_prompt="Sort inbox", transcribed_prompt="Sort inbox", status="processing"
     )
@@ -252,9 +288,16 @@ async def test_carried_items_arrive_without_a_proposal_or_decision(tmp_path):
 
     copied = await repo.copy_carryable_items(from_session_id=session["id"], to_session_id=next_session["id"], agent_task_id="next-root")
 
-    carried = (await repo.list_items(next_session["id"]))[0]
-    assert copied == 1 and carried["origin"] == "carried" and carried["status"] == "waiting_user"
-    assert carried["proposal"] is None and carried["decision"] is None
+    by_title = {item["title"]: item for item in await repo.list_items(next_session["id"])}
+    assert copied == 2
+    carried_undecided = by_title["Undecided email"]
+    assert carried_undecided["origin"] == "carried" and carried_undecided["status"] == "waiting_user"
+    assert carried_undecided["proposal"] is not None
+    assert carried_undecided["proposal"]["prompt"] == REPLY_PROPOSAL["prompt"]
+    assert carried_undecided["decision"] is None
+
+    carried_decided = by_title["Decided email"]
+    assert carried_decided["proposal"] is None and carried_decided["decision"] is None
 
 
 @pytest.mark.asyncio

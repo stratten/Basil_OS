@@ -2,7 +2,7 @@ import { useState } from 'react';
 import ExpandableClamp from '@shared/disclosure/ExpandableClamp';
 import type { ScheduledAgentTaskRun } from '../../types';
 import MarkdownRenderer from '../MarkdownRenderer';
-import { formatRunDuration, formatTimestamp12h } from './scheduledAgentTaskHelpers';
+import { formatRunDuration, formatScheduleTimestamp } from './scheduledAgentTaskHelpers';
 import { deriveRunPhase, statusToneOfPhase } from '../run/runPhase';
 
 // "missed" and "canceled" arrive as the backend's lowercase run status words; shown as a capitalized phrase, the way every other status label reads.
@@ -130,8 +130,8 @@ export default function ScheduledRunHistoryList({ runs, onViewAgentTask }: Props
                       semantics apart.
                     */}
                     {run.started_at
-                      ? formatTimestamp12h(run.started_at)
-                      : `${formatTimestamp12h(run.scheduled_for)} (scheduled)`}
+                      ? formatScheduleTimestamp(run.started_at)
+                      : `${formatScheduleTimestamp(run.scheduled_for)} (scheduled)`}
                     {duration ? `, took ${duration}` : ''}
                   </span>
                 </div>

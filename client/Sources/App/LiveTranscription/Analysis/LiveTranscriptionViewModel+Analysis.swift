@@ -488,8 +488,8 @@ extension LiveTranscriptionViewModel {
             viewedMeetingIds: viewedMeetingIds,
             currentParticipants: meetingParticipants
         )
-        dto.meetingFormattedDate = Self.analysisDisplayMeetingDate(
-            storedFormattedDate: dto.meetingFormattedDate,
+        dto.meetingStartTime = Self.analysisDisplayMeetingStartTime(
+            storedStartTime: dto.meetingStartTime,
             resultMeetingId: dto.meetingId,
             loadedMeetings: meetings
         )
@@ -516,21 +516,20 @@ extension LiveTranscriptionViewModel {
         return trimmedCurrentName
     }
 
-    /// The meeting date the analysis window should show: the start time the backend stamped into the analysis file when there is one. Analyses saved before that field existed fall back to the same meeting's entry in the loaded history list, formatted by the shared `MeetingListItem.displayDate` path, and show no date when that meeting is not loaded.
-    nonisolated static func analysisDisplayMeetingDate(
-        storedFormattedDate: String?,
+    /// The meeting start time the analysis window should show: the start time the backend stamped into the analysis file when there is one. Analyses saved before that field existed fall back to the same meeting's entry in the loaded history list, and show no date when that meeting is not loaded.
+    nonisolated static func analysisDisplayMeetingStartTime(
+        storedStartTime: String?,
         resultMeetingId: String?,
-        loadedMeetings: [MeetingListItem],
-        style: DateDisplayStyle = DateDisplayPreferenceStore.shared.style
+        loadedMeetings: [MeetingListItem]
     ) -> String? {
-        if let storedFormattedDate, !storedFormattedDate.isEmpty {
-            return storedFormattedDate
+        if let storedStartTime, !storedStartTime.isEmpty {
+            return storedStartTime
         }
         guard let resultMeetingId,
               let entry = loadedMeetings.first(where: { $0.id == resultMeetingId }) else {
             return nil
         }
-        return MeetingAnalysisResultDTOBuilder.formattedMeetingDate(startTime: entry.startTime, style: style)
+        return MeetingAnalysisResultDTOBuilder.validMeetingStartTime(entry.startTime)
     }
 
     /// The purpose the analysis window should show. Unlike the name, a purpose may be cleared on purpose, so a blank current purpose for a loaded meeting removes the stored one.

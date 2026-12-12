@@ -140,8 +140,8 @@ final class NativeArtifactFilePreviewCoordinator {
         }
 
         do {
-            let content = try String(contentsOf: url, encoding: .utf8)
             let resolvedKind = requestedKind == "unsupported" ? "text" : requestedKind
+            let content = try FilePreviewKindResolver.readText(at: url, kind: resolvedKind)
             sendFilePreviewPayload(
                 requestId: requestId,
                 path: posixPath,
@@ -235,7 +235,7 @@ final class NativeArtifactFilePreviewCoordinator {
     }
 
     private func startTextPreviewObservation(requestId: String, path: String, kind: String) {
-        guard ["markdown", "text", "code", "htmlSource", "image"].contains(kind) else { return }
+        guard ["markdown", "text", "csv", "code", "htmlSource", "image"].contains(kind) else { return }
         clearCurrentFilePreview()
 
         let url = URL(fileURLWithPath: path)
@@ -303,7 +303,7 @@ final class NativeArtifactFilePreviewCoordinator {
             return
         }
 
-        guard let content = try? String(contentsOf: url, encoding: .utf8),
+        guard let content = try? FilePreviewKindResolver.readText(at: url, kind: kind),
               AgentTaskPreviewFileRevision(url: url) == currentRevision else {
             return
         }

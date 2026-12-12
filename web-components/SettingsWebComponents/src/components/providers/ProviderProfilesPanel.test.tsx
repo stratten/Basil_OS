@@ -40,6 +40,8 @@ beforeEach(() => {
   window.webkit = { messageHandlers: { basilConnectionsSettingsBridge: { postMessage } } }
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
+  // The modals are drawn inside the window surface, as they are in a real Settings window.
+  container.className = 'basil-webkit-window-surface'
   document.body.appendChild(container)
   root = createRoot(container)
 })
@@ -97,10 +99,12 @@ describe('ProviderProfilesPanel', () => {
     expect(container.querySelector('.connections-add-modal')).toBeNull()
   })
 
-  it('sends requestRemoveProviderProfile directly with no confirmation dialog', () => {
+  it('sends requestRemoveProviderProfile only after the in-row question is confirmed', () => {
     render([PROFILE])
     const remove = Array.from(container.querySelectorAll('button')).find((el) => el.textContent === 'Remove')!
     act(() => { remove.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    expect(postMessage).not.toHaveBeenCalled()
+    act(() => { container.querySelector<HTMLButtonElement>('.inline-delete-confirm__btn--danger')!.click() })
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestRemoveProviderProfile', profileId: 'profile-1', expectedRevision: 1 }))
   })
 

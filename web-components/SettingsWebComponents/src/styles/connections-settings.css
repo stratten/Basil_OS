@@ -238,16 +238,7 @@
   white-space: nowrap;
 }
 
-.connections-modal-overlay {
-  align-items: center;
-  background: rgb(0 0 0 / 50%);
-  display: flex;
-  inset: 0;
-  justify-content: center;
-  position: fixed;
-  z-index: 50;
-}
-
+/* The dim backdrop behind these modals is the shared .basil-modal-backdrop (shared/dialogs/basil-modal-dialog.css), portaled into the window surface by useWindowModalPortal, so it takes the window's rounded clip. A position: fixed overlay covers the whole page, including the transparent corners outside the window. */
 .connections-add-modal {
   background: var(--background-primary);
   border: 1px solid var(--field-border);
@@ -540,6 +531,36 @@
 .connections-row-actions {
   display: flex;
   flex-shrink: 0;
+  gap: 6px;
+}
+
+/* The in-row question that replaces the native confirmation sheet. One even hairline on every side, in the error color so it reads as a destructive question. The sentence wraps instead of being clipped, because it names the connection. */
+.connections-row-remove-confirm {
+  background: var(--background-primary);
+  border: 1px solid var(--error-base);
+  border-radius: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+}
+
+.connections-row-remove-confirm .inline-delete-confirm__label,
+.provider-profile-confirm .inline-delete-confirm__label {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* The same in-place question for removing a provider profile or revoking a workspace authorization. */
+.provider-profile-confirm {
+  background: var(--background-primary);
+  border: 1px solid var(--error-base);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.provider-profile-grant-item {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 

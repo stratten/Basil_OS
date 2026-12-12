@@ -1,4 +1,4 @@
-export type FilePreviewKind = 'markdown' | 'text' | 'code' | 'htmlSource' | 'pdf' | 'image' | 'unsupported';
+export type FilePreviewKind = 'markdown' | 'text' | 'csv' | 'code' | 'htmlSource' | 'pdf' | 'image' | 'unsupported';
 
 export interface FilePreviewPayload {
   requestId: string;

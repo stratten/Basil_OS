@@ -6,7 +6,7 @@ final class ReactDateTimeSettingsWebView: NSObject {
     private let webView: WKWebView
 
     var onReady: (() -> Void)?
-    var onUpdateDateDisplayStyle: ((String, String) -> Void)?
+    var onUpdateDateDisplaySettings: ((String, GeneralSettingsUpdate) -> Void)?
     var onMalformedIntent: ((String) -> Void)?
 
     init(webView: WKWebView) {
@@ -46,19 +46,38 @@ final class ReactDateTimeSettingsWebView: NSObject {
                 return
             }
             onReady?()
-        case "updateDateDisplayStyle":
-            guard
-                let requestId = body["requestId"] as? String,
-                let style = body["dateDisplayStyle"] as? String,
-                DateDisplayStyle(rawValue: style) != nil
-            else {
-                onMalformedIntent?("updateDateDisplayStyle")
+        case "updateDateDisplaySettings":
+            guard let requestId = body["requestId"] as? String,
+                  let update = Self.dateDisplayUpdate(from: body) else {
+                onMalformedIntent?("updateDateDisplaySettings")
                 return
             }
-            onUpdateDateDisplayStyle?(requestId, style)
+            onUpdateDateDisplaySettings?(requestId, update)
         default:
             onMalformedIntent?(type)
         }
+    }
+
+    /// The settings update a page's intent asks for, or nil when it names no field or any named field holds an unrecognized value. Each field is optional so one control can change one setting without resending the others.
+    nonisolated static func dateDisplayUpdate(from body: [String: Any]) -> GeneralSettingsUpdate? {
+        var update = GeneralSettingsUpdate()
+        var namedAField = false
+        if let raw = body["dateDisplayStyle"] {
+            guard let style = raw as? String, DateDisplayStyle(rawValue: style) != nil else { return nil }
+            update.dateDisplayStyle = style
+            namedAField = true
+        }
+        if let raw = body["dateFormat"] {
+            guard let format = raw as? String, DateFormatKind(rawValue: format) != nil else { return nil }
+            update.dateFormat = format
+            namedAField = true
+        }
+        if let raw = body["timeFormat"] {
+            guard let format = raw as? String, TimeFormatKind(rawValue: format) != nil else { return nil }
+            update.timeFormat = format
+            namedAField = true
+        }
+        return namedAField ? update : nil
     }
 }
 

@@ -21,6 +21,10 @@ from api.services.agent_processing.lifecycle.planning.agent_context_assembler im
 from api.services.agent_processing.lifecycle.submission.agent_task_event_broadcaster import (
     AgentTaskEventBroadcaster,
 )
+from api.services.agent_processing.lifecycle.submission.chain_history import (
+    CHAIN_HISTORY_KEY,
+    chain_agent_task_artifacts,
+)
 from api.services.agent_processing.lifecycle.runtime.workflow_status_notifier import (
     WorkflowStatusNotifier,
 )
@@ -264,6 +268,15 @@ class AgentTaskSubmissionService:
         """Build context for a follow-up turn by retrieving root task and chain history."""
         try:
             root_task = await self.db_service.get_agent_task(root_task_id)
+            if root_task is None and previous_task_id and previous_task_id != root_task_id:
+                # A window can hold a card for a turn that never reached the database, such as a spoken follow-up that was canceled or had no speech in it. A reply typed on that card names it as the root, but the turn it follows is a real one, so the reply joins that turn's chain instead of starting a separate one.
+                root_task = await self.db_service.get_agent_task(previous_task_id)
+                if root_task is not None:
+                    logger.warning(
+                        "Root task %s not found; joining the chain of previous task %s",
+                        root_task_id,
+                        previous_task_id,
+                    )
             if root_task:
                 root_task_id = root_task.root_task_id or root_task.id
 
@@ -272,22 +285,7 @@ class AgentTaskSubmissionService:
                 logger.warning("Root task %s not found", root_task_id)
                 return None
 
-            accumulated_artifacts = {"chain_agentTasks": []}
-            for agent_task_record in chain_agent_tasks:
-                agent_task_artifact = {
-                    "id": agent_task_record.id,
-                    "root_task_id": agent_task_record.root_task_id or agent_task_record.id,
-                    "previous_task_id": agent_task_record.previous_task_id,
-                    "sequence": agent_task_record.chain_sequence_number,
-                    "text": agent_task_record.transcribed_prompt,
-                    "timestamp": agent_task_record.timestamp.isoformat(),
-                    "status": agent_task_record.status,
-                }
-                if agent_task_record.result_data:
-                    agent_task_artifact["result"] = agent_task_record.result_data
-                if agent_task_record.operation_parameters:
-                    agent_task_artifact["operation"] = agent_task_record.operation_parameters
-                accumulated_artifacts["chain_agentTasks"].append(agent_task_artifact)
+            accumulated_artifacts = {CHAIN_HISTORY_KEY: chain_agent_task_artifacts(chain_agent_tasks)}
 
             latest_agent_task = chain_agent_tasks[-1]
             if latest_agent_task.accumulated_artifacts:
@@ -374,6 +372,7 @@ class AgentTaskSubmissionService:
         clarification_agent_task: str = None,
         root_task_id: str = None,
         model_id: str = None,
+        previous_task_id: str = None,
     ) -> str:
         """Decide whether a follow-up can be answered from context alone (the
         fast lane) or must enter the full multi_step_workflow pipeline.
@@ -387,7 +386,7 @@ class AgentTaskSubmissionService:
         if not root_task_id:
             return "multi_step_workflow"
 
-        chain_context = await self._build_chain_context(root_task_id)
+        chain_context = await self._build_chain_context(root_task_id, previous_task_id=previous_task_id)
         chain_agent_tasks = []
         if chain_context:
             chain_agent_tasks = (chain_context.get("accumulated_artifacts") or {}).get("chain_agentTasks") or []

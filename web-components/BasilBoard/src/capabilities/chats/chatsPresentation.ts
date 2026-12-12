@@ -3,6 +3,8 @@ import type {
   ConversationMessageItem,
   WSEvent,
 } from '../../contracts';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatBackendTimestampForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay';
 
 export interface ConversationStreamState {
   content: string;
@@ -168,14 +170,10 @@ export function parseConversationTimestamp(value: string): Date {
   return new Date(trimmed);
 }
 
-export function formatConversationTimestamp(value: string): string {
-  const date = parseConversationTimestamp(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date);
+/** A conversation or message timestamp in the user's chosen Date & Time format. Callers inside a component pass the value from `useDateDisplayPreferences` so the text follows a change without a reload. */
+export function formatConversationTimestamp(
+  value: string,
+  preferences: DateDisplayPreferences = getDateDisplayPreferences(),
+): string {
+  return formatBackendTimestampForDisplay(value, preferences, { offsetlessIsUtc: true });
 }

@@ -118,15 +118,18 @@ describe('CustomModelsPanel', () => {
     sendInit()
     const addButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('Add Model')) as HTMLButtonElement
     act(() => { addButton.click() })
-    expect(container.querySelector('.custom-models-modal-overlay')).not.toBeNull()
-    expect(container.querySelector('[aria-label="Add Custom Model"]')).not.toBeNull()
+    // The wizard is drawn on the canonical Basil backdrop, in the window surface (or the page body when there is none), not inside the panel.
+    expect(document.querySelector('.basil-modal-backdrop')).not.toBeNull()
+    expect(document.querySelector('.custom-models-modal-overlay')).toBeNull()
+    expect(container.querySelector('.basil-modal-backdrop')).toBeNull()
+    expect(document.querySelector('[aria-label="Add Custom Model"]')).not.toBeNull()
   })
 
   it('opens the edit form overlay for a specific model when its Edit button is clicked', () => {
     sendInit()
     const editButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Edit') as HTMLButtonElement
     act(() => { editButton.click() })
-    expect(container.querySelector('[aria-label="Edit My Ollama"]')).not.toBeNull()
+    expect(document.querySelector('[aria-label="Edit My Ollama"]')).not.toBeNull()
   })
 
   it('sends requestTestConnection for an API model and renders the result inline', () => {

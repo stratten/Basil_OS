@@ -1,4 +1,4 @@
-/** Which box a draft belongs to. A note for a run that is still working and a follow-up for one that has finished are different messages, so they are kept apart even for the same chain. */
+/** Which draft an entry is. Both boxes of a conversation, the one shown while a run is working and the one shown once it has finished, read and write the single `'follow-up'` draft, so feedback staged during a run is waiting when the run ends. `'note'` is the draft the first box used to keep apart; it is read only to carry an old one over, and nothing writes it. */
 export type ComposerDraftKind = 'follow-up' | 'note';
 
 export const COMPOSER_DRAFT_KINDS: readonly ComposerDraftKind[] = ['follow-up', 'note'];
@@ -131,6 +131,27 @@ export function subscribeComposerDraftHydrated(listener: DraftHydratedListener):
   return () => { hydratedListeners.delete(listener); };
 }
 
+/**
+ * A chain used to keep a separate `'note'` draft for the box shown while a run was working, which no box reads any more: both boxes now share the chain's `'follow-up'` draft. A note saved that way is moved into the shared draft when the shared draft is empty, so nothing the reader typed is lost, and is then removed from the backend so it cannot come back later as a ghost. When the shared draft already has content the old note is only removed, because the shared draft is the newer of the two.
+ */
+function retireLegacyNoteDraft(taskKey: string, saved: Partial<Record<ComposerDraftKind, ComposerDraft>>): void {
+  const legacy = saved.note;
+  if (!legacy) return;
+  const noteKey = entryKey('note', taskKey);
+  const sharedKey = entryKey('follow-up', taskKey);
+  const sharedIsEmpty = !saved['follow-up'] && !draftsByTask.has(sharedKey) && !changedHere.has(sharedKey);
+  const hasContent = legacy.html !== '' || legacy.referencePaths.length > 0;
+  if (sharedIsEmpty && hasContent) {
+    draftsByTask.set(sharedKey, { html: legacy.html, referencePaths: [...legacy.referencePaths] });
+    markChanged('follow-up', taskKey, true);
+    // The loop in the caller skips entries this page has changed, so a box that is already showing is told here.
+    for (const listener of [...hydratedListeners]) listener('follow-up', taskKey);
+  }
+  // Saved empty, which removes it on the backend. The entry is never written again, so this runs once per stored note.
+  draftsByTask.delete(noteKey);
+  markChanged('note', taskKey, true);
+}
+
 /** Fetch the chain's saved drafts and adopt each one this page has not changed itself. Safe to call every time a box appears: a draft this page has typed, sent, or discarded is never replaced by an older saved copy. */
 export function hydrateComposerDrafts(taskKey: string): Promise<void> {
   const adapter = persistence;
@@ -139,6 +160,7 @@ export function hydrateComposerDrafts(taskKey: string): Promise<void> {
   if (running) return running;
   const run = adapter.load(taskKey)
     .then(saved => {
+      retireLegacyNoteDraft(taskKey, saved);
       for (const kind of COMPOSER_DRAFT_KINDS) {
         const key = entryKey(kind, taskKey);
         const incoming = saved[kind];

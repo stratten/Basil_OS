@@ -1,25 +1,26 @@
-function parseHistoryDate(iso: string): Date | null {
-  const normalized = iso.includes('T') ? iso : iso.replace(' ', 'T');
-  const date = new Date(normalized.endsWith('Z') ? normalized : `${normalized}Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import {
+  formatBackendTimestampForDisplay,
+  formatTimeOfDayForDisplay,
+  parseBackendTimestamp,
+  type DateDisplayPreferences,
+} from '@shared/format/timestampDisplay';
+
+// The history store writes its timestamps in UTC, and older rows leave off the UTC designator.
+const HISTORY_TIMESTAMP_OPTIONS = { offsetlessIsUtc: true } as const;
+
+/** A history row's time in the user's chosen date and time format. Components pass the value from `useDateDisplayPreferences` so the text follows a change without a reload. */
+export function formatSidebarTimestamp(iso: string, preferences: DateDisplayPreferences = getDateDisplayPreferences()): string {
+  return formatBackendTimestampForDisplay(iso, preferences, HISTORY_TIMESTAMP_OPTIONS);
 }
 
-export function formatSidebarTimestamp(iso: string): string {
-  const date = parseHistoryDate(iso);
-  if (!date) return iso;
-  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** The detail header's time: always the full date and time, written in the user's chosen formats. */
+export function formatDetailTimestamp(iso: string, preferences: DateDisplayPreferences = getDateDisplayPreferences()): string {
+  return formatBackendTimestampForDisplay(iso, { ...preferences, style: 'absolute' }, HISTORY_TIMESTAMP_OPTIONS);
 }
 
-export function formatDetailTimestamp(iso: string): string {
-  const date = parseHistoryDate(iso);
-  if (!date) return iso;
-  const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  return `${day} · ${time}`;
-}
-
-export function formatRefinementTime(iso: string): string {
-  const date = parseHistoryDate(iso);
-  if (!date) return iso;
-  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+/** The clock time of one refinement, in the user's chosen time format. */
+export function formatRefinementTime(iso: string, preferences: DateDisplayPreferences = getDateDisplayPreferences()): string {
+  const date = parseBackendTimestamp(iso, HISTORY_TIMESTAMP_OPTIONS);
+  return date ? formatTimeOfDayForDisplay(date, preferences) : iso;
 }

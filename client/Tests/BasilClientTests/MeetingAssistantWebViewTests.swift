@@ -121,6 +121,44 @@ final class MeetingAssistantWebViewTests: XCTestCase {
         webView.tearDown()
     }
 
+    func testSetWindowPinnedReachesTheHostWithoutBeingForwardedAndRefusesAMalformedPayload() {
+        let webView = MeetingAssistantWebView()
+        var pinnedStates: [Bool] = []
+        var forwardedCount = 0
+        webView.onSetWindowPinned = { pinnedStates.append($0) }
+        webView.onIntent = { _, _ in forwardedCount += 1 }
+
+        webView.handleMessage(body: ["type": "setWindowPinned", "pinned": true])
+        webView.handleMessage(body: ["type": "setWindowPinned", "pinned": false])
+        webView.handleMessage(body: ["type": "setWindowPinned"])
+        webView.handleMessage(body: ["type": "setWindowPinned", "pinned": "yes"])
+        webView.handleMessage(body: ["type": "setWindowPinned", "pinned": NSNull()])
+
+        XCTAssertEqual(pinnedStates, [true, false], "only a real boolean pins or unpins")
+        XCTAssertEqual(forwardedCount, 0, "a pin is a pure window concern of the host")
+        webView.tearDown()
+    }
+
+    func testTheLeadingBandCoversThePinWhenExpandedAndOnlyThreeButtonsWhenCollapsed() throws {
+        XCTAssertEqual(MeetingAssistantWebView.leadingInteractiveWidth(collapsed: false), 116)
+        XCTAssertEqual(MeetingAssistantWebView.leadingInteractiveWidth(collapsed: true), 90)
+
+        let webView = MeetingAssistantWebView()
+        webView.installDragArea()
+        let expandedArea = try XCTUnwrap(webView.dragAreaView)
+        expandedArea.frame = NSRect(x: 0, y: 0, width: 920, height: 44)
+        // Four 22pt buttons with 4pt gaps inside 16pt of padding and inset end at 16 + 4 * 22 + 3 * 4 = 116pt.
+        XCTAssertNil(expandedArea.hitTest(NSPoint(x: 105, y: 22)), "the pin must receive the click")
+        XCTAssertTrue(expandedArea.hitTest(NSPoint(x: 130, y: 22)) === expandedArea, "past the buttons the header drags")
+
+        webView.updateDragAreaForCollapse(true)
+        let collapsedArea = try XCTUnwrap(webView.dragAreaView)
+        collapsedArea.frame = NSRect(x: 0, y: 0, width: 300, height: 44)
+        XCTAssertTrue(collapsedArea.hitTest(NSPoint(x: 105, y: 22)) === collapsedArea, "with no pin when collapsed, that span drags")
+        XCTAssertNil(collapsedArea.hitTest(NSPoint(x: 80, y: 22)), "the three remaining buttons still receive clicks")
+        webView.tearDown()
+    }
+
     func testChromeHeightIgnoresNonFinitePositiveValues() {
         let webView = MeetingAssistantWebView()
         webView.installDragArea()

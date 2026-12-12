@@ -54,6 +54,8 @@ beforeEach(() => {
   window.webkit = { messageHandlers: { basilConnectionsSettingsBridge: { postMessage: vi.fn() } } }
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
+  // The modal is drawn inside the window surface, as it is in a real Settings window.
+  container.className = 'basil-webkit-window-surface'
   document.body.appendChild(container)
   root = createRoot(container)
 })

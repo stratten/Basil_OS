@@ -534,6 +534,8 @@ export interface AgentTaskListItem {
   // Checklist counter for the chain: items done over items tracked (dropped and archived items excluded). Both are 0 when the chain has no checklist.
   checklist_done?: number;
   checklist_total?: number;
+  // How many of the open items wait on the user. 0 when none do, or when the chain has no checklist.
+  checklist_waiting_user?: number;
 }
 
 // A daily time range in which a recurring schedule does not run. Times are 24-hour HH:MM in the schedule's timezone; an end earlier than the start crosses midnight, an end equal to the start covers a whole day. `days` lists the weekdays (Mon=0 .. Sun=6) the window starts on; absent or empty means every day.
@@ -683,10 +685,11 @@ export interface InitMessage {
   initialAgentTask?: string;
   initialReferencePaths?: string[];
   initialSidebarExpanded?: boolean;
-  dateDisplayStyle?: string;
   taskChainExpansion?: string;
   detachedRootTaskId?: string;
   embedded?: boolean;
+  /** Whether the window is pinned to the desktop it is on, as opposed to floating across every desktop. Present only when the host window can be pinned; the header draws a pin button only then. */
+  pinned?: boolean;
 }
 
 export interface ValidationRunFocusRequest {
@@ -741,8 +744,10 @@ export type SwiftMessage =
   | { type: 'resultWidgetReady' }
   | { type: 'closeWidget' }
   | { type: 'minimizeWidget' }
+  | { type: 'setWindowPinned'; pinned: boolean }
   | { type: 'widgetHeaderHeight'; height: number }
-  | { type: 'widgetHeaderDragGeometry'; height: number; interactiveRanges: Array<{ start: number; end: number }> }
+  | { type: 'widgetHeaderDragGeometry'; height: number; interactiveRanges: Array<{ start: number; end: number }>; interactiveHeight?: number }
+  | { type: 'toggleCollapsePanel'; compactSize?: { width: number; height: number } }
   | { type: 'cancelRunningAgentTask'; agentTaskId: string }
   | { type: 'reportAgentTaskCancellationStage'; agentTaskId: string; stage: string }
   | {
@@ -797,6 +802,7 @@ export type SwiftMessage =
   | { type: 'clearFilePreview'; requestId: string }
   | { type: 'openExternalUrl'; url: string }
   | { type: 'openDetachedAgentTask'; rootTaskId: string }
+  | { type: 'closeDetachedAgentTask'; rootTaskId: string }
   | { type: 'openAgentTaskOrigin'; originType: string; originId: string }
   | { type: 'pickFiles' }
   | { type: 'savePastedImages'; dataUrls: string[] }

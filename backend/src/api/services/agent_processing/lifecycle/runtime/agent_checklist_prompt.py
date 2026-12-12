@@ -29,7 +29,7 @@ _PROPOSAL_MARKERS = {
     "staged": "the user is deciding on your proposal",
     "submitted": "the user's decision was sent to you; check it still holds, then act and update this item",
 }
-_STATUS_PRIORITY = {"waiting_user": 0, "in_progress": 1, "pending": 2, "waiting_external": 3}
+_STATUS_PRIORITY = {"in_progress": 0, "pending": 1, "waiting_user": 2, "waiting_external": 3}
 _CARRIED_NOTES_LABEL = "carried from the previous run, verify before relying on it"
 
 
@@ -138,7 +138,7 @@ def build_checklist_prompt_section(
         return _compact_section(items, counts, notes, closed=closed)
     limit = CHECKLIST_DEFAULT_CHARS if share is None else min(CHECKLIST_MAX_CHARS, share)
     status = "closed by the user" if closed else _counts_line(counts)
-    header = f"CHECKLIST (this task's durable list: {status}). Keep it current with the checklist tool; use checklist list for the rest."
+    header = f"CHECKLIST (this task's durable list: {status}). Work open in_progress/pending items you can handle, close or drop stale ones, and keep it current with the checklist tool (use checklist list for the rest)."
     lines = [header]
     used = len(header)
     ranked = _ranked_open_items(items)

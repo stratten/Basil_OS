@@ -7,15 +7,17 @@ import {
   useTurnTimelineStatus,
 } from '../../store/turnTimelineStore';
 import MarkdownRenderer from '../MarkdownRenderer';
-import { CopyButtonGroup } from './CopyButtons';
+import { ResultCard } from './ResultCard';
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import { ProgressStepsSection } from './ExecutionTimeline';
 import { ReasoningWithInteractions } from '../interaction/InteractionExchange';
+import EarlierWorkRow, { type EarlierWorkReveal } from '../interaction/EarlierWorkRow';
 import { userInteractionsFromTimeline } from '../interaction/userInteractions';
 import { FilesDisplay, ReferencePathsList } from './ResultAttachments';
 import { formatBulletPoints, normalizeResultForPresentation, parseResult, resultDeliveredTimestamp, splitRunDetails } from './resultContentUtils';
 import { RunDetailsDisclosure } from './RunDetailsDisclosure';
-import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/display/dateDisplay';
+import { formatTimestampForDisplay, useDateDisplayPreferences } from '../../app/display/dateDisplay';
 import AgentTaskOriginChip from '../request/AgentTaskOriginChip';
 import RequestDisplay from '../request/RequestDisplay';
 import { plainMarkdownText } from '../../../../shared/text/plainMarkdownText';
@@ -23,17 +25,19 @@ import { ResultFooter } from './ResultFooter';
 
 const COLLAPSED_PREVIEW_MAX_CHARACTERS = 600;
 
-export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSelectDetail }: {
+export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSelectDetail, revealInteraction = null }: {
   item: AgentTaskHistoryItem;
   isExpanded: boolean;
   onToggle: () => void;
   selectedDetailId?: string | null;
   onSelectDetail?: (detail: StepDetailEntry, isLatest: boolean) => void;
+  /** A jump to one of this turn's decisions, so the folded reasoning and requests open when it lies inside them. */
+  revealInteraction?: EarlierWorkReveal | null;
 }) {
-  const dateDisplayStyle = useDateDisplayStyle();
+  const dateDisplay = useDateDisplayPreferences();
   const timeStr = useMemo(
-    () => formatTimestampForDisplay(item.timestamp, dateDisplayStyle),
-    [item.timestamp, dateDisplayStyle]
+    () => formatTimestampForDisplay(item.timestamp, dateDisplay),
+    [item.timestamp, dateDisplay]
   );
 
   const presentationResult = useMemo(
@@ -130,13 +134,16 @@ export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSe
               originType={item.originType}
               originId={item.originId}
             />
+            {/* An earlier turn's reasoning and requests are folded into one row of counts, because in a long chain they take most of the page and bury the requests and results a reader is scanning for. Opened, the row shows them exactly as the latest turn does. */}
             {item.thinkingSegments?.length || userInteractions.length ? (
-              <ReasoningWithInteractions
-                segments={item.thinkingSegments || []}
-                interactions={userInteractions}
-                isLive={false}
-                collapseForResponse={false}
-              />
+              <EarlierWorkRow segments={item.thinkingSegments || []} interactions={userInteractions} reveal={revealInteraction}>
+                <ReasoningWithInteractions
+                  segments={item.thinkingSegments || []}
+                  interactions={userInteractions}
+                  isLive={false}
+                  collapseForResponse={false}
+                />
+              </EarlierWorkRow>
             ) : null}
             {/* Execution timeline from history (interleaved thinking + steps) */}
             {(hasTimeline || (item.executionSteps && item.executionSteps.length > 0)) && (
@@ -174,19 +181,13 @@ export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSe
                 </div>
               </div>
             )}
-            <div className="history-card__result-heading" data-run-section="result">
-              <span className="history-card__result-heading-text">
-                {hasError ? 'Partial Result:' : 'Result:'}
-              </span>
-              <CopyButtonGroup text={presentationResult} />
-            </div>
             {histParsed.technicalSteps.length > 0 &&
               !(hasTimeline || item.executionSteps?.length) && (
               <ExecutionSteps stepsContent={histParsed.technicalSteps} />
             )}
-            <div className="history-card__result">
+            <ResultCard label={hasError ? 'Partial Result:' : 'Result:'} copyText={presentationResult}>
               <MarkdownRenderer content={formatBulletPoints(histRunDetails.narrative)} />
-            </div>
+            </ResultCard>
             <ResultFooter
               timestamp={resultDeliveredTimestamp(item.executionTimeline, item.timestamp)}
               modelId={item.modelUsed}
@@ -222,13 +223,13 @@ function ExecutionSteps({ stepsContent }: { stepsContent: string }) {
         <ExecutionDisclosureChevron expanded={expanded} />
       </div>
 
-      {expanded && (
+      <CollapsiblePresence visible={expanded}>
         <div className="execution-steps-body history-card__steps-body">
           <pre className="history-card__steps-pre">
             {stepsContent}
           </pre>
         </div>
-      )}
+      </CollapsiblePresence>
     </div>
   );
 }

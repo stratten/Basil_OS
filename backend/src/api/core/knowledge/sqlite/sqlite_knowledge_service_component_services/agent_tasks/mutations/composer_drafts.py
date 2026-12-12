@@ -13,7 +13,7 @@ from .root_summary import root_task_id_for_agent_task
 
 logger = logging.getLogger(__name__)
 
-# A follow-up is for a chain whose run has finished; a note is for a run that is still working. They are different messages, so each keeps its own draft.
+# Both boxes of a conversation, the one shown while a run is working and the one shown once it has finished, share the single "follow-up" draft. "note" is the draft the first box used to keep apart. It is still accepted so the page can read an old one, carry it into "follow-up", and clear it, but nothing writes it any more.
 COMPOSER_DRAFT_KINDS = ("follow-up", "note")
 MAX_DRAFT_HTML_CHARS = 200_000
 MAX_DRAFT_REFERENCE_PATHS = 20

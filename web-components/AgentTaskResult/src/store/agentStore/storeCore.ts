@@ -314,6 +314,16 @@ export class AgentStoreCore {
     });
   }
 
+  /** Replaces the title with one the person typed. Unlike a generated title it overwrites the current one, and it does not mark the task as having something unread, because renaming a task is not news about its result. */
+  renameAgentTask(agentTaskId: string, taskTitle: string) {
+    const normalizedTitle = taskTitle.trim();
+    const agent = this.agents.get(agentTaskId);
+    if (!normalizedTitle || !agent) return;
+    agent.taskTitle = normalizedTitle;
+    this.emit();
+    this.emitAgent(agentTaskId);
+  }
+
   updateAgentOrigin(agentTaskId: string, originType: string | undefined, originId: string | undefined) {
     if (!originType && !originId) return;
     this.updateAgent(agentTaskId, a => {

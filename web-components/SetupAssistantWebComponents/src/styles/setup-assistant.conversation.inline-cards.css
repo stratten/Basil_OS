@@ -491,6 +491,11 @@
   z-index: 1000;
 }
 
+/* Inside a Basil window the backdrop fills the window surface, which clips it to the window's rounded corners. A fixed backdrop would cover the whole page, including the transparent area around the window. */
+.basil-webkit-window-surface > .setup-image-lightbox-backdrop {
+  position: absolute;
+}
+
 .setup-image-lightbox {
   background: var(--background-primary);
   border: 1px solid var(--primary);

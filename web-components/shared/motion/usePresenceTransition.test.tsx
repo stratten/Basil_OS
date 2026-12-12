@@ -248,4 +248,57 @@ describe('usePresenceTransition', () => {
     act(() => root.unmount());
     delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
   });
+
+  it('keeps an exiting region mounted when its fade ends while its width is still moving, and removes it when the width ends', () => {
+    const widthTransition = { transitionProperty: 'width', playState: 'running' };
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', { configurable: true, value: () => [widthTransition] });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    act(() => root.render(<Harness visible />));
+    act(() => {
+      animationFrames.shift()?.(0);
+    });
+    act(() => root.render(<Harness visible={false} />));
+    const region = container.firstElementChild as HTMLElement;
+
+    act(() => {
+      region.dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'opacity' }));
+    });
+    expect(container.firstElementChild).toBe(region);
+    expect(region.dataset.phase).toBe('exiting');
+
+    widthTransition.playState = 'finished';
+    act(() => {
+      region.dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'width' }));
+    });
+    expect(container.firstElementChild).toBeNull();
+
+    act(() => root.unmount());
+    delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+  });
+
+  it('removes an exiting region when its fade ends and only a non-size transition is running', () => {
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [{ transitionProperty: 'transform', playState: 'running' }],
+    });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    act(() => root.render(<Harness visible />));
+    act(() => {
+      animationFrames.shift()?.(0);
+    });
+    act(() => root.render(<Harness visible={false} />));
+    const region = container.firstElementChild as HTMLElement;
+
+    act(() => {
+      region.dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'opacity' }));
+    });
+    expect(container.firstElementChild).toBeNull();
+
+    act(() => root.unmount());
+    delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+  });
 });

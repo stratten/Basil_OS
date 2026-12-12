@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { watchHostWindowSettle } from '../motion/watchHostWindowSettle';
 
-const SETTLED_FRAME_COUNT = 3;
 const MAX_WAIT_MS = 1000;
 
 /**
@@ -31,35 +31,7 @@ export function useSettledExpand(isCollapsed: boolean): boolean {
     }
     if (!wasCollapsed) return undefined;
 
-    let lastWidth = window.innerWidth;
-    let lastHeight = window.innerHeight;
-    let hasResized = false;
-    let stableFrames = 0;
-    const startedAt = performance.now();
-    let frame = 0;
-
-    const step = () => {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
-      if (width !== lastWidth || height !== lastHeight) {
-        hasResized = true;
-        stableFrames = 0;
-        lastWidth = width;
-        lastHeight = height;
-      } else if (hasResized) {
-        stableFrames += 1;
-      }
-
-      const settled = hasResized && stableFrames >= SETTLED_FRAME_COUNT;
-      if (settled || performance.now() - startedAt >= MAX_WAIT_MS) {
-        setContentCollapsed(false);
-        return;
-      }
-      frame = window.requestAnimationFrame(step);
-    };
-
-    frame = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(frame);
+    return watchHostWindowSettle(() => setContentCollapsed(false), { maxWaitMs: MAX_WAIT_MS });
   }, [isCollapsed]);
 
   return isCollapsed || contentCollapsed;

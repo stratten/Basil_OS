@@ -45,6 +45,16 @@ final class AssistantSessionWindowController: NSWindowController, NSWindowDelega
     private var lastAutomaticResizeTarget: NSSize?
     /// Whether the window has been resized by the page since it opened.
     private var hasResizedWindow = false
+    /// Whether the person pinned the widget to its desktop. A new widget starts unpinned, and showing it again must not undo a pin.
+    private(set) var isDesktopPinned = false
+
+    /// The width of the header's leading pass-through band. It spans every header button in the widest (result) layout: 12pt padding; cancel, minimize, collapse and pin (22pt each); history and modality toggles (10pt each); 4pt gaps.
+    nonisolated static let headerLeadingInteractiveWidth: CGFloat = 162
+
+    func setDesktopPinned(_ pinned: Bool) {
+        isDesktopPinned = pinned
+        window?.applyDesktopPin(pinned)
+    }
 
     init(window: NSWindow, viewModel: AssistantSessionViewModel) {
         self.viewModel = viewModel
@@ -80,7 +90,10 @@ final class AssistantSessionWindowController: NSWindowController, NSWindowDelega
         DevLogger.shared.info("🪟 AssistantSessionWindowController.show() called", context: "AssistantSessionWindowController")
         #endif
         if let existing = sharedController {
-            existing.window?.level = .floating
+            // A widget the person pinned to its desktop stays at the normal level.
+            if !existing.isDesktopPinned {
+                existing.window?.level = .floating
+            }
             // If window is minimized, deminiaturize it first
             if existing.window?.isMiniaturized == true {
                 existing.window?.deminiaturize(nil)
@@ -358,6 +371,9 @@ final class AssistantSessionWindowController: NSWindowController, NSWindowDelega
         viewModel.onMinimize = { [weak window] in
             window?.miniaturize(nil)
         }
+        viewModel.onSetWindowPinned = { [weak controller] pinned in
+            controller?.setDesktopPinned(pinned)
+        }
         
         // Apply rounded corners to borderless window after content view is set
         controller.setupBorderlessAppearance(for: window)
@@ -380,8 +396,7 @@ final class AssistantSessionWindowController: NSWindowController, NSWindowDelega
     }
 
     private func installDragArea(in assistantSessionWebView: AssistantSessionWebView, headerHeight: CGFloat = 44) {
-        // The leading pass-through must span every header button in the widest (result) layout: 12pt padding, cancel/minimize/collapse (22pt each), history and modality toggles (10pt each), 4pt gaps.
-        let dragView = WindowDragAreaView(leadingInteractiveWidth: 136, trailingInteractiveWidth: 56)
+        let dragView = WindowDragAreaView(leadingInteractiveWidth: Self.headerLeadingInteractiveWidth, trailingInteractiveWidth: 56)
         dragView.translatesAutoresizingMaskIntoConstraints = false
         assistantSessionWebView.webView.addSubview(dragView)
         NSLayoutConstraint.activate([

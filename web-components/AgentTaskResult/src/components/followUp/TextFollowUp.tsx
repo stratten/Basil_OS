@@ -129,13 +129,29 @@ export default function TextFollowUp({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The same chain can start to be identified differently while the box stays open, for example once its root is known. The draft goes with it instead of staying behind under the old key.
-  const draftKeyRef = useRef(rootIdForModelPreference);
-  useEffect(() => {
-    if (draftKeyRef.current === rootIdForModelPreference) return;
-    moveComposerDraft('follow-up', draftKeyRef.current, rootIdForModelPreference);
-    draftKeyRef.current = rootIdForModelPreference;
-  }, [rootIdForModelPreference]);
+  // This box is not remounted when the reader moves to another task, so what it shows has to follow the task. A new key under the same turn is the same chain being identified differently, for example once its root is known: its draft goes with it instead of staying behind under the old key. A new key under another turn is another conversation: the box shows that conversation's own draft and carries nothing across, or the draft typed for one chain would appear in, and be saved to, every chain the reader opens next.
+  const [shownDraftOwner, setShownDraftOwner] = useState({ key: rootIdForModelPreference, turn: agentTaskId });
+  if (shownDraftOwner.key !== rootIdForModelPreference || shownDraftOwner.turn !== agentTaskId) {
+    setShownDraftOwner({ key: rootIdForModelPreference, turn: agentTaskId });
+    // Done while rendering so the effect that saves the attachments below never sees the previous conversation's files under the new key.
+    if (shownDraftOwner.key !== rootIdForModelPreference && shownDraftOwner.turn !== agentTaskId) {
+      setReferencePaths(loadComposerDraft('follow-up', rootIdForModelPreference)?.referencePaths ?? []);
+    }
+  }
+  const draftOwnerRef = useRef({ key: rootIdForModelPreference, turn: agentTaskId });
+  useLayoutEffect(() => {
+    const previous = draftOwnerRef.current;
+    draftOwnerRef.current = { key: rootIdForModelPreference, turn: agentTaskId };
+    if (previous.key === rootIdForModelPreference) return;
+    if (previous.turn === agentTaskId) {
+      moveComposerDraft('follow-up', previous.key, rootIdForModelPreference);
+      return;
+    }
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.innerHTML = loadComposerDraft('follow-up', rootIdForModelPreference)?.html ?? '';
+    setDraftContent((editor.innerText ?? editor.textContent ?? '').trim());
+  }, [rootIdForModelPreference, agentTaskId]);
 
   // A follow-up sent some other way, such as by voice, answers whatever was typed here. The stored draft is dropped by the store; a box that stays mounted through that must empty itself too, or it would show the old text and save it again on the next keystroke.
   useEffect(() => subscribeComposerDraftDiscarded((kind, taskKey) => {
@@ -345,7 +361,7 @@ export default function TextFollowUp({
                     error={autoApprove.error}
                     disabled={exiting}
                     onChange={autoApprove.setEnabled}
-                    confirmation={autoApprove.confirmation}
+                    confirmation={exiting ? null : autoApprove.confirmation}
                     onConfirmationAnswer={autoApprove.answerConfirmation}
                   />
                 </>

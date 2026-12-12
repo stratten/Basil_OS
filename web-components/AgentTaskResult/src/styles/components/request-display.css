@@ -57,16 +57,12 @@
 
 .request-display-content {
   position: relative;
-  max-height: 60px;
-  overflow: hidden;
 }
 
-.request-display-content.is-expanded {
-  max-height: none;
-}
+/* The collapsed height (60px) and the clamp itself come from the shared ExpandableMaxHeight, which animates the frame's height between the clamped and the full request. */
 
 /* Fades the last stretch of the clipped request into the page, the same technique as the collapsed lists in shared/disclosure/expandable-list.css. A mask rather than an overlay, so it works on any background. About a row and a half of the 60px window, so the last visible line is clearly fading. */
-.request-display-content.has-overflow:not(.is-expanded) {
+.request-display-content.has-overflow.is-clamped {
   --request-display-fade: 28px;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--request-display-fade)), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--request-display-fade)), transparent);

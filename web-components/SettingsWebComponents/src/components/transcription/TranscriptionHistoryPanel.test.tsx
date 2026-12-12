@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { TranscriptionHistoryPanel } from './TranscriptionHistoryPanel'
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import type { TranscriptionModelOptionFields, TranscriptionRecordFields } from '../../types'
 
 let container: HTMLElement
@@ -50,6 +51,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  applyHostDateDisplayPreferences(undefined)
   act(() => { root.unmount() })
   container.remove()
   vi.useRealTimers()
@@ -66,8 +68,8 @@ describe('TranscriptionHistoryPanel', () => {
       window.basilTranscriptionHistory!.onEvent(initEvent({
         transcriptions: [{
           id: 'tx-1',
-          formattedDate: 'Sep 2, 2026',
-          formattedLastTranscribedDate: null,
+          recordedAt: '2026-09-02T14:30:00',
+          lastTranscribedAt: null,
           formattedDuration: '0:42',
           displayText: 'Hello world',
           modelName: 'whisper-1',
@@ -83,11 +85,34 @@ describe('TranscriptionHistoryPanel', () => {
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'requestPlayAudio', transcriptionId: 'tx-1' }))
   })
 
+  it('writes the recorded and last transcribed times in the user\'s chosen format, reading a SQLite timestamp as UTC', () => {
+    act(() => applyHostDateDisplayPreferences({ style: 'absolute', dateFormat: 'dmy_numeric', timeFormat: '24h' }))
+    act(() => {
+      window.basilTranscriptionHistory!.onEvent(initEvent({
+        transcriptions: [{
+          id: 'tx-1',
+          recordedAt: '2026-09-02T14:30:00',
+          lastTranscribedAt: '2026-09-04 09:15:00',
+          formattedDuration: '0:42',
+          displayText: 'Hello world',
+          modelName: 'whisper-1',
+          status: 'completed',
+          errorMessage: null,
+        }],
+      }))
+    })
+    const utcInstant = new Date(Date.UTC(2026, 8, 4, 9, 15, 0))
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const expectedLast = `${pad(utcInstant.getDate())}/${pad(utcInstant.getMonth() + 1)}/2026 ${pad(utcInstant.getHours())}:${pad(utcInstant.getMinutes())}`
+    expect(container.querySelector('.transcription-history-item-date')?.textContent).toBe('Recorded 02/09/2026 14:30')
+    expect(container.querySelector('.transcription-history-item-last-transcribed')?.textContent).toBe(`Last transcribed ${expectedLast}`)
+  })
+
   describe('playback progress', () => {
     const record = {
       id: 'tx-1',
-      formattedDate: 'Sep 2, 2026',
-      formattedLastTranscribedDate: null,
+      recordedAt: '2026-09-02T14:30:00',
+      lastTranscribedAt: null,
       formattedDuration: '2:05',
       displayText: 'Hello world',
       modelName: 'whisper-1',
@@ -149,8 +174,8 @@ describe('TranscriptionHistoryPanel', () => {
       window.basilTranscriptionHistory!.onEvent(initEvent({
         transcriptions: [{
           id: 'tx-1',
-          formattedDate: 'Sep 2, 2026',
-          formattedLastTranscribedDate: null,
+          recordedAt: '2026-09-02T14:30:00',
+          lastTranscribedAt: null,
           formattedDuration: '0:42',
           displayText: 'Hello world',
           modelName: 'whisper-1',
@@ -204,8 +229,8 @@ describe('TranscriptionHistoryPanel', () => {
       window.basilTranscriptionHistory!.onEvent(initEvent({
         transcriptions: [{
           id: 'tx-1',
-          formattedDate: 'Sep 2, 2026',
-          formattedLastTranscribedDate: null,
+          recordedAt: '2026-09-02T14:30:00',
+          lastTranscribedAt: null,
           formattedDuration: '0:42',
           displayText: 'Hello world',
           modelName: 'whisper-1',
@@ -231,8 +256,8 @@ describe('TranscriptionHistoryPanel', () => {
       window.basilTranscriptionHistory!.onEvent(initEvent({
         transcriptions: [{
           id: 'tx-1',
-          formattedDate: 'Sep 2, 2026',
-          formattedLastTranscribedDate: null,
+          recordedAt: '2026-09-02T14:30:00',
+          lastTranscribedAt: null,
           formattedDuration: '0:42',
           displayText: 'Hello world',
           modelName: 'whisper-1',

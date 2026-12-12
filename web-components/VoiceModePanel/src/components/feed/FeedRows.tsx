@@ -6,6 +6,7 @@ import { timelineEntryReadableText } from '@shared/status/activityText'
 import type { RunPhase } from '@shared/status/runPhase'
 import { usePacedLiveText } from '@shared/motion/usePacedLiveText'
 import AgentTaskActiveIndicator from '@shared/status/AgentTaskActiveIndicator'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import type { FeedRow } from '../../app/feedRows'
 import SpeechMarkdown from './SpeechMarkdown'
 import { actionStatusText, formatTurnTime, HEARING_PLACEHOLDER, OPEN_TASK_LABEL, OVERHEARD_LABEL, speakerName, THINKING_LABEL } from '../../app/voiceModeText'
@@ -24,7 +25,8 @@ export function SpeechRow({ row, reveal }: SpeechRowProps) {
   const [target, setTarget] = useState(reveal ? '' : row.text)
   useEffect(() => setTarget(row.text), [row.text])
   const { text } = usePacedLiveText(row.key, target, reveal)
-  const time = formatTurnTime(row.at)
+  const dateDisplay = useDateDisplayPreferences()
+  const time = formatTurnTime(row.at, dateDisplay)
   return (
     <ConversationMessage
       role={row.kind}
@@ -37,7 +39,8 @@ export function SpeechRow({ row, reveal }: SpeechRowProps) {
 
 /** Ambient speech that was transcribed and passed over, exactly as it was heard, with the reason. It is shown so a person can see how Basil misheard them and say it again more clearly. */
 export function OverheardRow({ row }: { row: Extract<FeedRow, { kind: 'overheard' }> }) {
-  const time = formatTurnTime(row.at)
+  const dateDisplay = useDateDisplayPreferences()
+  const time = formatTurnTime(row.at, dateDisplay)
   return (
     <div className="vm-overheard" role="note" aria-label={`${OVERHEARD_LABEL} at ${time}`}>
       <span className="vm-overheard-text">{`\u201C${row.text}\u201D`}</span>

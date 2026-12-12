@@ -226,6 +226,16 @@ async def update_general_settings(settings_update: GeneralSettingsUpdate) -> Upd
             api_logger.info(f"⚙️ General setting 'date_display_style' updated to: {preferences.general.date_display_style}")
             updated = True
 
+        if settings_update.date_format is not None and preferences.general.date_format != settings_update.date_format:
+            preferences.general.date_format = settings_update.date_format
+            api_logger.info(f"⚙️ General setting 'date_format' updated to: {preferences.general.date_format}")
+            updated = True
+
+        if settings_update.time_format is not None and preferences.general.time_format != settings_update.time_format:
+            preferences.general.time_format = settings_update.time_format
+            api_logger.info(f"⚙️ General setting 'time_format' updated to: {preferences.general.time_format}")
+            updated = True
+
         if updated:
             save_preferences(preferences)
         

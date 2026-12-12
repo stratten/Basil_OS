@@ -19,6 +19,7 @@ Slack token endpoint without forcing the user to re-consent.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
@@ -38,6 +39,15 @@ MCP_TOKEN_REQUEST_TIMEOUT_SECONDS = 180.0
 
 _token_response_waiters: dict[str, asyncio.Future] = {}
 _token_request_contexts: dict[str, dict[str, Any]] = {}
+_token_request_sequence = itertools.count(1)
+
+
+def _new_token_request_correlation_id(connection_id: str) -> str:
+    """A correlation id no other request has used, so each request has its own waiting slot.
+
+    The id used to be the connection id and the millisecond clock, so two requests for the same connection in one millisecond, such as the parallel calls of a burst of tool calls that all found the access token stale, shared an id. The second request replaced the first one's waiter, the app's two answers resolved only that one, and the first request waited out the whole timeout. A counter makes the id unique within this process, and the clock keeps ids readable in logs and distinct across restarts.
+    """
+    return f"mcp-token-req-{connection_id}-{int(utc_now_naive().timestamp() * 1000)}-{next(_token_request_sequence)}"
 
 
 @dataclass
@@ -121,7 +131,7 @@ async def _ask_swift_for_credentials(
     requested) ``refresh_token``, and the user-facing ``message`` /
     ``user_action_required`` strings if the request failed.
     """
-    correlation_id = f"mcp-token-req-{connection_id}-{int(utc_now_naive().timestamp() * 1000)}"
+    correlation_id = _new_token_request_correlation_id(connection_id)
     loop = asyncio.get_running_loop()
     future: asyncio.Future = loop.create_future()
     _token_response_waiters[correlation_id] = future

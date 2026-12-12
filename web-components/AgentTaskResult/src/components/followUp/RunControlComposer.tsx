@@ -36,6 +36,7 @@ import {
   moveComposerDraft,
   rememberComposerHtml,
   rememberComposerReferences,
+  subscribeComposerDraftDiscarded,
   type ComposerDraft,
 } from '../../store/composerDraftStore';
 import { useComposerDraftHydration } from '../../store/useComposerDraftHydration';
@@ -111,9 +112,9 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   const [pauseRequested, setPauseRequested] = useState(false);
   const [resumeRequested, setResumeRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // An unsent note comes back with the box. It unmounts when an approval or checkpoint prompt takes its place and when its task is switched away from, and a fresh one starts empty.
+  // An unsent note comes back with the box. It unmounts when an approval or checkpoint prompt takes its place and when its task is switched away from, and a fresh one starts empty. The text and attachments are the conversation's one draft, shared with the follow-up box that takes this box's place when the run finishes, so what is staged during a run is waiting there.
   const [referencePaths, setReferencePaths] = useState<string[]>(
-    () => loadComposerDraft('note', draftKey)?.referencePaths ?? [],
+    () => loadComposerDraft('follow-up', draftKey)?.referencePaths ?? [],
   );
   const [switching, setSwitching] = useState(false);
   const [switchModelId, setSwitchModelId] = useState<string | undefined>(undefined);
@@ -169,7 +170,7 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   // Put the saved text back before the first paint.
   useLayoutEffect(() => {
     const editor = editorRef.current;
-    const saved = loadComposerDraft('note', draftKey);
+    const saved = loadComposerDraft('follow-up', draftKey);
     if (!editor || !saved?.html) return;
     editor.innerHTML = saved.html;
     setDraft((editor.innerText ?? editor.textContent ?? '').trim());
@@ -181,12 +182,20 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   const draftKeyRef = useRef(draftKey);
   useEffect(() => {
     if (draftKeyRef.current === draftKey) return;
-    moveComposerDraft('note', draftKeyRef.current, draftKey);
+    moveComposerDraft('follow-up', draftKeyRef.current, draftKey);
     draftKeyRef.current = draftKey;
   }, [draftKey]);
 
+  // A follow-up sent some other way, such as by voice, answers whatever was staged here. The store drops the shared draft; a box that stays mounted through that must empty itself too, or it would show the old text and save it again on the next keystroke.
+  useEffect(() => subscribeComposerDraftDiscarded((kind, taskKey) => {
+    if (kind !== 'follow-up' || taskKey !== draftKey) return;
+    if (editorRef.current) editorRef.current.innerHTML = '';
+    setDraft('');
+    setReferencePaths([]);
+  }), [draftKey]);
+
   // The saved note can arrive after the box is showing, for example in a window opened after it was typed in another. An empty box takes it. A box the reader has already typed into keeps what is there.
-  useComposerDraftHydration('note', draftKey, useCallback((saved: ComposerDraft) => {
+  useComposerDraftHydration('follow-up', draftKey, useCallback((saved: ComposerDraft) => {
     const editor = editorRef.current;
     if (!editor) return;
     if (saved.html && (editor.innerText ?? editor.textContent ?? '').trim() === '') {
@@ -197,13 +206,13 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   }, []));
 
   useEffect(() => {
-    rememberComposerReferences('note', draftKey, referencePaths);
+    rememberComposerReferences('follow-up', draftKey, referencePaths);
   }, [referencePaths, draftKey]);
 
   const rememberDraftHtml = useCallback((html: string) => {
     const editor = editorRef.current;
     const hasText = (editor?.innerText ?? editor?.textContent ?? '').trim() !== '';
-    rememberComposerHtml('note', draftKey, html, hasText);
+    rememberComposerHtml('follow-up', draftKey, html, hasText);
   }, [draftKey]);
 
   // The queue belongs to the run, not to this box: the box unmounts when its task is switched away from or a prompt takes its place, and the notes are still waiting. The backend keeps them, so they are read from there each time the box appears, and a note the run has read drops off as soon as the run's own events say so.
@@ -222,7 +231,7 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
 
   const clearEditor = () => {
     if (editorRef.current) editorRef.current.innerHTML = '';
-    forgetComposerDraft('note', draftKey);
+    forgetComposerDraft('follow-up', draftKey);
     setDraft('');
     setReferencePaths([]);
   };
@@ -358,16 +367,18 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
     </button>
   ) : null;
   // Beside where the follow-up box keeps its model picker, and under the bar when the box is folded, because a run held up by an approval card is exactly when someone reaches for it.
-  const autoApproveToggle = (
+  // The folded body stays mounted, so two switches exist at once. Both read the same store, and a switch that drew the question while hidden would put a second popover where the open box keeps its switch, and cancel the visible one the moment it was clicked. Only the switch the user can see may ask.
+  const renderAutoApproveToggle = (visible: boolean) => (
     <TaskAutoApproveToggle
       enabled={autoApprove.enabled}
       pending={autoApprove.pending}
       error={autoApprove.error}
       onChange={autoApprove.setEnabled}
-      confirmation={autoApprove.confirmation}
+      confirmation={visible ? autoApprove.confirmation : null}
       onConfirmationAnswer={autoApprove.answerConfirmation}
     />
   );
+  const autoApproveToggle = renderAutoApproveToggle(!collapsed);
   const runControls = (
     <span className="run-control-buttons">
       {stopButton}
@@ -396,7 +407,7 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
             )}
             {draftPreviewText !== '' && <span className="text-followup-bar-draft">Draft: {draftPreviewText}</span>}
           </button>
-          <div className="run-control-collapsed-actions">{autoApproveToggle}{runControls}</div>
+          <div className="run-control-collapsed-actions">{renderAutoApproveToggle(true)}{runControls}</div>
         </>
       )}
       <CollapsibleRegion expanded={!collapsed} id={bodyId}>

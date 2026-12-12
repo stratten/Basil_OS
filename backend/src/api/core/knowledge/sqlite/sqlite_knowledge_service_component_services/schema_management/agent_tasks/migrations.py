@@ -90,6 +90,18 @@ def migrate_agent_task_artifact_revisions(conn: sqlite3.Connection) -> None:
     )
 
 
+def legacy_rows_missing_from_agent_tasks(conn: sqlite3.Connection) -> bool:
+    """Whether the legacy ``minions`` table holds a row whose id is not in ``agent_tasks`` yet."""
+    return conn.execute(
+        """
+        SELECT 1
+        FROM minions
+        WHERE NOT EXISTS (SELECT 1 FROM agent_tasks WHERE agent_tasks.id = minions.id)
+        LIMIT 1
+        """
+    ).fetchone() is not None
+
+
 def migrate_agent_tasks_table(conn: sqlite3.Connection) -> None:
     legacy_exists = conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='minions'"
@@ -187,7 +199,9 @@ def migrate_agent_tasks_table(conn: sqlite3.Connection) -> None:
     for row in chain_rows:
         root_task_id = row["root_task_id"] or row["id"]
         desired_previous_id = previous_by_root.get(root_task_id)
-        if row["previous_task_id"] in (None, ""):
+        # The first task of every chain has no previous task, so setting its NULL to NULL changes nothing. Writing it anyway cost one statement per chain on every launch while the write lock was held. An empty string is still normalized to NULL.
+        already_correct = row["previous_task_id"] is None and desired_previous_id is None
+        if row["previous_task_id"] in (None, "") and not already_correct:
             conn.execute(
                 "UPDATE agent_tasks SET previous_task_id = ? WHERE id = ?",
                 (desired_previous_id, row["id"]),
@@ -227,6 +241,7 @@ def migrate_agent_tasks_table(conn: sqlite3.Connection) -> None:
         "origin_id": "ALTER TABLE agent_tasks ADD COLUMN origin_id TEXT",
         "archived_at": "ALTER TABLE agent_tasks ADD COLUMN archived_at TIMESTAMP",
         "composer_drafts": "ALTER TABLE agent_tasks ADD COLUMN composer_drafts TEXT",
+        "title_is_custom": "ALTER TABLE agent_tasks ADD COLUMN title_is_custom INTEGER NOT NULL DEFAULT 0",
     }
     for column_name, alter_sql in provenance_columns.items():
         if column_name not in vc_columns:
@@ -273,7 +288,8 @@ def migrate_agent_tasks_table(conn: sqlite3.Connection) -> None:
             if column in legacy_columns
         ]
 
-        if shared_columns:
+        # The legacy table is never dropped, so this ran on every launch and read every legacy row. Copy only when a legacy row is missing from agent_tasks, which an indexed lookup answers in milliseconds.
+        if shared_columns and "id" in shared_columns and legacy_rows_missing_from_agent_tasks(conn):
             column_sql = ", ".join(shared_columns)
             conn.execute(
                 f"""

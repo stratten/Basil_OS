@@ -51,7 +51,7 @@ afterEach(() => {
 })
 
 describe('setup context import step', () => {
-  it('is collapsed by default, points to Settings for individual memories, and offers the profile import only', () => {
+  it('is collapsed by default, points to Settings for adding single memories, and offers the profile import only', () => {
     holder.client = makeClient()
     act(() => { root.render(<IntroContextImport modelAccess={LOCAL} />) })
 
@@ -59,7 +59,7 @@ describe('setup context import step', () => {
     expect(details.querySelector('.basil-disclosure-section__summary')?.getAttribute('aria-expanded')).toBe('false')
     expect(details.querySelector('.basil-disclosure-section__summary')?.textContent).toBe('Optional: bring in what you already have')
     expect(details.textContent).toContain('Personalization > Personal Context')
-    expect(details.textContent).toContain('individual memories')
+    expect(details.textContent).toContain('you approve it one at a time')
     expect(container.querySelector('[data-testid="profile-import"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="context-import"]')).toBeNull()
     expect(container.querySelector('[data-testid="context-import-route-notice"]')!.textContent).toBe('Your text stays on this Mac. The model you chose to run here reads it.')

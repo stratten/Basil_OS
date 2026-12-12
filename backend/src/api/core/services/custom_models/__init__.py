@@ -32,6 +32,7 @@ from .huggingface_service import (
     HuggingFaceService,
     huggingface_service,
     format_size,
+    is_mlx_repository,
     normalize_hf_url,
 )
 
@@ -46,6 +47,8 @@ from .download_service import (
     download_service,
     get_download_progress,
     extract_gguf_metadata,
+    read_mlx_folder_metadata,
+    validate_mlx_folder,
 )
 
 __all__ = [
@@ -75,9 +78,12 @@ __all__ = [
     "huggingface_service",
     "validate_local_path",
     "format_size",
+    "is_mlx_repository",
     "normalize_hf_url",
     "CustomModelDownloadService",
     "download_service",
     "get_download_progress",
     "extract_gguf_metadata",
+    "read_mlx_folder_metadata",
+    "validate_mlx_folder",
 ]

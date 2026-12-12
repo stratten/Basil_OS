@@ -1,0 +1,7 @@
+/* Metallic (background only): the Quit window's header and footer become transparent so the sheen shows on the window background. The body, with the job rows and the text that reads directly on it, keeps its solid fill. */
+html[data-surface-finish="metal_backdrop"] :is(
+  .quit-jobs-window .basil-window-header,
+  .quit-jobs__footer
+) {
+  background: transparent;
+}

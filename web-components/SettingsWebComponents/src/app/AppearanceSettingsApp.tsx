@@ -18,14 +18,13 @@ import {
   resetDraft,
   saveDraft,
 } from '../services/bridge'
-import { notifyDateTimeSettingsReady, onDateTimeEvent, updateDateDisplayStyle } from '../services/dateTimeBridge'
+import { DateTimeSection } from '../components/appearance/DateTimeSection'
 import { applyHostTheme } from '../services/hostTheme'
 import type {
   AppearanceColorFieldId,
   AppearanceSettings,
   CustomAppearanceTheme,
   CustomAppearanceThemeInput,
-  DateDisplayStyle,
 } from '../types'
 import { useAppearanceThemes } from './useAppearanceThemes'
 
@@ -135,79 +134,6 @@ function customThemeInput(name: string, settings: AppearanceSettings): CustomApp
 }
 
 type PendingOperation = 'save' | 'cancel' | null
-
-function DateTimeSection() {
-  const [dateDisplayStyle, setDateDisplayStyle] = useState<DateDisplayStyle | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const pendingRequestIdRef = useRef<string | null>(null)
-  const confirmedDateDisplayStyleRef = useRef<DateDisplayStyle | null>(null)
-  pendingRequestIdRef.current = pendingRequestId
-
-  useEffect(() => {
-    const unsubscribe = onDateTimeEvent((event) => {
-      if (event.type === 'init' || event.type === 'snapshot') {
-        confirmedDateDisplayStyleRef.current = event.dateDisplayStyle
-        setDateDisplayStyle(event.dateDisplayStyle)
-        setLoadError(null)
-        return
-      }
-      if (event.type === 'loadError') {
-        setLoadError(event.message)
-        return
-      }
-      if (event.type === 'intentResult' && event.requestId === pendingRequestIdRef.current) {
-        pendingRequestIdRef.current = null
-        setPendingRequestId(null)
-        if (event.status === 'error') {
-          setDateDisplayStyle(confirmedDateDisplayStyleRef.current)
-          setErrorMessage(event.message ?? 'Failed to save the date display preference.')
-        } else {
-          setErrorMessage(null)
-        }
-      }
-    })
-    notifyDateTimeSettingsReady()
-    return unsubscribe
-  }, [])
-
-  function handleChange(style: DateDisplayStyle) {
-    if (pendingRequestIdRef.current) return
-    setErrorMessage(null)
-    const requestId = updateDateDisplayStyle(style)
-    pendingRequestIdRef.current = requestId
-    setPendingRequestId(requestId)
-    setDateDisplayStyle(style)
-  }
-
-  return (
-    <section className="appearance-settings-section">
-      <h2>Date & Time</h2>
-      {loadError ? (
-        <p className="appearance-settings-status" role="alert">{loadError}</p>
-      ) : dateDisplayStyle === null ? (
-        <p className="appearance-settings-status" role="status">Loading date display preference...</p>
-      ) : (
-        <>
-          <label htmlFor="appearance-date-display-select" className="appearance-font-label">Date Display:</label>
-          <TokenizedSelect
-            className="appearance-font-select"
-            value={dateDisplayStyle}
-            disabled={pendingRequestId !== null}
-            ariaLabel="Date Display"
-            onValueChange={(value) => handleChange(value as DateDisplayStyle)}
-            options={[
-              { value: 'relative', label: 'Relative (e.g. "2 hours ago")' },
-              { value: 'absolute', label: 'Absolute (e.g. "Sep 4, 2026, 1:52 PM")' },
-            ]}
-          />
-          {errorMessage && <p className="appearance-settings-status" role="alert">{errorMessage}</p>}
-        </>
-      )}
-    </section>
-  )
-}
 
 export function AppearanceSettingsApp() {
   const [persisted, setPersisted] = useState<AppearanceSettings | null>(null)

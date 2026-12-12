@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useWindowModalPortal } from '@shared/dialogs/useWindowModalPortal'
 import PresenceRegion from '@shared/motion/PresenceRegion'
 import {
   requestChooseWorkspaceFolder,
@@ -53,6 +55,7 @@ export function ProviderProfilesPanel({
   folderEvent,
   onConsumeFolderEvent,
 }: ProviderProfilesPanelProps) {
+  const modalPortal = useWindowModalPortal()
   const disabled = pendingId !== null || isMutating
   const [showAddModal, setShowAddModal] = useState(false)
   const [editingProfile, setEditingProfile] = useState<ProviderProfileConfiguration | null>(null)
@@ -163,26 +166,31 @@ export function ProviderProfilesPanel({
         </div>
       )}
 
-      <PresenceRegion visible={showAddModal} className="connections-modal-overlay basil-presence--modal" role="presentation" settleWithoutTransition>
-        <AddProviderProfileModal configuration={null} disabled={disabled} onTrackRequest={trackAndWatch} onDismiss={() => setShowAddModal(false)} />
-      </PresenceRegion>
-      <PresenceRegion visible={editingProfile !== null} className="connections-modal-overlay basil-presence--modal" role="presentation" settleWithoutTransition>
-        {editingProfile && (
-          <AddProviderProfileModal configuration={editingProfile} disabled={disabled} onTrackRequest={trackAndWatch} onDismiss={() => setEditingProfile(null)} />
-        )}
-      </PresenceRegion>
-      <PresenceRegion visible={grantContext !== null} className="connections-modal-overlay basil-presence--modal" role="presentation" settleWithoutTransition>
-        {grantContext && (
-          <WorkspaceGrantModal
-            profile={grantContext.profile}
-            existingGrant={grantContext.existingGrant}
-            canonicalWorkspaceRoot={grantContext.canonicalWorkspaceRoot}
-            disabled={disabled}
-            onTrackRequest={trackAndWatch}
-            onDismiss={() => setGrantContext(null)}
-          />
-        )}
-      </PresenceRegion>
+      {modalPortal.target && createPortal(
+        <>
+          <PresenceRegion visible={showAddModal} className={`${modalPortal.backdropClassName} basil-presence--modal`} role="presentation" settleWithoutTransition>
+            <AddProviderProfileModal configuration={null} disabled={disabled} onTrackRequest={trackAndWatch} onDismiss={() => setShowAddModal(false)} />
+          </PresenceRegion>
+          <PresenceRegion visible={editingProfile !== null} className={`${modalPortal.backdropClassName} basil-presence--modal`} role="presentation" settleWithoutTransition>
+            {editingProfile && (
+              <AddProviderProfileModal configuration={editingProfile} disabled={disabled} onTrackRequest={trackAndWatch} onDismiss={() => setEditingProfile(null)} />
+            )}
+          </PresenceRegion>
+          <PresenceRegion visible={grantContext !== null} className={`${modalPortal.backdropClassName} basil-presence--modal`} role="presentation" settleWithoutTransition>
+            {grantContext && (
+              <WorkspaceGrantModal
+                profile={grantContext.profile}
+                existingGrant={grantContext.existingGrant}
+                canonicalWorkspaceRoot={grantContext.canonicalWorkspaceRoot}
+                disabled={disabled}
+                onTrackRequest={trackAndWatch}
+                onDismiss={() => setGrantContext(null)}
+              />
+            )}
+          </PresenceRegion>
+        </>,
+        modalPortal.target,
+      )}
     </section>
   )
 }

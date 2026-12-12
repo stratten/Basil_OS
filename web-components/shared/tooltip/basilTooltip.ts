@@ -3,6 +3,7 @@ import { computeTooltipPosition, type TooltipAnchorBox, type TooltipPlacement } 
 
 export const TOOLTIP_SHOW_DELAY_MS = 500;
 export const TOOLTIP_ELEMENT_ID = 'basil-tooltip';
+export const TOOLTIP_INSTANT_ATTRIBUTE = 'data-tooltip-instant';
 
 const TOOLTIP_TARGET_SELECTOR = '[data-tooltip], [title]';
 const EXCLUDED_TARGET_TAGS = new Set(['IFRAME', 'HTML', 'BODY']);
@@ -276,6 +277,11 @@ export function installBasilTooltips(doc: Document = document): () => void {
     endTooltip();
     active = { element, source, suppressed: false };
     if (source === 'pointer') stashTitles(element);
+    // A target that is navigation rather than a hint, such as a dot standing in for a task name, opts out of the pause with `data-tooltip-instant`.
+    if (element.hasAttribute(TOOLTIP_INSTANT_ATTRIBUTE)) {
+      showTooltip();
+      return;
+    }
     showTimer = setTimeout(showTooltip, TOOLTIP_SHOW_DELAY_MS);
   }
 

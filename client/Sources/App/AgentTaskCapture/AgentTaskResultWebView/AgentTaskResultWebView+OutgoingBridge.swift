@@ -21,7 +21,6 @@ extension AgentTaskResultWebView {
             "fonts": fonts,
             "initiallyProcessing": initiallyProcessing,
             "initialSidebarExpanded": initialSidebarExpanded,
-            "dateDisplayStyle": DateDisplayPreferenceStore.shared.style.rawValue,
             "taskChainExpansion": AestheticSystem.agentTaskChainExpansion,
             "embedded": isEmbedded,
         ]
@@ -36,6 +35,9 @@ extension AgentTaskResultWebView {
         }
         if let detachedRootTaskId {
             config["detachedRootTaskId"] = detachedRootTaskId
+        }
+        if let initialWindowPinned {
+            config["pinned"] = initialWindowPinned
         }
         
         #if DEBUG
@@ -206,12 +208,6 @@ extension AgentTaskResultWebView {
         let theme = agentTaskThemePayload()
         let fonts = agentTaskFontPayload()
         callJS("window.basilAgentTask.onThemeChanged", args: theme, fonts)
-    }
-
-    /// Push the current date display preference to the React widget so its
-    /// history timestamps re-render live when the user changes the setting.
-    func sendDateStyleChanged() {
-        callJS("window.basilAgentTask.onDateStyleChanged", args: DateDisplayPreferenceStore.shared.style.rawValue)
     }
 
     func callJS(_ function: String, args: Any...) {

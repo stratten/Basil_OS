@@ -97,12 +97,6 @@ extension AppDelegate {
             escapeKeyMonitor = nil
         }
 
-        // Clean up the local key monitor
-        if let monitor = localKeyMonitor {
-            NSEvent.removeMonitor(monitor)
-            localKeyMonitor = nil
-        }
-
         plainTextPasteShortcutMonitor?.stop()
         plainTextPasteShortcutMonitor = nil
         textSizeShortcutMonitor?.stop()
@@ -117,6 +111,13 @@ extension AppDelegate {
         #if DEBUG
         DevLogger.shared.info("📢 Application should terminate called", context: "AppDelegate")
         #endif
-        return .terminateNow
+        // Running background jobs are the one thing a quit can leave behind, and only when the person says so. When a prompt may be due, it is shown before anything is torn down, and AppKit is told to wait for the answer.
+        guard BackgroundJobQuitGate.shared.shouldPrompt else {
+            return .terminateNow
+        }
+        BackgroundJobQuitGate.shared.resolve { proceed in
+            NSApplication.shared.reply(toApplicationShouldTerminate: proceed)
+        }
+        return .terminateLater
     }
 }

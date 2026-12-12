@@ -36,6 +36,7 @@ class AgentTaskSettingsUpdate(BaseModel):
     push_to_talk_threshold_ms: Optional[int] = None
     default_input_modality: Optional[Literal["voice", "text"]] = None
     auto_reopen_on_completion: Optional[bool] = None
+    stop_background_jobs_on_quit: Optional[bool] = None
 
 class AssistantSessionSettingsUpdate(BaseModel):
     """Model for updating assistant-session settings."""
@@ -92,6 +93,10 @@ async def update_agent_task_settings(settings: AgentTaskSettingsUpdate) -> Updat
         if settings.auto_reopen_on_completion is not None:
             preferences.agent_task.auto_reopen_on_completion = settings.auto_reopen_on_completion
             api_logger.debug(f"🪟 Updated agent-task auto reopen on completion: {settings.auto_reopen_on_completion}")
+
+        if settings.stop_background_jobs_on_quit is not None:
+            preferences.agent_task.stop_background_jobs_on_quit = settings.stop_background_jobs_on_quit
+            api_logger.debug(f"🛑 Updated agent-task stop background jobs on quit: {settings.stop_background_jobs_on_quit}")
 
         save_preferences(preferences)
         

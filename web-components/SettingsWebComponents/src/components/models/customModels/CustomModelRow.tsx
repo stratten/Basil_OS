@@ -5,6 +5,7 @@ const HANDLER_DISPLAY_NAMES: Record<string, string> = {
   openai_compatible: 'OpenAI-Compatible',
   anthropic_compatible: 'Anthropic-Compatible',
   llama_cpp: 'Local GGUF Model',
+  mlx: 'Local MLX Model',
 }
 
 type ModelIconKind = 'local' | 'remote' | 'download' | 'connection' | 'edit' | 'delete'
@@ -143,7 +144,9 @@ function DeleteConfirmationPanel({ model, onCancel, onConfirm }: DeleteConfirmat
   const [deleteFiles, setDeleteFiles] = useState(true)
   const [clearHFCache, setClearHFCache] = useState(true)
   const [showExplanation, setShowExplanation] = useState(false)
-  const isHuggingFaceModel = model.isLocal && model.downloadUrl !== null
+  const isMlxModel = model.handler === 'mlx'
+  // An MLX repository is downloaded straight into Basil's models folder, so it leaves nothing in the HuggingFace cache to clear.
+  const isHuggingFaceModel = model.isLocal && model.downloadUrl !== null && !isMlxModel
 
   return (
     <div className="custom-models-delete-confirm" role="group" aria-label={`Delete ${model.displayName}?`}>
@@ -155,6 +158,9 @@ function DeleteConfirmationPanel({ model, onCancel, onConfirm }: DeleteConfirmat
             <input type="checkbox" checked={deleteFiles} onChange={(event) => setDeleteFiles(event.target.checked)} />
             Delete model files from disk
           </label>
+          {isMlxModel && (
+            <p className="custom-models-delete-confirm-body">Basil removes the folder only when it is inside Basil&apos;s models folder. A folder you chose yourself stays where it is.</p>
+          )}
 
           {isHuggingFaceModel && (
             <div className="custom-models-delete-confirm-hf-cache">

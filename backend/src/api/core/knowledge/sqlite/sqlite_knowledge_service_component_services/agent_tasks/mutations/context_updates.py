@@ -508,17 +508,31 @@ async def update_agent_task_title(
     db_path: str,
     agent_task_id: str,
     title: str,
-) -> None:
-    """Update the generated title for a agent_task."""
+    *,
+    custom: bool = False,
+) -> bool:
+    """Update the title for an agent_task and return whether it was written.
 
-    def _body(conn: sqlite3.Connection) -> None:
-        conn.execute(
-            "UPDATE agent_tasks SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (title, agent_task_id),
-        )
+    A title the person typed (``custom=True``) is flagged so the generated title that arrives a few seconds after a task starts never replaces it. A generated title (the default) is skipped, and False is returned, when the row already carries a custom one.
+    """
+
+    def _body(conn: sqlite3.Connection) -> bool:
+        if custom:
+            cursor = conn.execute(
+                "UPDATE agent_tasks SET title = ?, title_is_custom = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (title, agent_task_id),
+            )
+        else:
+            cursor = conn.execute(
+                "UPDATE agent_tasks SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND title_is_custom = 0",
+                (title, agent_task_id),
+            )
+        if cursor.rowcount == 0:
+            return False
         root_task_id = root_task_id_for_agent_task(conn, agent_task_id)
         if root_task_id:
             recompute_root_summary(conn, root_task_id)
         logger.info("Updated title for agent_task %s: '%s'", agent_task_id, title)
+        return True
 
-    await run_write_transaction_async(db_path, "update_agent_task_title", _body)
+    return await run_write_transaction_async(db_path, "update_agent_task_title", _body)

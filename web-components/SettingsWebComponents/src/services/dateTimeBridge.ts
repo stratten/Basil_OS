@@ -1,9 +1,9 @@
 import { postToSwiftHandler } from '@shared/swiftBridge'
-import type { DateDisplayStyle, DateTimeNativeEvent } from '../types'
+import type { DateTimeNativeEvent, DateTimeSettingsFields } from '../types'
 
 type OutgoingDateTimeMessage =
   | { type: 'reactReady'; protocolVersion: 1 }
-  | { type: 'updateDateDisplayStyle'; requestId: string; dateDisplayStyle: DateDisplayStyle }
+  | ({ type: 'updateDateDisplaySettings'; requestId: string } & Partial<DateTimeSettingsFields>)
 
 declare global {
   interface Window {
@@ -50,8 +50,9 @@ export function notifyDateTimeSettingsReady() {
   postMessage({ type: 'reactReady', protocolVersion: 1 })
 }
 
-export function updateDateDisplayStyle(style: DateDisplayStyle): string {
-  const id = requestId('updateDateDisplayStyle')
-  postMessage({ type: 'updateDateDisplayStyle', requestId: id, dateDisplayStyle: style })
+/** Asks the host to change one or more of the Date & Time settings; a field left out is left as it is. Returns the request id the host's intent result will carry. */
+export function updateDateDisplaySettings(update: Partial<DateTimeSettingsFields>): string {
+  const id = requestId('updateDateDisplaySettings')
+  postMessage({ type: 'updateDateDisplaySettings', requestId: id, ...update })
   return id
 }

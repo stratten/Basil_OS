@@ -682,6 +682,64 @@ describe('TextFollowUp keeps what was typed', () => {
     expect(editor().innerHTML).toBe('for task B');
   });
 
+  const showTask = async (agentTaskId: string, rootTaskId?: string) => {
+    await act(async () => {
+      root.render(<TextFollowUp agentTaskId={agentTaskId} rootTaskId={rootTaskId} onCancel={vi.fn()} alwaysVisible />);
+    });
+  };
+
+  it('keeps each task its own draft when the same box is handed another task, with nothing carried across', async () => {
+    await mount({ agentTaskId: 'task-a' });
+    await type('for task A');
+
+    await showTask('task-b');
+    expect(editor().innerHTML).toBe('');
+    expect(loadComposerDraft('follow-up', 'task-a')?.html).toBe('for task A');
+    expect(loadComposerDraft('follow-up', 'task-b')).toBeUndefined();
+
+    await type('for task B');
+    await showTask('task-c');
+    expect(editor().innerHTML).toBe('');
+
+    await showTask('task-a');
+    expect(editor().innerHTML).toBe('for task A');
+    await showTask('task-b');
+    expect(editor().innerHTML).toBe('for task B');
+    expect(loadComposerDraft('follow-up', 'task-a')?.html).toBe('for task A');
+    expect(loadComposerDraft('follow-up', 'task-c')).toBeUndefined();
+  });
+
+  it('does not carry attached files to another task, and brings them back with their own', async () => {
+    mocks.registerFilesPickedHandler.mockImplementation((handler) => {
+      mocks.filesPickedHandler = handler;
+      return () => { mocks.filesPickedHandler = null; };
+    });
+    await mount({ agentTaskId: 'task-a' });
+    await act(async () => { mocks.filesPickedHandler?.(['/tmp/Plan.txt']); });
+    expect(container.textContent).toContain('Plan.txt');
+
+    await showTask('task-b');
+    expect(container.textContent).not.toContain('Plan.txt');
+    expect(loadComposerDraft('follow-up', 'task-b')).toBeUndefined();
+    expect(loadComposerDraft('follow-up', 'task-a')?.referencePaths).toEqual(['/tmp/Plan.txt']);
+
+    await showTask('task-a');
+    expect(container.textContent).toContain('Plan.txt');
+  });
+
+  it('keeps the draft with the chain when only its root becomes known, even after another task was shown in between', async () => {
+    await mount({ agentTaskId: 'turn-2' });
+    await type('Typed before the root was known');
+    await showTask('turn-2', 'chain-root');
+    expect(editor().innerHTML).toBe('Typed before the root was known');
+    expect(loadComposerDraft('follow-up', 'turn-2')).toBeUndefined();
+    expect(loadComposerDraft('follow-up', 'chain-root')?.html).toBe('Typed before the root was known');
+
+    await showTask('other-turn', 'other-root');
+    expect(editor().innerHTML).toBe('');
+    expect(loadComposerDraft('follow-up', 'chain-root')?.html).toBe('Typed before the root was known');
+  });
+
   it('saves a pasted image as an attachment instead of drawing it in the follow-up', async () => {
     await mount();
     const png = new File([new Uint8Array(4)], 'shot.png', { type: 'image/png' });
@@ -903,5 +961,36 @@ describe('TextFollowUp auto-approve switch', () => {
     });
     expect(mocks.answerTaskAutoApproveConfirmation).toHaveBeenCalledWith({ requestId, allow: true });
     expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('draws no question while the box is leaving, so the box taking its place is the only one that asks', async () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<TextFollowUp agentTaskId="turn-3" rootTaskId="root-1" onCancel={vi.fn()} alwaysVisible />);
+    });
+    await act(async () => {
+      autoApproveSwitch()?.click();
+    });
+    const { requestId } = mocks.requestTaskAutoApprove.mock.calls[0][0];
+    await act(async () => {
+      for (const listener of Array.from(mocks.confirmationListeners)) {
+        listener({ requestId, title: 'Approve every command for this task?', message: 'Basil will run every command.' });
+      }
+    });
+    expect(document.body.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+
+    await act(async () => {
+      root.render(<TextFollowUp agentTaskId="turn-3" rootTaskId="root-1" onCancel={vi.fn()} alwaysVisible exiting />);
+    });
+
+    expect(document.body.querySelectorAll('[role="alertdialog"]')).toHaveLength(0);
+
+    await act(async () => {
+      root.render(<TextFollowUp agentTaskId="turn-3" rootTaskId="root-1" onCancel={vi.fn()} alwaysVisible />);
+    });
+
+    expect(document.body.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
   });
 });

@@ -121,6 +121,29 @@ enum ProblemReportService {
         return URL(string: "mailto:\(supportEmailAddress)?subject=\(subject)&body=\(text)")!
     }
 
+    /// Which destination a button in the Report a Problem window means. Cancel and any other response mean no report.
+    static func destination(forResponse response: NSApplication.ModalResponse) -> ProblemReportDestination? {
+        switch response {
+        case .alertFirstButtonReturn: return .email
+        case .alertSecondButtonReturn: return .githubIssue
+        default: return nil
+        }
+    }
+
+    /// The one Report a Problem entry point for the menu bar and Settings. It asks where the report should go before anything is written, so canceling leaves no diagnostics bundle behind.
+    @MainActor
+    static func reportChoosingDestination(source: String, detail: String?) async {
+        let alert = NSAlert()
+        alert.messageText = "Report a problem"
+        alert.informativeText = "Basil saves a diagnostics bundle on this Mac and shows it in Finder. Choose where the report goes. Nothing is sent until you send the email or submit the issue."
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "Email")
+        alert.addButton(withTitle: "GitHub Issue")
+        alert.addButton(withTitle: "Cancel")
+        guard let destination = destination(forResponse: alert.runModal()) else { return }
+        await report(source: source, detail: detail, destination: destination)
+    }
+
     /// Writes the bundle, reveals it in Finder, and opens the pre-filled report unless `openReport` is false (the Show logs action only reveals the bundle). If the backend cannot build the bundle, the report still opens so it is never lost. If no mail app can open the email, the person is told the address and offered the GitHub issue.
     @MainActor
     static func report(source: String, detail: String?, openReport: Bool = true, destination: ProblemReportDestination = .email, api: APIClient = .shared, workspace: NSWorkspace = .shared) async {

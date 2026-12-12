@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from api.services.agent_processing.tools.safety.denial_guidance import take_denial_guidance
+from api.services.agent_processing.tools.safety.refusal_reason import not_a_user_decision_message, take_refusal_reason
 
 from .approval import ExplanationRequired, request_external_catalog_user_approval
 from .audit import record_external_catalog_audit
+from .connection_recheck import recheck_flagged_connection
 from .auth import (
     default_external_catalog_policy_for_tool,
     find_external_catalog_connection,
@@ -42,8 +44,13 @@ async def _reject_if_known_needs_reconnect(
     tool_name: str,
     arguments: Dict[str, Any],
 ) -> Optional[Dict[str, Any]]:
-    """Fail fast for a connection already marked ``needs_reconnect``, so a dead token never triggers a Keychain read or a doomed remote call. Reconnect or Check Status clears the mark."""
+    """Fail fast for a connection already marked ``needs_reconnect``, so a dead token never triggers a Keychain read or a doomed remote call.
+
+    The mark can be wrong, for example when a token request was lost and no refresh could be attempted, and nothing past this point could ever clear it. So the connection is first checked again, with the same check Settings runs, once at a time and not more than about once a minute. A connection that checks out healthy has its mark cleared and the call goes ahead. Reconnect or Check Status in Settings also clears the mark.
+    """
     if getattr(record, "last_connection_status", None) != "needs_reconnect":
+        return None
+    if await recheck_flagged_connection(record.id):
         return None
     started_at = utc_now_naive()
     envelope = make_external_catalog_needs_reconnect(record.friendly_name)
@@ -166,12 +173,15 @@ async def call_external_catalog_tool(
         return needs_reconnect_envelope
 
     # Schema-surfacing guard (Locus 3): before dispatching a parameterized tool
-    # whose schema the model has not seen this run, return a corrective envelope
-    # carrying the schema instead of forwarding possibly-malformed arguments.
+    # whose schema the model has not seen this run, validate the supplied
+    # arguments against the tool's schema and only bounce with a corrective
+    # schema_required envelope when arguments are missing, unknown, or mistyped.
     # Returned before any audit write so this internal handshake never lands in
-    # mcp_call_log; returns None (proceed) for surfaced/zero-arg tools and when
-    # a live schema fetch is unavailable.
-    schema_guard_envelope = await ensure_tool_schema_surfaced(record, connection_id, tool_name)
+    # mcp_call_log; returns None (proceed) for surfaced/zero-arg/valid-arg calls
+    # and when a live schema fetch is unavailable.
+    schema_guard_envelope = await ensure_tool_schema_surfaced(
+        record, connection_id, tool_name, arguments=arguments
+    )
     if schema_guard_envelope is not None:
         return schema_guard_envelope
 
@@ -210,7 +220,9 @@ async def call_external_catalog_tool(
             # Not audited, like the schema guard: nothing was asked or refused, and the agent repeats the call with its explanation.
             return make_external_catalog_explanation_required(tool_name)
         if not approved:
-            denial_reason = "User denied the request."
+            # A policy block, a timeout, or a missing approval channel is not the person saying no, and telling the agent it was makes it report a denial the person never made.
+            refusal = take_refusal_reason()
+            denial_reason = not_a_user_decision_message(refusal) if refusal else "User denied the request."
             guidance = take_denial_guidance()
             if guidance:
                 denial_reason = f"{denial_reason} {guidance} Nothing was run. If you try again with that guidance, the call asks for approval again."

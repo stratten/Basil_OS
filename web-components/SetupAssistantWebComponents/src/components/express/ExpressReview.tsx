@@ -1,5 +1,6 @@
 import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import {
+  CHECK_EXPLANATIONS,
   comfortTitle,
   downloadSizeLabel,
   groupItems,
@@ -13,6 +14,8 @@ import {
 import { HOTKEYS_ITEM_ID } from './expressNativeHotkeys'
 import { THINKING_ITEM_ID, type ExpressItem, type ExpressPlan } from './expressTypes'
 import { ExpressHotkeys } from './ExpressHotkeys'
+import { SetupStepActions } from '@/components/layout/SetupStepActions'
+import { SetupWorkingIndicator } from '@/components/motion/SetupWorkingIndicator'
 import type { useSetupHotkeys } from '@/components/intro/useSetupHotkeys'
 
 interface Props {
@@ -88,10 +91,11 @@ export function ExpressReview({
       <p className="express-review-summary">{summaryForComfort(plan.comfort, isYolo)}</p>
       <p className="express-review-device">This Mac: {plan.device.summary}.</p>
 
+      <h3 className="express-section-heading">Checks before I start</h3>
       <ul className="express-checks" aria-label="Checks before I start">
         {plan.preflight.map(check => (
           <li key={check.id} className={`express-check express-check--${check.ok ? 'ok' : 'problem'}`}>
-            <span className="express-check-state">{check.ok ? 'OK' : 'Needs attention'}</span>
+            <span className="express-check-state" title={check.ok ? CHECK_EXPLANATIONS.ok : CHECK_EXPLANATIONS.problem}>{check.ok ? 'OK' : 'Needs attention'}</span>
             <span>{check.message}</span>
           </li>
         ))}
@@ -102,9 +106,11 @@ export function ExpressReview({
         </button>
       )}
       {plan.notes.map(note => <p key={note} className="express-note">{note}</p>)}
+      {plan.cloud_advisory && <p className="express-note express-cloud-advisory" role="note">{plan.cloud_advisory}</p>}
 
       {hotkeys && <ExpressHotkeys hotkeys={hotkeys} isIncluded={ids.includes(HOTKEYS_ITEM_ID)} />}
 
+      <h3 className="express-section-heading">What I'll turn on</h3>
       <DisclosureSection className="express-items" summary={`What this turns on (${ids.length} of ${selectable})`}>
         {groupItems(items).map(entry => (
           <div key={entry.group} className="express-group">
@@ -126,19 +132,25 @@ export function ExpressReview({
       {permissions && <p className="express-note">{permissions}</p>}
       {applyError && <p className="express-error" role="alert">{applyError}</p>}
 
-      <div className="express-actions">
-        <button type="button" className="primary-button express-do-it" disabled={isApplying} onClick={onApply}>
-          {isApplying ? 'Working…' : 'Do it'}
-        </button>
-        <button type="button" className="secondary-button" disabled={isApplying} onClick={onChooseManual}>
-          Set it up step by step instead
-        </button>
-        {onBackToStart && (
-          <button type="button" className="secondary-button" disabled={isApplying} onClick={onBackToStart}>
-            ← Back
+      {isApplying && (
+        <SetupWorkingIndicator className="express-working" label="Setting things up. Downloads start in the background, so this takes a moment, not minutes." />
+      )}
+
+      <SetupStepActions>
+        <div className="express-actions">
+          {onBackToStart && (
+            <button type="button" className="secondary-button" disabled={isApplying} onClick={onBackToStart}>
+              ← Back
+            </button>
+          )}
+          <button type="button" className="secondary-button" disabled={isApplying} onClick={onChooseManual}>
+            Set it up step by step instead
           </button>
-        )}
-      </div>
+          <button type="button" className="primary-button express-do-it" disabled={isApplying} onClick={onApply}>
+            {isApplying ? 'Working…' : 'Do it'}
+          </button>
+        </div>
+      </SetupStepActions>
     </section>
   )
 }

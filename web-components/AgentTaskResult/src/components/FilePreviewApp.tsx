@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
 import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
+import { WindowPinButton } from '@shared/windowChrome/WindowPinButton';
+import { useWindowPin } from '@shared/windowChrome/useWindowPin';
+import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
+import { useTextScale } from '@shared/theme/useTextScale';
+import { FindBar } from '@shared/find/FindBar';
+import { useFindScope } from '@shared/find/findScopes';
+import { useDomFind } from '@shared/find/useDomFind';
+import { useFindQuery } from '@shared/find/useFind';
 import MarkdownRenderer from './MarkdownRenderer';
+import { PreviewActionButton } from './artifacts/PreviewActionButton';
+import CsvTable from './artifacts/CsvTable';
 import {
   filePreviewKindForReviewKind,
   filePreviewNameFromPath,
@@ -19,8 +29,11 @@ import {
   registerFilePreviewUpdateHandler,
   registerThemeHandler,
   reportFilePreviewChromeHeight,
+  setWindowPinned,
+  toggleFilePreviewCollapse,
   type FilePreviewPayload,
 } from '../services/bridge';
+import { measureFilePreviewCollapsedSize, useFilePreviewHeaderDragGeometry } from './filePreviewHeaderGeometry';
 import { getAgentTaskDetail, setBaseUrl } from '../services/api';
 import { applyHostFonts, applyHostTheme } from '../app/host/themeBootstrap';
 import type { AgentTaskEventSubscriber } from '../services/websocket';
@@ -62,7 +75,7 @@ function applyPreviewTheme(config: Pick<FilePreviewInitMessage, 'theme' | 'fonts
 }
 
 function defaultModeForKind(kind: FilePreviewPayload['kind'] | undefined): PreviewMode {
-  return kind === 'markdown' ? 'render' : 'source';
+  return kind === 'markdown' || kind === 'csv' ? 'render' : 'source';
 }
 
 export default function FilePreviewApp() {
@@ -74,6 +87,10 @@ export default function FilePreviewApp() {
   const [mode, setMode] = useState<PreviewMode>('source');
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [reviewTarget, setReviewTarget] = useState<ReviewTarget>();
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const { isPinned, togglePin } = useWindowPin(setWindowPinned);
+  const textScale = useTextScale();
+  const headerRef = useRef<HTMLElement>(null);
   const activePreviewRequestId = useRef<string>();
   const reviewTargetRef = useRef<ReviewTarget>();
   reviewTargetRef.current = reviewTarget;
@@ -206,6 +223,30 @@ export default function FilePreviewApp() {
   // The review workspace brings its own toolbar and framed content, so the window body stops padding around it.
   const isReviewWorkspace = Boolean(reviewTarget && context.agentTaskId && state.status !== 'waiting' && state.status !== 'loading');
 
+  // Find searches the rendered text, so it is offered only while the window shows text: markdown, source, a diff, or the task's review workspace. A PDF is drawn natively and an image has no text, so Command-F does nothing for those.
+  const canFind = !isCollapsed && state.status === 'ready' && presentation.renderMode !== 'native_pdf' && presentation.renderMode !== 'image' && presentation.renderMode !== 'unsupported' && presentation.renderMode !== 'loading';
+  const windowRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const { isOpen: isFindOpen, query: findQuery, focusNonce: findFocusNonce, open: openFind, close: closeFind, setQuery: setFindQuery } = useFindQuery();
+  const { count: findCount, index: findIndex, next: findNext, previous: findPrevious } = useDomFind({ containerRef: contentRef, query: findQuery, active: isFindOpen && canFind });
+  useFindScope({ containerRef: windowRef, enabled: canFind, open: openFind });
+  // A different file, or a window that can no longer be searched, leaves nothing for the bar to search.
+  useEffect(() => {
+    if (!canFind) closeFind();
+  }, [canFind, closeFind]);
+  useEffect(() => {
+    closeFind();
+  }, [pathForReview, closeFind]);
+
+  // A collapsed window is only its header, so the file stays loaded and tucked away behind it; expanding shows it again as it was.
+  const toggleCollapsed = useCallback(() => {
+    const compactSize = isCollapsed ? undefined : measureFilePreviewCollapsedSize(headerRef.current, textScale);
+    setIsCollapsed(current => !current);
+    toggleFilePreviewCollapse(compactSize);
+  }, [isCollapsed, textScale]);
+  useCollapseShortcut(toggleCollapsed);
+  useFilePreviewHeaderDragGeometry(headerRef, { isCollapsed, layoutKey: `${name}|${textScale}` });
+
   const managed = useManagedVersionHistory({
     canonicalPath: isVersionableKind ? path : undefined,
     enabled: isVersionableKind && state.status === 'ready',
@@ -229,44 +270,41 @@ export default function FilePreviewApp() {
 
   return (
     <div className="basil-webkit-window-frame">
-      <div className="file-preview-window basil-webkit-window-surface">
-      <header className="file-preview-window-header window-move-host">
+      <div ref={windowRef} className={`file-preview-window basil-webkit-window-surface${isCollapsed ? ' is-collapsed' : ''}`}>
+      <header ref={headerRef} className="file-preview-window-header window-move-host">
         <WindowMoveHandle />
-        <div className="file-preview-window-controls" aria-label="Window controls">
+        <div className="file-preview-window-controls" aria-label="Window controls" data-file-preview-controls>
           <WindowControlButton kind="close" label="Close preview window" className="file-preview-window-control header-btn" onClick={closeWidget} />
           <WindowControlButton kind="minimize" label="Minimize preview window" className="file-preview-window-control header-btn" onClick={minimizeWidget} />
+          <WindowControlButton
+            kind="collapse"
+            label={isCollapsed ? 'Expand preview window' : 'Collapse preview window'}
+            className="file-preview-window-control header-btn"
+            collapsed={isCollapsed}
+            shortcutHint="⌘E"
+            onClick={toggleCollapsed}
+          />
+          {!isCollapsed && <WindowPinButton isPinned={isPinned} onToggle={togglePin} className="file-preview-window-control header-btn" />}
         </div>
         <div className="file-preview-window-title-group">
           <div className="file-preview-window-eyebrow">{presentation.label}</div>
           <h1 className="file-preview-window-title" title={path}>{name}</h1>
         </div>
-        <div className="file-preview-window-actions">
-          <button
-            type="button"
-            className="file-preview-window-action"
-            disabled={!path}
-            onClick={() => openFile(path)}
-          >
-            Open File
-          </button>
-          <button
-            type="button"
-            className="file-preview-window-action"
-            disabled={!path}
-            onClick={() => openContainingFolder(path)}
-          >
-            Show in Folder
-          </button>
+        <div className="file-preview-window-actions" data-file-preview-actions>
+          <PreviewActionButton action="open-file" label="Open File" size="large" disabled={!path} onClick={() => openFile(path)} />
+          <PreviewActionButton action="show-in-folder" label="Show in Folder" size="large" disabled={!path} onClick={() => openContainingFolder(path)} />
         </div>
       </header>
       <div className="file-preview-window-path" title={path}>{path}</div>
-      {hasVersionHistory && (
+      {(hasVersionHistory || presentation.renderMode === 'table') && (
         <div className="file-preview-window-version-row">
           <div className="artifact-review-mode-toggle" role="tablist" aria-label="Preview mode">
             {(
               presentation.renderMode === 'markdown'
                 ? (['render', 'source', 'diff'] as PreviewMode[])
-                : (['source', 'diff'] as PreviewMode[])
+                : presentation.renderMode === 'table'
+                  ? (hasVersionHistory ? ['render', 'source', 'diff'] : ['render', 'source']) as PreviewMode[]
+                  : (['source', 'diff'] as PreviewMode[])
             ).map(candidate => (
               <button
                 key={candidate}
@@ -278,16 +316,18 @@ export default function FilePreviewApp() {
                 onClick={() => setMode(candidate)}
                 title={candidate === 'diff' && !canDiff ? 'A prior version is required to show a diff.' : undefined}
               >
-                {candidate === 'render' ? 'Render' : candidate === 'source' ? 'Source' : 'Diff'}
+                {candidate === 'render' ? (presentation.renderMode === 'table' ? 'Table' : 'Render') : candidate === 'source' ? 'Source' : 'Diff'}
               </button>
             ))}
           </div>
-          <ManagedVersionControls
-            state={managed.state}
-            canRestore={managed.canRestore}
-            onSelect={managed.selectVersion}
-            onRestore={managed.restore}
-          />
+          {hasVersionHistory && (
+            <ManagedVersionControls
+              state={managed.state}
+              canRestore={managed.canRestore}
+              onSelect={managed.selectVersion}
+              onRestore={managed.restore}
+            />
+          )}
         </div>
       )}
       {hasVersionHistory && <ManagedVersionRestoreError state={managed.state} />}
@@ -297,6 +337,7 @@ export default function FilePreviewApp() {
           <button type="button" className="artifact-review-retry" onClick={managed.retry}>Retry</button>
         </div>
       )}
+      <div ref={contentRef} className="file-preview-window-content">
       <CrossfadeStack
         contentKey={`${state.status}:${state.payload?.requestId ?? ''}:${reviewTarget?.artifact.artifactId ?? ''}:${mode}:${hasVersionHistory ? managed.state.selectedIndex : ''}`}
         className={`file-preview-window-body${isReviewWorkspace ? ' file-preview-window-body--review' : ''}`}
@@ -334,16 +375,35 @@ export default function FilePreviewApp() {
           </div>
         ) : mode === 'render' && presentation.renderMode === 'markdown' && isHistoricalSelection && displayedContent !== undefined ? (
           <MarkdownRenderer content={displayedContent} />
+        ) : mode === 'render' && presentation.renderMode === 'table' && displayedContent !== undefined ? (
+          <CsvTable content={displayedContent} path={path} label={`Table of ${name}`} />
         ) : presentation.renderMode === 'native_pdf' ? (
           <div className="file-preview-window-pdf-placeholder" aria-hidden="true" />
         ) : presentation.renderMode === 'image' && state.payload?.dataUrl ? (
           <img className="file-preview-window-image" src={state.payload.dataUrl} alt={name} />
-        ) : displayedContent !== undefined && (presentation.renderMode === 'source' || presentation.renderMode === 'markdown' || presentation.renderMode === 'live_html') ? (
+        ) : displayedContent !== undefined && (presentation.renderMode === 'source' || presentation.renderMode === 'markdown' || presentation.renderMode === 'live_html' || presentation.renderMode === 'table') ? (
           <pre className="file-preview-window-source"><code>{displayedContent}</code></pre>
         ) : (
           <div className="file-preview-window-message">This file type is not supported by the in-app preview.</div>
         )}
       </CrossfadeStack>
+      {isFindOpen && canFind && (
+        <div className="basil-find-overlay">
+          <FindBar
+            query={findQuery}
+            onQueryChange={setFindQuery}
+            matchCount={findCount}
+            index={findIndex}
+            focusNonce={findFocusNonce}
+            onNext={findNext}
+            onPrevious={findPrevious}
+            onClose={closeFind}
+            placeholder="Find in this file..."
+            label="Find in this file"
+          />
+        </div>
+      )}
+      </div>
       </div>
     </div>
   );

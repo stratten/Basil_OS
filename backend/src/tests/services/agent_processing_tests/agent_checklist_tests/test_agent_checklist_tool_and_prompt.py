@@ -31,21 +31,38 @@ def test_block_is_empty_when_there_is_nothing_to_show():
     assert build_checklist_prompt_section([], _counts(0), EMPTY_NOTES, prompt_budget_tokens=20000) == ""
 
 
-def test_block_lists_waiting_on_the_user_first_and_tags_user_edits():
+def test_block_lists_agent_owned_items_first_and_tags_user_edits():
     items = [
         _item(1, "pending"),
         _item(2, "waiting_user", waiting_on="Pick a visit time", last_actor="user", title="Book GP visit"),
         _item(3, "done"),
+        _item(4, "in_progress", title="Draft summary"),
     ]
 
-    section = build_checklist_prompt_section(items, _counts(3, done=1, waiting_user=1), EMPTY_NOTES, prompt_budget_tokens=20000)
+    section = build_checklist_prompt_section(items, _counts(4, done=1, waiting_user=1), EMPTY_NOTES, prompt_budget_tokens=20000)
 
     lines = section.splitlines()
-    assert "1 of 3 done, 1 waiting on the user" in lines[0]
-    assert lines[1].startswith("- [waiting_user] Book GP visit (id 00000002)")
-    assert "waiting on: Pick a visit time" in lines[1] and "(edited by the user)" in lines[1]
+    assert "1 of 4 done, 1 waiting on the user" in lines[0]
+    assert lines[1].startswith("- [in_progress] Draft summary (id 00000004)")
     assert lines[2].startswith("- [pending] Item 1")
+    assert lines[3].startswith("- [waiting_user] Book GP visit (id 00000002)")
+    assert "waiting on: Pick a visit time" in lines[3] and "(edited by the user)" in lines[3]
     assert "Item 3" not in section
+
+
+def test_agent_owned_items_stay_visible_ahead_of_many_waiting_user_items():
+    waiting = [_item(i, "waiting_user", title=f"Waiting item {i} " + ("x" * 40), waiting_on="Approve") for i in range(1, 35)]
+    owned = [
+        _item(100, "in_progress", title="Finish report"),
+        _item(101, "pending", title="Send follow-up"),
+    ]
+    items = [*waiting, *owned]
+
+    full = build_checklist_prompt_section(items, _counts(len(items), waiting_user=len(waiting)), EMPTY_NOTES, prompt_budget_tokens=12000)
+    compact = build_checklist_prompt_section(items, _counts(len(items), waiting_user=len(waiting)), EMPTY_NOTES, prompt_budget_tokens=4000)
+
+    assert "- [in_progress] Finish report" in full and "- [pending] Send follow-up" in full
+    assert "- [in_progress] Finish report" in compact and "- [pending] Send follow-up" in compact
 
 
 @pytest.mark.parametrize("budget_tokens", [20000, 12000, 100000])

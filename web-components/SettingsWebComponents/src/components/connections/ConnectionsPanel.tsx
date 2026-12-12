@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useWindowModalPortal } from '@shared/dialogs/useWindowModalPortal'
 import PresenceRegion from '@shared/motion/PresenceRegion'
 import { requestCheckConnectionStatus } from '../../services/connections/connectionsBridge'
 import type { ConnectionsSettingsFields, MCPConnection, MCPStarterServer } from '../../types'
@@ -56,6 +58,7 @@ export function sortConnectionsByProvider(
 }
 
 export function ConnectionsPanel({ fields, pendingId, onTrackRequest, onTrackPolicyRequest, requestError = null }: ConnectionsPanelProps) {
+  const modalPortal = useWindowModalPortal()
   const [showAddModal, setShowAddModal] = useState(false)
   const [hiddenPendingFlowName, setHiddenPendingFlowName] = useState<string | null>(null)
   const disabled = pendingId !== null
@@ -143,21 +146,23 @@ export function ConnectionsPanel({ fields, pendingId, onTrackRequest, onTrackPol
               onTrackPolicyRequest={onTrackPolicyRequest}
               gmailTransport={fields.gmailTransport}
               gmailTransportPinnedByEnvironment={fields.gmailTransportPinnedByEnvironment}
-              dateDisplayStyle={fields.dateDisplayStyle}
             />
           ))}
         </div>
       )}
 
-      <PresenceRegion visible={showAddModal} className="connections-modal-overlay basil-presence--modal" role="presentation" settleWithoutTransition>
-        <AddConnectionModal
-          fields={fields}
-          pendingId={pendingId}
-          requestError={requestError}
-          onTrackRequest={onTrackRequest}
-          onDismiss={dismissAddModal}
-        />
-      </PresenceRegion>
+      {modalPortal.target && createPortal(
+        <PresenceRegion visible={showAddModal} className={`${modalPortal.backdropClassName} basil-presence--modal`} role="presentation" settleWithoutTransition>
+          <AddConnectionModal
+            fields={fields}
+            pendingId={pendingId}
+            requestError={requestError}
+            onTrackRequest={onTrackRequest}
+            onDismiss={dismissAddModal}
+          />
+        </PresenceRegion>,
+        modalPortal.target,
+      )}
     </section>
   )
 }

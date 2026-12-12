@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from api.core.models.models_registry import get_local_reasoning_models, get_model
 from api.core.models.models_registry.cloud_reasoning_registry import CLOUD_REASONING_MODELS
-from api.core.models.preference_models.defaults import _get_default_local_reasoning_model_id
+from api.core.models.preference_models.defaults import _get_setup_local_reasoning_model_id
 from api.core.models.preferences import APIKeyPreference, Preferences
 from api.core.preferences.preferences_io import save_preferences
 from api.core.services.api_key_validation import validate_provider_api_key
@@ -61,7 +61,7 @@ def _default_local_model_id() -> Optional[str]:
     """
 
     local_models = get_local_reasoning_models()
-    machine_default = _get_default_local_reasoning_model_id()
+    machine_default = _get_setup_local_reasoning_model_id()
     if machine_default in local_models and "reasoning" in local_models[machine_default].get("capabilities", []):
         return machine_default
     return next(

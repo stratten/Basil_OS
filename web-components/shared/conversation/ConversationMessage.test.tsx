@@ -129,4 +129,38 @@ describe('ConversationMessage identity and extras', () => {
     expect(article?.hasAttribute('data-message-id')).toBe(false)
     expect(article?.classList.contains('conversation-message--stream-stable')).toBe(false)
   })
+  it('draws a card Basil turn with a header band, the app icon beside it, and the bubble in the body', () => {
+    render(<ConversationMessage role="assistant" presentation="card" bandLabel="Basil" bandActions={<button type="button">Copy</button>} label="Basil at 2:14 PM" bubble={<p>Done.</p>} footer={<time>2:14 PM</time>} />)
+
+    expect(container.querySelector('.conversation-message--card')).not.toBeNull()
+    expect(container.querySelector('.conversation-message__icon')).toBeNull()
+    const avatar = container.querySelector('.conversation-message__avatar--basil')!
+    expect(avatar.getAttribute('aria-hidden')).toBe('true')
+    expect(avatar.querySelector('img')?.getAttribute('alt')).toBe('')
+    expect(container.querySelector('article')?.firstElementChild).toBe(avatar)
+    const bubble = container.querySelector('.conversation-message__bubble')!
+    expect(bubble.querySelector('.conversation-message__band-label')?.textContent).toBe('Basil')
+    expect(bubble.querySelector('.conversation-message__band button')?.textContent).toBe('Copy')
+    expect(bubble.querySelector('.conversation-message__body')?.textContent).toBe('Done.')
+    expect(container.querySelector('.conversation-message__footer')?.textContent).toBe('2:14 PM')
+  })
+
+  it('draws a card person turn with a portrait on the right and no band', () => {
+    render(<ConversationMessage role="user" presentation="card" label="You at 2:14 PM" bubble={<p>Hi</p>} />)
+
+    expect(container.querySelector('.conversation-message__icon--person')).toBeNull()
+    const avatar = container.querySelector('.conversation-message__avatar--person')!
+    expect(avatar.querySelector('svg')).not.toBeNull()
+    expect(container.querySelector('article')?.lastElementChild).toBe(avatar)
+    expect(container.querySelector('.conversation-message__band')).toBeNull()
+    expect(container.querySelector('.conversation-message__bubble')?.textContent).toBe('Hi')
+  })
+
+  it('draws no card for a card Basil turn that has no bubble, such as a turn that is only a task card', () => {
+    render(<ConversationMessage role="assistant" presentation="card" label="Basil" above={<div className="extras" />} />)
+
+    expect(container.querySelector('.conversation-message__bubble')).toBeNull()
+    expect(container.querySelector('.conversation-message__band')).toBeNull()
+    expect(container.querySelector('.conversation-message__avatar--basil')).not.toBeNull()
+  })
 })

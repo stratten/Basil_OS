@@ -2,6 +2,8 @@ import { useState } from 'react'
 
 import type { ComfortLevel } from '@/components/express/expressTypes'
 
+import { YoloConfirmDialog } from './YoloConfirmDialog'
+
 export type SetupPath = 'manual' | 'self' | 'yolo'
 
 interface Props {
@@ -64,11 +66,13 @@ const COMFORT_OPTIONS: readonly ComfortOption[] = [
 export function SetupPathChooser({ onChooseManual, onChooseSelf, onChooseYolo }: Props) {
   const [path, setPath] = useState<SetupPath>('manual')
   const [comfort, setComfort] = useState<ComfortLevel>('balanced')
+  const [isConfirmingYolo, setIsConfirmingYolo] = useState(false)
 
   const handleContinue = () => {
     if (path === 'manual') onChooseManual()
     else if (path === 'self') onChooseSelf(comfort)
-    else onChooseYolo()
+    // YOLO is the one path whose name does not say what it does, so it is confirmed before it starts.
+    else setIsConfirmingYolo(true)
   }
 
   return (
@@ -126,6 +130,12 @@ export function SetupPathChooser({ onChooseManual, onChooseSelf, onChooseYolo }:
           Continue
         </button>
       </div>
+      {isConfirmingYolo && (
+        <YoloConfirmDialog
+          onCancel={() => setIsConfirmingYolo(false)}
+          onConfirm={() => { setIsConfirmingYolo(false); onChooseYolo() }}
+        />
+      )}
     </div>
   )
 }

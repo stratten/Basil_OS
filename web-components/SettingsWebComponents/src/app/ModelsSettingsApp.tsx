@@ -4,6 +4,7 @@ import { Switch } from '@shared/inputs/Switch'
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { CustomModelsPanel } from '../components/models/CustomModelsPanel'
+import { LoadedModelsPanel } from '../components/models/LoadedModelsPanel'
 import { ReasoningApiModelsPanel } from '../components/models/ReasoningApiModelsPanel'
 import { TranscriptionApiModelsPanel } from '../components/transcription/TranscriptionApiModelsPanel'
 import { CloudMeetingTranscriptionPanel } from '../components/transcription/CloudMeetingTranscriptionPanel'
@@ -353,6 +354,8 @@ export function ModelsSettingsApp({
           )
         })
       )}
+
+      {capabilityFilter === 'reasoning' && reasoningSource === 'local' && <LoadedModelsPanel />}
 
       {capabilityFilter === 'reasoning' && reasoningSource === 'local' && (
         <section className="models-settings-vision-section" aria-labelledby="models-settings-vision-heading">

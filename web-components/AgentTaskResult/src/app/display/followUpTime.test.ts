@@ -8,7 +8,7 @@ describe('describeFollowUpDue', () => {
     const due = new Date(2026, 9, 12, 15, 15, 0);
     const description = describeFollowUpDue(due.toISOString(), NOW);
     expect(description?.isDue).toBe(false);
-    expect(description?.rowText).toBe(`Checks again ${due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+    expect(description?.rowText).toBe(`Checks again ${due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/[\u202f\u00a0]/g, ' ')}`);
     expect(description?.sentence).toContain('Basil will check again automatically at');
   });
 

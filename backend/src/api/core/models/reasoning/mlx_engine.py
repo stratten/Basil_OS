@@ -138,6 +138,10 @@ class MlxChatEngine:
     def load(self) -> None:
         self._model, self._tokenizer = self._loader(str(self.model_dir))
 
+    def disable_prompt_cache(self) -> None:
+        """Drop the prompt cache, which holds a snapshot and a working copy beside the weights. Used when memory is tight."""
+        self._prompt_cache.disable()
+
     def close(self) -> None:
         self._prompt_cache.clear()
         self.last_prompt_stats = None

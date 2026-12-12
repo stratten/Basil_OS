@@ -24,3 +24,23 @@ describe('express comfort in the setup store', () => {
     expect(reducer(initialState, { type: 'set_stage', setupStage: 'express' }).setupStage).toBe('express')
   })
 })
+
+describe('leaving orientation', () => {
+  it('returns to the given stage and drops what the abandoned orientation run produced', () => {
+    const inOrientation = {
+      ...initialState,
+      setupStage: 'orientation' as const,
+      isStreaming: true,
+      observations: [{ id: 'o', label: 'Email', title: 't', detail: 'd', tone: 'email' as const }],
+      messages: [{ id: 'm', role: 'user' as const, content: 'hello' }] as unknown as typeof initialState.messages,
+    }
+
+    const next = reducer(inOrientation, { type: 'leave_orientation', setupStage: 'intro_and_privacy' })
+
+    expect(next.setupStage).toBe('intro_and_privacy')
+    expect(next.observations).toEqual([])
+    expect(next.messages).toEqual([])
+    expect(next.isStreaming).toBe(false)
+    expect(next.latestProgressNarration).toBeNull()
+  })
+})

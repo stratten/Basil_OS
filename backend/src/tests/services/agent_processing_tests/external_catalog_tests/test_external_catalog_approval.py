@@ -93,6 +93,7 @@ def test_external_catalog_tool_contract_is_preserved():
             "local_server_status",
             "restart_local_server",
             "set_connection_icon",
+            "check_status",
         )
     assert "Discover and invoke tools on remote services" in tool.description
 

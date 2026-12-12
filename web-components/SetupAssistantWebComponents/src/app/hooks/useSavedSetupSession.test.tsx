@@ -7,7 +7,12 @@ import { useSetupAssistantStore } from '@/state/setupAssistantStore'
 
 import { type SavedSetupSessionApi, useSavedSetupSession } from './useSavedSetupSession'
 
-const api = vi.hoisted(() => ({ fetchSetupAssistantState: vi.fn(), discardSavedSetupSession: vi.fn() }))
+const api = vi.hoisted(() => ({
+  fetchSetupAssistantState: vi.fn(),
+  discardSavedSetupSession: vi.fn(),
+  fetchModelAccessOptions: vi.fn(),
+  selectModelAccess: vi.fn(),
+}))
 vi.mock('@/services/api', () => api)
 
 const ACCESS = { mode: 'provider_key', provider: 'anthropic', model_id: 'claude', resolved: true }
@@ -138,5 +143,24 @@ describe('useSavedSetupSession', () => {
     await act(async () => { saved.startOver() })
 
     expect(saved.offeredSession).toBeNull()
+  })
+
+  it('resumes on a saved provider key instead of a local model that was deleted since', async () => {
+    const localAccess = { mode: 'local', local_model_id: 'Qwen-qwen35-9b-q4km', resolved: true }
+    api.fetchSetupAssistantState.mockResolvedValue(savedState({ resume_model_access: localAccess }))
+    api.fetchModelAccessOptions.mockResolvedValue({
+      options: [
+        { mode: 'local', available: false, downloaded: false, requires_provider_key_input: false },
+        { mode: 'provider_key', available: true, provider: 'anthropic', model_id: 'claude', requires_provider_key_input: false },
+      ],
+    })
+    api.selectModelAccess.mockResolvedValue({ access: ACCESS })
+    await mount()
+
+    await act(async () => { saved.resume() })
+    await act(async () => { await Promise.resolve() })
+
+    expect(store.state.setupAgentModelAccess).toEqual(ACCESS)
+    expect(startStream).toHaveBeenCalledTimes(1)
   })
 })

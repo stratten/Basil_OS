@@ -104,7 +104,46 @@ describe('ProviderProfileRow', () => {
     expect(container.querySelector('.provider-profile-grant-label')?.textContent).toBe('proj')
     const revokeButton = Array.from(container.querySelectorAll('button')).find((el) => el.textContent === 'Revoke')!
     act(() => { revokeButton.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    expect(onRevokeGrant).not.toHaveBeenCalled()
+    expect(container.querySelector('.inline-delete-confirm')?.textContent).toContain('Revoke proj?')
+    act(() => { container.querySelector<HTMLButtonElement>('.inline-delete-confirm__btn--danger')!.click() })
     expect(onRevokeGrant).toHaveBeenCalledWith(PROFILE, PROFILE.activeWorkspaceGrants[0])
+    expect(container.querySelector('.inline-delete-confirm')).toBeNull()
+  })
+
+  it('asks before revoking a workspace grant and revokes nothing when canceled', () => {
+    render(PROFILE)
+    const revokeButton = Array.from(container.querySelectorAll('button')).find((el) => el.textContent === 'Revoke')!
+    act(() => { revokeButton.click() })
+
+    act(() => { container.querySelector<HTMLButtonElement>('.inline-delete-confirm__btn:not(.inline-delete-confirm__btn--danger)')!.click() })
+
+    expect(onRevokeGrant).not.toHaveBeenCalled()
+    expect(container.querySelector('.inline-delete-confirm')).toBeNull()
+  })
+
+  it('asks before removing the profile, then removes it when confirmed', () => {
+    render(PROFILE)
+    const removeButton = Array.from(container.querySelectorAll('button')).find((el) => el.textContent === 'Remove')!
+    act(() => { removeButton.click() })
+    expect(onRemove).not.toHaveBeenCalled()
+    expect(container.querySelector('.inline-delete-confirm')?.textContent).toContain('Remove Codex CLI?')
+
+    act(() => { container.querySelector<HTMLButtonElement>('.inline-delete-confirm__btn--danger')!.click() })
+
+    expect(onRemove).toHaveBeenCalledWith(PROFILE)
+    expect(container.querySelector('.inline-delete-confirm')).toBeNull()
+  })
+
+  it('removes nothing when the profile removal question is canceled', () => {
+    render(PROFILE)
+    const removeButton = Array.from(container.querySelectorAll('button')).find((el) => el.textContent === 'Remove')!
+    act(() => { removeButton.click() })
+
+    act(() => { container.querySelector<HTMLButtonElement>('.inline-delete-confirm__btn:not(.inline-delete-confirm__btn--danger)')!.click() })
+
+    expect(onRemove).not.toHaveBeenCalled()
+    expect(container.querySelector('.inline-delete-confirm')).toBeNull()
   })
 
   it('shows "No active workspace grant." when there are none', () => {

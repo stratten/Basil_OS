@@ -165,6 +165,40 @@ final class TranscriptionBridgeControllerTests: XCTestCase {
         XCTAssertEqual(shownMessage, "Microphone access denied")
     }
 
+    func testMinimizeWindowIntentMinimizesTheWindowWithoutCollapsingToTheMiniWidget() {
+        let controller = MockTranscriptionAudioCaptureController()
+        let viewModel = TranscriptionWidgetViewModel(audioCaptureController: controller)
+        let output = MockOutput()
+        var minimizeCount = 0
+        let bridge = TranscriptionBridgeController(
+            viewModel: viewModel,
+            output: output,
+            minimizeWindow: { minimizeCount += 1 }
+        )
+        let wasMinimized = viewModel.isMinimized
+
+        bridge.handle(intent: ["type": "minimizeWindow"])
+
+        XCTAssertEqual(minimizeCount, 1)
+        XCTAssertEqual(viewModel.isMinimized, wasMinimized)
+    }
+
+    func testToggleMinimizedStateIntentDoesNotMinimizeTheWindow() {
+        let controller = MockTranscriptionAudioCaptureController()
+        let viewModel = TranscriptionWidgetViewModel(audioCaptureController: controller)
+        let output = MockOutput()
+        var minimizeCount = 0
+        let bridge = TranscriptionBridgeController(
+            viewModel: viewModel,
+            output: output,
+            minimizeWindow: { minimizeCount += 1 }
+        )
+
+        bridge.handle(intent: ["type": "toggleMinimizedState"])
+
+        XCTAssertEqual(minimizeCount, 0)
+    }
+
     func testShowTranscriptionModelMenuUsesNativePickerAnchoredToTheChevron() {
         let controller = MockTranscriptionAudioCaptureController()
         let viewModel = TranscriptionWidgetViewModel(audioCaptureController: controller)

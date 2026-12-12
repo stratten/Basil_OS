@@ -23,6 +23,16 @@
   pointer-events: none;
 }
 
+/* Closing keeps the panel's box opaque so its left border travels the whole way to the rail; only its contents fade (below). Fading the box would leave the rail's border, which starts at the window edge, as the only visible edge, and the edge would run to the window edge and back. Because nothing changes opacity, the exit ends with the width, not with a fade partway through the slide. */
+.execution-detail-tray[data-presence-phase='exiting'] {
+  opacity: 1;
+}
+
+/* A panel with a border hands it to the rail's border where the two meet, so a single border moves from the panel's edge to the rail's. The rail's border shows only once the panel is gone. The single-run card has no border of its own, so the rail's border is shown at once. */
+.execution-detail-tray:not(.execution-detail-tray--run-card)[data-presence-phase='exiting'] ~ .agent-run-rail-presence .agent-run-rail {
+  border-left-color: transparent;
+}
+
 .execution-detail-tray[data-presence-phase='entering'] > :not(.detail-tray-resize-handle),
 .execution-detail-tray[data-presence-phase='exiting'] > :not(.detail-tray-resize-handle) {
   opacity: 0;
@@ -39,6 +49,11 @@
 
 .execution-detail-tray--run-panel {
   background: transparent;
+}
+
+/* A chain with several turns shows the task map in a full-height panel with the ordinary left and top borders, so the header divider runs from that border to the window edge. A single run keeps the floating card below. */
+.execution-detail-tray--run-map {
+  background: var(--background-primary);
 }
 
 .execution-detail-tray--run-card {
@@ -588,19 +603,36 @@
 }
 
 .tray-artifact-preview-close {
+  /* The icon is always the same share of the button, so a larger button keeps the standard button's proportions. */
+  --preview-action-size: 28px;
+  --preview-action-icon-size: calc(var(--preview-action-size) * 4 / 7);
   flex: 0 0 auto;
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: var(--preview-action-size);
+  height: var(--preview-action-size);
   padding: 0;
   place-items: center;
   text-align: center;
   overflow: visible;
 }
 
+/* The button in a window of its own, such as the detached preview window. */
+.tray-artifact-preview-close--large {
+  --preview-action-size: 34px;
+}
+
+.tray-artifact-preview-close:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.tray-artifact-preview-close:disabled:hover {
+  border-color: var(--separator-color);
+}
+
 .tray-artifact-preview-close svg {
-  width: 16px;
-  height: 16px;
+  width: var(--preview-action-icon-size);
+  height: var(--preview-action-icon-size);
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;

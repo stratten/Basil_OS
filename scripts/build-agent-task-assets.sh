@@ -241,7 +241,8 @@ build_one_bundle \
     "$PROJECT_ROOT/web-components/AgentTaskResult" \
     "$PROJECT_ROOT/client/Sources/Resources/AgentTaskWebAssets" \
     "src/entries/agent-task-result.html" \
-    "src/entries/local-web-preview.html"
+    "src/entries/local-web-preview.html" \
+    "src/entries/quit-jobs.html"
 
 build_one_bundle \
     "$PROJECT_ROOT/web-components/ScheduledRunMiniPanel" \

@@ -27,12 +27,21 @@ def _read_desktop_logging_preference() -> bool:
         # print(f"[Backend Logging Pref] Error reading preferences: {e}, defaulting to False.")
         return False
 
-ENABLE_DESKTOP_DEBUG_LOGGING = _read_desktop_logging_preference()
+def resolve_desktop_logging_enabled(preference: bool, bundled: bool, bundled_opt_in: Optional[str]) -> bool:
+    """Whether the backend writes its per-run log to the Desktop log folder.
 
-# Force disable desktop logging for bundled/packaged versions
-# This prevents debug logs from appearing on user desktops in release builds
-if os.getenv('BASIL_BUNDLED', 'false').lower() == 'true':
-    ENABLE_DESKTOP_DEBUG_LOGGING = False
+    A development run follows the saved preference. A packaged app never logs to the Desktop on its own, so release builds do not litter user desktops. It does so only when the app passes ``BASIL_DESKTOP_DEBUG_LOGGING=1``, which the person turns on from the status bar menu to send logs to support.
+    """
+    if not bundled:
+        return preference
+    return (bundled_opt_in or "").strip() == "1"
+
+
+ENABLE_DESKTOP_DEBUG_LOGGING = resolve_desktop_logging_enabled(
+    _read_desktop_logging_preference(),
+    os.getenv('BASIL_BUNDLED', 'false').lower() == 'true',
+    os.getenv('BASIL_DESKTOP_DEBUG_LOGGING'),
+)
 
 DESKTOP_DEBUG_LOG_DIR = Path.home() / "Desktop" / "BasilDebugLogs"
 DESKTOP_DEBUG_LOG_RETENTION_DAYS = 14

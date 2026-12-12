@@ -23,6 +23,9 @@ from .migrations import (
 )
 from api.core.utc_time import utc_now_naive
 
+from .atomic_json_io import atomic_write_text
+from .connection_cache import PREFERENCES_EXCLUDE, hydrate_connection_caches, write_connection_caches
+
 
 def _remove_non_reasoning_model_entries(provider_models: dict) -> list:
     """Drop registry models that are not reasoning models (such as transcription) from a provider's reasoning preferences, returning the removed ids."""
@@ -45,10 +48,6 @@ def initialize_default_hotkeys(preferences: Any, logger: logging.Logger) -> None
         for field in HotkeySettings.model_fields:
             preferences.hotkeys[field] = getattr(default_hotkeys, field)
         logger.info(f"🔑 HOTKEY INIT: Populated {len(preferences.hotkeys)} default hotkey bindings")
-        for key, binding in preferences.hotkeys.items():
-            logger.debug(f"🔑 HOTKEY INIT: {key} -> {binding.key} (enabled: {binding.enabled})")
-    else:
-        logger.debug(f"🔑 HOTKEY INIT: Hotkeys already populated ({len(preferences.hotkeys)} bindings)")
 
 
 def load_preferences_model(
@@ -59,11 +58,10 @@ def load_preferences_model(
 ):
     """Load preferences from file or return defaults. Ensures all hotkey fields are present."""
     try:
-        logger.debug(f"📂 Loading preferences from {settings_file}")
+        # The file is read again on every call, so a call that finds nothing to change logs only the one summary line at the end. Lines that report a migration, a missing entry, or a save stay.
         settings_dir.mkdir(parents=True, exist_ok=True)
         if settings_file.exists():
             data = json.loads(settings_file.read_text())
-            logger.debug(f"📄 Loaded preferences data keys: {list(data.keys())}")
 
             # Team identity rename on-read migration. Old preference files
             # written before the rename use the legacy key names; map them
@@ -86,16 +84,16 @@ def load_preferences_model(
                 models_data["vision_model"] = ""
                 logger.info("🤖 VISION MODEL MIGRATE: Cleared obsolete Moondream default")
 
-            # Log hotkeys section specifically
-            if 'hotkeys' in data:
-                logger.debug(f"🔑 HOTKEY LOAD: Found hotkeys section with {len(data['hotkeys'])} entries")
-                for key, binding in data['hotkeys'].items():
-                    logger.debug(f"🔑 HOTKEY LOAD: {key} -> {binding}")
-            else:
+            if 'hotkeys' not in data:
                 logger.info("🔑 HOTKEY LOAD: No hotkeys section found in preferences file")
 
             preferences = preferences_cls.model_validate(data)
-            logger.debug("✅ Successfully parsed preferences")
+
+            # The cached data of each MCP connection lives in its own file; the record is filled from it. Inline data from an older preferences file is moved out by one save.
+            if hydrate_connection_caches(preferences, settings_dir, logger):
+                _back_up_before_connection_cache_split(settings_file, logger)
+                logger.info("💾 CONNECTION CACHE SPLIT: Moving cached MCP server data out of preferences.json")
+                save_preferences_model(preferences, settings_dir, settings_file, logger)
 
             if zettel_catalog_updated:
                 logger.info("💾 ZETTEL SAVE: Saving preferences with updated source catalog")
@@ -120,8 +118,6 @@ def load_preferences_model(
                 logger.info("💾 HOTKEY SAVE: Saving preferences with populated hotkey defaults")
                 preferences.save()
                 logger.info("✅ HOTKEY SAVE: Successfully saved preferences with hotkey defaults")
-            else:
-                logger.debug("🔑 HOTKEY LOAD: All hotkeys already present, no save needed")
 
             # Ensure all model fields are present (for API models).
             # Uses helper functions that merge registry + legacy defaults.
@@ -197,10 +193,8 @@ def load_preferences_model(
                 logger.info("💾 MODEL SAVE: Saving preferences with populated model defaults")
                 preferences.save()
                 logger.info("✅ MODEL SAVE: Successfully saved preferences with model defaults")
-            else:
-                logger.debug("🤖 MODEL LOAD: All models already present, no save needed")
 
-            logger.debug(f"🔑 FINAL STATE: Loaded preferences with {len(preferences.hotkeys)} hotkey bindings")
+            logger.debug(f"📂 Loaded preferences from {settings_file} ({len(preferences.hotkeys)} hotkey bindings)")
             return preferences
         logger.info("ℹ️ No existing preferences found, using defaults")
         new_prefs = preferences_cls()
@@ -212,6 +206,18 @@ def load_preferences_model(
         fallback_prefs = preferences_cls()
         logger.info(f"🔑 FALLBACK: Created fallback preferences with {len(fallback_prefs.hotkeys)} hotkey bindings")
         return fallback_prefs
+
+
+def _back_up_before_connection_cache_split(settings_file: Path, logger: logging.Logger) -> None:
+    """Keep one copy of the preferences file as it was before the cached MCP data was split out of it. Never overwrites an existing backup."""
+    backup_path = settings_file.with_name(f"{settings_file.name}.pre-connection-cache-split.bak")
+    if backup_path.exists() or not settings_file.exists():
+        return
+    try:
+        backup_path.write_bytes(settings_file.read_bytes())
+        logger.info(f"🗂️ Kept the pre-split preferences file at {backup_path}")
+    except Exception as backup_error:
+        logger.error(f"❌ Could not keep the pre-split preferences file: {backup_error}", exc_info=True)
 
 
 def _preserve_unreadable_preferences_file(settings_file: Path, logger: logging.Logger) -> None:
@@ -249,12 +255,14 @@ def save_preferences_model(preferences: Any, settings_dir: Path, settings_file: 
         settings_dir.mkdir(parents=True, exist_ok=True)
         preferences.auth.api_key_preference = _normalize_api_key_preference(preferences.auth.api_key_preference)
 
-        # Convert to JSON and log
-        json_data = preferences.model_dump_json()
-        logger.debug(f"📄 Preferences data to save: {json_data}")
+        # Convert to JSON, leaving out the cached MCP server data, which is kept in one file per connection (see connection_cache.py). Only the size is logged: the file is saved again on every widget move or resize, so logging the content would fill the log.
+        json_data = preferences.model_dump_json(exclude=PREFERENCES_EXCLUDE)
+        logger.debug(f"📄 Preferences data to save: {len(json_data.encode('utf-8'))} bytes")
 
-        # Write to file
-        settings_file.write_text(json_data)
+        # Cache files first: if the process stops between the two writes, the old preferences.json still carries the inline cache data and loads correctly.
+        write_connection_caches(preferences, settings_dir, logger)
+        # Replace the file atomically so a concurrent load never reads a half-written file.
+        atomic_write_text(settings_file, json_data)
         logger.info("✅ Successfully saved preferences to file")
     except Exception as e:
         logger.error(f"❌ Error saving preferences: {e}", exc_info=True)

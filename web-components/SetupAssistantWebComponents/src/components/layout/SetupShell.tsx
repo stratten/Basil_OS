@@ -84,6 +84,7 @@ export function SetupShell({
                       key={phase.id}
                       className={`phase-pill ${stateClass}`}
                       aria-current={isActive ? 'step' : undefined}
+                      title={isActive ? 'You are on this step.' : isComplete ? 'Finished.' : 'Still to come.'}
                     >
                       <span>{isComplete || (isWrappedUp && isActive) ? '✓' : index + 1}</span>
                       {phase.label}

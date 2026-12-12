@@ -113,6 +113,7 @@ enum CustomModelHandlerType: String, CaseIterable, Identifiable {
     case openaiCompatible = "openai_compatible"
     case anthropicCompatible = "anthropic_compatible"
     case localGguf = "llama_cpp"
+    case localMlx = "mlx"
     
     var id: String { rawValue }
     
@@ -121,6 +122,7 @@ enum CustomModelHandlerType: String, CaseIterable, Identifiable {
         case .openaiCompatible: return "OpenAI-Compatible"
         case .anthropicCompatible: return "Anthropic-Compatible"
         case .localGguf: return "Local GGUF Model"
+        case .localMlx: return "Local MLX Model"
         }
     }
     
@@ -129,11 +131,12 @@ enum CustomModelHandlerType: String, CaseIterable, Identifiable {
         case .openaiCompatible: return "For Ollama, LM Studio, vLLM, Together AI, Groq, etc."
         case .anthropicCompatible: return "For AWS Bedrock, Anthropic proxies, etc."
         case .localGguf: return "For local GGUF models via llama.cpp"
+        case .localMlx: return "For local MLX model folders on Apple Silicon"
         }
     }
     
     var isLocal: Bool {
-        self == .localGguf
+        self == .localGguf || self == .localMlx
     }
     
     var isAPI: Bool {
@@ -216,6 +219,10 @@ struct HFProbeResponse: Decodable {
     let safetensorFiles: [HFFileInfo]
     let modelMetadata: HFModelMetadata?
     let error: String?
+    /// True when the repository can be downloaded whole and run with the mlx handler.
+    var mlxRepo: Bool? = nil
+    var totalSizeBytes: Int? = nil
+    var totalSizeHuman: String? = nil
 }
 
 // MARK: - GGUF Metadata Types
@@ -286,8 +293,8 @@ struct CustomModelConfig: Codable, Identifiable {
         case fileSizeHuman = "file_size_human"
     }
     
-    /// Whether this is a local model (llama_cpp handler).
+    /// Whether this model runs on this Mac: a GGUF file (llama_cpp handler) or an MLX folder (mlx handler).
     var isLocal: Bool {
-        handler == CustomModelHandlerType.localGguf.rawValue
+        handler == CustomModelHandlerType.localGguf.rawValue || handler == CustomModelHandlerType.localMlx.rawValue
     }
 }

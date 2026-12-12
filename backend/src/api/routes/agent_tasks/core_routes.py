@@ -166,6 +166,7 @@ async def process_agent_task(
             payload.agent_task, payload.clarification_agent_task,
             root_task_id=payload.root_task_id,
             model_id=payload.model_id,
+            previous_task_id=payload.previous_task_id,
         )
 
         # Fast-lane follow-ups bypass the full agent pipeline. Dispatched

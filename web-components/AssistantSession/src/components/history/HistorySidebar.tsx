@@ -3,6 +3,7 @@ import { useHistoryRowRevealDelete } from '@shared/history/useHistoryRowRevealDe
 import { plainMarkdownText } from '@shared/text/plainMarkdownText';
 import type { AssistantOutputHistoryEntry } from '../../services/historyApi';
 import { formatSidebarTimestamp } from '../../lib/historyTimestamps';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import { NativeSymbol } from '../NativeSymbol';
 
 export type HistoryModalityFilter = 'all' | 'voice' | 'text';
@@ -130,6 +131,7 @@ function HistorySidebarRow({
   onSelect: (id: number) => void;
   onDelete: (entry: AssistantOutputHistoryEntry) => void;
 }) {
+  const dateDisplay = useDateDisplayPreferences();
   const title = plainMarkdownText(entry.title) || 'Untitled output';
   const outputPreview = plainMarkdownText(entry.outputPreview);
   const revealDelete = useHistoryRowRevealDelete({ enabled: true });
@@ -164,7 +166,7 @@ function HistorySidebarRow({
         <button type="button" className="assistant-output-history-sidebar__row-main" onClick={select}>
           <div className="assistant-output-history-sidebar__row-title">{title}</div>
           <div className="assistant-output-history-sidebar__row-preview">{outputPreview}</div>
-          <div className="assistant-output-history-sidebar__row-date">{formatSidebarTimestamp(entry.timestamp)}</div>
+          <div className="assistant-output-history-sidebar__row-date">{formatSidebarTimestamp(entry.timestamp, dateDisplay)}</div>
         </button>
         <button
           type="button"

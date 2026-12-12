@@ -133,3 +133,19 @@ def test_a_safe_command_matches_no_pattern() -> None:
 )
 def test_a_shell_wrapper_is_rated_by_the_command_inside_it(command: str, high_risk: bool) -> None:
     assert RiskAssessor().is_high_risk(command) is high_risk
+
+
+@pytest.mark.parametrize("word", ["shred", "sudo", "dd", "rm", "mkfs"])
+def test_a_blocked_word_in_a_connected_tool_message_is_not_a_blocked_command(word: str) -> None:
+    command = 'mcp:Slack:slack_send_message({"channel":"C1","text":"billed with SI %s service rates"})' % word
+    settings = SimpleNamespace(dangerous_patterns=["rm -rf /", "chmod 777"])
+    assessor = RiskAssessor()
+
+    assert assessor.check_blocked_commands(command) == (False, None)
+    assert assessor.check_dangerous_patterns(command, settings) == (False, None)
+    assert "is_blocked" not in assessor.get_risk_metadata(command)
+
+
+def test_the_same_word_is_still_blocked_as_a_shell_command() -> None:
+    assert RiskAssessor().check_blocked_commands("shred -u secrets.txt")[0] is True
+    assert RiskAssessor().get_risk_metadata("shred -u secrets.txt")["is_blocked"] is True

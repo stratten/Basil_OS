@@ -300,6 +300,43 @@ final class WindowChromeCollapseGeometryTests: XCTestCase {
         XCTAssertEqual(window.frame.size, NSSize(width: 988, height: 500))
     }
 
+    @MainActor
+    func testSecondNonBlockingResizeDoesNotRetargetBelowTheFirstTarget() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 300, y: 300, width: 560, height: 420),
+            styleMask: [.borderless, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.minSize = NSSize(width: 400, height: 300)
+
+        WindowChromeCollapse.applyContentResize(
+            window: window,
+            requestedSize: NSSize(width: 988, height: 500),
+            animatesWithoutBlocking: true
+        )
+        // A second request that arrives while the first animation is still running must be measured against where that animation is headed, not against the width the window has reached so far.
+        WindowChromeCollapse.applyContentResize(
+            window: window,
+            requestedSize: NSSize(width: 700, height: 500),
+            animatesWithoutBlocking: true
+        )
+
+        let settled = expectation(description: "the window reaches the first target")
+        let deadline = Date().addingTimeInterval(3)
+        func poll() {
+            if window.frame.width >= 988 || Date() > deadline {
+                settled.fulfill()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: poll)
+            }
+        }
+        poll()
+        wait(for: [settled], timeout: 4)
+
+        XCTAssertEqual(window.frame.width, 988, accuracy: 0.5)
+    }
+
     func testLayoutResizeCanShrinkAndRetainsTopLeftEdge() {
         let originalFrame = NSRect(x: 300, y: 300, width: 900, height: 600)
         let resizedFrame = WindowChromeCollapse.layoutResizeFrame(

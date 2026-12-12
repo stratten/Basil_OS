@@ -22,9 +22,13 @@ def _record(status):
     )
 
 
-def _install(monkeypatch, record):
+def _install(monkeypatch, record, recheck_healthy=False):
     prefs = SimpleNamespace(connections=SimpleNamespace(mcp_connections=[record]))
-    calls = {"token": 0, "approval": 0, "remote": 0, "audit": []}
+    calls = {"token": 0, "approval": 0, "remote": 0, "audit": [], "recheck": []}
+
+    async def fake_recheck(connection_id):
+        calls["recheck"].append(connection_id)
+        return recheck_healthy
 
     async def fake_token(connection_id):
         calls["token"] += 1
@@ -46,7 +50,7 @@ def _install(monkeypatch, record):
             calls["remote"] += 1
             return {"ok": True, "result": {}}
 
-    async def fake_schema_guard(record_arg, connection_id, tool_name):
+    async def fake_schema_guard(record_arg, connection_id, tool_name, *, arguments=None):
         return None
 
     monkeypatch.setattr(external_catalog_actions, "load_external_catalog_preferences", lambda: prefs)
@@ -55,6 +59,7 @@ def _install(monkeypatch, record):
     monkeypatch.setattr(external_catalog_actions, "record_external_catalog_audit", fake_audit)
     monkeypatch.setattr(external_catalog_actions, "get_external_catalog_mcp_client", lambda: FakeClient())
     monkeypatch.setattr(external_catalog_actions, "ensure_tool_schema_surfaced", fake_schema_guard)
+    monkeypatch.setattr(external_catalog_actions, "recheck_flagged_connection", fake_recheck)
     return calls
 
 
@@ -64,6 +69,7 @@ async def test_call_tool_skips_token_approval_and_remote_call_when_reconnect_is_
 
     envelope = await external_catalog_actions.call_external_catalog_tool("linear-prod", "getIssue", {"id": "BAS-1"})
 
+    assert calls["recheck"] == ["linear-prod"]
     assert envelope["ok"] is False
     assert envelope["error"]["kind"] == "auth_expired"
     assert envelope["error"]["retryable"] is False
@@ -83,10 +89,36 @@ async def test_describe_server_skips_token_and_remote_call_when_reconnect_is_nee
 
     envelope = await external_catalog_actions.describe_external_catalog_server("linear-prod")
 
+    assert calls["recheck"] == ["linear-prod"]
     assert envelope["error"]["kind"] == "auth_expired"
     assert calls["token"] == 0
     assert calls["remote"] == 0
     assert calls["audit"][0]["tool_name"] == "describe_server"
+
+
+@pytest.mark.asyncio
+async def test_call_tool_goes_ahead_when_the_recheck_clears_the_flag(monkeypatch):
+    calls = _install(monkeypatch, _record("needs_reconnect"), recheck_healthy=True)
+
+    envelope = await external_catalog_actions.call_external_catalog_tool("linear-prod", "getIssue", {"id": "BAS-1"})
+
+    assert calls["recheck"] == ["linear-prod"]
+    assert envelope["ok"] is True
+    assert calls["token"] == 1
+    assert calls["approval"] == 1
+    assert calls["remote"] == 1
+    assert [entry["classification"] for entry in calls["audit"]] == ["success"]
+
+
+@pytest.mark.asyncio
+async def test_describe_server_goes_ahead_when_the_recheck_clears_the_flag(monkeypatch):
+    calls = _install(monkeypatch, _record("needs_reconnect"), recheck_healthy=True)
+
+    envelope = await external_catalog_actions.describe_external_catalog_server("linear-prod")
+
+    assert envelope["ok"] is True
+    assert calls["token"] == 1
+    assert calls["remote"] == 1
 
 
 @pytest.mark.asyncio
@@ -100,3 +132,4 @@ async def test_other_statuses_still_dispatch(monkeypatch, status):
     assert calls["token"] == 1
     assert calls["approval"] == 1
     assert calls["remote"] == 1
+    assert calls["recheck"] == []

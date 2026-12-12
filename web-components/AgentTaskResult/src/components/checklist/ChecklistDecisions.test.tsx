@@ -92,9 +92,11 @@ describe('checklist decisions', () => {
   const render = async (node: React.ReactNode) => {
     await act(async () => { root.render(node); });
   };
-  const q = <T extends Element>(selector: string) => container.querySelector(selector) as T;
-  const qa = (selector: string) => Array.from(container.querySelectorAll<HTMLElement>(selector));
-  const button = (label: string, scope: ParentNode = container) => Array.from(scope.querySelectorAll('button')).find(node => node.textContent === label) as HTMLButtonElement;
+  // Hidden copies of the open cards are laid out only to be measured, so a reader can neither see nor reach them, and a test that looks at what the reader sees must not count them.
+  const onScreen = (node: Element) => !node.closest('.decisions__measure');
+  const q = <T extends Element>(selector: string) => Array.from(container.querySelectorAll(selector)).find(onScreen) as T ?? null;
+  const qa = (selector: string) => Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(onScreen);
+  const button = (label: string, scope: ParentNode = container) => Array.from(scope.querySelectorAll('button')).filter(onScreen).find(node => node.textContent === label) as HTMLButtonElement;
   const click = async (element: Element) => {
     await act(async () => { (element as HTMLElement).click(); });
   };
@@ -712,6 +714,93 @@ describe('checklist decisions', () => {
 
     beforeEach(() => setDecisionsLayout('single'));
 
+    describe('actions that float above the staged-answers bar', () => {
+      it('marks the list as one-at-a-time so the card actions are pinned, publishes the bar height for them to sit on, and does neither in the list view', async () => {
+        await openWindow([reply(), archive()]);
+
+        expect(q<HTMLElement>('.decisions__list').classList.contains('decisions__list--single')).toBe(true);
+        expect(q<HTMLElement>('.decisions').style.getPropertyValue('--decisions-footer-offset')).toBe('0px');
+
+        await act(async () => { setDecisionsLayout('list'); });
+
+        expect(q<HTMLElement>('.decisions__list').classList.contains('decisions__list--single')).toBe(false);
+      });
+    });
+
+    describe('room for the tallest open decision', () => {
+      const originalOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+      const heights: Record<string, number> = { 'Reply to Dana': 120, 'Archive newsletter': 300, 'Pick a day': 180 };
+
+      beforeEach(() => {
+        // jsdom lays nothing out, so a hidden copy reports the height its title is given above.
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            return this.matches('.decisions__measure > .decision-card') ? heights[this.querySelector('.decision-card__title')?.textContent ?? ''] ?? 0 : 0;
+          },
+        });
+      });
+      afterEach(() => {
+        if (originalOffsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight);
+      });
+
+      const list = () => q<HTMLElement>('.decisions__list');
+
+      it('gives the card on show the height of the tallest open decision, measured from hidden copies the reader cannot reach', async () => {
+        await openWindow([reply(), archive(), third()]);
+
+        expect(shownTitles()).toEqual(['Reply to Dana']);
+        const copies = Array.from(container.querySelectorAll('.decisions__measure > .decision-card'));
+        expect(copies).toHaveLength(3);
+        const measuring = container.querySelector('.decisions__measure')!;
+        expect(measuring.getAttribute('aria-hidden')).toBe('true');
+        expect(measuring.hasAttribute('inert')).toBe(true);
+        expect(list().classList.contains('decisions__list--reserved')).toBe(true);
+        expect(list().style.minHeight).toBe('300px');
+      });
+
+      it('keeps that height while stepping from one decision to the next', async () => {
+        await openWindow([reply(), archive(), third()]);
+
+        await click(button('Next decision'));
+        expect(shownTitles()).toEqual(['Archive newsletter']);
+        expect(list().style.minHeight).toBe('300px');
+
+        await click(button('Next decision'));
+        expect(shownTitles()).toEqual(['Pick a day']);
+        expect(list().style.minHeight).toBe('300px');
+      });
+
+      it('shrinks to the next tallest once the tallest decision is no longer open', async () => {
+        api.updateChecklistItem.mockResolvedValue({ item: archive({ status: 'dropped', revision: 2 }), changed: true });
+        await openWindow([reply(), archive(), third()]);
+        expect(list().style.minHeight).toBe('300px');
+        await click(button('Next decision'));
+        api.getChecklist.mockResolvedValue(withDecisions([reply(), archive({ status: 'dropped', revision: 2 }), third()]));
+
+        await click(button('Dismiss', card('Archive newsletter')));
+
+        expect(list().style.minHeight).toBe('180px');
+      });
+
+      it('reserves nothing, and measures nothing, when only one decision is open', async () => {
+        await openWindow([reply()]);
+
+        expect(container.querySelector('.decisions__measure')).toBeNull();
+        expect(list().classList.contains('decisions__list--reserved')).toBe(false);
+        expect(list().style.minHeight).toBe('');
+      });
+
+      it('reserves nothing in the list view, where every card is shown at its own height', async () => {
+        setDecisionsLayout('list');
+        await openWindow([reply(), archive(), third()]);
+
+        expect(container.querySelector('.decisions__measure')).toBeNull();
+        expect(list().style.minHeight).toBe('');
+        expect(shownTitles()).toEqual(['Reply to Dana', 'Archive newsletter', 'Pick a day']);
+      });
+    });
+
     it('shows one card with its place in the sequence, and a switch back to the list', async () => {
       await openWindow([reply(), archive(), third()]);
 
@@ -923,5 +1012,65 @@ describe('checklist decisions', () => {
     await act(async () => { openChecklistWindow('root-1'); });
     await click(q('#checklist-tab-items'));
     expect(qa('.checklist-row__tag--decision')).toHaveLength(2);
+  });
+
+  describe('closing the window after a send', () => {
+    const windowOpen = () => q('.checklist-window') !== null;
+
+    it('closes once everything staged was sent and no decision is left to answer', async () => {
+      await openWindow([reply({ decision: decision() })]);
+      api.getChecklist.mockResolvedValue(withDecisions([reply({ decision: decision({ state: 'submitted' }), updated_at: '2026-11-03 11:00:00' })]));
+      api.submitChecklistDecisions.mockResolvedValue({ messages: [{ text: 'sent', item_ids: ['reply'] }], skipped: [] });
+      expect(windowOpen()).toBe(true);
+
+      await click(button('Submit staged answer', q('.decision-submit-bar')));
+
+      expect(deliver).toHaveBeenCalledWith('sent');
+      expect(windowOpen()).toBe(false);
+    });
+
+    it('stays open when a decision is still waiting for an answer after the send', async () => {
+      await openWindow([reply({ decision: decision() }), archive()]);
+      api.getChecklist.mockResolvedValue(withDecisions([reply({ decision: decision({ state: 'submitted' }), updated_at: '2026-11-03 11:00:00' }), archive()]));
+      api.submitChecklistDecisions.mockResolvedValue({ messages: [{ text: 'sent', item_ids: ['reply'] }], skipped: [] });
+
+      await click(button('Submit staged answer', q('.decision-submit-bar')));
+
+      expect(deliver).toHaveBeenCalledWith('sent');
+      expect(windowOpen()).toBe(true);
+      expect(qa('.decision-card__title').map(node => node.textContent)).toEqual(['Archive newsletter']);
+    });
+
+    it('stays open and says why when Basil could not take the message', async () => {
+      await openWindow([reply({ decision: decision() })]);
+      deliver.mockRejectedValue(new Error('offline'));
+      api.revertChecklistDecisions.mockResolvedValue({ reverted: ['reply'], skipped: [] });
+      api.submitChecklistDecisions.mockResolvedValue({ messages: [{ text: 'sent', item_ids: ['reply'] }], skipped: [] });
+
+      await click(button('Submit staged answer', q('.decision-submit-bar')));
+
+      expect(windowOpen()).toBe(true);
+      expect(q('.checklist-window__message').textContent).toContain('Basil could not take 1 decision');
+    });
+
+    it('stays open when the server left a decision out of the send', async () => {
+      await openWindow([reply({ decision: decision() })]);
+      api.getChecklist.mockResolvedValue(withDecisions([reply({ decision: decision() })]));
+      api.submitChecklistDecisions.mockResolvedValue({ messages: [], skipped: [{ item_id: 'reply', reason: 'over_budget' }] });
+
+      await click(button('Submit staged answer', q('.decision-submit-bar')));
+
+      expect(windowOpen()).toBe(true);
+    });
+
+    it('does not close on its own when the last decision is dismissed rather than sent', async () => {
+      api.updateChecklistItem.mockResolvedValue({ item: reply({ status: 'dropped', revision: 2 }), changed: true });
+      await openWindow([reply()]);
+      api.getChecklist.mockResolvedValue(withDecisions([reply({ status: 'dropped', revision: 2 })]));
+
+      await click(button('Dismiss', card('Reply to Dana')));
+
+      expect(windowOpen()).toBe(true);
+    });
   });
 });

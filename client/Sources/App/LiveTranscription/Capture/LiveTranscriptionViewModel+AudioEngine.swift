@@ -20,6 +20,9 @@ extension LiveTranscriptionViewModel {
         let audioEngine = newAudioEngine
         let input = audioEngine.inputNode
         let nativeFormat = input.inputFormat(forBus: 0)
+        guard Self.isUsableInputFormat(sampleRate: nativeFormat.sampleRate, channelCount: nativeFormat.channelCount) else {
+            throw MicrophoneStartError.noInputDevice
+        }
         
         // Create target format: 16kHz, mono, Int16
         let targetFormat = AVAudioFormat(commonFormat: .pcmFormatInt16,
@@ -331,12 +334,16 @@ extension LiveTranscriptionViewModel {
             #endif
             Task { @MainActor in
                 statusMessage = "Please enable at least one audio source"
+                startFailureMessage = "Recording could not start because no audio source is on. Turn on the microphone or choose a system audio source, then press Start."
             }
             return
         }
         
         Task {
+            // Names the step in flight, so a failure says which part of Start failed instead of ending silently.
+            var startStep = "connecting to the Basil backend"
             do {
+                await MainActor.run { startFailureMessage = nil }
                 #if DEBUG
                 DevLogger.shared.info("Starting live transcription recording", context: "LiveTranscriptionViewModel")
                 DevLogger.shared.info("Microphone enabled: \(enableMicrophone)", context: "LiveTranscriptionViewModel")
@@ -359,10 +366,18 @@ extension LiveTranscriptionViewModel {
                     statusMessage = "Connecting to server..."
                 }
                 
+                // The microphone must be usable before anything is created, so a denied or missing microphone fails here with a plain reason.
+                if enableMicrophone {
+                    startStep = "checking microphone access"
+                    try await ensureMicrophoneAccess()
+                }
+
                 // First fetch settings
+                startStep = "reading the transcription settings"
                 try await fetchTranscriptionSettings()
 
                 // Load the retranscription model now so its backend pause does not land mid-recording.
+                startStep = "loading the transcription model"
                 await preloadRetranscriptionModelIfNeeded()
 
                 await MainActor.run {
@@ -382,6 +397,7 @@ extension LiveTranscriptionViewModel {
                 // the two, which is what actually made the ready -> recording
                 // transition feel sluggish even for API-backed models that
                 // require no local model loading.
+                startStep = "connecting the audio sources"
                 async let microphoneConnect: Void = connectMicrophoneForRecording()
                 async let systemAudioConnect: String? = connectSystemAudioForRecording()
 
@@ -398,6 +414,7 @@ extension LiveTranscriptionViewModel {
                     DevLogger.shared.info("Setting up audio engine for microphone", context: "LiveTranscriptionViewModel")
                 #endif
                 
+                startStep = "starting the microphone"
                 try setupAudioEngine()
                 } else {
                     #if DEBUG
@@ -425,17 +442,7 @@ extension LiveTranscriptionViewModel {
                 DevLogger.shared.error("Failed to start recording: \(error)", context: "LiveTranscriptionViewModel")
                 DevLogger.shared.error("CRITICAL ERROR: \(error.localizedDescription)", context: "LiveTranscriptionViewModel")
                 #endif
-                await MainActor.run {
-                    if isRecording {
-                        stopRecording()
-                    }
-                    // A start that never reached recording must not leave a meeting app bound for the next, manual one.
-                    isAwaitingAutoEndSource = false
-                    autoStartedBundleID = nil
-                    updateMicrophoneAudioLevel(0.0)
-                    connectionState = .error
-                    handleError(error)
-                }
+                rollBackFailedStart(error, step: startStep)
             }
         }
     }
@@ -507,7 +514,15 @@ extension LiveTranscriptionViewModel {
             DevLogger.shared.info("CRITICAL: About to call startSystemAudioRecording()", context: "LiveTranscriptionViewModel")
             #endif
 
-            try await startSystemAudioRecording()
+            do {
+                try await startSystemAudioRecording()
+            } catch {
+                // A failed process tap must not fail the whole Start when the microphone can still record, the same as the global-output branch.
+                NSLog("BASIL: system audio tap for \(process.name) failed to start: \(error.localizedDescription)")
+                guard enableMicrophone else { throw error }
+                stopSystemAudioRecording()
+                return "Recording microphone only. System audio from \(process.name) could not start: \(error.localizedDescription)"
+            }
 
             #if DEBUG
             DevLogger.shared.info("System audio recording started successfully", context: "LiveTranscriptionViewModel")
@@ -527,6 +542,8 @@ extension LiveTranscriptionViewModel {
 
     /// Stops recording and cleans up audio resources
     func stopRecording(runPostStopActions: Bool = true) {
+        // Recorded in release builds too, so every stop and the state the recording was in can be traced afterwards.
+        Self.logReleaseDiagnostic("stopRecording runPostStopActions=\(runPostStopActions) isRecording=\(isRecording) connectionState=\(connectionState) status=\(statusMessage)")
         #if DEBUG
         DevLogger.shared.info("Stopping live transcription recording", context: "LiveTranscriptionViewModel")
         DevLogger.shared.info("[AUDIO ENGINE] stopRecording called. Engine pointer: \(audioEngine != nil ? String(describing: Unmanaged.passUnretained(audioEngine!).toOpaque()) : "nil")", context: "LiveTranscriptionViewModel")

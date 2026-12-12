@@ -78,6 +78,8 @@ beforeEach(() => {
   window.webkit = { messageHandlers: { basilConnectionsSettingsBridge: { postMessage } } }
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
+  // The modals are drawn inside the window surface, as they are in a real Settings window.
+  container.className = 'basil-webkit-window-surface'
   document.body.appendChild(container)
   root = createRoot(container)
   act(() => { root.render(<ConnectionsSettingsApp />) })
@@ -157,6 +159,7 @@ describe('ConnectionsSettingsApp', () => {
     act(() => { root.unmount() })
     container.remove()
     container = document.createElement('div')
+    container.className = 'basil-webkit-window-surface'
     document.body.appendChild(container)
     root = createRoot(container)
     act(() => { root.render(<ConnectionsSettingsApp requestedSubTab="providerProfiles" />) })

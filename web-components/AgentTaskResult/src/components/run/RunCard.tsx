@@ -1,8 +1,10 @@
+import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExpandableList from '@shared/disclosure/ExpandableList';
 import type { DerivedAgentTaskArtifacts } from '../artifacts/artifactDerivation';
 import { PausedGlyph, SpeechBubbleGlyph, YourTurnGlyph } from '../interaction/InteractionExchange';
 import { interactionResponseLabel, interactionSummary, runControlStageClass, runControlTone } from '../interaction/userInteractions';
 import type { AgentRunOverviewPresentation, AgentRunOverviewStage, AgentRunStage } from './agentRunPresentation';
+import { useArrivalReveal } from './useArrivalReveal';
 
 // A run that produced many documents would otherwise push the preview and the rest of the overview off screen.
 const RUN_CARD_DOCUMENTS_COLLAPSED_COUNT = 5;
@@ -76,6 +78,8 @@ export function RunCard({
   onSelectStage?: (stage: AgentRunOverviewStage) => void;
   ariaLabel?: string;
 }) {
+  // A step that arrives while the card is on screen opens in, so the steps and everything below them slide instead of jumping. Steps present when the card first appears are shown at once.
+  const revealedStageIds = useArrivalReveal(presentation.stages.map(stage => stage.id));
   const terminalStateLabel = isProcessing
     ? 'Working now'
     : presentation.terminalState === 'completed'
@@ -90,22 +94,24 @@ export function RunCard({
         <ol className="run-card-stages">
           {presentation.stages.map(stage => {
             const stageClassName = `run-card-stage run-card-stage--${stage.kind} is-${stage.state}${runControlStageClass(stage)}`;
-            if (!onSelectStage) {
-              return (
-                <li className={stageClassName} key={stage.id}>
-                  <RunStageContent stage={stage} terminalStateLabel={terminalStateLabel} />
-                </li>
-              );
-            }
+            // The row's own padding sits on the element inside the collapsing region, never on the list item, so the region's measured height includes it and nothing snaps when it finishes opening.
             return (
               <li className="run-card-stage-item" key={stage.id}>
-                <button
-                  type="button"
-                  className={`${stageClassName} run-card-stage--navigable`}
-                  onClick={() => onSelectStage(stage)}
-                >
-                  <RunStageContent stage={stage} terminalStateLabel={terminalStateLabel} />
-                </button>
+                <CollapsiblePresence visible={revealedStageIds.has(stage.id)}>
+                  {onSelectStage ? (
+                    <button
+                      type="button"
+                      className={`${stageClassName} run-card-stage--navigable`}
+                      onClick={() => onSelectStage(stage)}
+                    >
+                      <RunStageContent stage={stage} terminalStateLabel={terminalStateLabel} />
+                    </button>
+                  ) : (
+                    <div className={stageClassName}>
+                      <RunStageContent stage={stage} terminalStateLabel={terminalStateLabel} />
+                    </div>
+                  )}
+                </CollapsiblePresence>
               </li>
             );
           })}

@@ -20,7 +20,8 @@ enum ReasoningDefaultsSettingsPayloadBuilder {
         assistantSessionDefaultModality: AssistantSessionInputMode,
         assistantSessionPushToTalk: Bool,
         assistantSessionPushToTalkThreshold: Int,
-        conversationDefaultConversationOnly: Bool = false
+        conversationDefaultConversationOnly: Bool = false,
+        agentTaskStopBackgroundJobsOnQuit: Bool = false
     ) -> [String: Any] {
         [
             "localModels": localModels.map(makeModelInfoPayload),
@@ -42,6 +43,7 @@ enum ReasoningDefaultsSettingsPayloadBuilder {
             "assistantSessionPushToTalk": assistantSessionPushToTalk,
             "assistantSessionPushToTalkThreshold": assistantSessionPushToTalkThreshold,
             "conversationDefaultConversationOnly": conversationDefaultConversationOnly,
+            "agentTaskStopBackgroundJobsOnQuit": agentTaskStopBackgroundJobsOnQuit,
         ]
     }
 
@@ -66,7 +68,8 @@ enum ReasoningDefaultsSettingsPayloadBuilder {
             assistantSessionDefaultModality: viewModel.assistantSessionDefaultModality,
             assistantSessionPushToTalk: viewModel.assistantSessionPushToTalk,
             assistantSessionPushToTalkThreshold: viewModel.assistantSessionPushToTalkThreshold,
-            conversationDefaultConversationOnly: viewModel.conversationDefaultConversationOnly
+            conversationDefaultConversationOnly: viewModel.conversationDefaultConversationOnly,
+            agentTaskStopBackgroundJobsOnQuit: viewModel.agentTaskStopBackgroundJobsOnQuit
         )
     }
 

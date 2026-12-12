@@ -56,7 +56,11 @@ APP_BUNDLE_RESOURCES_DIR="$(cd "$APP_BUNDLE_RESOURCES_DIR" && pwd)"
 # This APP_SUPPORT_DIR is the one an external process (Python backend) will be told to use.
 APP_SUPPORT_DIR="$WRITABLE_APP_SUPPORT_DIR"
 LOG_DIR="$APP_SUPPORT_DIR/logs"
-BACKEND_LOG_FILE="$LOG_DIR/backend.log"
+# Every launch writes its own log, named for the moment it launched, in BACKEND_RUNS_DIR, so one run's log never grows into the next. BACKEND_LOG_LINK keeps the fixed name "backend.log" that the problem report and the startup-failure dialog read, and always points at the newest run's file.
+BACKEND_RUNS_DIR="$LOG_DIR/backend"
+BACKEND_LOG_LINK="$LOG_DIR/backend.log"
+BACKEND_RUN_STAMP="$(date '+%Y%m%d_%H%M%S')"
+BACKEND_LOG_FILE="$BACKEND_RUNS_DIR/backend_$BACKEND_RUN_STAMP.log"
 SERVER_PORT_FILE="$APP_SUPPORT_DIR/server_port"
 BACKEND_PID_FILE="$APP_SUPPORT_DIR/.basil_backend.pid"
 UVICORN_PID_FILE="$APP_SUPPORT_DIR/.basil_uvicorn.pid"
@@ -68,6 +72,21 @@ BOOTSTRAP_LOG="$WRITABLE_APP_SUPPORT_DIR/backend_bootstrap.log"
 echo "Bootstrapping script... WRITABLE_APP_SUPPORT_DIR='$WRITABLE_APP_SUPPORT_DIR'" > "$BOOTSTRAP_LOG"
 /bin/mkdir -p "$APP_SUPPORT_DIR" >> "$BOOTSTRAP_LOG" 2>&1
 /bin/mkdir -p "$LOG_DIR" >> "$BOOTSTRAP_LOG" 2>&1
+/bin/mkdir -p "$BACKEND_RUNS_DIR" >> "$BOOTSTRAP_LOG" 2>&1
+
+# Earlier versions appended every launch to backend.log itself. A log that has content is moved into the runs folder as it is, so its history is kept, and an empty one is just removed so the link can take its name. If the move fails the file stays, and the link below is not made over it.
+if [ -f "$BACKEND_LOG_LINK" ] && [ ! -L "$BACKEND_LOG_LINK" ]; then
+    if [ -s "$BACKEND_LOG_LINK" ]; then
+        /bin/mv "$BACKEND_LOG_LINK" "$BACKEND_RUNS_DIR/backend_before_per_run_logs_$BACKEND_RUN_STAMP.log" >> "$BOOTSTRAP_LOG" 2>&1 || true
+    else
+        /bin/rm -f "$BACKEND_LOG_LINK" >> "$BOOTSTRAP_LOG" 2>&1 || true
+    fi
+fi
+# The log file exists before the link is made and before anything writes to it, so the link never dangles. The link is relative, so it stays valid if the app is moved.
+: >> "$BACKEND_LOG_FILE"
+if [ ! -e "$BACKEND_LOG_LINK" ] || [ -L "$BACKEND_LOG_LINK" ]; then
+    /bin/ln -sfn "backend/backend_$BACKEND_RUN_STAMP.log" "$BACKEND_LOG_LINK" >> "$BOOTSTRAP_LOG" 2>&1 || true
+fi
 
 # Function for logging (now that LOG_DIR should be writable)
 log() {
@@ -316,20 +335,132 @@ log "Backend process started with PID: $ACTUAL_BACKEND_PID. Log: $BACKEND_LOG_FI
 #     after a decimal are insignificant), capping the per-iteration
 #     backoff at 100ms forever.
 # Both are addressed below: the duration is formatted with `printf` so the
-# whole-seconds component is explicit, and the budget check uses `SECONDS`.
-TIMEOUT_SECONDS=45
-log "Waiting for backend health at http://127.0.0.1:$BACKEND_PORT/health (up to ${TIMEOUT_SECONDS}s) ..."
+# whole-seconds component is explicit, and elapsed time is read from `SECONDS`.
+# The 45s budget described above is gone: the loop now waits as long as the backend reports progress.
+# Waiting is decided by the startup verdict below, which is copied from scripts/backend_startup_verdict.sh because only this one script is packaged into the app. A test keeps the two copies identical.
+# BEGIN backend_startup_verdict
+# Prints the value of one key in the progress file, or nothing when the file or key is missing. It always succeeds, so a caller running under `set -e` is not stopped by a backend that has not written the file yet.
+startup_progress_field() {
+    local file="$1" key="$2"
+    [ -f "$file" ] || return 0
+    # Quitting at the first match avoids a pipe to `head`, which can fail under `set -o pipefail`.
+    sed -n "/^${key}=/{s/^${key}=//p;q;}" "$file"
+}
+
+# Prints the whole-seconds part of a number, or 0 when it is not one.
+startup_whole_seconds() {
+    local value="${1%%.*}"
+    case "$value" in
+        ''|*[!0-9]*) echo 0 ;;
+        *) echo "$value" ;;
+    esac
+}
+
+backend_startup_verdict() {
+    local pid="$1" file="$2" wait_started="$3" launched_after="$4"
+    local stall_limit="${BASIL_STARTUP_STALL_SECONDS:-60}"
+    local phase_limit="${BASIL_STARTUP_PHASE_LIMIT_SECONDS:-900}"
+    local silent_limit="${BASIL_STARTUP_NO_PROGRESS_SECONDS:-60}"
+    local ready_grace="${BASIL_STARTUP_READY_GRACE_SECONDS:-30}"
+    local now record_pid started_at state phase detail updated_at phase_started_at mine
+    local started_whole updated_whole phase_started_whole
+
+    STARTUP_VERDICT="waiting"
+    STARTUP_STATUS=""
+    STARTUP_REASON=""
+    now="$(date +%s)"
+    wait_started="$(startup_whole_seconds "$wait_started")"
+    if [ -n "$launched_after" ]; then
+        launched_after="$(startup_whole_seconds "$launched_after")"
+    fi
+
+    record_pid="$(startup_progress_field "$file" pid)"
+    started_at="$(startup_progress_field "$file" started_at)"
+    started_whole="$(startup_whole_seconds "$started_at")"
+    mine=0
+    if [ -n "$record_pid" ]; then
+        if [ "$record_pid" = "$pid" ]; then
+            mine=1
+        elif [ -n "$launched_after" ] && [ "$started_whole" -ge $((launched_after - 2)) ]; then
+            mine=1
+        fi
+    fi
+
+    if [ "$mine" -eq 0 ]; then
+        STARTUP_STATUS="waiting for the backend to report startup progress"
+        if [ $((now - wait_started)) -ge "$silent_limit" ]; then
+            STARTUP_VERDICT="failed"
+            STARTUP_REASON="the backend reported no startup progress in $((now - wait_started))s, so it never got as far as starting up"
+        fi
+        return 0
+    fi
+
+    state="$(startup_progress_field "$file" state)"
+    phase="$(startup_progress_field "$file" phase)"
+    detail="$(startup_progress_field "$file" detail)"
+    updated_whole="$(startup_whole_seconds "$(startup_progress_field "$file" updated_at)")"
+    phase_started_whole="$(startup_whole_seconds "$(startup_progress_field "$file" phase_started_at)")"
+    [ -n "$phase" ] || phase="starting"
+
+    case "$state" in
+        failed)
+            STARTUP_VERDICT="failed"
+            STARTUP_REASON="the backend reported a failure during '$phase': ${detail:-no detail given}"
+            return 0
+            ;;
+        ready)
+            STARTUP_STATUS="reported ready, waiting for /health to answer"
+            if [ $((now - phase_started_whole)) -ge "$ready_grace" ]; then
+                STARTUP_VERDICT="failed"
+                STARTUP_REASON="the backend reported ready $((now - phase_started_whole))s ago but /health still does not answer"
+            fi
+            return 0
+            ;;
+    esac
+
+    STARTUP_STATUS="$phase ($((now - phase_started_whole))s in this step, $((now - started_whole))s since start)"
+    if [ $((now - updated_whole)) -ge "$stall_limit" ]; then
+        STARTUP_VERDICT="failed"
+        STARTUP_REASON="the backend has not updated its startup progress for $((now - updated_whole))s, so it is hung in '$phase'"
+    elif [ $((now - phase_started_whole)) -ge "$phase_limit" ]; then
+        STARTUP_VERDICT="failed"
+        STARTUP_REASON="the backend has been in '$phase' for $((now - phase_started_whole))s, which is past the ${phase_limit}s limit for one step"
+    fi
+    return 0
+}
+
+# Prints what a person needs after a failed start: the reason, where the log is, and the warnings and errors from it before the plain tail.
+print_backend_startup_failure() {
+    local reason="$1" log_file="$2"
+    echo "❌ Error: Backend failed to start: $reason"
+    echo "📝 Full log: $log_file"
+    if [ -f "$log_file" ]; then
+        echo "⚠️ Last warnings and errors in the log:"
+        # `grep` exits 1 when nothing matches, which must not end a launcher that runs under `set -e`.
+        { grep -E " (WARNING|ERROR|CRITICAL) |Traceback|Error:" "$log_file" 2>/dev/null || true; } | tail -n 15 | cut -c1-300
+        echo "📄 Last 15 lines of the log:"
+        tail -n 15 "$log_file" 2>/dev/null | cut -c1-300 || true
+    else
+        echo "(The log file does not exist.)"
+    fi
+}
+# END backend_startup_verdict
+
+# Startup time varies a lot: module imports, database migrations on a large database, and model setup all run before /health can answer, so a fixed time budget turns "slow" into "failed" and kills a backend that was working. The backend writes a progress file with its current step and a heartbeat. This launcher fails only when the process died, the backend reported a failure, its heartbeat stopped, or one step has run absurdly long.
+PROGRESS_FILE="${BASIL_STARTUP_PROGRESS_FILE:-$HOME/.basil/runtime/startup_progress.txt}"
+WAIT_STARTED="$(date +%s)"
+LAUNCHED_AFTER="$WAIT_STARTED"
+FAILURE_REASON=""
+log "Waiting for backend health at http://127.0.0.1:$BACKEND_PORT/health. This follows the backend's startup progress in $PROGRESS_FILE and has no fixed time limit."
 BACKOFF_MS=200          # current per-probe backoff; ramps to 1000ms
 SECONDS=0               # bash-builtin: wall-clock seconds since this assignment
 LAST_HEARTBEAT=0
 
-while [ "$SECONDS" -lt "$TIMEOUT_SECONDS" ]; do
+while true; do
     # If the process died, fail fast
     if ! kill -0 "$ACTUAL_BACKEND_PID" 2>/dev/null; then
-        log "❌ Backend process (PID: $ACTUAL_BACKEND_PID) died unexpectedly after ${SECONDS}s."
-        log "Last few lines of backend log ($BACKEND_LOG_FILE):"
-        tail -10 "$BACKEND_LOG_FILE" 2>/dev/null || log "(Backend log not found or empty)"
-        exit 1
+        FAILURE_REASON="the backend process (PID: $ACTUAL_BACKEND_PID) exited after ${SECONDS}s"
+        break
     fi
 
     # Health check (short timeout so we can retry quickly)
@@ -344,6 +475,13 @@ while [ "$SECONDS" -lt "$TIMEOUT_SECONDS" ]; do
         exit 0
     fi
 
+    # Not answering yet: ask the progress file whether the backend is still working or has failed.
+    backend_startup_verdict "$ACTUAL_BACKEND_PID" "$PROGRESS_FILE" "$WAIT_STARTED" "$LAUNCHED_AFTER"
+    if [ "$STARTUP_VERDICT" = "failed" ]; then
+        FAILURE_REASON="$STARTUP_REASON"
+        break
+    fi
+
     # Format BACKOFF_MS as a `<sec>.<ms>` string. printf with explicit
     # whole and fractional fields sidesteps the `sleep 0.1000 == 0.1s` trap.
     # Examples: 200 -> "0.200", 800 -> "0.800", 1000 -> "1.000".
@@ -352,16 +490,21 @@ while [ "$SECONDS" -lt "$TIMEOUT_SECONDS" ]; do
 
     if [ $BACKOFF_MS -lt 1000 ]; then BACKOFF_MS=$((BACKOFF_MS + 200)); fi
 
-    # Heartbeat every 5 wall-clock seconds (not every 5 iterations -- iteration
-    # count varies with backoff and curl latency, which made the old cadence
-    # essentially unpredictable).
+    # Report every 5 wall-clock seconds what the backend is doing.
     if [ $((SECONDS - LAST_HEARTBEAT)) -ge 5 ]; then
-        log "⏳ Waiting for health... (${SECONDS}/${TIMEOUT_SECONDS}s)"
+        log "⏳ Backend starting (${SECONDS}s): $STARTUP_STATUS"
         LAST_HEARTBEAT=$SECONDS
     fi
 done
 
-log "❌ Backend failed to become healthy on port $BACKEND_PORT within ${SECONDS}s (budget: ${TIMEOUT_SECONDS}s)."
-log "Final check of backend log ($BACKEND_LOG_FILE):"
-tail -50 "$BACKEND_LOG_FILE" 2>/dev/null || log "(Backend log not found or empty)"
-exit 1 
+log "❌ Backend failed to start on port $BACKEND_PORT after ${SECONDS}s."
+print_backend_startup_failure "$FAILURE_REASON" "$BACKEND_LOG_FILE" | while IFS= read -r FAILURE_LINE; do
+    log "$FAILURE_LINE"
+done
+# A backend that is alive but failed or hung would keep the port and block the next launch, so stop it.
+if kill -0 "$ACTUAL_BACKEND_PID" 2>/dev/null; then
+    log "Stopping the backend process (PID: $ACTUAL_BACKEND_PID)."
+    kill "$ACTUAL_BACKEND_PID" 2>/dev/null || true
+fi
+rm -f "$BACKEND_PID_FILE"
+exit 1

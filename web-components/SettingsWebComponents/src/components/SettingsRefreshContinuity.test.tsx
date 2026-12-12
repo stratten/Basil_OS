@@ -171,8 +171,8 @@ describe('Settings refresh continuity', () => {
         availableRetranscriptionModels: [],
         transcriptions: [{
           id: 'tx-1',
-          formattedDate: 'Sep 2, 2026',
-          formattedLastTranscribedDate: null,
+          recordedAt: '2026-09-02T14:30:00',
+          lastTranscribedAt: null,
           formattedDuration: '0:42',
           displayText: 'Hello world',
           modelName: 'whisper-1',

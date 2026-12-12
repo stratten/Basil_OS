@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DisplayableAgentTask, TimelineEntry } from '../../types';
 import { timelineEntryTime } from './timelineEntryTime';
+import { formatTimeOfDayForDisplay } from '@shared/format/timestampDisplay';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 
 /** Silence shorter than this is normal model latency and is not worth calling out. */
 export const QUIET_NOTICE_AFTER_SECONDS = 30;
@@ -84,9 +86,9 @@ export function formatLastResultNotice(ageSeconds: number | null): string | unde
   return `Last result ${formatAge(ageSeconds)} ago`;
 }
 
-/** The clock time of an instant in the reader's locale, such as "12:49 PM". */
+/** The clock time of an instant in the user's chosen time format, such as "12:49 PM". */
 export function formatClockTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return formatTimeOfDayForDisplay(epochMs, getDateDisplayPreferences());
 }
 
 /**

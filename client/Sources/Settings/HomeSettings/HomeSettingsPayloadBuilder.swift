@@ -27,6 +27,8 @@ struct HomeSettingsFields {
     let apiTranscriptionModels: [TranscriptionModelOption]
     let selectedTranscriptionModelId: String
     let transcriptionModelsAvailable: Bool
+    /// Whether each run's logs are also saved to a folder on the Desktop. It is a local preference, so it is always available.
+    let diagnosticLoggingEnabled: Bool
 
     init(
         setupAssistantPending: Bool,
@@ -54,7 +56,8 @@ struct HomeSettingsFields {
         localTranscriptionModels: [TranscriptionModelOption] = [],
         apiTranscriptionModels: [TranscriptionModelOption] = [],
         selectedTranscriptionModelId: String = "",
-        transcriptionModelsAvailable: Bool = false
+        transcriptionModelsAvailable: Bool = false,
+        diagnosticLoggingEnabled: Bool = false
     ) {
         self.setupAssistantPending = setupAssistantPending
         self.setupAssistantCompleted = setupAssistantCompleted
@@ -82,6 +85,7 @@ struct HomeSettingsFields {
         self.apiTranscriptionModels = apiTranscriptionModels
         self.selectedTranscriptionModelId = selectedTranscriptionModelId
         self.transcriptionModelsAvailable = transcriptionModelsAvailable
+        self.diagnosticLoggingEnabled = diagnosticLoggingEnabled
     }
 }
 
@@ -114,6 +118,7 @@ enum HomeSettingsPayloadBuilder {
             "apiTranscriptionModels": fields.apiTranscriptionModels.map(makeTranscriptionModelPayload),
             "selectedTranscriptionModelId": fields.selectedTranscriptionModelId,
             "transcriptionModelsAvailable": fields.transcriptionModelsAvailable,
+            "diagnosticLoggingEnabled": fields.diagnosticLoggingEnabled,
         ]
     }
 

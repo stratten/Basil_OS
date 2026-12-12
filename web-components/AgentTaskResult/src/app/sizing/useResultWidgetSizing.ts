@@ -182,6 +182,8 @@ export function useResultWidgetSizing({
   const isChromeCollapsedRef = useRef(isChromeCollapsed);
   isChromeCollapsedRef.current = isChromeCollapsed;
   const previousDisplayRootTaskIdRef = useRef(displayRootTaskId);
+  // Set from the current render once `expandChrome` exists below, so the effect that reacts to a new displayed task can expand through it without listing it as a dependency.
+  const expandChromeRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     // TEMPORARY DIAGNOSTIC LOGGING: this reset silently un-collapses the window whenever the displayed task identity changes, with no expand trace. Logging it so a "collapsed widget reopened by itself" report can be tied to this effect (or ruled out). Remove once root-caused.
@@ -203,6 +205,10 @@ export function useResultWidgetSizing({
         displaySourceDetached,
         embedded,
       });
+      previousDisplayRootTaskIdRef.current = displayRootTaskId;
+      // The native window holds the compact size as both its minimum and its maximum until it is told to expand. Un-collapsing only the page left the window grown by the page's content sizing but still locked, so it could not be dragged larger until it was collapsed and expanded by hand. Expanding the usual way sends the native expand request that restores the window's own limits.
+      expandChromeRef.current();
+      return;
     }
     previousDisplayRootTaskIdRef.current = displayRootTaskId;
     setIsChromeCollapsed(false);
@@ -682,6 +688,7 @@ export function useResultWidgetSizing({
       setIsChromeCollapsed(false);
     }
   }, [layoutMinimumWidth, sidebarWidth]);
+  expandChromeRef.current = expandChrome;
 
   const handleToggleChromeCollapsed = useCallback(() => {
     if (isChromeCollapsed) {

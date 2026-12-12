@@ -83,6 +83,61 @@ describe('composer draft persistence', () => {
     });
   });
 
+  describe('a note saved under the old separate name', () => {
+    it('moves into the shared draft when that is empty, and is removed from the backend so it cannot come back', async () => {
+      const backend = fakeBackend({ root: { note: { html: 'staged during a run', referencePaths: ['/tmp/a.png'] } } });
+      configureComposerDraftPersistence(backend.adapter);
+      const heard: string[] = [];
+      subscribeComposerDraftHydrated((kind, taskKey) => heard.push(`${kind}:${taskKey}`));
+
+      await hydrateComposerDrafts('root');
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(loadComposerDraft('follow-up', 'root')).toEqual({ html: 'staged during a run', referencePaths: ['/tmp/a.png'] });
+      expect(loadComposerDraft('note', 'root')).toBeUndefined();
+      expect(heard).toContain('follow-up:root');
+      expect(backend.stored.get('root')).toEqual({ 'follow-up': { html: 'staged during a run', referencePaths: ['/tmp/a.png'] } });
+    });
+
+    it('is only removed when the shared draft already has content, because the shared draft is the newer one', async () => {
+      const backend = fakeBackend({
+        root: {
+          'follow-up': { html: 'newer text', referencePaths: [] },
+          note: { html: 'stale note', referencePaths: ['/tmp/old.png'] },
+        },
+      });
+      configureComposerDraftPersistence(backend.adapter);
+
+      await hydrateComposerDrafts('root');
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(loadComposerDraft('follow-up', 'root')?.html).toBe('newer text');
+      expect(backend.stored.get('root')).toEqual({ 'follow-up': { html: 'newer text', referencePaths: [] } });
+    });
+
+    it('does not overwrite text this page has typed since the box appeared', async () => {
+      const backend = fakeBackend({ root: { note: { html: 'old note', referencePaths: [] } } });
+      configureComposerDraftPersistence(backend.adapter);
+      rememberComposerHtml('follow-up', 'root', 'typed just now', true);
+
+      await hydrateComposerDrafts('root');
+      await vi.advanceTimersByTimeAsync(COMPOSER_DRAFT_SAVE_DELAY_MS);
+
+      expect(loadComposerDraft('follow-up', 'root')?.html).toBe('typed just now');
+      expect(backend.stored.get('root')).toEqual({ 'follow-up': { html: 'typed just now', referencePaths: [] } });
+    });
+
+    it('is left alone when nothing is stored under it', async () => {
+      const backend = fakeBackend({ root: { 'follow-up': { html: 'only this', referencePaths: [] } } });
+      configureComposerDraftPersistence(backend.adapter);
+
+      await hydrateComposerDrafts('root');
+      await vi.advanceTimersByTimeAsync(COMPOSER_DRAFT_SAVE_DELAY_MS);
+
+      expect(backend.saves).toHaveLength(0);
+    });
+  });
+
   it('saves attached files with the draft', async () => {
     const backend = fakeBackend();
     configureComposerDraftPersistence(backend.adapter);
@@ -184,7 +239,6 @@ describe('composer draft persistence', () => {
     const backend = fakeBackend({
       root: {
         'follow-up': { html: '<b>from another window</b>', referencePaths: ['/tmp/a'] },
-        note: { html: 'a note', referencePaths: [] },
       },
     });
     configureComposerDraftPersistence(backend.adapter);
@@ -194,8 +248,7 @@ describe('composer draft persistence', () => {
     await hydrateComposerDrafts('root');
 
     expect(loadComposerDraft('follow-up', 'root')).toEqual({ html: '<b>from another window</b>', referencePaths: ['/tmp/a'] });
-    expect(loadComposerDraft('note', 'root')?.html).toBe('a note');
-    expect(heard).toEqual(['follow-up:root', 'note:root']);
+    expect(heard).toEqual(['follow-up:root']);
     unsubscribe();
 
     // Loading adopted drafts is not typing, so nothing is written back.

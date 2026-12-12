@@ -25,6 +25,7 @@ from api.services.agent_processing.shared.agent_runtime_context import get_curre
 
 from .command_safety_judge import UNSURE, judge_command_safety
 from .denial_guidance import remember_denial_guidance
+from .refusal_reason import remember_refusal_reason
 from .models import ExecutionApprovalDecision, ExecutionApprovalOutcome
 from .risk_assessment import RiskAssessor
 from .python_read_only_command import classify_python_command_read_only
@@ -292,7 +293,11 @@ class ExecutionApprovalService:
                         reason = f"Needs your approval because {script_refusal.strip()}"
                 elif settings.auto_approve_read_only:
                     # The read-only check already ran and said why it refused, so the card says that instead of leaving the reader to guess which part of the command asked.
-                    refusal = classify_read_only(command)
+                    # The same remembered-pattern check as above, so the reason names the command that is actually new. Without it the first command not on the read-only list was blamed even when the user had already remembered it, such as a remembered mkdir ahead of a curl.
+                    refusal = classify_read_only(
+                        command,
+                        remembered=lambda words: self.pattern_matcher.covers_words(words, settings.whitelisted_commands),
+                    )
                     if not refusal.is_read_only:
                         reason = f"Needs your approval because {refusal.reason}, and no remembered approval covers it"
             if judge_note:
@@ -356,6 +361,8 @@ class ExecutionApprovalService:
     ) -> Tuple[bool, bool, str]:
         """Request user approval for a command via WebSocket and wait for response."""
         outcome = await self.request_approval_with_outcome(command, context)
+        # The yes or no below cannot say whether the person declined or was never asked, so the tool that gets it reads the real reason from here.
+        remember_refusal_reason(outcome.status, outcome.reason)
         return outcome.as_legacy_tuple()
 
     async def request_approval_with_outcome(

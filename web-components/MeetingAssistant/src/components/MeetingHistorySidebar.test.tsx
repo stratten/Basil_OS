@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import type { MeetingListItemDTO } from '../bridge/types';
 import MeetingHistorySidebar from './MeetingHistorySidebar';
 
@@ -22,7 +23,7 @@ const meeting: MeetingListItemDTO = {
   name: 'Stand Up',
   purpose: null,
   participants: [],
-  startTime: '2026-08-14T15:02:00Z',
+  startTime: '2026-08-14T11:02:00',
   endTime: null,
   durationSeconds: 2940,
   isPostProcessed: true,
@@ -30,9 +31,7 @@ const meeting: MeetingListItemDTO = {
   sessionId: null,
   audioSource: null,
   members: null,
-  formattedDate: '2026-08-14 11:02 am',
   shortFormattedDuration: '49m',
-  relativeDateString: 'Yesterday, 11:02 AM',
 };
 
 const filters = {
@@ -48,15 +47,25 @@ const filters = {
 };
 
 describe('MeetingHistorySidebar', () => {
-  beforeEach(() => Object.values(intents).forEach((mock) => mock.mockReset()));
+  beforeEach(() => {
+    Object.values(intents).forEach((mock) => mock.mockReset());
+    act(() => applyHostDateDisplayPreferences({ style: 'absolute', dateFormat: 'ymd_numeric', timeFormat: '12h' }));
+  });
+  afterEach(() => act(() => applyHostDateDisplayPreferences(undefined)));
+
+  it('writes the row date in the chosen format and follows a change without a reload', () => {
+    render(<MeetingHistorySidebar history={[meeting]} selectedMeetingId={null} searchText="" searchFilters={filters} isLoading={false} isLoadingMore={false} hasMore={false} loadMoreError={null} activeAnalysisMeetingId={null} />);
+    expect(screen.getByText('2026-08-14 11:02 AM')).toBeInTheDocument();
+    act(() => applyHostDateDisplayPreferences({ style: 'absolute', dateFormat: 'dmy_numeric', timeFormat: '24h' }));
+    expect(screen.getByText('14/08/2026 11:02')).toBeInTheDocument();
+  });
 
   it('renders canonical header controls and preference-aware row metadata', () => {
     render(<MeetingHistorySidebar history={[meeting]} selectedMeetingId={null} searchText="" searchFilters={filters} isLoading={false} isLoadingMore={false} hasMore={false} loadMoreError={null} activeAnalysisMeetingId={null} />);
     expect(screen.getByText('History')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start new meeting' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hide meeting history' })).toBeInTheDocument();
-    expect(screen.getByText('2026-08-14 11:02 am')).toBeInTheDocument();
-    expect(screen.queryByText('Yesterday, 11:02 AM')).not.toBeInTheDocument();
+    expect(screen.getByText('2026-08-14 11:02 AM')).toBeInTheDocument();
     expect(screen.getByText('49m')).toBeInTheDocument();
     expect(screen.getByText('Processed')).toBeInTheDocument();
     expect(screen.getByText('2 pending')).toBeInTheDocument();

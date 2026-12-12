@@ -42,9 +42,9 @@ class LiveStreamControl:
     flag: Optional[bool] = None
 
 
-def status_payload(status: str) -> Dict[str, Any]:
-    """A results-shaped message the native client decodes as a transcription response with no lines."""
-    return {
+def status_payload(status: str, detail: Optional[str] = None) -> Dict[str, Any]:
+    """A results-shaped message the native client decodes as a transcription response with no lines; detail carries a human-readable reason when there is one."""
+    payload: Dict[str, Any] = {
         "status": status,
         "lines": [],
         "buffer_transcription": "",
@@ -54,6 +54,9 @@ def status_payload(status: str) -> Dict[str, Any]:
         "remaining_time_diarization": 0.0,
         "line_complete": False,
     }
+    if detail:
+        payload["detail"] = detail
+    return payload
 
 
 def parse_live_stream_control(text: str) -> Optional[LiveStreamControl]:
@@ -127,7 +130,10 @@ class LiveStreamSession:
         processor_factory: ProcessorFactory,
         results_forwarder: ResultsForwarder,
         cloud_factory: Optional[CloudSessionFactory] = None,
+        unavailable_reason: Optional[Callable[[], Optional[str]]] = None,
     ) -> None:
+        self._unavailable_reason = unavailable_reason
+        self._last_enable_error: Optional[str] = None
         self.meeting_recorder = meeting_recorder
         self.audio_source = audio_source
         self.input_format = input_format
@@ -256,6 +262,7 @@ class LiveStreamSession:
         self._enable_task = asyncio.create_task(self._enable_live_in_background())
 
     async def _enable_live_in_background(self) -> None:
+        self._last_enable_error = None
         while True:
             try:
                 outcome = await self._enable_live()
@@ -263,6 +270,7 @@ class LiveStreamSession:
                 raise
             except Exception as error:
                 logger.error("Enabling live transcription failed: %s", error, exc_info=True)
+                self._last_enable_error = f"{type(error).__name__}: {error}"
                 outcome = _UNAVAILABLE
             if outcome == _ENABLED:
                 return
@@ -274,10 +282,26 @@ class LiveStreamSession:
         if not self._live_requested:
             return
         self._live_requested = False
+        reason = self._describe_unavailable_reason()
+        logger.warning("Live transcription is unavailable for this socket; recording continues. Reason: %s", reason)
         try:
-            await self._send_json(status_payload(LIVE_TRANSCRIPTION_UNAVAILABLE_STATUS))
+            await self._send_json(status_payload(LIVE_TRANSCRIPTION_UNAVAILABLE_STATUS, detail=reason))
         except Exception as error:
             logger.warning("Could not report unavailable live transcription: %s", error)
+
+    def _describe_unavailable_reason(self) -> str:
+        """The most specific reason live transcription could not start: an exception from this attempt, else the service's last initialization error."""
+        if self._last_enable_error:
+            return self._last_enable_error
+        if self._unavailable_reason is not None:
+            try:
+                reason = self._unavailable_reason()
+            except Exception as error:
+                logger.warning("Could not read the live engine failure reason: %s", error)
+                reason = None
+            if reason:
+                return reason
+        return "The live transcription engine could not be loaded."
 
     def disable_live(self) -> None:
         """Turn live transcription off mid-recording; audio keeps flowing to the recorder with no gap."""

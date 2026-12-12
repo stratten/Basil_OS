@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ModalHeader } from './ModalHeader'
+import { ModalHostContext } from './ModalHostContext'
 import './basil-modal-dialog.css'
 
 interface BasilModalDialogProps {
@@ -15,22 +16,25 @@ interface BasilModalDialogProps {
   dismissible?: boolean
   /** What the close button does. A dialog that is not dismissible has no close button unless it names one here, the same action its own Cancel button takes (for example cancel the running job, or discard a draft under review). `disabled` grays out the button while that action is unavailable. A dismissible dialog closes with `onClose` unless this says otherwise. */
   closeAction?: { onClick: () => void; disabled?: boolean }
+  /** Added to the card, for a dialog that needs its own sizing or inner layout. The look stays the shared one. */
+  dialogClassName?: string
 }
 
 const WINDOW_SURFACE_SELECTOR = '.basil-webkit-window-surface'
 
 /**
  * A modal drawn exactly like the agent task "input needed" dialog (see shared/dialogs/basil-modal-dialog.css).
- * It is portaled into the Basil window surface when there is one, so the dimmed backdrop takes the window's rounded clip instead of covering the transparent area around it, and falls back to the document body anywhere else.
+ * It is portaled into the pane the window names through `ModalHostContext` when there is one, so a sidebar beside that pane stays usable. Otherwise it goes into the Basil window surface, so the dimmed backdrop takes the window's rounded clip instead of covering the transparent area around it, and falls back to the document body anywhere else.
  */
-export function BasilModalDialog({ title, children, onClose, testId, size = 'default', dismissible = true, closeAction }: BasilModalDialogProps) {
+export function BasilModalDialog({ title, children, onClose, testId, size = 'default', dismissible = true, closeAction, dialogClassName }: BasilModalDialogProps) {
+  const modalHost = useContext(ModalHostContext)
   const closeButtonAction = closeAction ?? (dismissible ? { onClick: onClose } : null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const dismissibleRef = useRef(dismissible)
   dismissibleRef.current = dismissible
-  const [portalTarget] = useState<HTMLElement>(() => document.querySelector<HTMLElement>(WINDOW_SURFACE_SELECTOR) ?? document.body)
+  const [portalTarget] = useState<HTMLElement>(() => modalHost ?? document.querySelector<HTMLElement>(WINDOW_SURFACE_SELECTOR) ?? document.body)
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null
@@ -58,7 +62,11 @@ export function BasilModalDialog({ title, children, onClose, testId, size = 'def
     >
       <div
         ref={dialogRef}
-        className={size === 'wide' ? 'basil-modal-dialog basil-modal-dialog--panel basil-modal-dialog--wide' : 'basil-modal-dialog basil-modal-dialog--panel'}
+        className={[
+          'basil-modal-dialog basil-modal-dialog--panel',
+          size === 'wide' ? 'basil-modal-dialog--wide' : '',
+          dialogClassName ?? '',
+        ].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
         aria-labelledby="basil-modal-title"

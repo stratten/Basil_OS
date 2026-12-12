@@ -85,6 +85,49 @@ final class WindowDragAreaViewTests: XCTestCase {
         XCTAssertTrue(dragArea.hitTest(NSPoint(x: 280, y: 40)) === dragArea)
     }
 
+    func testTextUnderTheWindowControlsDragsTheWindowWhileTheControlsStayClickable() {
+        let dragArea = WindowDragAreaView()
+        dragArea.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
+        dragArea.setInteractiveRanges([(start: 0, end: 114)], interactiveHeight: 38)
+
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 50, y: 20)), "the buttons themselves must reach the page")
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 113, y: 37)))
+        XCTAssertTrue(dragArea.hitTest(NSPoint(x: 50, y: 38)) === dragArea, "the collapsed task title beneath the buttons drags the window")
+        XCTAssertTrue(dragArea.hitTest(NSPoint(x: 50, y: 70)) === dragArea, "so does the status line at the bottom")
+        XCTAssertTrue(dragArea.hitTest(NSPoint(x: 114, y: 20)) === dragArea)
+    }
+
+    func testWithoutAnInteractiveHeightTheSpansApplyAtEveryHeight() {
+        let dragArea = WindowDragAreaView()
+        dragArea.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
+        dragArea.setInteractiveRanges([(start: 0, end: 114)])
+
+        XCTAssertNil(dragArea.interactiveHeight)
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 50, y: 70)))
+    }
+
+    func testAnInteractiveHeightThatIsNotPositiveIsIgnored() {
+        let dragArea = WindowDragAreaView()
+        dragArea.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
+
+        dragArea.setInteractiveRanges([(start: 0, end: 114)], interactiveHeight: 0)
+        XCTAssertNil(dragArea.interactiveHeight)
+        dragArea.setInteractiveRanges([(start: 0, end: 114)], interactiveHeight: -12)
+        XCTAssertNil(dragArea.interactiveHeight)
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 50, y: 70)), "a bad height can never make the controls draggable by accident")
+    }
+
+    func testTheHostPassesTheReportedInteractiveHeightToTheStrip() throws {
+        let host = AgentTaskResultWebView()
+        host.installDragArea()
+        host.webView.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
+
+        host.updateDragAreaGeometry(height: 78, interactiveRanges: [(start: 0, end: 114)], interactiveHeight: 38)
+
+        let dragArea = try XCTUnwrap(host.dragAreaView)
+        XCTAssertEqual(dragArea.interactiveHeight, 38)
+    }
+
     func testBeforeAnyReportTheFixedWidthsStillApply() {
         let dragArea = WindowDragAreaView()
         dragArea.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
@@ -106,6 +149,26 @@ final class WindowDragAreaViewTests: XCTestCase {
 
         let dragArea = try XCTUnwrap(host.dragAreaView)
         XCTAssertEqual(dragArea.interactiveRanges, [0..<114, 190..<248])
+    }
+
+    func testSetInteractiveRangesDropsMalformedSpans() {
+        let dragArea = WindowDragAreaView()
+
+        dragArea.setInteractiveRanges([(start: 0, end: 96), (start: 5, end: 5), (start: 90, end: 80), (start: -1, end: 20), (start: 300, end: 400)])
+
+        XCTAssertEqual(dragArea.interactiveRanges, [0..<96, 300..<400])
+    }
+
+    func testFilePreviewHeaderStillDragsBetweenTheButtonsAtTheNarrowestWindowWidth() {
+        let dragArea = WindowDragAreaView(leadingInteractiveWidth: 96, trailingInteractiveWidth: 270)
+        dragArea.frame = NSRect(x: 0, y: 0, width: 400, height: 54)
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 200, y: 27)), "the fixed widths leave the middle of a 400pt header inert")
+
+        dragArea.setInteractiveRanges([(start: 0, end: 96), (start: 298, end: 400)])
+
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 50, y: 27)))
+        XCTAssertTrue(dragArea.hitTest(NSPoint(x: 200, y: 27)) === dragArea)
+        XCTAssertNil(dragArea.hitTest(NSPoint(x: 350, y: 27)))
     }
 
     func testSetupInstallerCoversHeaderAndPreservesWindowControls() throws {

@@ -297,6 +297,70 @@ async def test_cache_tool_schemas_and_mark_surfaced_satisfy_guard():
     assert result is None
 
 
+@pytest.mark.asyncio
+async def test_guard_allows_valid_cold_arguments_without_round_trip():
+    schema = {
+        "type": "object",
+        "properties": {
+            "requestNumber": {"type": "string"},
+            "limit": {"type": "integer"},
+            "mode": {"type": "string", "enum": ["brief", "full"]},
+        },
+        "required": ["requestNumber"],
+    }
+    record = _record([_cached_tool("speakeasy_get_request", schema)])
+    token = set_current_agent_context({"agent_task_id": "test-run"})
+    try:
+        result = await schema_guard.ensure_tool_schema_surfaced(
+            record,
+            "conn-1",
+            "speakeasy_get_request",
+            arguments={"requestNumber": "REQ-1090", "limit": 5, "mode": "full"},
+        )
+        assert result is None
+        assert schema_guard.is_tool_surfaced("conn-1", "speakeasy_get_request") is True
+    finally:
+        reset_current_agent_context(token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "bad_args",
+    [
+        {},  # missing required requestNumber
+        {"request_id": "REQ-1090"},  # wrong parameter name
+        {"requestNumber": "REQ-1090", "unknownFlag": True},  # unknown extra key
+        {"requestNumber": 1090},  # wrong type (int instead of string)
+        {"requestNumber": "REQ-1090", "limit": True},  # bool is not a JSON integer
+        {"requestNumber": "REQ-1090", "mode": "verbose"},  # invalid enum value
+    ],
+)
+async def test_guard_bounces_invalid_cold_arguments_with_schema(bad_args):
+    schema = {
+        "type": "object",
+        "properties": {
+            "requestNumber": {"type": "string"},
+            "limit": {"type": "integer"},
+            "mode": {"type": "string", "enum": ["brief", "full"]},
+        },
+        "required": ["requestNumber"],
+    }
+    record = _record([_cached_tool("speakeasy_get_request", schema)])
+    token = set_current_agent_context({"agent_task_id": "test-run"})
+    try:
+        result = await schema_guard.ensure_tool_schema_surfaced(
+            record,
+            "conn-1",
+            "speakeasy_get_request",
+            arguments=bad_args,
+        )
+        assert result is not None
+        assert result["error"]["kind"] == "schema_required"
+        assert result["error"]["raw"]["input_schema"] == schema
+    finally:
+        reset_current_agent_context(token)
+
+
 # --------------------------------------------------------------------------
 # Levers B/C/D - description + system-prompt guidance
 # --------------------------------------------------------------------------

@@ -7,12 +7,18 @@ final class AssistantOutputHistoryWebView: NSObject {
 
     var onClose: (() -> Void)?
     var onMinimize: (() -> Void)?
+    /// Called when the person pins the window to its desktop or lets it follow them across desktops again. Only a window that can be pinned sets it.
+    var onSetWindowPinned: ((_ pinned: Bool) -> Void)?
     var onToggleChromeCollapse: ((Bool) -> Void)?
     var onRefineFromHistory: ((Int, AssistantSessionRefinementInput) -> Void)?
     var onReady: (() -> Void)?
 
     private(set) var hasReceivedReadyAck = false
     private(set) var dragAreaView: WindowDragAreaView?
+    /// Whether the page's own header is collapsed, as the page last reported. It sets the width of the strip over the header's buttons.
+    private(set) var isChromeCollapsed = false
+    /// The header height the strip was last installed with, so a collapse or expand keeps it.
+    private var dragAreaHeaderHeight: CGFloat = 44
 
     override init() {
         let configuration = BasilWebViewConfigurationFactory.makeConfiguration()
@@ -26,8 +32,19 @@ final class AssistantOutputHistoryWebView: NSObject {
         webView.navigationDelegate = self
     }
 
+    /// The width of the header's leading pass-through band, which covers the window buttons. An expanded header has four 22pt buttons (close, minimize, collapse, pin) with 4pt gaps; a collapsed header has no pin, so three.
+    nonisolated static func leadingInteractiveWidth(collapsed: Bool) -> CGFloat {
+        collapsed ? 92 : 118
+    }
+
+    /// Installs the transparent strip over the header that drags the window, or replaces it with one that matches the header's current layout.
     func installDragArea(headerHeight: CGFloat = 44) {
-        let dragView = WindowDragAreaView(leadingInteractiveWidth: 92, trailingInteractiveWidth: 0)
+        dragAreaView?.removeFromSuperview()
+        dragAreaHeaderHeight = headerHeight
+        let dragView = WindowDragAreaView(
+            leadingInteractiveWidth: Self.leadingInteractiveWidth(collapsed: isChromeCollapsed),
+            trailingInteractiveWidth: 0
+        )
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
         NSLayoutConstraint.activate([
@@ -87,8 +104,13 @@ final class AssistantOutputHistoryWebView: NSObject {
 
     fileprivate func handleScriptMessage(_ message: WKScriptMessage) {
         guard message.name == "assistantOutputHistoryBridge",
-              let body = message.body as? [String: Any],
-              let type = body["type"] as? String else { return }
+              let body = message.body as? [String: Any] else { return }
+        handleBridgeBody(body)
+    }
+
+    /// Routes one decoded page message. Split from the script-message entry point so tests can drive it without a WebKit message.
+    func handleBridgeBody(_ body: [String: Any]) {
+        guard let type = body["type"] as? String else { return }
         switch type {
         case "historyWidgetReady":
             hasReceivedReadyAck = true
@@ -97,8 +119,15 @@ final class AssistantOutputHistoryWebView: NSObject {
             onClose?()
         case "minimizeWindow":
             onMinimize?()
+        case "setWindowPinned":
+            guard let pinned = body["pinned"] as? Bool else { return }
+            onSetWindowPinned?(pinned)
         case "toggleChromeCollapse":
-            onToggleChromeCollapse?(body["collapsed"] as? Bool ?? false)
+            let collapsed = body["collapsed"] as? Bool ?? false
+            // The collapsed header has no pin button, so the strip over its buttons is narrower.
+            isChromeCollapsed = collapsed
+            installDragArea(headerHeight: dragAreaHeaderHeight)
+            onToggleChromeCollapse?(collapsed)
         case "refineFromHistory":
             let assistantOutputId = (body["assistantOutputId"] as? Int)
                 ?? (body["assistantOutputId"] as? NSNumber)?.intValue

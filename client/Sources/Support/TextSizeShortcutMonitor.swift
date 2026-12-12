@@ -43,7 +43,11 @@ enum TextSizeShortcut: Equatable {
 final class TextSizeShortcutMonitor {
     nonisolated static let defaultSaveDelayNanoseconds: UInt64 = 300_000_000
 
+    /// How many recent presses are remembered for replay detection. A replay arrives within moments of the press, so a few dozen is far more than needed.
+    nonisolated static let recentPressCapacity = 64
+
     private var eventMonitor: Any?
+    private var recentPresses: [(timestamp: TimeInterval, keyCode: UInt16)] = []
     private var pendingSave: Task<Void, Never>?
     private let currentSettings: () -> AppearanceSettings?
     private let applySettings: (AppearanceSettings) -> Void
@@ -113,7 +117,26 @@ final class TextSizeShortcutMonitor {
             modifierFlags: event.modifierFlags
         ) else { return event }
         guard !Self.isComposingText(in: NSApp.keyWindow?.firstResponder) else { return event }
+        guard registerPress(timestamp: event.timestamp, keyCode: event.keyCode) else {
+            #if DEBUG
+            DevLogger.shared.warning(
+                "Ignored a replayed text size key event: shortcut=\(shortcut) eventTimestamp=\(event.timestamp) keyCode=\(event.keyCode) isRepeat=\(event.isARepeat) window=\(event.windowNumber)\n\(Thread.callStackSymbols.prefix(40).joined(separator: "\n"))",
+                context: "TextSizeShortcutMonitor"
+            )
+            #endif
+            return nil
+        }
         return handle(shortcut) ? nil : event
+    }
+
+    /// Remembers a key press by its event timestamp and key code and returns true the first time it is seen. AppKit or WebKit can hand the very same key event to a local monitor again, and applying each delivery moved the text size one step per delivery, so two presses crossed four steps. A real press always has its own timestamp, and so does every real key repeat, so a delivery carrying a timestamp already seen is a replay and is dropped.
+    func registerPress(timestamp: TimeInterval, keyCode: UInt16) -> Bool {
+        if recentPresses.contains(where: { $0.timestamp == timestamp && $0.keyCode == keyCode }) { return false }
+        recentPresses.append((timestamp, keyCode))
+        if recentPresses.count > Self.recentPressCapacity {
+            recentPresses.removeFirst(recentPresses.count - Self.recentPressCapacity)
+        }
+        return true
     }
 
     /// Applies `shortcut` and schedules the save. Always consumes the key press. When the saved settings are not loaded yet, which is normal on a slow start while the setup window is already open, the press is queued and applied as soon as they load, so Command-plus is not silently lost.

@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TodoItemDetail, TodoItemSummary } from '../contracts';
 import TodoView from './TodoView';
 import { formatTodoDateOnly } from './todoDates';
+import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatDateOnlyForDisplay } from '@shared/format/timestampDisplay';
 
 const apiMocks = vi.hoisted(() => ({
   hydrateTodoWorkspace: vi.fn(),
@@ -641,7 +643,7 @@ describe('TodoView due date', () => {
     await waitFor(() => expect(screen.getByText('Dated item')).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'Dated item' }));
 
-    const expectedDay = new Date(2027, 0, 1).toLocaleDateString();
+    const expectedDay = formatDateOnlyForDisplay(new Date(2027, 0, 1), getDateDisplayPreferences());
     await waitFor(() => expect(screen.getByRole('button', { name: expectedDay })).toBeInTheDocument());
     expect(screen.getByText(`Due ${expectedDay}`)).toBeInTheDocument();
   });
@@ -664,7 +666,7 @@ describe('TodoView due date', () => {
     render(<TodoView />);
     await waitFor(() => expect(screen.getByText('Dated item')).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'Dated item' }));
-    await userEvent.click(screen.getByRole('button', { name: new Date(2026, 7, 20).toLocaleDateString() }));
+    await userEvent.click(screen.getByRole('button', { name: formatDateOnlyForDisplay(new Date(2026, 7, 20), getDateDisplayPreferences()) }));
     await waitFor(() => expect(screen.getByLabelText('Due date')).toHaveValue('2026-08-20'));
 
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));

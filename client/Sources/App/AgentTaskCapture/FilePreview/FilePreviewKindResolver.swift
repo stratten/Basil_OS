@@ -30,8 +30,11 @@ enum FilePreviewKindResolver {
         case "js", "jsx", "ts", "tsx", "py", "swift", "sh", "sql", "css", "json", "yaml", "yml", "xml",
              "go", "rs", "java", "c", "cpp", "h", "rb", "toml", "ini":
             return "code"
-        case "txt", "log", "csv":
+        case "txt", "log":
             return "text"
+        // Drawn as a table, with the raw text one click away. The web layer reads the delimiter from the file's name and first line.
+        case "csv", "tsv":
+            return "csv"
         case "pdf":
             return "pdf"
         case "png", "jpg", "jpeg", "gif", "webp", "bmp":
@@ -55,6 +58,22 @@ enum FilePreviewKindResolver {
             return "image/bmp"
         default:
             return nil
+        }
+    }
+
+    /// Reads a text file for preview. Every kind is read as UTF-8, and a file that is not UTF-8 is refused, because showing bytes of a binary file as text would be noise. A table file is the exception: spreadsheet programs often save CSV as UTF-16 or Windows-1252, and those are text, so they are read as such instead of failing.
+    static func readText(at url: URL, kind: String) throws -> String {
+        do {
+            return try String(contentsOf: url, encoding: .utf8)
+        } catch {
+            guard kind == "csv" else { throw error }
+            let data = try Data(contentsOf: url)
+            let startsWithUTF16ByteOrderMark = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+            if startsWithUTF16ByteOrderMark, let text = String(data: data, encoding: .utf16) { return text }
+            // A byte that Windows-1252 leaves undefined makes that decoding fail, and ISO Latin 1 accepts every byte.
+            if let text = String(data: data, encoding: .windowsCP1252) { return text }
+            if let text = String(data: data, encoding: .isoLatin1) { return text }
+            throw error
         }
     }
 

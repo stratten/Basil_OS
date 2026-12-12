@@ -9,6 +9,7 @@ enum ReactHomeQuickToggleField: String {
     case activityCaptureEnabled
     case meetingDetectionEnabled
     case proactiveSuggestionsEnabled
+    case diagnosticLoggingEnabled
 }
 
 @MainActor
@@ -22,6 +23,7 @@ final class ReactHomeSettingsWebView: NSObject {
     var onOpenSetupAssistant: ((String) -> Void)?
     var onOpenPowerUserGuide: ((String) -> Void)?
     var onReportProblem: ((String) -> Void)?
+    var onRevealDiagnosticLogs: ((String) -> Void)?
     var onMalformedIntent: ((String) -> Void)?
 
     init(webView: WKWebView) {
@@ -108,6 +110,12 @@ final class ReactHomeSettingsWebView: NSObject {
                 return
             }
             onReportProblem?(requestId)
+        case "revealDiagnosticLogs":
+            guard let requestId = body["requestId"] as? String else {
+                onMalformedIntent?("revealDiagnosticLogs")
+                return
+            }
+            onRevealDiagnosticLogs?(requestId)
         default:
             onMalformedIntent?(type)
         }

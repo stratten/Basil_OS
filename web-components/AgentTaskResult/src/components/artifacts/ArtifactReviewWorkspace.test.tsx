@@ -608,4 +608,51 @@ describe('ArtifactReviewWorkspace', () => {
     expect(unsubscribe).toHaveBeenCalled();
   });
 
+  it('opens a CSV artifact as a table with its first row as the header and keeps the raw text under Source', async () => {
+    (listManagedFileVersions as ReturnType<typeof vi.fn>).mockResolvedValue([
+      managedVersion({ id: 'change-1', canonicalPath: '/tmp/people.csv', agentTaskId: 'run-1' }),
+    ]);
+    (getManagedFileVersionContent as ReturnType<typeof vi.fn>).mockResolvedValue({
+      changeId: 'change-1',
+      canonicalPath: '/tmp/people.csv',
+      content: 'name,age\nAda,36\nGrace,45\n',
+      truncated: false,
+      byteSize: 24,
+    });
+
+    const artifact = markdownArtifact({
+      displayName: 'people.csv',
+      localPath: '/tmp/people.csv',
+      review: { revision: null, revisionCount: 0, kind: 'code', snapshotStatus: 'unavailable' },
+    });
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <ArtifactReviewWorkspace
+          agentTaskId="run-1"
+          rootTaskId="root-1"
+          focusedRunId="run-1"
+          artifacts={[artifact]}
+          activeArtifactId={artifact.artifactId}
+          onSelectArtifact={() => {}}
+          previewTransport={fakeTransport()}
+          subscribeToEvents={noAgentTaskEvents}
+        />
+      );
+    });
+    await flush();
+
+    expect(container.querySelector('.artifact-review-mode.is-active')?.textContent).toBe('Table');
+    expect(Array.from(container.querySelectorAll('.csv-table thead th[scope="col"]:not(.csv-table-corner)')).map(node => node.textContent)).toEqual(['name', 'age']);
+    expect(Array.from(container.querySelectorAll('.csv-table tbody tr:nth-child(2) td')).map(node => node.textContent)).toEqual(['Grace', '45']);
+    expect(container.querySelector('.artifact-review-source')).toBeNull();
+
+    const sourceButton = Array.from(container.querySelectorAll('.artifact-review-mode')).find(node => node.textContent === 'Source') as HTMLButtonElement;
+    act(() => sourceButton.click());
+    expect(container.querySelector('.artifact-review-mode.is-active')?.textContent).toBe('Source');
+    expect(container.querySelector('.artifact-review-source')?.textContent).toBe('name,age\nAda,36\nGrace,45\n');
+
+    act(() => root.unmount());
+  });
+
 });

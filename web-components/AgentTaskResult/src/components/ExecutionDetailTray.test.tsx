@@ -566,6 +566,8 @@ describe('ExecutionDetailTray artifact detail', () => {
       });
       expect(container.querySelector('nav.agent-run-map')).not.toBeNull();
       expect(container.querySelector('.agent-run-history-tray')).toBeNull();
+      expect(container.querySelector('aside.execution-detail-tray--run-map')).not.toBeNull();
+      expect(container.querySelector('aside.execution-detail-tray--run-card')).toBeNull();
       expect(container.querySelectorAll('section.run-card')).toHaveLength(1);
       const followUpTurn = Array.from(container.querySelectorAll('.agent-run-map-turn'))
         .find(turn => turn.querySelector('.agent-run-map-label')?.textContent === 'Follow-up 1');
@@ -683,6 +685,8 @@ describe('ExecutionDetailTray artifact detail', () => {
         expect(mask).not.toBe(nativeSymbolMask('collapse'));
         expect(container.querySelectorAll('[aria-expanded]').length).toBe(0);
         expect(container.querySelector('.run-overview-body .run-card')).not.toBeNull();
+        expect(container.querySelector('aside.execution-detail-tray--run-card')).not.toBeNull();
+        expect(container.querySelector('aside.execution-detail-tray--run-map')).toBeNull();
         act(() => {
           container.querySelector<HTMLButtonElement>('[aria-label="Collapse run panel"]')?.click();
         });

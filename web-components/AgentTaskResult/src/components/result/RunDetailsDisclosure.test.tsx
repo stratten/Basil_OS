@@ -39,7 +39,7 @@ describe('RunDetailsDisclosure', () => {
       });
 
       expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-      expect(container.querySelector('.run-details-list')?.textContent).toContain('Active app');
+      expect(container.querySelector('.basil-collapsible-region .run-details-list')?.textContent).toContain('Active app');
       expect(container.querySelector('.run-details-list')?.textContent).toContain('Tool calls4');
     } finally {
       act(() => {

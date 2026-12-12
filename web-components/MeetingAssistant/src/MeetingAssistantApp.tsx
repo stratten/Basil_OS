@@ -91,6 +91,11 @@ export default function MeetingAssistantApp() {
               {state.lastValidationError.message}
             </p>
           )}
+          {ui.startFailureMessage && !ui.isRecording && (
+            <p className="meeting-audio-recovery-notice meeting-start-failure-notice" role="alert">
+              {ui.startFailureMessage}
+            </p>
+          )}
           <MeetingMetadataForm
             name={ui.meetingName}
             purpose={ui.meetingPurpose}

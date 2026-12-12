@@ -36,11 +36,40 @@ describe('Run overview layout contract', () => {
   it('centers the header contents vertically with the collapse button first, and separates the divider from the body', () => {
     expect(rule(panelCss, '.detail-tray-header--overview')).toMatch(/align-items:\s*center/);
     expect(rule(panelCss, '.detail-tray-header--overview')).toMatch(/justify-content:\s*flex-start/);
-    expect(rule(panelCss, '.run-overview-body')).toMatch(/padding-top:\s*var\(--padding-s\)/);
+    expect(rule(panelCss, '.run-overview-body')).toMatch(/padding-top:\s*0;/);
+    expect(rule(panelCss, '.run-overview-body > :first-child')).toMatch(/margin-top:\s*var\(--padding-s\)/);
+  });
+
+  it('keeps the sticky task map header flush with the top of the scroller and runs the overview column to the window edge', () => {
+    expect(rule(mapCss, '.agent-run-map-header')).toMatch(/position:\s*sticky/);
+    expect(rule(mapCss, '.agent-run-map-header')).toMatch(/top:\s*0;/);
+    const edge = rule(panelCss, '.run-overview-body > .checklist-overview,\n.run-overview-body > .agent-run-map');
+    expect(edge).toMatch(/margin-right:\s*0;/);
+    expect(edge).toMatch(/border-right:\s*0;/);
+    expect(edge).toMatch(/border-top-right-radius:\s*0;/);
+    expect(edge).toMatch(/border-bottom-right-radius:\s*0;/);
   });
 
   it('does not double the vertical rhythm between overview rows', () => {
     expect(rule(trayCss, '.run-card-stages')).toMatch(/gap:\s*0;/);
+  });
+
+  it('clips the task map to its rounded border so the square sticky header and last turn do not cover the corners or let rows show behind a stuck header', () => {
+    expect(rule(mapCss, '.agent-run-map')).toMatch(/border-radius:\s*var\(--corner-radius-medium\)/);
+    expect(rule(mapCss, '.agent-run-map')).toMatch(/overflow:\s*clip;/);
+    expect(rule(mapCss, '.agent-run-map-header')).not.toMatch(/border-radius/);
+    expect(mapCss).not.toMatch(/\.agent-run-map-turn:last-child\s*\{/);
+  });
+
+  it('shows a chain with several turns in a full-height panel that keeps the ordinary left border, and leaves the floating card for a single run', () => {
+    expect(rule(trayCss, '.execution-detail-tray--run-map')).toMatch(/background:\s*var\(--background-primary\)/);
+    expect(rule(trayCss, '.execution-detail-tray--run-map')).not.toMatch(/border|margin-top|align-self/);
+    expect(rule(trayCss, '.execution-detail-tray--run-card')).toMatch(/border:\s*0;/);
+    expect(rule(trayCss, '.execution-detail-tray')).toMatch(/border-left:\s*var\(--border-thin\)\s+solid/);
+  });
+
+  it('makes the task map turn list the offset parent the turn list animation reads positions against', () => {
+    expect(rule(mapCss, '.agent-run-map-turns')).toMatch(/position:\s*relative/);
   });
 
   it('loads the panel and shared list styles from the component entry', () => {

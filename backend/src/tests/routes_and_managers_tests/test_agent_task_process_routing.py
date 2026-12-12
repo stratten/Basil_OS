@@ -29,7 +29,7 @@ class _FakeAgentTaskService:
     def __init__(self):
         self.direct_calls = []
 
-    async def determine_operation_type(self, agent_task, clarification_agent_task=None, root_task_id=None, model_id=None):
+    async def determine_operation_type(self, agent_task, clarification_agent_task=None, root_task_id=None, model_id=None, previous_task_id=None):
         assert agent_task == "Create a report from my recent activity"
         assert clarification_agent_task is None
         assert root_task_id is None
@@ -173,7 +173,7 @@ class _FakeDiscussionService:
         self.discussion_started = asyncio.Event()
         self.discussion_finished = asyncio.Event()
 
-    async def determine_operation_type(self, agent_task, clarification_agent_task=None, root_task_id=None, model_id=None):
+    async def determine_operation_type(self, agent_task, clarification_agent_task=None, root_task_id=None, model_id=None, previous_task_id=None):
         return "discussion"
 
     async def handle_discussion_followup(self, **kwargs):

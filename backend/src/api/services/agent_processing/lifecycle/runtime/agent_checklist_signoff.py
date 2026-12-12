@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work import checklist_decisions
 from api.core.logging.api_logger import api_logger
 
 logger = logging.getLogger(__name__)
@@ -30,10 +31,10 @@ SIGNOFF_RULES = (
     "Mark an item done with basis verified when its outcome verifiably happened: a write the tool trace shows succeeded, or a decision the user stated. "
     "Mark an item done with basis inferred when what you can see states positively that the outcome happened or the user plainly indicated it, such as the response reporting the thread archived or the user's later message saying to leave it alone. Say in the reason what you relied on, because the user sees inferred items marked and can reopen them. Never infer done from silence, or from an item merely no longer being mentioned. "
     "A proposal, draft, or recommendation does not complete an item. The agent's own judgment that nothing is needed does not complete an item: the user must have said so, or the action must have been carried out. "
-    "Use waiting_user only when the agent cannot take the next step without a specific decision, approval, or piece of information from the user that the response asked for, and put that question in waiting_on. If the agent has a next step of its own, or only proposed something and has not asked the user to decide it, use pending or in_progress instead. "
+    "Use waiting_user only when the agent cannot take the next step without a specific decision, approval, or piece of information from the user that the response asked for, and put that question in waiting_on. Never use waiting_user merely to ask permission for read-only research the agent could have done itself. If the agent has a next step of its own, or only proposed something and has not asked the user to decide it, use pending or in_progress instead. "
     "Use dropped only when the outcome no longer applies. "
     "The checklist is for what the agent or the user still has to do, not a ledger of what other people owe, so waiting for someone to reply is not an item. When the agent's own step is complete and all that remains is another party's answer, mark the item done: a waiting_external item whose waiting_on is only someone's reply, with no follow-up date shown, means the agent's step is finished, so mark it done with basis inferred and say in the reason that it was waiting only on a reply. A reply or draft that was only saved and not sent is not a finished step; that item waits on the user's send approval, so use waiting_user. Keep a waiting_external item open only when it shows a follow-up date, which means the agent promised to check back, and mark it done once that date has passed and the agent checked or the other party answered. "
-    "Add an entry to new_items for each outcome the request or the findings imply that no item covers and that the agent or the user still has to do, such as a follow-up the delivered response asks the user to do. Never add an item for something the agent merely did, never add one for a reply that is only awaited, and a request that was a single quick action implies no outcomes to add. "
+    "Add an entry to new_items for each outcome the request or the findings imply that no item covers and that the agent or the user still has to do, such as a follow-up the delivered response asks the user to do. When a waiting_user item (new or updated) asks the user for a concrete decision, approval, or choice that the delivered response laid out, you may attach an optional proposal object ({prompt, input_type: yes_no|selection|choice|text, options, suggested, details_markdown}) so it appears in the Decisions view. Never add an item for something the agent merely did, never add one for a reply that is only awaited, and a request that was a single quick action implies no outcomes to add. "
     "In checklist_review.items list only items whose status should change, using the id exactly as shown, with a one-sentence reason, and include basis (verified or inferred) when the status is done; leave correct items out. Items marked (edited by the user) cannot be changed. An item marked (inferred done) was closed on judgment earlier: reopen it only when what you can see contradicts that. "
     "checklist_review never changes outcome, should_retry, or continuation_instructions."
 )
@@ -43,12 +44,38 @@ def _clip(value: Any, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit]
 
 
-def parse_checklist_review(evaluation: Dict[str, Any]) -> Optional[Dict[str, List[Dict[str, str]]]]:
+def _clean_optional_proposal(raw: Any) -> Optional[Dict[str, Any]]:
+    """Validate an optional verifier proposal and return it in set_proposal input shape; ignore malformed payloads so sign-off never fails."""
+    if not isinstance(raw, dict) or not raw:
+        return None
+    try:
+        normalized = checklist_decisions.normalize_proposal(raw)
+    except ValueError:
+        return None
+    suggested_obj = normalized.get("suggested") or {}
+    if normalized["input_type"] == "text":
+        suggested_input: Any = suggested_obj.get("text") or ""
+    else:
+        selected = list(suggested_obj.get("selected") or [])
+        suggested_input = selected if normalized.get("allow_multiple") else (selected[0] if selected else None)
+    cleaned: Dict[str, Any] = {
+        "prompt": normalized["prompt"],
+        "input_type": normalized["input_type"],
+        "options": normalized["options"],
+        "allow_multiple": normalized["allow_multiple"],
+        "details_markdown": normalized["details_markdown"],
+    }
+    if suggested_input:
+        cleaned["suggested"] = suggested_input
+    return cleaned
+
+
+def parse_checklist_review(evaluation: Dict[str, Any]) -> Optional[Dict[str, List[Dict[str, Any]]]]:
     """The verifier's checklist decisions, cleaned and capped, or None when it made none."""
     raw = evaluation.get("checklist_review")
     if not isinstance(raw, dict):
         return None
-    updates: List[Dict[str, str]] = []
+    updates: List[Dict[str, Any]] = []
     for entry in raw.get("items") or []:
         if not isinstance(entry, dict) or len(updates) >= MAX_REVIEW_UPDATES:
             continue
@@ -58,11 +85,15 @@ def parse_checklist_review(evaluation: Dict[str, Any]) -> Optional[Dict[str, Lis
         if not item or status not in UPDATE_STATUSES or not reason:
             continue
         basis = str(entry.get("basis") or "").strip().lower()
-        updates.append({
+        update_entry: Dict[str, Any] = {
             "item": item, "status": status, "reason": reason, "waiting_on": _clip(entry.get("waiting_on"), MAX_REASON_CHARS),
             "basis": basis if basis in ("verified", "inferred") else "",
-        })
-    additions: List[Dict[str, str]] = []
+        }
+        proposal = _clean_optional_proposal(entry.get("proposal"))
+        if proposal is not None and status == "waiting_user":
+            update_entry["proposal"] = proposal
+        updates.append(update_entry)
+    additions: List[Dict[str, Any]] = []
     for entry in raw.get("new_items") or []:
         if not isinstance(entry, dict) or len(additions) >= MAX_REVIEW_NEW_ITEMS:
             continue
@@ -70,12 +101,17 @@ def parse_checklist_review(evaluation: Dict[str, Any]) -> Optional[Dict[str, Lis
         if not title:
             continue
         status = str(entry.get("status") or "").strip().lower()
-        additions.append({
+        resolved_status = status if status in NEW_ITEM_STATUSES else "pending"
+        addition_entry: Dict[str, Any] = {
             "title": title,
             "detail": _clip(entry.get("detail"), MAX_DETAIL_CHARS),
-            "status": status if status in NEW_ITEM_STATUSES else "pending",
+            "status": resolved_status,
             "waiting_on": _clip(entry.get("waiting_on"), MAX_REASON_CHARS),
-        })
+        }
+        proposal = _clean_optional_proposal(entry.get("proposal"))
+        if proposal is not None and resolved_status == "waiting_user":
+            addition_entry["proposal"] = proposal
+        additions.append(addition_entry)
     if not updates and not additions:
         return None
     return {"items": updates, "new_items": additions}
@@ -92,7 +128,7 @@ def _match_item(items: List[Dict[str, Any]], token: str) -> Optional[Dict[str, A
 async def apply_checklist_review(
     knowledge_service: Any,
     ids: Dict[str, Any],
-    review: Dict[str, List[Dict[str, str]]],
+    review: Dict[str, List[Dict[str, Any]]],
 ) -> Dict[str, Any]:
     """Apply the verifier's decisions to this chain's checklist and return a summary. Never raises.
 
@@ -138,6 +174,21 @@ async def apply_checklist_review(
                 summary["skipped"].append(f"{entry['item']}: changed while the outcome check ran")
             elif result.get("changed"):
                 summary["updated"] += 1
+                if (
+                    entry.get("proposal")
+                    and entry["status"] == "waiting_user"
+                    and checklist_decisions.proposal_state(item) not in ("pending", "staged")
+                    and callable(getattr(repository, "set_proposal", None))
+                ):
+                    try:
+                        await repository.set_proposal(
+                            session_id=session["id"],
+                            item_id=item["id"],
+                            proposal=entry["proposal"],
+                            agent_task_id=agent_task_id,
+                        )
+                    except Exception:
+                        logger.warning("Could not attach verifier proposal to item %s", str(item["id"])[:8], exc_info=True)
                 decision_logger.info(
                     "Checklist item %s set to %s%s: %s", str(item["id"])[:8], entry["status"], " (inferred)" if inferred else "", entry["reason"]
                 )
@@ -157,6 +208,23 @@ async def apply_checklist_review(
             if result.get("created"):
                 summary["created"] += 1
                 known_titles.add(entry["title"].lower())
+                created_item = result.get("item")
+                if (
+                    entry.get("proposal")
+                    and entry["status"] == "waiting_user"
+                    and isinstance(created_item, dict)
+                    and created_item.get("id")
+                    and callable(getattr(repository, "set_proposal", None))
+                ):
+                    try:
+                        await repository.set_proposal(
+                            session_id=session["id"],
+                            item_id=created_item["id"],
+                            proposal=entry["proposal"],
+                            agent_task_id=agent_task_id,
+                        )
+                    except Exception:
+                        logger.warning("Could not attach verifier proposal to new item %s", str(created_item["id"])[:8], exc_info=True)
         decision_logger.info("Checklist sign-off for %s: %s", agent_task_id, summary)
         if summary["updated"] or summary["created"]:
             await service.publish(session["id"], ids)

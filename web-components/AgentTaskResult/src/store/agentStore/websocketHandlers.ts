@@ -17,6 +17,7 @@ import { normalizeCheckpointPayload } from './checkpointNormalization';
 import { parseAgentTaskArtifactEvent } from './artifactTimelineReconciliation';
 import { deriveResultSeverity } from './timelineDetails';
 import { noteLiveEvent } from '../liveActivityClock';
+import { notifyTaskRenamed } from '../taskRename';
 import { readSuggestedFollowUps } from './suggestedFollowUps';
 import { isBackgroundStartEvent } from './backgroundOrigin';
 import {
@@ -142,8 +143,24 @@ export class AgentStore extends BlockerEventAgentStore {
   private handleTaskTitleEvent(event: WSEvent) {
     const taskId = event.agent_task_id;
     if (typeof taskId !== 'string' || typeof event.title !== 'string') return;
+    // A title the person typed, here or in another window, replaces the current one wherever it is shown, including the lists and the open task that this store does not hold.
+    if (event.custom === true) {
+      const title = event.title.trim();
+      if (!title) return;
+      this.renameAgentTask(taskId, title);
+      notifyTaskRenamed({ rootTaskId: taskId, title });
+      return;
+    }
     if (this.followUpToParent.has(taskId) || !this.agents.has(taskId)) return;
     this.updateAgentTaskTitle(taskId, event.title);
+  }
+
+  // The entry whose displayed turn is `taskId`, when that turn is not itself an entry. Only the turn on display counts; see the routing in handleWSEvent.
+  private findEntryDisplayingTurn(taskId: string): string | undefined {
+    for (const [entryId, agent] of this.agents) {
+      if (entryId !== taskId && agent.currentTurnTaskId === taskId) return entryId;
+    }
+    return undefined;
   }
 
   // --- WebSocket event handling ---
@@ -200,7 +217,12 @@ export class AgentStore extends BlockerEventAgentStore {
       agentTaskId = mappedTo;
       this.recordChainIdentity(agentTaskId, rootTaskId, previousTaskId);
     } else {
-      if (!this.agents.has(agentTaskId)) {
+      // An event with no chain identity can name a turn this window already shows on a chain it opened from history: opening a chain records the turn on display but never maps it, and a retry's first events (for example "Processing request") carry only the task id. Treating the id as a stranger would open a one-turn entry beside the real chain until a later event named the root. The turn on display is routed to its chain instead. Earlier turns are left out on purpose, so a late event for one of them is never applied as if it were live.
+      const displayingRootId = this.agents.has(agentTaskId) ? undefined : this.findEntryDisplayingTurn(agentTaskId);
+      if (displayingRootId) {
+        this.followUpToParent.set(originalAgentTaskId, displayingRootId);
+        agentTaskId = displayingRootId;
+      } else if (!this.agents.has(agentTaskId)) {
         if (eventType === 'agent_task_canceled') {
           console.log(`[AgentStore] Ignoring canceled event for unknown/deleted agent: ${agentTaskId}`);
           return;

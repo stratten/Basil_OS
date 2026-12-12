@@ -302,6 +302,7 @@ export interface SetupAssistantState {
 // know the action shape directly.
 export type SetupAssistantAction =
   | { type: 'set_stage'; setupStage: SetupStage }
+  | { type: 'leave_orientation'; setupStage: SetupStage }
   | { type: 'set_model_access'; setupAgentModelAccess: SetupAgentModelAccess | null }
   | { type: 'set_express_comfort'; expressComfort: ComfortLevel | null }
   | { type: 'set_interaction_style'; interactionStyle: string[] }

@@ -9,6 +9,7 @@ vi.mock('../bridge/transcriptionWidgetBridge', () => ({
   clearTranscription: vi.fn(),
   closeWidget: vi.fn(),
   openSystemMicrophoneSettings: vi.fn(),
+  minimizeWindow: vi.fn(),
   toggleMinimizedState: vi.fn(),
   toggleRecording: vi.fn(),
   selectTranscriptionModel: vi.fn(),
@@ -60,14 +61,36 @@ describe('FullWidget', () => {
     expect(bridge.closeWidget).toHaveBeenCalledOnce();
   });
 
-  it('puts the shared close and minimize glyphs first in the header, at the top left, ahead of the title', () => {
+  it('puts close, minimize, and collapse-to-mini first in the header, at the top left, ahead of the title', () => {
     const { container } = render(<FullWidget state={{ ...initialTranscriptionState }} />);
 
     const headerLeft = container.querySelector('.transcription-widget__header-left')!;
     const buttons = Array.from(headerLeft.querySelectorAll('button'));
-    expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(['Close', 'Minimize widget']);
+    expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(['Close', 'Minimize window', 'Collapse to mini widget']);
     expect(headerLeft.firstElementChild).toBe(buttons[0]);
     expect(headerLeft.querySelectorAll('.basil-window-control-circle')).toHaveLength(2);
+  });
+
+  it('shows the inward-arrows collapse icon, the counterpart of the mini widget expand icon, and switches to the mini widget on click', async () => {
+    render(<FullWidget state={{ ...initialTranscriptionState }} />);
+
+    const collapse = screen.getByRole('button', { name: 'Collapse to mini widget' });
+    const glyph = collapse.querySelector('.transcription-symbol') as HTMLElement;
+    expect(glyph).not.toBeNull();
+    expect(glyph.style.width).toBe('13px');
+    expect(glyph.getAttribute('style')).toContain('transcription-minimize.png');
+
+    await userEvent.click(collapse);
+    expect(bridge.toggleMinimizedState).toHaveBeenCalledOnce();
+    expect(bridge.minimizeWindow).not.toHaveBeenCalled();
+  });
+
+  it('has a regular minimize button that sends the window to the Dock without collapsing to the mini widget', async () => {
+    render(<FullWidget state={{ ...initialTranscriptionState }} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Minimize window' }));
+    expect(bridge.minimizeWindow).toHaveBeenCalledOnce();
+    expect(bridge.toggleMinimizedState).not.toHaveBeenCalled();
   });
 
   it('renders the hotkey badge on the record button when present', () => {

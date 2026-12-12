@@ -150,7 +150,7 @@ def test_browser_streams_still_require_the_local_engine_even_when_cloud_is_selec
     assert websocket.accepted is False and websocket.closed == (1000, "Service not initialized")
 
 
-def test_without_a_cloud_plan_a_native_socket_still_needs_the_engine(isolated_home, monkeypatch) -> None:
+def test_without_a_cloud_plan_a_native_socket_records_and_reports_the_engine_is_unavailable(isolated_home, monkeypatch) -> None:
     service = WhisperLiveService()
 
     async def no_engine():
@@ -158,9 +158,13 @@ def test_without_a_cloud_plan_a_native_socket_still_needs_the_engine(isolated_ho
 
     monkeypatch.setattr(service, "_ensure_live_engine", no_engine)
     monkeypatch.setattr(whisper_live_service, "cloud_transcription_available", lambda engine_override=None: False)
-    websocket = FakeWebSocket({"client": "native"}, [])
+    meeting_id = f"no-plan-{uuid.uuid4()}"
+    websocket = FakeWebSocket(native_params(meeting_id), [audio(b"\x01\x00" * 3200)], idle_seconds=0.3)
     asyncio.run(service._handle_websocket(websocket))
-    assert websocket.accepted is False and websocket.closed == (1000, "Service not initialized")
+    assert websocket.accepted is True and websocket.closed is None
+    assert LIVE_TRANSCRIPTION_UNAVAILABLE_STATUS in [frame.get("status") for frame in websocket.sent]
+    with wave.open(str(isolated_home / ".basil" / "meetings" / meeting_id / "audio.wav"), "rb") as recorded:
+        assert recorded.getnframes() == 3200
 
 
 @pytest.mark.parametrize(

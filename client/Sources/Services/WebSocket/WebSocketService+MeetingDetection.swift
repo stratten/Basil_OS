@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Client responder for the backend mechanical meeting-detection loop.
@@ -40,6 +41,13 @@ extension WebSocketService {
 
         Task { @MainActor in
             let result = await Self.meetingActivityProbe.probe(excludedBundleIDs: excludedBundleIDs)
+            // Bind a recording that is waiting for its call's app before the backend sees this probe, so the backend's end events for that app already find the recording bound.
+            let coordinator = (NSApp.delegate as? AppDelegate)?.statusBarManager?.windowCoordinator.meetingSessionCoordinator
+            if coordinator?.adoptCallAppFromProbe(bundleIDs: result.activeMeetingApps.map(\.bundleID)) == true {
+                #if DEBUG
+                DevLogger.shared.info("Bound the call app from the audio probe to the recording for automatic end", context: "websocket")
+                #endif
+            }
             await Self.sendAudioProbeResponse(requestId: requestId, result: result)
         }
     }

@@ -1,6 +1,6 @@
 """Process-lifetime registry for long-running commands that an Agent Task starts and checks on later.
 
-``run_shell_process`` waits for a command to end under a 60-second ceiling, so a test suite, build, or download cannot run through it. A background job is started with the same approval and working-directory rules, runs in its own session with its output going to a log file in the task's workspace, and is supervised here until it exits, is stopped, or reaches a limit. Jobs are keyed by the chain's root task id, so a later turn of the same task can check on a job an earlier turn started. Nothing is persisted: jobs end when the task chain is canceled or archived, and when Basil quits.
+``run_shell_process`` waits for a command to end under a 60-second ceiling, so a test suite, build, or download cannot run through it. A background job is started with the same approval and working-directory rules, runs in its own session with its output going to a log file in the task's workspace, and is supervised here until it exits, is stopped, or reaches a limit. Jobs are keyed by the chain's root task id, so a later turn of the same task can check on a job an earlier turn started. Jobs end when the task chain is canceled or archived and when Basil quits, except a job the person chose to keep running at quit: it is recorded in a manifest beside its log and adopted again on the next launch (see ``background_job_persistence``).
 """
 
 from __future__ import annotations
@@ -20,12 +20,25 @@ from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Sequ
 
 from api.core.runtime import safe_spawn
 from api.core.security.secret_redaction import redact_secrets
+from .background_job_persistence import (
+    KEPT_JOB_MAX_RUNTIME_SECONDS,
+    MANIFEST_SUFFIX,
+    QUIT_DECISION_TTL_SECONDS,
+    AdoptedProcess,
+    exit_path_for,
+    manifest_path_for,
+    process_start_time,
+    read_manifest,
+    wrap_argv,
+    write_manifest,
+)
 from .shell_live_output import LiveOutputPreview
+from .shell_process_runner import keep_inherited_path_in_login_shell, resolve_executable
 
 logger = logging.getLogger(__name__)
 
 MAX_RUNNING_JOBS_PER_CHAIN = 3
-MAX_JOB_RUNTIME_SECONDS = 6 * 60 * 60
+MAX_JOB_RUNTIME_SECONDS = 24 * 60 * 60
 MAX_LOG_BYTES = 50 * 1024 * 1024
 MAX_FINISHED_JOBS_PER_CHAIN = 20
 OUTPUT_POLL_SECONDS = 2.0
@@ -115,6 +128,10 @@ class BackgroundJob:
     read_offset: int = field(default=0, repr=False)
     decoder: Any = field(default_factory=lambda: codecs.getincrementaldecoder("utf-8")(errors="replace"), repr=False)
     preview: Any = field(default=None, repr=False)
+    exit_path: str = field(default="", repr=False)
+    process_started_at: Optional[float] = field(default=None, repr=False)
+    deadline_seconds: Optional[float] = field(default=None, repr=False)
+    line_count_base: int = field(default=0, repr=False)
 
     @property
     def is_running(self) -> bool:
@@ -132,6 +149,7 @@ class BackgroundJobManager:
         *,
         max_running_jobs: int = MAX_RUNNING_JOBS_PER_CHAIN,
         max_runtime_seconds: float = MAX_JOB_RUNTIME_SECONDS,
+        kept_max_runtime_seconds: float = KEPT_JOB_MAX_RUNTIME_SECONDS,
         max_log_bytes: int = MAX_LOG_BYTES,
         max_finished_jobs: int = MAX_FINISHED_JOBS_PER_CHAIN,
         poll_seconds: float = OUTPUT_POLL_SECONDS,
@@ -140,6 +158,7 @@ class BackgroundJobManager:
     ) -> None:
         self._max_running_jobs = max_running_jobs
         self._max_runtime_seconds = max_runtime_seconds
+        self._kept_max_runtime_seconds = kept_max_runtime_seconds
         self._max_log_bytes = max_log_bytes
         self._max_finished_jobs = max_finished_jobs
         self._poll_seconds = poll_seconds
@@ -148,6 +167,8 @@ class BackgroundJobManager:
         self._publish_tasks: set[asyncio.Task] = set()
         self._jobs: Dict[str, Dict[str, BackgroundJob]] = {}
         self._start_lock = asyncio.Lock()
+        self._kept_job_ids: set[str] = set()
+        self._quit_decision_at: Optional[float] = None
 
     # ---------------------------
     # Starting
@@ -176,12 +197,15 @@ class BackgroundJobManager:
             job_id = f"job-{uuid.uuid4().hex[:8]}"
             log_directory.mkdir(parents=True, exist_ok=True)
             log_path = log_directory / f"{job_id}.log"
+            exit_path = exit_path_for(log_path)
+            # The wrapper runs through /bin/sh, which reports a missing command as exit 127 instead of failing the spawn, so the command is resolved first, exactly as execvp would.
+            resolve_executable(str(argv[0]), cwd=cwd, env=env)
             try:
                 with open(log_path, "ab") as log_handle:
                     with contextlib.suppress(OSError):
                         os.chmod(log_path, 0o600)
                     process = await safe_spawn.create_subprocess_exec(
-                        *[str(part) for part in argv],
+                        *wrap_argv(keep_inherited_path_in_login_shell(argv, env), exit_path, self._kept_max_runtime_seconds),
                         cwd=cwd or None,
                         env=dict(env),
                         start_new_session=True,
@@ -203,6 +227,8 @@ class BackgroundJobManager:
                 log_path=str(log_path),
                 pid=process.pid,
                 started_at=time.time(),
+                exit_path=str(exit_path),
+                process_started_at=process_start_time(process.pid),
             )
             job.process = process
             job.wait_task = asyncio.create_task(process.wait())
@@ -358,22 +384,114 @@ class BackgroundJobManager:
         if not task.cancelled() and task.exception() is not None:
             logger.debug("Background job update could not be published", exc_info=task.exception())
 
+    def running_jobs_all(self) -> List[BackgroundJob]:
+        """Every running job of every chain, oldest first."""
+        return sorted((job for jobs in self._jobs.values() for job in jobs.values() if job.is_running), key=lambda job: job.started_at)
+
+    def record_quit_decision(self, keep_job_ids: Sequence[str]) -> List[str]:
+        """Remember which running jobs the person chose to keep alive through the quit that follows, and write each one's manifest. Returns the ids kept; an id that is not a running job is ignored.
+
+        The decision lapses after ``QUIT_DECISION_TTL_SECONDS``, so a quit that never happens exposes nothing: the jobs are stopped by the next shutdown as usual. A job that is running but not kept has any older manifest removed.
+        """
+        wanted = {str(job_id) for job_id in keep_job_ids}
+        kept: List[str] = []
+        for job in self.running_jobs_all():
+            if job.job_id in wanted and job.process is not None and job.exit_path:
+                try:
+                    write_manifest(job=job, exit_path=job.exit_path, process_started_at=job.process_started_at)
+                except OSError:
+                    logger.warning("Background job %s could not be recorded for the next launch, so it will be stopped", job.job_id, exc_info=True)
+                    continue
+                kept.append(job.job_id)
+            else:
+                self._remove_manifest(job)
+        self._kept_job_ids = set(kept)
+        self._quit_decision_at = time.monotonic()
+        return kept
+
+    def _kept_now(self) -> set[str]:
+        """The ids the person chose to keep, while that decision is still fresh."""
+        if self._quit_decision_at is None or time.monotonic() - self._quit_decision_at > QUIT_DECISION_TTL_SECONDS:
+            return set()
+        return self._kept_job_ids
+
+    def _remove_manifest(self, job: BackgroundJob) -> None:
+        with contextlib.suppress(OSError):
+            manifest_path_for(job.log_path).unlink()
+
+    async def adopt_kept_jobs(self, workspaces_root: Path) -> int:
+        """Take back the jobs a previous run kept alive through its quit. Returns how many were adopted or finished from their exit file.
+
+        Each manifest under ``<workspaces_root>/*/background_jobs/`` is read. A malformed one is deleted. A job whose process is no longer the recorded one is still registered, as a finished job built from its exit file, so the person sees how it ended. The manifest stays until the job finishes, so a backend that dies while the job runs adopts it again next time.
+        """
+        adopted = 0
+        for path in sorted(workspaces_root.glob(f"*/{LOG_DIRECTORY_NAME}/*{MANIFEST_SUFFIX}")):
+            record = read_manifest(path)
+            if record is None:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+                continue
+            root_task_id = str(record["root_task_id"])
+            job_id = str(record["job_id"])
+            if self.get(root_task_id, job_id) is not None:
+                continue
+            started_at = float(record["started_at"])
+            process = AdoptedProcess(
+                pid=int(record["pid"]),
+                exit_path=str(record["exit_path"]),
+                expected_start_time=record.get("process_started_at"),
+                poll_seconds=self._poll_seconds,
+            )
+            job = BackgroundJob(
+                job_id=job_id,
+                root_task_id=root_task_id,
+                agent_task_id=str(record["agent_task_id"]),
+                label=str(record["label"]),
+                command_echo=str(record["command_echo"]),
+                cwd=str(record["cwd"]),
+                log_path=str(record["log_path"]),
+                pid=int(record["pid"]),
+                started_at=started_at,
+                latest_line=str(record["latest_line"]),
+                line_count=int(record["line_count"]),
+                read_offset=int(record["read_offset"]),
+                exit_path=str(record["exit_path"]),
+                process_started_at=record.get("process_started_at"),
+                line_count_base=int(record["line_count"]),
+                deadline_seconds=max(0.0, self._kept_max_runtime_seconds - (time.time() - started_at)),
+            )
+            job.process = process
+            job.wait_task = asyncio.create_task(process.wait())
+            job.preview = LiveOutputPreview(
+                lambda line, count, target=job: self._publish_output(target, line, count),
+                redact=redact_secrets,
+                interval_seconds=0.0,
+            )
+            self._jobs.setdefault(root_task_id, {})[job_id] = job
+            job.supervisor = asyncio.create_task(self._supervise(job))
+            self._notify(root_task_id)
+            adopted += 1
+        return adopted
+
     async def stop_all(self) -> int:
-        """Stop every running job of every chain, for shutdown. Returns how many were running."""
-        running = [job for jobs in self._jobs.values() for job in jobs.values() if job.is_running]
+        """Stop every running job of every chain, for shutdown, except a job the person chose to keep running. Returns how many were stopped."""
+        kept = self._kept_now()
+        running = [job for jobs in self._jobs.values() for job in jobs.values() if job.is_running and job.job_id not in kept]
         await asyncio.gather(*(self._stop_job(job, "stopped") for job in running), return_exceptions=True)
         self._jobs.clear()
         return len(running)
 
     def kill_all_now(self) -> int:
-        """Kill every running job's process group at once, without waiting, for a shutdown that is about to exit the process. Returns how many were running."""
+        """Kill every running job's process group at once, without waiting, for a shutdown that is about to exit the process, except a job the person chose to keep running. Returns how many were killed."""
+        kept = self._kept_now()
         killed = 0
         for jobs in self._jobs.values():
             for job in jobs.values():
                 process = job.process
-                if job.is_running and process is not None and process.returncode is None:
+                if job.is_running and process is not None and process.returncode is None and job.job_id not in kept:
                     job.stop_reason = job.stop_reason or "stopped"
                     _signal_group(process.pid, signal.SIGKILL)
+                    self._remove_manifest(job)
                     killed += 1
         return killed
 
@@ -400,7 +518,8 @@ class BackgroundJobManager:
     # Supervision
     # ---------------------------
     async def _supervise(self, job: BackgroundJob) -> None:
-        deadline = time.monotonic() + self._max_runtime_seconds
+        limit = job.deadline_seconds if job.deadline_seconds is not None else self._max_runtime_seconds
+        deadline = time.monotonic() + limit
         try:
             while True:
                 done, _pending = await asyncio.wait({job.wait_task}, timeout=self._poll_seconds)
@@ -422,11 +541,17 @@ class BackgroundJobManager:
 
     def _finish(self, job: BackgroundJob) -> None:
         process = job.process
+        if process is not None and process.returncode is None and job.job_id in self._kept_now():
+            # The person kept this job running past the quit, and its supervisor is ending only because Basil is. Leave the process and its state alone.
+            return
         if process is not None and process.returncode is None:
             _signal_group(process.pid, signal.SIGKILL)
-        job.exit_code = process.returncode if process is not None else None
+        job.exit_code = None if process is None or getattr(process, "unobserved_exit", False) else process.returncode
         job.finished_at = time.time()
+        if job.stop_reason is None:
+            job.stop_reason = getattr(process, "ended_reason", None)
         job.status = "exited" if job.stop_reason is None else _STATUS_FOR_STOP_REASON.get(job.stop_reason, "stopped")
+        self._remove_manifest(job)
         job.finished.set()
         self._prune(job.root_task_id)
         self._notify(job.root_task_id)
@@ -447,7 +572,7 @@ class BackgroundJobManager:
 
     def _publish_output(self, job: BackgroundJob, line: str, count: int) -> None:
         job.latest_line = line
-        job.line_count = count
+        job.line_count = job.line_count_base + count
         job.last_output_at = time.time()
 
     def _log_size(self, job: BackgroundJob) -> int:

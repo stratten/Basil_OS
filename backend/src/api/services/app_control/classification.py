@@ -83,7 +83,7 @@ def _add(section: str, names: str, tier: Tier, group: str = "", reason: str = ""
 _C, _B, _P, _H = Tier.COSMETIC, Tier.BEHAVIORAL, Tier.PRIVACY, Tier.HUMAN_ONLY
 
 # general
-_add("general", "date_display_style", _C)
+_add("general", "date_display_style date_format time_format", _C)
 _add("general", "has_completed_onboarding", _H, reason="It records whether first-run setup finished, and Basil sets it itself.")
 
 # models
@@ -112,7 +112,7 @@ _add("transcription", "auto_analyze_modes text_replacements", _H, reason=_REASON
 # conversation_widget, agent_task, assistant_session
 _add("conversation_widget", "default_conversation_only", _B)
 _add("conversation_widget", "widget_size widget_position is_sidebar_collapsed", _H, reason=_REASON_GEOMETRY)
-_add("agent_task", "default_input_modality auto_reopen_on_completion", _B)
+_add("agent_task", "default_input_modality auto_reopen_on_completion stop_background_jobs_on_quit", _B)
 _add("agent_task", "widget_position result_widget_size", _H, reason=_REASON_GEOMETRY)
 _add("agent_task", "enable_push_to_talk push_to_talk_threshold_ms", _H, reason=_REASON_NATIVE)
 _add("assistant_session", "default_input_modality", _B)

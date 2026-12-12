@@ -141,6 +141,7 @@ async def get_agent_task_history(
                 scheduled_agent_task_title=scheduled_mapping.get(agent_task_id, {}).get("scheduled_agent_task_title"),
                 checklist_done=checklist_counts.get(agent_task_id, {}).get("done", 0),
                 checklist_total=checklist_counts.get(agent_task_id, {}).get("total", 0),
+                checklist_waiting_user=checklist_counts.get(agent_task_id, {}).get("waiting_user", 0),
             ))
 
         logger.info(f"Retrieved {len(agent_task_items)} agent_tasks for history (limit={limit}, offset={offset})")
@@ -228,6 +229,7 @@ async def search_agent_task_history(
                 scheduled_agent_task_title=scheduled_mapping.get(agent_task_id, {}).get("scheduled_agent_task_title"),
                 checklist_done=checklist_counts.get(agent_task_id, {}).get("done", 0),
                 checklist_total=checklist_counts.get(agent_task_id, {}).get("total", 0),
+                checklist_waiting_user=checklist_counts.get(agent_task_id, {}).get("waiting_user", 0),
             ))
 
         logger.info(f"AgentTask search returned {len(agent_task_items)} results (query={query}, status={status}, app={app})")
@@ -265,7 +267,9 @@ async def get_active_agent_tasks(
                 original_prompt=agent_task.original_prompt or agent_task.transcribed_prompt or "",
                 timestamp=agent_task.timestamp,
                 status=agent_task.status or "processing",
-                current_step=agent_task.current_step
+                current_step=agent_task.current_step,
+                root_task_id=getattr(agent_task, "root_task_id", None) or agent_task.id,
+                origin_type=getattr(agent_task, "origin_type", None),
             ))
 
         logger.info(f"Retrieved {len(agent_items)} active agents")

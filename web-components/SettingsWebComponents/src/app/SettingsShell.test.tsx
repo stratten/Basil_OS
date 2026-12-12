@@ -96,6 +96,7 @@ describe('SettingsShell', () => {
           apiTranscriptionModels: [],
           selectedTranscriptionModelId: '',
           transcriptionModelsAvailable: true,
+          diagnosticLoggingEnabled: false,
         },
       })
     })

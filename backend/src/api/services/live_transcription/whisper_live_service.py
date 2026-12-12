@@ -136,7 +136,8 @@ class WhisperLiveService:
         if self.is_initialized:
             logger.info("WhisperLive service already initialized")
             return True
-            
+
+        started_at = time.monotonic()
         try:
             # Import from upstream core
             from api.services.whisper_live_core import TranscriptionEngine
@@ -160,13 +161,18 @@ class WhisperLiveService:
             self.is_initialized = True
             self.last_initialize_error = None
             self.last_initialize_at = time.time()
-            logger.info("WhisperLive service initialized successfully with upstream TranscriptionEngine")
+            logger.info(
+                f"WhisperLive service initialized successfully with upstream TranscriptionEngine in {time.monotonic() - started_at:.1f}s"
+            )
             return True
         except Exception as e:
             self.is_initialized = False
             self.kit = None
             self.last_initialize_error = f"{type(e).__name__}: {e}"
-            logger.error(f"Failed to initialize WhisperLive service: {e}", exc_info=True)
+            logger.error(
+                f"Failed to initialize WhisperLive service after {time.monotonic() - started_at:.1f}s: {e}",
+                exc_info=True,
+            )
             return False
     
     def _add_routes(self, app: FastAPI):
@@ -302,7 +308,10 @@ class WhisperLiveService:
         # A native PCM socket whose settings select cloud transcription does not need the local engine to start; if the cloud connection later fails the session falls back to the local engine.
         use_cloud_transcription = is_pcm and live_transcription_requested and cloud_transcription_available(engine_override)
 
-        if live_transcription_requested and not use_cloud_transcription and await self._ensure_live_engine() is None:
+        # A native PCM client can record while the local engine loads or downloads its model, so its socket is accepted at once and live transcription starts in the background; browser streams cannot record without the engine, so they wait for it.
+        defer_live_engine = live_transcription_requested and not use_cloud_transcription and is_pcm and not self.is_initialized
+
+        if live_transcription_requested and not use_cloud_transcription and not defer_live_engine and await self._ensure_live_engine() is None:
             if self.last_initialize_error:
                 logger.warning(
                     f"WhisperLive WebSocket refused; init failed with: {self.last_initialize_error}"
@@ -401,6 +410,7 @@ class WhisperLiveService:
                 websocket, results_generator, send_json=send_json
             ),
             cloud_factory=functools.partial(create_cloud_session, engine_override=engine_override) if is_pcm else None,
+            unavailable_reason=lambda: self.last_initialize_error,
         )
 
         # Track this connection
@@ -415,8 +425,18 @@ class WhisperLiveService:
         )
 
         try:
-            if live_transcription_requested:
+            if live_transcription_requested and defer_live_engine:
+                logger.info(
+                    f"Live engine is not loaded; recording starts now and live transcription follows once it loads (id: {processor_id})"
+                )
+                await send_json(status_payload(RECORDING_ONLY_STATUS))
+                session.request_live()
+            elif live_transcription_requested:
                 if not await session.start_live():
+                    logger.warning(
+                        f"Live transcription could not start; closing the socket (id: {processor_id}). "
+                        f"Last initialization error: {self.last_initialize_error}"
+                    )
                     await websocket.close(code=1000, reason="Service not initialized")
                     return
             else:

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedAgentTaskArtifact } from './artifactDerivation';
 
 import { ArtifactFileList } from './ArtifactFileList';
+import { applyHostDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -78,9 +79,11 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+  applyHostDateDisplayPreferences({ style: 'relative', dateFormat: 'ymd_numeric', timeFormat: '12h' });
 });
 
 afterEach(() => {
+  applyHostDateDisplayPreferences(undefined);
   act(() => root.unmount());
   container.remove();
   vi.restoreAllMocks();
@@ -103,7 +106,16 @@ describe('ArtifactFileList', () => {
     render(3, 0);
     expect(tabs()[0].querySelector('.file-type-icon--markdown')).not.toBeNull();
     expect(tabs()[0].querySelector('.artifact-file-row__icon')?.getAttribute('title')).toBe('Markdown');
-    expect(tabs()[0].querySelector('.artifact-file-row__time')?.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2} (am|pm)$/);
+    expect(tabs()[0].querySelector('.artifact-file-row__time')?.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2} (AM|PM)$/);
+  });
+
+  it('writes the modified label in whichever date and time format the user chose, and follows a change without a reload', () => {
+    render(3, 0);
+    const label = () => tabs()[0].querySelector('.artifact-file-row__time')?.textContent;
+    act(() => applyHostDateDisplayPreferences({ style: 'relative', dateFormat: 'dmy_numeric', timeFormat: '24h' }));
+    expect(label()).toMatch(/^\d{2}\/\d{2}\/2026 \d{2}:\d{2}$/);
+    act(() => applyHostDateDisplayPreferences({ style: 'relative', dateFormat: 'mdy_text', timeFormat: '12h' }));
+    expect(label()).toMatch(/^[A-Z][a-z]{2} \d{1,2}, 2026, \d{1,2}:\d{2} (AM|PM)$/);
   });
 
   it('keeps the end of a long name visible while the start can truncate', () => {

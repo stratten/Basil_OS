@@ -1,11 +1,12 @@
 """Agent task restart recovery mutation operations."""
 
+import asyncio
 import json
 import logging
 import sqlite3
 from datetime import datetime
 
-from ...infrastructure.connection import run_write_transaction_async
+from ...infrastructure.connection import run_read_transaction, run_write_transaction_async
 from .root_summary import recompute_root_summary, root_task_id_for_agent_task
 
 logger = logging.getLogger(__name__)
@@ -22,10 +23,16 @@ EXPIRED_PAUSED_ERROR = (
 )
 
 
-def close_stale_waiting_interactions(conn: sqlite3.Connection) -> int:
-    """Mark still-waiting user interactions on finished tasks as canceled.
+STALE_INTERACTION_WRITE_BATCH_SIZE = 25
+
+
+def find_stale_waiting_interactions(conn: sqlite3.Connection) -> list[tuple[str, str, str, int]]:
+    """Find finished tasks whose timeline still has a waiting user interaction.
 
     A finished task can never receive the answer, so a lingering waiting entry (for example from a run canceled while it waited, before the cancel path recorded the resolution) would show a question nobody can answer.
+    Returns ``(task_id, original_timeline_json, closed_timeline_json, closed_count)`` for each task that needs a change.
+    This only reads, so it holds no write lock while it scans every finished task's timeline.
+    The word ``waiting`` must appear in a timeline that has a waiting interaction, so the second ``LIKE`` skips parsing almost every row.
     """
     from api.services.agent_processing.lifecycle.runtime.user_interaction_timeline import (
         close_waiting_interactions_in_timeline,
@@ -37,24 +44,85 @@ def close_stale_waiting_interactions(conn: sqlite3.Connection) -> int:
         FROM agent_tasks
         WHERE status IN ('completed', 'failed', 'canceled')
           AND execution_timeline LIKE '%user_interaction%'
+          AND execution_timeline LIKE '%waiting%'
         """
     ).fetchall()
-    closed_total = 0
+    changes: list[tuple[str, str, str, int]] = []
     for row in rows:
+        original = row["execution_timeline"] or "[]"
         try:
-            timeline = json.loads(row["execution_timeline"] or "[]")
+            timeline = json.loads(original)
         except Exception:
             continue
         if not isinstance(timeline, list):
             continue
         updated, closed = close_waiting_interactions_in_timeline(timeline)
-        if not closed:
-            continue
+        if closed:
+            changes.append((row["id"], original, json.dumps(updated), closed))
+    return changes
+
+
+def apply_stale_interaction_changes(
+    conn: sqlite3.Connection,
+    changes: list[tuple[str, str, str, int]],
+) -> int:
+    """Write the closed timelines, skipping any task whose timeline changed since it was read. Returns how many interactions were closed."""
+    closed_total = 0
+    for task_id, original, updated, closed in changes:
+        cursor = conn.execute(
+            """
+            UPDATE agent_tasks
+            SET execution_timeline = ?
+            WHERE id = ?
+              AND execution_timeline = ?
+              AND status IN ('completed', 'failed', 'canceled')
+            """,
+            (updated, task_id, original),
+        )
+        if cursor.rowcount:
+            closed_total += closed
+    return closed_total
+
+
+def close_waiting_interactions_for_task(conn: sqlite3.Connection, agent_task_id: str) -> int:
+    """Close the waiting interactions on one task the restart just marked failed, so it never shows a question nobody can answer. One row, so it is cheap inside the recovery transaction."""
+    from api.services.agent_processing.lifecycle.runtime.user_interaction_timeline import (
+        close_waiting_interactions_in_timeline,
+    )
+
+    row = conn.execute("SELECT execution_timeline FROM agent_tasks WHERE id = ?", (agent_task_id,)).fetchone()
+    if row is None or not row["execution_timeline"]:
+        return 0
+    try:
+        timeline = json.loads(row["execution_timeline"])
+    except Exception:
+        return 0
+    if not isinstance(timeline, list):
+        return 0
+    updated, closed = close_waiting_interactions_in_timeline(timeline)
+    if closed:
         conn.execute(
             "UPDATE agent_tasks SET execution_timeline = ? WHERE id = ?",
-            (json.dumps(updated), row["id"]),
+            (json.dumps(updated), agent_task_id),
         )
-        closed_total += closed
+    return closed
+
+
+async def close_stale_waiting_interactions(db_path: str) -> int:
+    """Close the waiting interactions left on finished tasks, without holding the write lock while scanning.
+
+    The scan reads on a worker thread, then the changes are written in small transactions that each re-check the timeline they replace, so a task that changed in between is left for the next launch.
+    This was part of ``mark_interrupted_active_agent_tasks``, where the scan held the single write lock for as long as it took to read every finished task's timeline.
+    """
+    changes = await asyncio.to_thread(run_read_transaction, db_path, find_stale_waiting_interactions)
+    closed_total = 0
+    for start in range(0, len(changes), STALE_INTERACTION_WRITE_BATCH_SIZE):
+        batch = changes[start : start + STALE_INTERACTION_WRITE_BATCH_SIZE]
+        closed_total += await run_write_transaction_async(
+            db_path,
+            "close_stale_waiting_interactions",
+            lambda conn, batch=batch: apply_stale_interaction_changes(conn, batch),
+        )
     return closed_total
 
 
@@ -114,6 +182,7 @@ async def mark_interrupted_active_agent_tasks(db_path: str) -> int:
                 """,
                 (json.dumps(result_data), row["id"]),
             )
+            close_waiting_interactions_for_task(conn, row["id"])
             root_task_id = root_task_id_for_agent_task(conn, row["id"])
             if root_task_id:
                 impacted_roots.add(root_task_id)
@@ -149,10 +218,6 @@ async def mark_interrupted_active_agent_tasks(db_path: str) -> int:
         )
         if orphan_cursor.rowcount:
             logger.info("Canceled %s orphaned pending execution approval(s) on startup", orphan_cursor.rowcount)
-
-        closed_interactions = close_stale_waiting_interactions(conn)
-        if closed_interactions:
-            logger.info("Closed %s stale waiting interaction(s) on finished tasks at startup", closed_interactions)
 
         for root_task_id in impacted_roots:
             recompute_root_summary(conn, root_task_id)

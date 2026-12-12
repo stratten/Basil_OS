@@ -5,6 +5,8 @@ import '@agent-task/styles/theme.css';
 import { applyProcessingDefaults } from '../theme/agentTaskTheme';
 import '@shared/motion/presence-motion.css';
 import '@shared/disclosure/collapsible-sidebar.css';
+import '@shared/disclosure/collapsible-region.css';
+import '@shared/disclosure/expandable-max-height.css';
 import '../styles/shell.css';
 import '../styles/home.css';
 import '../styles/home-markdown-blocks.css';

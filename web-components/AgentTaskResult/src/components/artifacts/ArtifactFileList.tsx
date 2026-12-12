@@ -9,7 +9,7 @@ import {
   type ArtifactSortKey,
   type ArtifactSortState,
 } from './artifactSort';
-import { formatTimestampForDisplay } from '../../app/display/dateDisplay';
+import { formatTimestampForDisplay, useDateDisplayPreferences } from '../../app/display/dateDisplay';
 import { FileTypeIcon } from './FileTypeIcon';
 
 /** Rows shown before the rest sit behind "Show all". Kept small so the preview below keeps most of the panel; the last row fades to show there is more. */
@@ -33,10 +33,11 @@ export interface ArtifactFileListProps {
 }
 
 /**
- * The documents a run produced, one per row with a type icon, sortable by name, modified time, or type. Each row shows the exact time the agent last touched the file (always the absolute form, independent of the history date setting, so it matches what the Modified sort orders by). The default order is the run's own, and the sort lasts as long as the list stays mounted.
+ * The documents a run produced, one per row with a type icon, sortable by name, modified time, or type. Each row shows the exact time the agent last touched the file (always the absolute form, independent of the relative or absolute style setting, so it matches what the Modified sort orders by, but still in the chosen date and time format). The default order is the run's own, and the sort lasts as long as the list stays mounted.
  */
 export function ArtifactFileList({ artifacts, activeArtifactId, onSelectArtifact }: ArtifactFileListProps) {
   const [sort, setSort] = useState<ArtifactSortState>(null);
+  const dateDisplay = useDateDisplayPreferences();
 
   const sorted = useMemo(() => sortArtifacts(artifacts, sort), [artifacts, sort]);
   const activeIndex = sorted.findIndex(artifact => artifact.artifactId === activeArtifactId);
@@ -79,7 +80,7 @@ export function ArtifactFileList({ artifacts, activeArtifactId, onSelectArtifact
         {sorted.map(artifact => {
           const type = classifyArtifactFileType(artifact);
           const { head, tail } = splitFileName(artifact.displayName);
-          const touchedLabel = formatTimestampForDisplay(artifact.lastTouchedAt, 'absolute');
+          const touchedLabel = formatTimestampForDisplay(artifact.lastTouchedAt, { ...dateDisplay, style: 'absolute' });
           const isActive = artifact.artifactId === activeArtifactId;
           return (
             <button

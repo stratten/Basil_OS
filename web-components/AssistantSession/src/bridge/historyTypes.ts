@@ -18,6 +18,7 @@ export type AssistantOutputHistoryBridgeIntent =
   | { type: 'historyWidgetReady' }
   | { type: 'closeWindow' }
   | { type: 'minimizeWindow' }
+  | { type: 'setWindowPinned'; pinned: boolean }
   | { type: 'toggleChromeCollapse'; collapsed: boolean }
   | { type: 'refineFromHistory'; assistantOutputId: number; input: HistoryRefinementInput }
   | { type: 'copyHistoryRichText'; content: string }

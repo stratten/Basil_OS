@@ -67,16 +67,9 @@
   font-weight: 300;
   color: var(--text-secondary, #5b6270);
   padding: 0 8px;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  /* The shared ExpandableClamp measures the collapsed height from the line height, which must therefore be explicit. */
+  line-height: 1.4;
   white-space: pre-wrap;
-}
-
-.assistant-session-result__request-body--expanded {
-  -webkit-line-clamp: unset;
-  display: block;
 }
 
 .assistant-session-result__context-body {

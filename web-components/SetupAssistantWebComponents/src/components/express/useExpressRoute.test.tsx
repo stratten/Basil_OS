@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/api', () => api)
 
 import { THINKING_MODEL_ID } from './expressTestSupport'
+import type { ExistingCloudRoute } from './expressTypes'
 import {
   LOCAL_ACCESS_RESOLVED,
   LOCAL_ACCESS_UNRESOLVED,
@@ -23,6 +24,7 @@ import {
 } from './expressProgressFixtures'
 import {
   FAILED_DOWNLOAD_MESSAGE,
+  KEPT_ROUTE_UNRESOLVED_MESSAGE,
   MISSING_ROW_MESSAGE,
   NO_THINKING_MODEL_MESSAGE,
   UNRESOLVED_ROUTE_MESSAGE,
@@ -33,8 +35,8 @@ let container: HTMLElement
 let root: Root
 const onSelect = vi.fn()
 
-function Probe({ thinkingModelId }: { thinkingModelId: string | null }) {
-  const route = useExpressRoute({ thinkingModelId, onSelectModelAccess: onSelect })
+function Probe({ thinkingModelId, existingRoute = null }: { thinkingModelId: string | null, existingRoute?: ExistingCloudRoute | null }) {
+  const route = useExpressRoute({ thinkingModelId, existingRoute, onSelectModelAccess: onSelect })
   return <div id="probe" data-state={route.state} data-message={route.message ?? ''} data-rows={route.rows.length} />
 }
 
@@ -42,9 +44,9 @@ function probe() {
   return container.querySelector<HTMLElement>('#probe')!
 }
 
-async function mount(thinkingModelId: string | null = THINKING_MODEL_ID) {
+async function mount(thinkingModelId: string | null = THINKING_MODEL_ID, existingRoute: ExistingCloudRoute | null = null) {
   await act(async () => {
-    root.render(<Probe thinkingModelId={thinkingModelId} />)
+    root.render(<Probe thinkingModelId={thinkingModelId} existingRoute={existingRoute} />)
     await vi.advanceTimersByTimeAsync(0)
   })
 }
@@ -209,5 +211,89 @@ describe('useExpressRoute', () => {
     await advance(10000)
 
     expect(api.fetchStarterDownloadProgress).toHaveBeenCalledTimes(reads)
+  })
+})
+
+const ANTHROPIC_ROUTE: ExistingCloudRoute = { mode: 'provider_key', provider: 'anthropic', label: 'your Anthropic key' }
+const CLOUD_ACCESS = { access: { mode: 'provider_key', provider: 'anthropic', model_id: 'claude', resolved: true } }
+
+describe('useExpressRoute with a cloud route that is kept', () => {
+  it('confirms the existing cloud route, never the local model, even after the download completes', async () => {
+    api.fetchStarterDownloadProgress
+      .mockResolvedValueOnce(THINKING_DOWNLOADING)
+      .mockResolvedValue(THINKING_COMPLETED)
+    api.selectModelAccess.mockResolvedValue(CLOUD_ACCESS)
+
+    await mount(THINKING_MODEL_ID, ANTHROPIC_ROUTE)
+    expect(probe().dataset.state).toBe('ready')
+
+    await advance(10000)
+
+    expect(api.selectModelAccess).toHaveBeenCalledTimes(1)
+    expect(api.selectModelAccess).toHaveBeenCalledWith({ mode: 'provider_key', provider: 'anthropic' })
+    expect(onSelect).toHaveBeenCalledWith(CLOUD_ACCESS.access)
+    expect(probe().dataset.state).toBe('ready')
+  })
+
+  it('confirms Basil Cloud with no provider', async () => {
+    api.fetchStarterDownloadProgress.mockResolvedValue(NO_MODELS)
+    api.selectModelAccess.mockResolvedValue({ access: { mode: 'basil_cloud', model_id: 'm', resolved: true } })
+
+    await mount(null, { mode: 'basil_cloud', provider: null, label: 'Basil Cloud' })
+
+    expect(api.selectModelAccess).toHaveBeenCalledWith({ mode: 'basil_cloud' })
+    expect(probe().dataset.state).toBe('ready')
+  })
+
+  it('is ready with no local download at all, and still shows the other downloads', async () => {
+    api.fetchStarterDownloadProgress.mockResolvedValue(progressWith({ ...VOICE_DOWNLOADING }))
+    api.selectModelAccess.mockResolvedValue(CLOUD_ACCESS)
+
+    await mount(null, ANTHROPIC_ROUTE)
+
+    expect(probe().dataset.state).toBe('ready')
+    expect(probe().dataset.message).toBe('')
+    expect(probe().dataset.rows).toBe('1')
+  })
+
+  it('stops polling once every download is finished', async () => {
+    api.fetchStarterDownloadProgress.mockResolvedValue(THINKING_COMPLETED)
+    api.selectModelAccess.mockResolvedValue(CLOUD_ACCESS)
+
+    await mount(THINKING_MODEL_ID, ANTHROPIC_ROUTE)
+    const reads = api.fetchStarterDownloadProgress.mock.calls.length
+    await advance(20000)
+
+    expect(api.fetchStarterDownloadProgress).toHaveBeenCalledTimes(reads)
+  })
+
+  it('does not hide a failed local download behind the manual-choice message, because the route does not depend on it', async () => {
+    api.fetchStarterDownloadProgress.mockResolvedValue(THINKING_FAILED)
+    api.selectModelAccess.mockResolvedValue(CLOUD_ACCESS)
+
+    await mount(THINKING_MODEL_ID, ANTHROPIC_ROUTE)
+
+    expect(probe().dataset.state).toBe('ready')
+    expect(probe().dataset.message).toBe('')
+  })
+
+  it('asks for a manual choice when the existing route cannot be confirmed', async () => {
+    api.fetchStarterDownloadProgress.mockResolvedValue(NO_MODELS)
+    api.selectModelAccess.mockResolvedValue({ access: { mode: 'provider_key', resolved: false } })
+
+    await mount(null, ANTHROPIC_ROUTE)
+
+    expect(probe().dataset.state).toBe('needs_manual')
+    expect(probe().dataset.message).toBe(KEPT_ROUTE_UNRESOLVED_MESSAGE)
+  })
+
+  it('shows the backend reason when confirming the existing route fails', async () => {
+    api.fetchStarterDownloadProgress.mockResolvedValue(NO_MODELS)
+    api.selectModelAccess.mockRejectedValue(new Error('No anthropic key is configured yet.'))
+
+    await mount(null, ANTHROPIC_ROUTE)
+
+    expect(probe().dataset.state).toBe('needs_manual')
+    expect(probe().dataset.message).toBe('No anthropic key is configured yet.')
   })
 })

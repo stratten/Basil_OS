@@ -8,9 +8,9 @@ extension SettingsShellWindowController {
                 await self?.loadDateTimeSettingsAndSendInit()
             }
         }
-        dateTimeWebView.onUpdateDateDisplayStyle = { [weak self] requestId, style in
+        dateTimeWebView.onUpdateDateDisplaySettings = { [weak self] requestId, update in
             Task { @MainActor in
-                await self?.putDateDisplayStyle(requestId: requestId, style: style)
+                await self?.putDateDisplaySettings(requestId: requestId, update: update)
             }
         }
         dateTimeWebView.onMalformedIntent = { type in
@@ -25,23 +25,22 @@ extension SettingsShellWindowController {
         let generation = dateTimeLoadGeneration
         if let settings = await APIClient.shared.getGeneralSettings() {
             guard generation == dateTimeLoadGeneration, let dateTimeWebView else { return }
-            dateTimeWebView.sendInit(dateDisplayStyle: settings.dateDisplayStyle)
+            dateTimeWebView.sendInit(settings: settings)
         } else {
             guard generation == dateTimeLoadGeneration, let dateTimeWebView else { return }
             dateTimeWebView.sendLoadError(message: "Failed to load Date & Time settings.")
         }
     }
 
-    private func putDateDisplayStyle(requestId: String, style: String) async {
+    private func putDateDisplaySettings(requestId: String, update: GeneralSettingsUpdate) async {
         guard let dateTimeWebView else { return }
         dateTimeLoadGeneration += 1
-        let update = GeneralSettingsUpdate(dateDisplayStyle: style)
         if let updated = await APIClient.shared.updateGeneralSettings(settingsUpdate: update) {
             APIClient.shared.cacheGeneralSettings(updated)
             dateTimeWebView.sendIntentResult(requestId: requestId, status: "success", message: nil)
-            dateTimeWebView.sendSnapshot(dateDisplayStyle: updated.dateDisplayStyle)
+            dateTimeWebView.sendSnapshot(settings: updated)
         } else {
-            dateTimeWebView.sendIntentResult(requestId: requestId, status: "error", message: "Failed to save the date display preference.")
+            dateTimeWebView.sendIntentResult(requestId: requestId, status: "error", message: "Failed to save the date and time preferences.")
         }
     }
 }

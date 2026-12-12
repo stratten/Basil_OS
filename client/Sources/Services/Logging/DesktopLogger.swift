@@ -34,30 +34,25 @@ final class DesktopLogger: ObservableObject {
         self.dateFormatter = DateFormatter()
         self.dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
         
-        // Check if logging was previously enabled (persist across sessions)
-        // Only auto-enable in DEBUG builds to prevent log spam on user desktops
-        #if DEBUG
-        if BasilRuntimeProfile.userDefaults.bool(forKey: "DesktopLoggingEnabled") {
+        // A person who turned logging on keeps it on across launches. It is off by default in every build, so nothing is written to a Desktop unless it was asked for.
+        if DiagnosticLoggingPreference.isEnabled() {
             enableDesktopLogging()
         }
-        #endif
     }
     
+    /// The folder this run's log is written to, for the status bar's Reveal Logs item.
+    var logFolderURL: URL { DiagnosticLoggingPreference.logFolderURL() }
+    
     func enableDesktopLogging() {
-        // Prevent enabling in Release builds
-        #if !DEBUG
-        return
-        #endif
-        
         guard !isEnabled else { return }
         
         do {
             // Create log directory on Desktop
-            let desktopURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!
-            let logDirURL = desktopURL.appendingPathComponent("BasilDebugLogs", isDirectory: true)
+            let logDirURL = DiagnosticLoggingPreference.logFolderURL()
             
             // Create directory if it doesn't exist
             try FileManager.default.createDirectory(at: logDirURL, withIntermediateDirectories: true)
+            DiagnosticLoggingPreference.pruneOldLogs(in: logDirURL)
             
             // Create session-specific log file
             let timestampFormatter = DateFormatter()
@@ -86,7 +81,7 @@ final class DesktopLogger: ObservableObject {
             writeToLog(header)
             
             isEnabled = true
-            BasilRuntimeProfile.userDefaults.set(true, forKey: "DesktopLoggingEnabled")
+            BasilRuntimeProfile.userDefaults.set(true, forKey: DiagnosticLoggingPreference.defaultsKey)
             
             // Start intercepting logs
             setupLogInterception()
@@ -109,7 +104,7 @@ final class DesktopLogger: ObservableObject {
         logFileURL = nil
         isEnabled = false
         
-        BasilRuntimeProfile.userDefaults.set(false, forKey: "DesktopLoggingEnabled")
+        BasilRuntimeProfile.userDefaults.set(false, forKey: DiagnosticLoggingPreference.defaultsKey)
         
         print("🛑 Desktop logging disabled")
     }

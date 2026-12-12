@@ -24,6 +24,7 @@ final class ReasoningSettingsViewModel: ObservableObject {
     /// (initial widget or new-AgentTask overlay). Follow-up captures are always voice.
     @Published var agentTaskDefaultModality: AgentTaskInputModality = .voice
     @Published var agentTaskAutoReopenOnCompletion: Bool = true
+    @Published var agentTaskStopBackgroundJobsOnQuit: Bool = false
     /// Whether the Paprika result window keeps several earlier turns open at once (`multiple`) or one at a time (`single`). It is stored with the appearance settings because the result windows already receive it through the theme, but it is chosen on this tab beside the other Paprika settings.
     @Published var agentTaskChainExpansion: String = AppearanceSettings.defaultAgentTaskChainExpansion
     
@@ -146,14 +147,14 @@ final class ReasoningSettingsViewModel: ObservableObject {
     func loadAgentTaskSettings() async {
         do {
             let data = try await apiClient.get("/settings/agent-task")
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            let response = try decoder.decode(AgentTaskSettingsResponse.self, from: data)
+            // `AgentTaskSettings` declares explicit snake_case keys, so this decoder must not also convert them: with `.convertFromSnakeCase` set, the explicit keys never match and every field falls back to its default.
+            let response = try JSONDecoder().decode(AgentTaskSettingsResponse.self, from: data)
             let settings = response.settings
             self.agentTaskPushToTalk = settings.enablePushToTalk
             self.agentTaskPushToTalkThreshold = settings.pushToTalkThresholdMs
             self.agentTaskDefaultModality = settings.modality
             self.agentTaskAutoReopenOnCompletion = settings.autoReopenOnCompletion
+            self.agentTaskStopBackgroundJobsOnQuit = settings.stopBackgroundJobsOnQuit
             apiClient.cacheAgentTaskSettings(settings)
         } catch {
             #if DEBUG
@@ -554,12 +555,14 @@ final class ReasoningSettingsViewModel: ObservableObject {
         var pushToTalkThresholdMs: Int?
         var defaultInputModality: String?
         var autoReopenOnCompletion: Bool?
+        var stopBackgroundJobsOnQuit: Bool?
 
         enum CodingKeys: String, CodingKey {
             case enablePushToTalk = "enable_push_to_talk"
             case pushToTalkThresholdMs = "push_to_talk_threshold_ms"
             case defaultInputModality = "default_input_modality"
             case autoReopenOnCompletion = "auto_reopen_on_completion"
+            case stopBackgroundJobsOnQuit = "stop_background_jobs_on_quit"
         }
     }
 
@@ -585,7 +588,8 @@ final class ReasoningSettingsViewModel: ObservableObject {
         enablePushToTalk: Bool? = nil,
         pushToTalkThresholdMs: Int? = nil,
         defaultInputModality: String? = nil,
-        autoReopenOnCompletion: Bool? = nil
+        autoReopenOnCompletion: Bool? = nil,
+        stopBackgroundJobsOnQuit: Bool? = nil
     ) {
         let cached = apiClient.getCachedAgentTaskSettings()
         apiClient.cacheAgentTaskSettings(AgentTaskSettings(
@@ -594,7 +598,8 @@ final class ReasoningSettingsViewModel: ObservableObject {
             enablePushToTalk: enablePushToTalk ?? cached.enablePushToTalk,
             pushToTalkThresholdMs: pushToTalkThresholdMs ?? cached.pushToTalkThresholdMs,
             defaultInputModality: defaultInputModality ?? cached.defaultInputModality,
-            autoReopenOnCompletion: autoReopenOnCompletion ?? cached.autoReopenOnCompletion
+            autoReopenOnCompletion: autoReopenOnCompletion ?? cached.autoReopenOnCompletion,
+            stopBackgroundJobsOnQuit: stopBackgroundJobsOnQuit ?? cached.stopBackgroundJobsOnQuit
         ))
     }
 
@@ -660,6 +665,28 @@ final class ReasoningSettingsViewModel: ObservableObject {
             DevLogger.shared.error("❌ Failed to update agentTask auto reopen on completion: \(error)", context: "ReasoningSettings")
             #endif
             self.error = "Failed to update the auto-reopen setting: \(error.localizedDescription)"
+        }
+    }
+
+    func updateAgentTaskStopBackgroundJobsOnQuit(_ enabled: Bool) async {
+        let persistedValue = apiClient.getCachedAgentTaskSettings().stopBackgroundJobsOnQuit
+        do {
+            let payload = AgentTaskSettingsPartialUpdate(stopBackgroundJobsOnQuit: enabled)
+            let updateData = try JSONEncoder().encode(payload)
+            _ = try await apiClient.put("/settings/agent-task", data: updateData)
+
+            updateCachedAgentTaskSettings(stopBackgroundJobsOnQuit: enabled)
+            self.agentTaskStopBackgroundJobsOnQuit = enabled
+
+            #if DEBUG
+            DevLogger.shared.info("✅ Updated agentTask stop background jobs on quit to: \(enabled)", context: "ReasoningSettings")
+            #endif
+        } catch {
+            self.agentTaskStopBackgroundJobsOnQuit = persistedValue
+            #if DEBUG
+            DevLogger.shared.error("❌ Failed to update agentTask stop background jobs on quit: \(error)", context: "ReasoningSettings")
+            #endif
+            self.error = "Failed to update the background jobs on quit setting: \(error.localizedDescription)"
         }
     }
 

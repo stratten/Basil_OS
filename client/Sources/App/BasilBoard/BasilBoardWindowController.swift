@@ -112,6 +112,7 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
         host.hostWindow = newPanel
         host.onClose = { [weak self] in self?.dismiss() }
         host.onMinimize = { [weak newPanel] in newPanel?.miniaturize(nil) }
+        host.onSetWindowPinned = { [weak newPanel] pinned in newPanel?.applyDesktopPin(pinned) }
         host.onCollapseRequested = { [weak self] in self?.setCollapsed(true) }
         host.onExpandRequested = { [weak self] in self?.setCollapsed(false) }
         host.onReady = { [weak host] in

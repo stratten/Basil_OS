@@ -2,7 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import type { ThinkingSegment } from '../../types';
 import MarkdownRenderer from '../MarkdownRenderer';
 import { ThinkingSegments, useReasoningFollowState } from '../result/ThinkingSections';
-import { formatTimestampForDisplay, useDateDisplayStyle } from '../../app/display/dateDisplay';
+import { formatTimestampForDisplay, useDateDisplayPreferences } from '../../app/display/dateDisplay';
 import AttachedFilesDisplay from '../scheduled/AttachedFilesDisplay';
 import { formatCheckpointAnswerForDisplay } from '../checkpoint/checkpointAnswer';
 import ApprovalRequestDetails from './ApprovalRequestDetails';
@@ -96,14 +96,14 @@ function responseTone(interaction: UserInteraction): 'answer' | 'waiting' | 'neg
 }
 
 export function InteractionExchange({ interaction }: { interaction: UserInteraction }) {
-  const dateDisplayStyle = useDateDisplayStyle();
+  const dateDisplay = useDateDisplayPreferences();
   const askedTime = useMemo(
-    () => formatTimestampForDisplay(interaction.askedAt, dateDisplayStyle),
-    [interaction.askedAt, dateDisplayStyle],
+    () => formatTimestampForDisplay(interaction.askedAt, dateDisplay),
+    [interaction.askedAt, dateDisplay],
   );
   const respondedTime = useMemo(
-    () => (interaction.respondedAt ? formatTimestampForDisplay(interaction.respondedAt, dateDisplayStyle) : ''),
-    [interaction.respondedAt, dateDisplayStyle],
+    () => (interaction.respondedAt ? formatTimestampForDisplay(interaction.respondedAt, dateDisplay) : ''),
+    [interaction.respondedAt, dateDisplay],
   );
   const tone = responseTone(interaction);
   const recordedResponse = visibleInteractionResponse(interaction);

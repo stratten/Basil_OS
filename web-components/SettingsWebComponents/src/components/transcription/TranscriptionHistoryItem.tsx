@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import ExpandableClamp from '@shared/disclosure/ExpandableClamp'
 import { useCopiedFlag } from '@shared/useCopyFeedback'
+import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import type { TranscriptionModelOptionFields, TranscriptionRecordFields } from '../../types'
 import { TranscriptionPlaybackBar, type TranscriptionPlaybackProgress } from './TranscriptionPlaybackBar'
 
@@ -51,6 +53,7 @@ export function TranscriptionHistoryItem({
   onRetranscribe,
   onDelete,
 }: TranscriptionHistoryItemProps) {
+  const dateDisplay = useDateDisplayPreferences()
   const [showFullText, setShowFullText] = useState(false)
   const [copied, flashCopied] = useCopiedFlag()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -98,9 +101,9 @@ export function TranscriptionHistoryItem({
     <div className={`transcription-history-item${isFailed ? ' transcription-history-item-failed' : ''}${isPending ? ' transcription-history-item-pending' : ''}`}>
       <div className="transcription-history-item-header">
         <div>
-          <span className="transcription-history-item-date">Recorded {record.formattedDate}</span>
-          {record.formattedLastTranscribedDate && (
-            <span className="transcription-history-item-last-transcribed">Last transcribed {record.formattedLastTranscribedDate}</span>
+          <span className="transcription-history-item-date">Recorded {formatBackendTimestampForDisplay(record.recordedAt, dateDisplay)}</span>
+          {record.lastTranscribedAt && (
+            <span className="transcription-history-item-last-transcribed">Last transcribed {formatBackendTimestampForDisplay(record.lastTranscribedAt, dateDisplay)}</span>
           )}
         </div>
         {isFailed && <span className="transcription-history-status-badge transcription-history-status-failed"><HistoryIcon kind="retry" />Failed</span>}

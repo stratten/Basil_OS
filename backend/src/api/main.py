@@ -12,6 +12,15 @@ import aiofiles
 import asyncio
 import signal
 
+# The bundled backend starts as `python -m api.main`, so this module is loaded as `__main__` and `api.main` is not in `sys.modules`. Many late imports elsewhere do `from api.main import app` (for example the WhisperLive startup handler that adds `/whisper-live/initialize`), and without this alias each of them imports this file a second time and gets a second, never-served `app`: routes added to it answer 404, and its `app.state` is empty. Registering the running module under its package name makes `api.main` and `__main__` the same module, as they already are under `uvicorn api.main:app` in dev.
+if __name__ == "__main__":
+    sys.modules.setdefault("api.main", sys.modules["__main__"])
+
+# Report startup progress before the heavy imports and the database migrations below, which are the slowest part of a launch, so a launcher can tell a backend that is busy from one that is hung.
+from .core.runtime import startup_progress
+
+startup_progress.start("Loading backend modules")
+
 # Bundled-mode detection. Set to "true" by the PyInstaller launcher
 # (`build/scripts/start_backend.sh`) so the same module can serve
 # both dev (`uvicorn api.main:app`) and bundled (`python -m api.main`)
@@ -145,10 +154,36 @@ async def scan_models(models_dir: Path) -> None:
     if not models_dir.exists():
         logger.warning("Models directory does not exist yet")
 
+async def _run_deferred_startup_maintenance() -> None:
+    """Run the best-effort startup maintenance that does not need to finish before the backend answers.
+
+    The steps run one after another and each swallows its own failure, so one failing step never skips the next.
+    Both are safe at any time: the meeting indexer reconciles an index with the meetings on disk, and the stale-interaction cleanup only edits the timelines of tasks that already finished.
+    """
+    try:
+        from .services.meetings import meeting_search_indexer
+
+        await asyncio.to_thread(meeting_search_indexer.backfill_all)
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        logger.warning("Startup maintenance: meeting transcript search backfill failed: %s", error)
+
+    try:
+        closed_interactions = await get_sqlite_knowledge_service().agent_task_service.close_stale_waiting_interactions()
+        if closed_interactions:
+            logger.info("Startup maintenance: closed %s stale waiting interaction(s) on finished tasks", closed_interactions)
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        logger.warning("Startup maintenance: closing stale waiting interactions failed: %s", error)
+
+
 @app.on_event("startup")
 async def startup_event():
     """Initialize application state and log system information."""
     try:
+        startup_progress.begin_phase("Starting backend services")
         await _update_startup_status_file("Initializing backend...")
         try:
             credential_store = prepare_backend_credentials_for_startup()
@@ -179,20 +214,12 @@ async def startup_event():
         except Exception as e:
             logger.warning(f"Startup: hardware profile warm-up could not start: {e}")
 
-        # Reconcile the meeting transcript search index with on-disk meetings so
-        # pre-existing recordings are searchable. Best-effort and offloaded to a
-        # thread (synchronous disk + SQLite I/O); the indexer swallows its own
-        # errors, and the extra guard keeps startup resilient regardless.
-        try:
-            import asyncio
-            from .services.meetings import meeting_search_indexer
-            await asyncio.to_thread(meeting_search_indexer.backfill_all)
-        except Exception as e:
-            logger.warning(f"Startup: meeting transcript search backfill failed: {e}")
-        
+        # The meeting transcript search backfill and the stale-interaction cleanup are best-effort maintenance, so they run in one background task once startup has finished (see `_run_deferred_startup_maintenance`) and do not hold the backend's first answer back. Checkpoint pruning and database housekeeping stay in startup on purpose: pruning is only safe before agent-task intake, and housekeeping may run a one-time VACUUM that needs the database to itself.
+
         # Initialize Voice Listener Service
         # This service manages its own components like WakeWordDetector and AudioCapturer
         try:
+            startup_progress.begin_phase("Starting model services")
             # Initialize model service FIRST so we have an LLM service for agent_tasks
             logger.info("Startup: Initializing model service for agent_task routing...")
             from .dependencies import get_model_service
@@ -314,6 +341,7 @@ async def startup_event():
             # Get shared SQLite service for chain context building
             sqlite_service = get_sqlite_knowledge_service()
 
+            startup_progress.begin_phase("Recovering interrupted agent work")
             try:
                 from .services.agent_providers.runtime.process_supervisor import (
                     finalize_interrupted_provider_runs,
@@ -349,6 +377,7 @@ async def startup_event():
                     exc_info=True,
                 )
 
+            startup_progress.begin_phase("Pruning agent checkpoints")
             try:
                 from .services.agent_processing.lifecycle.runtime.agent_checkpoint_store import (
                     prune_agent_checkpoints_at_startup,
@@ -363,6 +392,7 @@ async def startup_event():
                     exc_info=True,
                 )
 
+            startup_progress.begin_phase("Database housekeeping")
             try:
                 from .core.knowledge.sqlite.sqlite_knowledge_service_component_services.infrastructure.startup_housekeeping import (
                     run_startup_housekeeping,
@@ -401,6 +431,7 @@ async def startup_event():
                     exc_info=True,
                 )
 
+            startup_progress.begin_phase("Starting voice and agent task services")
             wake_word_service = WakeWordService(
                 llm_service=llm_service,
                 basil_services=basil_services,
@@ -447,6 +478,7 @@ async def startup_event():
 
             # Initialize scheduled agent task runtime (missed-run recovery + enqueue active jobs).
             # Runs on the in-process asyncio runner now; no separate Huey worker involved.
+            startup_progress.begin_phase("Starting scheduled agent tasks")
             if ambient_services_enabled:
                 try:
                     from .services.scheduled_agent_tasks import initialize_scheduled_agent_task_runtime
@@ -496,6 +528,20 @@ async def startup_event():
                     todo_err,
                     exc_info=True,
                 )
+
+            try:
+                from .services.agent_processing.tools.direct_application_interactions.shared.agent_task_workspace import (
+                    agent_task_workspaces_root,
+                )
+                from .services.agent_processing.tools.direct_application_interactions.shell.background_job_manager import (
+                    get_background_job_manager,
+                )
+
+                adopted_jobs = await get_background_job_manager().adopt_kept_jobs(agent_task_workspaces_root())
+                if adopted_jobs:
+                    logger.info("Startup: %d background job(s) the person kept running through the last quit were taken back", adopted_jobs)
+            except Exception as job_err:
+                logger.error("Startup: Failed to take back kept background jobs: %s", job_err, exc_info=True)
 
             try:
                 from .services.conversation.conversation_agent_turn_lifecycle import (
@@ -560,6 +606,7 @@ async def startup_event():
             logger.warning("Startup: Voice Mode ad-hoc task sweep failed: %s", voice_sweep_err)
 
         # Initialize Automatic Activity Services
+        startup_progress.begin_phase("Starting background services")
         logger.info("Startup: Initializing Automatic Activity Services...")
         try:
             from .services.capture.automatic.activity_capture_runtime import initialize_automatic_activity_services
@@ -734,6 +781,7 @@ async def startup_event():
         await scan_models(models_dir)
         logger.info("Startup: Completed scan_models()")
         
+        startup_progress.begin_phase("Finalizing setup")
         await _update_startup_status_file("Finalizing setup...")
         # Write port information to file. Priority cascade (highest first):
         #   1. `--port-file <path>` CLI arg (set when launched via
@@ -888,7 +936,15 @@ async def startup_event():
         await _update_startup_status_file("Launching interface...")
     except Exception as e:
         logger.error(f"🚨 Startup event error: {e}", exc_info=True)
+        startup_progress.failed(f"Startup stopped with an error: {str(e)[:200]}")
         await _update_startup_status_file(f"Error during startup: {str(e)[:100]}...")
+
+    # A startup that stopped with an error has already recorded the failure, so this only marks a startup that finished.
+    startup_progress.ready()
+    try:
+        app.state.deferred_startup_maintenance_task = asyncio.create_task(_run_deferred_startup_maintenance())
+    except Exception as maintenance_exc:
+        logger.error("Startup: failed to schedule the deferred startup maintenance: %s", maintenance_exc, exc_info=True)
 
 @app.on_event("shutdown")
 async def shutdown_event():
@@ -900,6 +956,9 @@ async def shutdown_event():
             await voice_services_module.release_voice_services()
         except Exception as exc:
             logger.warning("Shutdown: Error releasing Voice Mode services: %s", exc)
+    maintenance_task = getattr(app.state, "deferred_startup_maintenance_task", None)
+    if maintenance_task is not None and not maintenance_task.done():
+        maintenance_task.cancel()
     reindex_stop = getattr(app.state, "search_reindex_stop", None)
     if reindex_stop is not None:
         reindex_stop.set()

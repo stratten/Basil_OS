@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -21,6 +23,14 @@ from api.services.agent_processing.tools.external_services.external_catalog impo
 from api.services.mcp_connectors import connection_status_service as status_service
 from api.services.mcp_connectors.github_device_flow_coordinator import GITHUB_OAUTH_CLIENT_ID
 from api.services.mcp_connectors.slack_local_server import LOCAL_SLACK_SENTINEL_URL
+
+
+def _basil_url(response) -> str:
+    """The basil:// URL the callback page opens, read from the page's Open Basil link."""
+    assert response.status_code == 200
+    match = re.search(r'data-basil-url="([^"]*)"', response.body.decode())
+    assert match, "the callback page has no Open Basil link"
+    return html.unescape(match.group(1))
 
 
 def _oauth_record(**overrides) -> MCPConnectionRecord:
@@ -175,7 +185,8 @@ async def test_oauth_callback_reconnect_updates_the_existing_connection(monkeypa
             "expires_in": 3600,
         }
     ]
-    assert f"connection_id={record.id}" in response.headers["location"]
+    assert f"connection_id={record.id}" in _basil_url(response)
+    assert "Reconnected" in response.body.decode()
     assert connection_routes._oauth_reconnect_targets == {}
 
 
@@ -193,7 +204,7 @@ async def test_oauth_callback_reconnect_for_removed_connection_reports_error(mon
 
     response = await connection_routes.oauth_callback(state="state-3", code="auth-code")
 
-    assert "status=error" in response.headers["location"]
+    assert "status=error" in _basil_url(response)
     assert pushes == []
     assert prefs.connections.mcp_connections == []
 
@@ -204,7 +215,7 @@ async def test_oauth_callback_error_consumes_the_reconnect_target(monkeypatch):
 
     response = await connection_routes.oauth_callback(state="state-4", error="access_denied")
 
-    assert "status=error" in response.headers["location"]
+    assert "status=error" in _basil_url(response)
     assert connection_routes._oauth_reconnect_targets == {}
 
 

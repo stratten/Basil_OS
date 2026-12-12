@@ -35,11 +35,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any, Dict, List, Optional
 
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
+from mcp.shared._httpx_utils import create_mcp_http_client
 
 from .error_normalizer import (
     ERROR_KIND_AUTH_EXPIRED,
@@ -55,6 +57,72 @@ from .server_icon import attach_server_icon, serialize_icons
 from .stdio_transport import connection_id_from_url, is_stdio_url, load_stdio_spec, run_stdio_session
 
 logger = logging.getLogger(__name__)
+
+
+_LOGGED_HTTP_BODY_LIMIT = 500
+"""Most characters of a rejected request's response body that go into the log. An error body is a short JSON object; the limit stops a server that answers with a web page from filling the log."""
+
+_LOGGED_RESPONSE_HEADERS = frozenset({"www-authenticate", "retry-after", "content-type", "x-request-id", "x-trace-id"})
+"""The response headers worth keeping when a request is rejected. A fixed list keeps cookies and vendor headers out of the log."""
+
+_SECRET_PATTERNS = (
+    (re.compile(r"ya29\.[\w.-]+"), "REDACTED"),
+    (re.compile(r"\b1//[\w-]{10,}"), "REDACTED"),
+    (re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+"), "REDACTED"),
+    (re.compile(r"\bbearer\s+(?![\w-]+=)[\w.~+/=-]{16,}", re.IGNORECASE), "Bearer REDACTED"),
+    (re.compile(r"""((?:access_token|refresh_token|id_token|client_secret|code_verifier|api_key)["']?\s*[:=]\s*["']?)[^"'&\s,}]+""", re.IGNORECASE), r"\1REDACTED"),
+)
+"""Shapes a credential takes in an error body or header: a Google access token (``ya29.``), a Google refresh token (``1//``), a JSON web token, a bearer value, and the value of a credential field in JSON or a query string. The ``code`` field is left alone on purpose, because Google's error body carries its HTTP status there and that is the detail being kept."""
+
+
+def redact_http_failure_text(text: str, limit: int = _LOGGED_HTTP_BODY_LIMIT) -> str:
+    """Return ``text`` on one line, with anything shaped like a credential replaced and the result cut to ``limit`` characters.
+
+    Credentials are replaced before the cut, so a token that straddles the limit is never left half showing.
+    """
+    redacted = " ".join(str(text or "").split())
+    for pattern, replacement in _SECRET_PATTERNS:
+        redacted = pattern.sub(replacement, redacted)
+    return redacted[:limit]
+
+
+async def _log_rejected_http_response(response: httpx.Response) -> None:
+    """Log what a server answered when it refused a request the MCP SDK made.
+
+    The SDK raises on a 4xx or 5xx before it reads the body, so the exception that reaches Basil carries only the status and the reason Google gave is gone. Reading the body here, as the response arrives, keeps it. A 401, a 403 or a server error is logged at warning level. Other refusals are expected on ordinary calls, such as a 405 for a server that does not offer the optional event stream, so they are logged at debug level only.
+    """
+    if response.status_code < 400:
+        return
+    try:
+        await response.aread()
+        body = redact_http_failure_text(response.text)
+    except Exception as exc:  # the log line must never turn a refusal into a different failure
+        body = f"<body unreadable: {type(exc).__name__}>"
+    request = response.request
+    headers = {key: redact_http_failure_text(value, 300) for key, value in response.headers.items() if key.lower() in _LOGGED_RESPONSE_HEADERS}
+    level = logging.WARNING if response.status_code in (401, 403) or response.status_code >= 500 else logging.DEBUG
+    logger.log(
+        level,
+        "MCP server refused a request: %s %s://%s%s status=%d headers=%r body=%r",
+        request.method,
+        request.url.scheme,
+        request.url.host,
+        request.url.path,
+        response.status_code,
+        headers,
+        body,
+    )
+
+
+def _logging_http_client_factory(
+    headers: Optional[Dict[str, str]] = None,
+    timeout: Optional[httpx.Timeout] = None,
+    auth: Optional[httpx.Auth] = None,
+) -> httpx.AsyncClient:
+    """The MCP SDK's own HTTP client, with the refusal log attached. The URL is logged without its query string, so nothing sent there reaches the log."""
+    client = create_mcp_http_client(headers=headers, timeout=timeout, auth=auth)
+    client.event_hooks["response"].append(_log_rejected_http_response)
+    return client
 
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
@@ -376,7 +444,7 @@ class MCPClientService:
                 return preflight_envelope
 
             async def _run() -> Any:
-                async with streamablehttp_client(server_url, headers=headers) as transport:
+                async with streamablehttp_client(server_url, headers=headers, httpx_client_factory=_logging_http_client_factory) as transport:
                     read_stream, write_stream, _close_meta = transport
                     async with ClientSession(read_stream, write_stream) as session:
                         return await op(session)

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from api.core.models.preferences import ExecutionApprovalMode, ToolExecutionSettings
+from api.core.models.preferences import CommandPattern, ExecutionApprovalMode, ToolExecutionSettings
 from api.services.agent_processing.tools.safety import execution_approval_service as service_module
 from api.services.agent_processing.tools.safety.execution_approval_service import ExecutionApprovalService
 
@@ -94,3 +94,25 @@ async def test_a_logging_failure_never_changes_the_verdict(monkeypatch, read_onl
     decision = await ExecutionApprovalService(websocket_manager=None).evaluate_command("ls")
 
     assert decision.needs_approval is False
+
+
+@pytest.mark.asyncio
+async def test_the_card_blames_the_new_command_and_not_one_the_user_already_remembered(decisions, monkeypatch):
+    stub = SimpleNamespace(
+        tool_execution=ToolExecutionSettings(
+            approval_mode=ExecutionApprovalMode.WHITELIST_ONLY,
+            whitelisted_commands=[CommandPattern(id="m", pattern="mkdir", pattern_type="prefix", description="test")],
+            auto_approve_read_only=True,
+            safe_execution_mode=False,
+        )
+    )
+    monkeypatch.setattr("api.services.agent_processing.tools.safety.approval_override.load_preferences", lambda: stub)
+    service = ExecutionApprovalService(websocket_manager=None)
+
+    remembered_only = await service.evaluate_command("bash -lc 'mkdir -p shots && ls shots'")
+    assert remembered_only.needs_approval is False
+
+    mixed = await service.evaluate_command("bash -lc 'mkdir -p shots && curl -sSL -o a.html https://example.com'")
+    assert mixed.needs_approval is True
+    assert "'curl' is not on the read-only list" in mixed.reason
+    assert "'mkdir'" not in mixed.reason

@@ -26,25 +26,17 @@
         "value": "var(--background-primary, #ffffff)"
       }
     ],
-    "web-components/AgentTaskResult/src/styles/components/overlays-and-approvals.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".overlay-backdrop",
-        "value": "rgba(0, 0, 0, 0.3)"
-      }
-    ],
     "web-components/AgentTaskResult/src/styles/components/request-display.css": [
       {
         "property": "-webkit-mask-image",
         "reason": "The #000 in a mask-image gradient is an alpha mask for the fade, not a visible color, so it has no theme token.",
-        "selector": ".request-display-content.has-overflow:not(.is-expanded)",
+        "selector": ".request-display-content.has-overflow.is-clamped",
         "value": "linear-gradient(to bottom, #000 calc(100% - var(--request-display-fade)), transparent)"
       },
       {
         "property": "mask-image",
         "reason": "The #000 in a mask-image gradient is an alpha mask for the fade, not a visible color, so it has no theme token.",
-        "selector": ".request-display-content.has-overflow:not(.is-expanded)",
+        "selector": ".request-display-content.has-overflow.is-clamped",
         "value": "linear-gradient(to bottom, #000 calc(100% - var(--request-display-fade)), transparent)"
       }
     ],
@@ -246,14 +238,6 @@
         "value": "#FFFFFF"
       }
     ],
-    "web-components/SettingsWebComponents/src/styles/custom-models.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".custom-models-modal-overlay",
-        "value": "rgba(0, 0, 0, 0.5)"
-      }
-    ],
     "web-components/SettingsWebComponents/src/styles/models-settings.css": [
       {
         "property": "color",
@@ -284,14 +268,6 @@
         "reason": "The moving highlight on the import progress bar is white at partial opacity over the bar fill in both themes. It is a light sweep, not a surface color, so no theme token applies.",
         "selector": ".context-import-progress-fill::after",
         "value": "linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent)"
-      }
-    ],
-    "web-components/shared/dialogs/basil-modal-dialog.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6). The dim backdrop moved from checkpoint-flow.css into the shared modal stylesheet unchanged.",
-        "selector": ".basil-modal-backdrop",
-        "value": "rgba(0, 0, 0, 0.18)"
       }
     ],
     "web-components/shared/disclosure/expandable-list.css": [

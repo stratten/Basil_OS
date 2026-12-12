@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const css = readFileSync(resolve(here, '../../styles/components/shell-and-sidebar.css'), 'utf8');
-const sidebar = readFileSync(resolve(here, './Sidebar.tsx'), 'utf8');
+const css = readFileSync(resolve(here, '../../styles/components/sidebar.css'), 'utf8');
+const sidebarHeader = readFileSync(resolve(here, './SidebarHeader.tsx'), 'utf8');
 
 function rule(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -17,8 +17,8 @@ function rule(selector: string): string {
 
 describe('Sidebar header toggles show when they are on', () => {
   it('marks the Scheduled and Archived toggles with aria-pressed, which the pressed style keys on', () => {
-    expect(sidebar).toContain("aria-pressed={viewMode === 'scheduled'}");
-    expect(sidebar).toContain("aria-pressed={viewMode === 'archived'}");
+    expect(sidebarHeader).toContain("aria-pressed={viewMode === 'scheduled'}");
+    expect(sidebarHeader).toContain("aria-pressed={viewMode === 'archived'}");
   });
 
   it('draws a pressed toggle with a fill and an even hairline outline on all four sides, never a one-sided edge', () => {

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { plainMarkdownText } from '@shared/text/plainMarkdownText'
 import { useCopyFeedback } from '@shared/useCopyFeedback'
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
+import { formatBackendTimestampForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay'
 import { RecipientChipList, RecipientChipsInput } from '../../components/RecipientChips'
 import { WritingSampleMarkdown } from '../../components/context/WritingSampleMarkdown'
 import {
@@ -56,10 +58,8 @@ function editContextOptions(currentContextType: string): { value: string; label:
   return [...CONCRETE_CONTEXT_OPTIONS, { value: currentContextType, label: contextDisplayName(currentContextType) }]
 }
 
-function formatCreatedAt(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+function formatCreatedAt(iso: string, dateDisplay: DateDisplayPreferences): string {
+  return formatBackendTimestampForDisplay(iso, dateDisplay)
 }
 
 function formalityDescription(level: number): string {
@@ -76,6 +76,7 @@ function confidenceDescription(confidence: number): string {
 }
 
 export function WritingExamplesSettingsApp() {
+  const dateDisplay = useDateDisplayPreferences()
   const [hasLoaded, setHasLoaded] = useState(false)
   const [activeFilter, setActiveFilter] = useState<WritingExamplesContextFilter>('all')
   const [samples, setSamples] = useState<WritingExampleSample[]>([])
@@ -401,7 +402,7 @@ export function WritingExamplesSettingsApp() {
             {samples.map((sample) => (
               <li key={sample.id} className="writing-examples-list-row">
                 <div className="writing-examples-list-header">
-                  <span className="writing-examples-list-date">{formatCreatedAt(sample.createdAt)}</span>
+                  <span className="writing-examples-list-date">{formatCreatedAt(sample.createdAt, dateDisplay)}</span>
                   <span className="writing-examples-context-badge">{contextDisplayName(sample.contextType)}</span>
                 </div>
                 {editingSampleId === sample.id ? (

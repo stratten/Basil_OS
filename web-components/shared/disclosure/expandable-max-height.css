@@ -1,0 +1,20 @@
+.basil-expandable-max-height {
+  min-width: 0;
+  overflow: hidden;
+  transition: height var(--motion-move, 400ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.basil-expandable-max-height__content {
+  min-width: 0;
+}
+
+.basil-expandable-max-height__content.is-clamped {
+  max-height: var(--basil-expandable-max-height-collapsed);
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .basil-expandable-max-height {
+    transition: none;
+  }
+}

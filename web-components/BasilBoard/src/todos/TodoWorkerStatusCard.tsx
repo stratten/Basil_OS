@@ -4,7 +4,10 @@ import HomeMarkdown from '../home/HomeMarkdown';
 import type { TodoWorkAttempt } from '../contracts';
 import type { TodoWorkerLiveState } from './useTodoWorkerProgress';
 import { plainMarkdownText } from '@shared/text/plainMarkdownText';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatTimestampForDisplay, type DateDisplayPreferences } from '@shared/format/timestampDisplay';
 import AgentTaskActiveIndicator from '@shared/status/AgentTaskActiveIndicator';
+import ExpandableMaxHeight from '@shared/disclosure/ExpandableMaxHeight';
 import NativeSymbolIcon from '../components/NativeSymbolIcon';
 import { agentTaskIndicatorStatus } from './agentTaskIndicatorStatus';
 
@@ -76,11 +79,12 @@ function iconForSeverity(severity: CardSeverity): string {
 
 const WAITING_LABEL = 'Waiting to check again';
 
-function formatNextCheck(value: string | null | undefined): string | undefined {
+/** A later check is always written out in full: "Today" or "Yesterday" would read wrongly for a time that has not come yet. */
+function formatNextCheck(value: string | null | undefined, dateDisplay: DateDisplayPreferences): string | undefined {
   if (!value) return undefined;
   const moment = new Date(value);
   if (Number.isNaN(moment.getTime())) return undefined;
-  return moment.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return formatTimestampForDisplay(moment, { ...dateDisplay, style: 'absolute' });
 }
 
 function resultMessage(liveState: TodoWorkerLiveState | undefined, attempt: TodoWorkAttempt): string | undefined {
@@ -91,6 +95,7 @@ function resultMessage(liveState: TodoWorkerLiveState | undefined, attempt: Todo
 }
 
 export default function TodoWorkerStatusCard({ attempt, liveState }: TodoWorkerStatusCardProps) {
+  const dateDisplay = useDateDisplayPreferences();
   const status = liveState?.detail?.status ?? attempt.status;
   const needsAttention = attempt.attention || ATTENTION_STATUSES.has(status);
   const activity = liveState?.latestActivity;
@@ -100,7 +105,7 @@ export default function TodoWorkerStatusCard({ attempt, liveState }: TodoWorkerS
   const outcome = isTerminal ? resultMessage(liveState, attempt) : undefined;
   const title = plainMarkdownText(liveState?.detail?.title ?? attempt.title) || attempt.agent_task_id;
   const isWaiting = isTerminal && status !== 'canceled' && Boolean(attempt.next_follow_up_at);
-  const nextCheck = isWaiting ? formatNextCheck(attempt.next_follow_up_at) : undefined;
+  const nextCheck = isWaiting ? formatNextCheck(attempt.next_follow_up_at, dateDisplay) : undefined;
   const statusClassSuffix = isWaiting ? 'waiting' : isTerminal ? severity : status;
   const label = needsAttention
     ? 'Paprika task needs your input'
@@ -152,9 +157,15 @@ export default function TodoWorkerStatusCard({ attempt, liveState }: TodoWorkerS
       </button>
       {outcome ? (
         <div className="todo-worker-status-card-outcome-row">
-          <div className={`todo-worker-status-card-outcome${isOutcomeLong && !isOutcomeExpanded ? ' is-truncated' : ''}`}>
-            <HomeMarkdown content={outcome} variant="task" />
-          </div>
+          {isOutcomeLong ? (
+            <ExpandableMaxHeight expanded={isOutcomeExpanded} collapsedHeight={{ em: 9.45 }} contentClassName="todo-worker-status-card-outcome" contentKey={outcome}>
+              <HomeMarkdown content={outcome} variant="task" />
+            </ExpandableMaxHeight>
+          ) : (
+            <div className="todo-worker-status-card-outcome">
+              <HomeMarkdown content={outcome} variant="task" />
+            </div>
+          )}
           {isOutcomeLong ? (
             <button
               type="button"

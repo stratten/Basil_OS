@@ -33,8 +33,8 @@ extension SettingsShellWindowController {
         webView.onRequestFetchLocalGGUFMetadata = { [weak self] requestId, filePath in
             self?.handleCustomModelsFetchLocalGGUFMetadata(requestId: requestId, filePath: filePath)
         }
-        webView.onRequestPickLocalFile = { [weak self] requestId in
-            self?.handleCustomModelsPickLocalFile(requestId: requestId)
+        webView.onRequestPickLocalFile = { [weak self] requestId, kind in
+            self?.handleCustomModelsPickLocalFile(requestId: requestId, kind: kind)
         }
         subscribeToCustomModelsDownloadProgress()
     }
@@ -238,33 +238,58 @@ extension SettingsShellWindowController {
         }
     }
 
-    private func handleCustomModelsPickLocalFile(requestId: String) {
+    private func handleCustomModelsPickLocalFile(requestId: String, kind: String?) {
         guard let window else {
             customModelsWebView?.sendLocalFilePickError(requestId: requestId, message: "Settings window is not available.")
             return
         }
+        // An MLX model is a folder of weights and configuration files, so that pick chooses a folder; the default pick chooses one GGUF file.
+        let choosesMlxFolder = kind == "mlxFolder"
         let panel = NSOpenPanel()
         panel.applyBasilThemedAppearance()
-        panel.title = "Select Model File"
         panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowedContentTypes = [.init(filenameExtension: "gguf")!]
+        if choosesMlxFolder {
+            panel.title = "Select MLX Model Folder"
+            panel.prompt = "Choose Folder"
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = false
+        } else {
+            panel.title = "Select Model File"
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowedContentTypes = [.init(filenameExtension: "gguf")!]
+        }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }
             guard response == .OK, let url = panel.url else { return }
             let fileManager = FileManager.default
-            guard fileManager.fileExists(atPath: url.path) else {
-                self.customModelsWebView?.sendLocalFilePickError(requestId: requestId, message: "Selected file does not exist.")
+            var isDirectory: ObjCBool = false
+            guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+                self.customModelsWebView?.sendLocalFilePickError(
+                    requestId: requestId, message: choosesMlxFolder ? "Selected folder does not exist." : "Selected file does not exist."
+                )
                 return
             }
             guard fileManager.isReadableFile(atPath: url.path) else {
-                self.customModelsWebView?.sendLocalFilePickError(requestId: requestId, message: "Selected file is not readable. Check file permissions.")
+                self.customModelsWebView?.sendLocalFilePickError(
+                    requestId: requestId,
+                    message: choosesMlxFolder
+                        ? "Selected folder is not readable. Check folder permissions."
+                        : "Selected file is not readable. Check file permissions."
+                )
                 return
             }
-            guard url.pathExtension.lowercased() == "gguf" else {
-                self.customModelsWebView?.sendLocalFilePickError(requestId: requestId, message: "Selected file is not a GGUF file.")
-                return
+            if choosesMlxFolder {
+                guard isDirectory.boolValue else {
+                    self.customModelsWebView?.sendLocalFilePickError(requestId: requestId, message: "Selected item is not a folder.")
+                    return
+                }
+            } else {
+                guard url.pathExtension.lowercased() == "gguf" else {
+                    self.customModelsWebView?.sendLocalFilePickError(requestId: requestId, message: "Selected file is not a GGUF file.")
+                    return
+                }
             }
             self.customModelsWebView?.sendLocalFilePicked(requestId: requestId, path: url.path)
         }
