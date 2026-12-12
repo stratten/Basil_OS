@@ -31,6 +31,7 @@ def mlx_state(monkeypatch):
     monkeypatch.setattr(mlx_model, "_MLX_ENGINE_CACHE", {})
     monkeypatch.setattr(mlx_model, "_MLX_WRAPPERS_BY_KEY", {})
     monkeypatch.setattr(mlx_model, "mlx_runtime_available", lambda: True)
+    monkeypatch.setenv("BASIL_MEMORY_PREFLIGHT", "0")
     state = SimpleNamespace(
         built=[],
         responses=[response("Hi there", 2, finish_reason="stop", prompt_tokens=5)],

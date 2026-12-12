@@ -248,6 +248,7 @@ def mlx_engines(monkeypatch):
     monkeypatch.setattr(mlx_model, "_MLX_ENGINE_CACHE", {})
     monkeypatch.setattr(mlx_model, "_MLX_WRAPPERS_BY_KEY", {})
     monkeypatch.setattr(mlx_model, "mlx_runtime_available", lambda: True)
+    monkeypatch.setenv("BASIL_MEMORY_PREFLIGHT", "0")
     built = []
 
     def build(model_path, context_window):
