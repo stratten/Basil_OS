@@ -382,6 +382,12 @@ export function WritingExamplesSettingsApp() {
                 rows={5}
                 value={addDraft.content}
                 onChange={(event) => setAddDraft((current) => ({ ...current, content: event.target.value }))}
+                onKeyDown={(event) => {
+                  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !busy && addDraft.content.trim()) {
+                    event.preventDefault();
+                    handleSubmitAddForm();
+                  }
+                }}
                 autoFocus
               />
             </div>
@@ -435,6 +441,12 @@ export function WritingExamplesSettingsApp() {
                       rows={5}
                       value={editingDraft.content}
                       onChange={(event) => setEditingDraft((current) => ({ ...current, content: event.target.value }))}
+                      onKeyDown={(event) => {
+                        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !busy && editingDraft.content.trim()) {
+                          event.preventDefault();
+                          handleSaveEdit(sample);
+                        }
+                      }}
                       autoFocus
                     />
                   </div>

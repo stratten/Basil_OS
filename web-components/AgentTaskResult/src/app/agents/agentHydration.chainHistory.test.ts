@@ -70,6 +70,20 @@ describe('rebuilding a whole chain when it is opened live', () => {
     expect(historyPrompts()).toEqual(['Set up the Gmail MCP', 'second']);
   });
 
+  it('loads the earlier turns even when the newest turn is finished while the window still counts it as active', async () => {
+    vi.spyOn(api, 'getAgentTaskDetail').mockResolvedValue(chainDetail([
+      followUp('t1', 'second'),
+      followUp('t2', 'scheduled check'),
+    ]));
+    agentStore.registerAgent(ROOT);
+    agentStore.beginFollowUpTurn('t2', ROOT, undefined, 't1', undefined, { background: true });
+    expect(agentStore.hasActiveFollowUpTurn(ROOT)).toBe(true);
+
+    await hydrateAgentFromBackend(ROOT);
+
+    expect(historyPrompts()).toEqual(['Set up the Gmail MCP', 'second']);
+  });
+
   it('leaves a single-turn task with no history', async () => {
     vi.spyOn(api, 'getAgentTaskDetail').mockResolvedValue(chainDetail([]));
     agentStore.registerAgent(ROOT);

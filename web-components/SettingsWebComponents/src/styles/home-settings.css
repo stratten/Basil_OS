@@ -51,8 +51,10 @@
 }
 
 .home-settings-model-stack > .home-settings-section {
+  flex: 1 1 auto;
   height: 100%;
   min-width: 0;
+  width: 100%;
 }
 
 .home-settings-compact-grid {

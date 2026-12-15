@@ -9,6 +9,10 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from api.services.agent_processing.lifecycle.execution_graph.agent_loop_connection import RESUME_MODEL_SWITCH_KEY
+from api.services.agent_processing.lifecycle.runtime.connection_status_events import (
+    ConnectionAction,
+    trigger_connection_action,
+)
 from api.services.agent_processing.lifecycle.execution_graph.run_note_limits import (
     ABSOLUTE_MAX_NOTE_CHARS,
     NoteLimits,
@@ -90,6 +94,10 @@ class RunMessageRequest(BaseModel):
     _clean_paths = field_validator("reference_paths")(_clean_reference_paths)
 
 
+class ConnectionActionRequest(BaseModel):
+    action: ConnectionAction
+
+
 class RunControlResponse(BaseModel):
     success: bool
     status: str
@@ -134,8 +142,30 @@ async def pause_session(agent_task_id: str, request: Request) -> RunControlRespo
     control = existing_run_control(agent_task_id)
     if agent_task_record.status != "processing" or control is None or not control.request_pause():
         raise HTTPException(status_code=409, detail="Basil can only pause a run while it is working.")
+    # If the run is stalled waiting on a silent model or sleeping in ConnectionWait, interrupt immediately instead of waiting out the socket.
+    trigger_connection_action(agent_task_id, "pause_now")
     logger.info("⏸️ Pause requested for %s", agent_task_id)
     return RunControlResponse(success=True, status="pause_requested")
+
+
+@router.post(
+    "/sessions/{agent_task_id}/connection-action",
+    response_model=RunControlResponse,
+    summary="Intervene On Connection Wait",
+)
+async def connection_action_session(
+    agent_task_id: str,
+    request: Request,
+    body: ConnectionActionRequest,
+) -> RunControlResponse:
+    _submission_service_or_raise(request)
+    agent_task_record = await _get_agent_task_or_raise(agent_task_id)
+    if agent_task_record.status != "processing":
+        raise HTTPException(status_code=409, detail="Basil can only act on a connection while the run is working.")
+    if not trigger_connection_action(agent_task_id, body.action):
+        raise HTTPException(status_code=409, detail="This run is not currently waiting on a model connection.")
+    logger.info("📡 Connection action %s requested for %s", body.action, agent_task_id)
+    return RunControlResponse(success=True, status=body.action)
 
 
 def _paused_for_connection_loss(agent_task_record: Any) -> bool:

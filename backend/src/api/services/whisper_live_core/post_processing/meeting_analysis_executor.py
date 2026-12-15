@@ -21,6 +21,7 @@ from .meeting_analysis_concurrency import (
 from .meeting_analysis_events import ITEM_STREAM_MODELS, AnalysisItemSink
 from .meeting_analysis_item_stream import IncrementalItemsParser
 from .meeting_analysis_narrowing import narrow_transcript_for_suggestions
+from .meeting_analysis_timestamps import repair_analysis_timestamps
 from .meeting_analysis_timing import (
     AnalysisCallLabel,
     AnalysisCallTiming,
@@ -315,7 +316,7 @@ class MeetingAnalysisExecutor:
                 max_tokens=generation_budget.effective_output_tokens,
             )
             for chunk_result in chunk_results:
-                validate_analysis_timestamps(chunk_result, transcript)
+                repair_analysis_timestamps(chunk_result, transcript)
             completed_chunks += 1
             if progress_callback is not None and plan.requires_reduction:
                 await progress_callback(
@@ -363,7 +364,7 @@ class MeetingAnalysisExecutor:
                 for omission in self.safety_omissions:
                     if omission.mode == mode.value:
                         omission.recovery = "local_recovery_result"
-            validate_analysis_timestamps(final_response, transcript)
+            repair_analysis_timestamps(final_response, transcript)
             if progress_callback is not None:
                 await progress_callback(
                     {
@@ -711,37 +712,3 @@ class MeetingAnalysisExecutor:
             )
         raise ValueError(f"Unknown analysis mode: {mode}")
 
-
-def validate_analysis_timestamps(result: Any, transcript: Dict[str, Any]) -> None:
-    """Reject structured findings that cite time outside the source transcript."""
-    maximum_timestamp = max(
-        (
-            max(float(segment.get("start", 0.0)), float(segment.get("end", 0.0)))
-            for segment in transcript.get("segments", [])
-        ),
-        default=0.0,
-    )
-
-    def inspect(value: Any, path: str) -> None:
-        if hasattr(value, "model_dump"):
-            inspect(value.model_dump(mode="python"), path)
-            return
-        if isinstance(value, list):
-            for index, item in enumerate(value):
-                inspect(item, f"{path}[{index}]")
-            return
-        if not isinstance(value, dict):
-            return
-
-        for key, item in value.items():
-            item_path = f"{path}.{key}"
-            if key in {"timestamp", "source_timestamp"} and item is not None:
-                timestamp = float(item)
-                if timestamp < 0.0 or timestamp > maximum_timestamp:
-                    raise RuntimeError(
-                        f"Analysis timestamp {timestamp} at {item_path} is outside "
-                        f"the transcript range 0.0-{maximum_timestamp} seconds."
-                    )
-            inspect(item, item_path)
-
-    inspect(result, "result")

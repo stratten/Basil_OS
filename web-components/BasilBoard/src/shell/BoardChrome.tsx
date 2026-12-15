@@ -66,6 +66,8 @@ function TabIcon({ iconKey }: { iconKey: string }) {
       return <svg {...iconProps}><rect x="3" y="5.5" width="10" height="7.5" rx="2.2" /><path d="M8 5.5V3.4M1.8 8.6v2M14.2 8.6v2M6.3 11q1.7 1.1 3.4 0" /><circle cx="8" cy="2.5" r=".9" fill="currentColor" stroke="none" /><circle cx="6" cy="8.5" r=".8" fill="currentColor" stroke="none" /><circle cx="10" cy="8.5" r=".8" fill="currentColor" stroke="none" /></svg>;
     case 'checklist':
       return <svg {...iconProps}><rect x="2.5" y="2.5" width="11" height="11" rx="2.2" /><path d="m5.4 8.2 1.9 1.9 3.4-3.9" /></svg>;
+    case 'graph':
+      return <svg {...iconProps}><circle cx="4" cy="4.5" r="1.6" /><circle cx="12" cy="4.5" r="1.6" /><circle cx="8" cy="11.8" r="1.6" /><path d="M5.4 5.5 7 10.3M10.6 5.5 9 10.3M5.6 4.5h4.8" /></svg>;
     default:
       return <svg {...iconProps}><rect x="2.5" y="2.5" width="11" height="11" rx="2.2" /></svg>;
   }

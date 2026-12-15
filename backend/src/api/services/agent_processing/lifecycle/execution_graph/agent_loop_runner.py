@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Optional, Sequence
 
 from langchain.agents import create_agent
+from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.messages import BaseMessage, HumanMessage
 
 from api.core.logging.api_logger import api_logger
@@ -20,11 +21,16 @@ from ...shared.agent_runtime_context import (
 from ...shared.agent_run_control import clear_run_ended, discard_run_control, mark_run_ended, run_control_for
 from ...shared.workflow_budget_pause import current_pausable_deadline
 from ..runtime.activity_phase_notifier import emit_activity_phase
+from ..runtime.connection_status_events import (
+    notify_connection_state_cleared,
+    register_connection_control,
+    unregister_connection_control,
+)
 from ..planning.agent_context_assembler import CONVERSATION_THREAD_SEEDED_KEY
 from .agent_conversation_thread import normalize_messages, prepare_thread_for_model
 from .agent_execution_core import format_chain_context
-from .agent_executor_factory import _log_prompt_tool_surface_telemetry
-from .agent_loop_connection import RESUME_MODEL_SWITCH_KEY, ConnectionWait
+from .agent_executor_factory import CLOUD_STREAM_READ_TIMEOUT_SECONDS, _log_prompt_tool_surface_telemetry
+from .agent_loop_connection import FIRST_CALL_CONNECTION_WAIT_SECONDS, RESUME_MODEL_SWITCH_KEY, ConnectionWait
 from .agent_loop_messages import (
     count_ai_messages,
     final_agent_output,
@@ -35,9 +41,11 @@ from .agent_loop_messages import (
 )
 from .agent_loop_model_recovery import AgentRunFlags, ModelRecoveryMiddleware
 from .agent_loop_checklist_gate import ChecklistGateMiddleware
+from .agent_loop_standing_rules import StandingRulesMiddleware
 from .agent_loop_nudges import CompletionNudgeMiddleware, ProgressBridgeMiddleware
 from .agent_loop_run_control import RunControlMiddleware, record_undelivered_notes
 from .agent_loop_tool_surface import ToolSurfaceMiddleware, ToolSurfaceTracker
+from .provider_stream_watchdog import bind_stream_activity_recorder
 from .chain_thread_budget import fit_prior_messages, history_budget_tokens
 from .context_window_budget import model_display_label, prompt_budget_tokens, resolve_context_window_tokens
 from .run_note_limits import remember_prompt_budget
@@ -53,6 +61,7 @@ from .execution_limits import (
     agent_run_idle_timeout_seconds,
     agent_run_max_active_seconds,
     idle_time_limit_message,
+    is_local_model_id,
 )
 from .service_tooling.tool_call_repetition_guard import (
     RepeatedInvalidToolCallStop,
@@ -82,6 +91,42 @@ class AgentRunRequest:
     live_callbacks: Any
     cancel_event: Any
     prior_thread: Any = None
+    fallback_model_label: Optional[str] = None
+    standing_rules_section: str = ""
+    standing_rules_fingerprint: Optional[str] = None
+
+
+class _ModelStreamActivityCallback(AsyncCallbackHandler):
+    """Records the latest token, raw stream chunk, or LLM start timestamp so the inner-loop silence watchdog resets on every chunk or keepalive."""
+
+    def __init__(self) -> None:
+        self._last_activity_at = time.monotonic()
+
+    def touch(self) -> None:
+        self._last_activity_at = time.monotonic()
+
+    def last_activity(self) -> float:
+        return self._last_activity_at
+
+    async def on_llm_start(self, serialized: Any, prompts: Any, **kwargs: Any) -> None:
+        self.touch()
+
+    async def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
+        self.touch()
+
+    async def on_llm_new_token(self, token: str, **kwargs: Any) -> None:
+        self.touch()
+
+
+def _is_cloud_model(langchain_llm: Any, model_id: Optional[Any]) -> bool:
+    if is_local_model_id(model_id):
+        return False
+    llm_type = str(getattr(langchain_llm, "_llm_type", "") or "").lower()
+    if llm_type == "llama_cpp_langchain":
+        return False
+    if llm_type == "openai_compatible_langchain" and str(getattr(langchain_llm, "server_type", "") or "").lower() == "ollama":
+        return False
+    return True
 
 
 @dataclass
@@ -116,12 +161,21 @@ def build_system_prompt(request: AgentRunRequest, budget_tokens: Optional[int] =
     )
 
 
-def build_runtime_context(request: AgentRunRequest, checklist_section: str = "") -> str:
-    """The per-turn block (clock, communication context, preselected skill, task checklist) that stays out of the cached system prompt."""
+def build_runtime_context(
+    request: AgentRunRequest,
+    checklist_section: str = "",
+    standing_rules_section: str = "",
+    work_ledger_section: str = "",
+    surface_context_section: str = "",
+) -> str:
+    """The per-turn block (clock, communication context, preselected skill, standing rules, task checklist, passive work overlaps, active UI surface context) that stays out of the cached system prompt."""
     return build_turn_runtime_context(
         communication_context_section=request.communication_context_section,
         preloaded_skill_section=request.selected_skill_section,
+        standing_rules_section=standing_rules_section or request.standing_rules_section,
         checklist_section=checklist_section,
+        work_ledger_section=work_ledger_section,
+        surface_context_section=surface_context_section,
     )
 
 
@@ -366,6 +420,28 @@ async def _checklist_section(context: Optional[dict[str, Any]], budget_tokens: O
         return ""
 
 
+async def _work_ledger_section(state: Any, context: Optional[dict[str, Any]]) -> str:
+    """Passive, bounded cross-session overlap summary; returns '' when no active work in other sessions overlaps."""
+    if context is None:
+        return ""
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+        from api.services.entity_graph.turn_context import build_work_ledger_prompt_section
+
+        root_task_id = context.get("root_task_id") or context.get("agent_task_id")
+        prompt = str(getattr(state, "original_prompt", "") or getattr(state, "transcribed_prompt", "") or "")
+        refs = context.get("reference_paths") or []
+        return await build_work_ledger_prompt_section(
+            get_sqlite_knowledge_service(),
+            root_task_id=str(root_task_id) if root_task_id else None,
+            user_prompt=prompt,
+            reference_paths=refs if isinstance(refs, (list, tuple)) else (),
+        )
+    except Exception as ledger_error:
+        logger.debug("Skipping passive work ledger context: %s", ledger_error)
+        return ""
+
+
 async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
     """Run the whole task as one conversation and return the aggregate outcome."""
     state = request.state
@@ -386,12 +462,43 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         # The context assembler sizes the turn text from the window of the model that is about to run, not from its fixed default.
         context["context_window"] = window_tokens
     from_schedule = context is not None and context.get("origin_type") == "scheduled_task"
+    from .execution_options import (
+        build_surface_context_prompt_section,
+        extract_execution_options,
+        extract_surface_context,
+    )
+
+    exec_opts = extract_execution_options(context)
+    skip_rules_active = bool(exec_opts.get("skip_standing_rules")) and not bool(
+        getattr(state, "escalated_to_full_pipeline", False)
+        or (isinstance(context, dict) and context.get("escalated_to_full_pipeline"))
+    )
+    standing_rules_section = request.standing_rules_section
+    standing_rules_fingerprint = request.standing_rules_fingerprint
+    if not skip_rules_active and not standing_rules_section and standing_rules_fingerprint is None:
+        try:
+            from api.dependencies import get_sqlite_knowledge_service
+            from ..runtime.agent_standing_rules_service import AgentStandingRulesService
+
+            standing_rules_section, standing_rules_fingerprint = await AgentStandingRulesService(
+                get_sqlite_knowledge_service()
+            ).load_for_turn(context, prompt_budget_tokens=budget_tokens)
+        except Exception:
+            standing_rules_section, standing_rules_fingerprint = "", None
     checklist_section = await _checklist_section(context, budget_tokens)
+    work_ledger_section = await _work_ledger_section(state, context)
+    surface_context_section = build_surface_context_prompt_section(extract_surface_context(context))
     messages = _initial_messages(
         state,
         request.prior_thread,
         request.langchain_llm,
-        runtime_context=build_runtime_context(request, checklist_section),
+        runtime_context=build_runtime_context(
+            request,
+            checklist_section,
+            standing_rules_section,
+            work_ledger_section,
+            surface_context_section,
+        ),
         history_budget=history_budget_tokens(budget_tokens, scheduled=from_schedule),
     )
     final_input = _synthesis_input(messages)
@@ -467,6 +574,22 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         broadcast = getattr((context or {}).get("websocket_manager"), "broadcast", None)
         nudge_middleware = CompletionNudgeMiddleware(tracker, flags)
         checklist_gate_middleware = ChecklistGateMiddleware(flags)
+        standing_rules_middleware = StandingRulesMiddleware(
+            flags,
+            initial_fingerprint=standing_rules_fingerprint,
+            prompt_budget_tokens=budget_tokens,
+        )
+        display_label = model_display_label(request.langchain_llm, context)
+        is_cloud = _is_cloud_model(request.langchain_llm, model_id)
+        stream_activity = _ModelStreamActivityCallback()
+        connection_control = register_connection_control(agent_task_id) if agent_task_id else None
+        connection_wait = ConnectionWait(
+            notify=_announce_connection,
+            agent_task_id=agent_task_id or None,
+            model_label=display_label,
+            control=connection_control,
+        )
+        run_callbacks = [*(list(request.live_callbacks) if request.live_callbacks else []), stream_activity]
         graph = build_agent_loop_graph(
             langchain_llm=request.langchain_llm,
             tools=prepare_agent_tools(tracker.registered_tools()),
@@ -480,13 +603,18 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
                     completed_model_calls=count_ai_messages(current_turn_messages(messages)),
                     prompt_budget_tokens=budget_tokens,
                     context_window_tokens=window_tokens,
-                    model_label=model_display_label(request.langchain_llm, context),
-                    connection=ConnectionWait(notify=_announce_connection),
+                    model_label=display_label,
+                    connection=connection_wait,
                     pause_when_connection_lost=True,
                     summarize_history=True,
+                    stream_activity=stream_activity.last_activity,
+                    stream_idle_timeout_seconds=CLOUD_STREAM_READ_TIMEOUT_SECONDS if is_cloud else None,
+                    first_call_connection_wait_seconds=FIRST_CALL_CONNECTION_WAIT_SECONDS if is_cloud else None,
+                    fallback_model_label=request.fallback_model_label if is_cloud else None,
                 ),
                 nudge_middleware,
                 checklist_gate_middleware,
+                standing_rules_middleware,
             ],
         )
         runtime_context_token = set_current_agent_context(state.context)
@@ -494,15 +622,16 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         if run_control is not None:
             run_control.attach()
         try:
-            outcome = await drive_agent_loop(
-                graph,
-                messages,
-                callbacks=request.live_callbacks,
-                cancel_event=request.cancel_event,
-                budget_seconds=budget_seconds,
-                idle_timeout_seconds=idle_timeout_seconds,
-                workflow_deadline=deadline,
-            )
+            with bind_stream_activity_recorder(stream_activity.touch):
+                outcome = await drive_agent_loop(
+                    graph,
+                    messages,
+                    callbacks=run_callbacks,
+                    cancel_event=request.cancel_event,
+                    budget_seconds=budget_seconds,
+                    idle_timeout_seconds=idle_timeout_seconds,
+                    workflow_deadline=deadline,
+                )
         except Exception as pause_error:
             if is_pause_request(pause_error):
                 pause_error.basil_system_prompt_text = system_prompt_text
@@ -510,6 +639,9 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         finally:
             # Whatever ended the run (finished, canceled, out of time, a guard stop, a pause, or an error), no tool call of it is running any more. A tool call that was cut off never reports its own end, because cancellation skips the tool callbacks, so its heartbeat would otherwise keep announcing "Still working" long after the run moved on.
             _stop_live_tool_runs(request.live_callbacks)
+            if agent_task_id:
+                unregister_connection_control(agent_task_id, connection_control)
+                await notify_connection_state_cleared(agent_task_id)
             reset_current_agent_context(runtime_context_token)
             if run_control is not None:
                 undelivered_notes = run_control.detach()
@@ -590,6 +722,35 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         bool(nudge_middleware.handoff_check_acted) if nudge_middleware is not None else False,
         int(checklist_gate_middleware.gate.rejections) if checklist_gate_middleware is not None else 0,
     )
+
+    # If an ephemeral surface-steering run invoked any mutating or external tool, promote it to a visible task chain.
+    if exec_opts.get("ephemeral_if_read_only") and steps:
+        _READ_ONLY_WORK_LEDGER_ACTIONS = {"steer_view", "query_view", "list_schema", "find_related_work"}
+        did_mutate_or_external = False
+        for step in steps:
+            action_obj = step[0] if isinstance(step, (tuple, list)) and step else None
+            tool_name = str(getattr(action_obj, "tool", "") or "")
+            tool_input = getattr(action_obj, "tool_input", None)
+            if tool_name != "work_ledger":
+                did_mutate_or_external = True
+                break
+            wl_action = str(tool_input.get("action") or "") if isinstance(tool_input, dict) else ""
+            if wl_action not in _READ_ONLY_WORK_LEDGER_ACTIONS:
+                did_mutate_or_external = True
+                break
+        if did_mutate_or_external:
+            try:
+                from api.dependencies import get_sqlite_knowledge_service
+                from .execution_options import promote_ephemeral_task_sync
+
+                ks = get_sqlite_knowledge_service()
+                promote_ephemeral_task_sync(
+                    ks.db_path,
+                    agent_task_id=context.get("agent_task_id") if isinstance(context, dict) else None,
+                    root_task_id=context.get("root_task_id") if isinstance(context, dict) else None,
+                )
+            except Exception:
+                pass
 
     await emit_activity_phase(
         state,

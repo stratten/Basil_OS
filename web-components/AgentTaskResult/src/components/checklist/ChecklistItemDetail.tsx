@@ -3,6 +3,8 @@ import TokenizedSelect from '../../../../shared/inputs/TokenizedSelect';
 import * as checklistApi from '../../services/checklistApi';
 import type { ChecklistItem, ChecklistItemLog, ChecklistStatus } from '../../services/checklistApi';
 import type { ChecklistActions } from '../../store/checklistStore';
+import { useTaskGraphContext } from '../../store/entityGraphStore';
+import { openDetachedAgentTask } from '../../services/bridge';
 import {
   CHECKLIST_STATUS_LABEL,
   CHECKLIST_TITLE_MAX_CHARS,
@@ -40,6 +42,11 @@ export default function ChecklistItemDetail({ rootTaskId, item, actions, onNavig
   const [todoNotice, setTodoNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const { context: graphContext } = useTaskGraphContext(rootTaskId);
+  const itemAnnotations = (graphContext?.incoming_annotations ?? []).filter(
+    (ann) => ann.target_checklist_item_id === item.id,
+  );
+  const sharedPeers = graphContext?.shared_with_tasks?.[item.id] ?? [];
   const waiting = item.status === 'waiting_user' || item.status === 'waiting_external';
 
   useEffect(() => {
@@ -199,6 +206,51 @@ export default function ChecklistItemDetail({ rootTaskId, item, actions, onNavig
       </div>
       {isInferredDone(item) && <p className="checklist-detail__quiet">Basil marked this done from what it could see, not from a confirmed result. The step log says what it relied on.</p>}
       {todoNotice && <p className="checklist-detail__quiet" role="status">{todoNotice}</p>}
+      {(sharedPeers.length > 0 || itemAnnotations.length > 0) && (
+        <div className="checklist-detail__section" aria-label="Linked context">
+          <h4 className="checklist-detail__heading">Linked Context</h4>
+          {sharedPeers.length > 0 && (
+            <p className="checklist-detail__quiet">
+              Shared with:{' '}
+              {sharedPeers.map((peer, idx) => (
+                <span key={peer.task_entity_id}>
+                  {idx > 0 ? ', ' : ''}
+                  {peer.root_task_id ? (
+                    <button
+                      type="button"
+                      className="checklist-button"
+                      onClick={() => openDetachedAgentTask(peer.root_task_id)}
+                    >
+                      {peer.task_title}
+                    </button>
+                  ) : (
+                    peer.task_title
+                  )}
+                </span>
+              ))}
+            </p>
+          )}
+          {itemAnnotations.length > 0 && (
+            <ul className="checklist-log">
+              {itemAnnotations.map((ann) => (
+                <li key={ann.id} className="checklist-log__entry">
+                  <span className="checklist-log__actor">{ann.from_display_name}</span>
+                  <span className="checklist-log__text">{ann.reason}</span>
+                  {ann.from_root_task_id && (
+                    <button
+                      type="button"
+                      className="checklist-button"
+                      onClick={() => openDetachedAgentTask(ann.from_root_task_id!)}
+                    >
+                      Open task
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {showMore && (
         <div className="checklist-detail__more">
           {textField('title', 'Step', true, CHECKLIST_TITLE_MAX_CHARS)}

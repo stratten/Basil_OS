@@ -31,7 +31,7 @@
   flex: 0 0 220px;
   width: 220px;
   min-width: 220px;
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .meeting-history-sidebar--collapsed {
@@ -70,7 +70,7 @@
   width: 40px;
   padding-top: 8px;
   border-right: 1px solid var(--separator-color);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   text-align: center;
 }
 
@@ -134,7 +134,7 @@
   padding: 4px 5px;
   border: 1px solid var(--field-border);
   border-radius: 6px;
-  background: var(--background-tertiary);
+  background: var(--background-primary);
 }
 
 .meeting-history-search-shell > svg {
@@ -217,7 +217,7 @@
   min-width: 0;
   border: 1px solid var(--meeting-control-border);
   border-radius: 5px;
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .meeting-advanced-filter-input input,
@@ -226,7 +226,7 @@
   min-width: 0;
   border: 1px solid var(--meeting-control-border);
   border-radius: 5px;
-  background: var(--background-secondary);
+  background: var(--background-primary);
   color: var(--text-primary);
   font: inherit;
   padding: 2px 4px;
@@ -348,7 +348,7 @@
 
 .meeting-history-load-more-button:hover:not(:disabled) {
   border-color: var(--primary);
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
 }
 
 .meeting-history-load-more-button:disabled {
@@ -393,7 +393,8 @@
 }
 
 .meeting-history-item--selected {
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
+  background: var(--sidebar-row-selected-bg);
+  box-shadow: var(--sidebar-row-selected-shadow);
 }
 
 .meeting-history-item-button {
@@ -406,7 +407,7 @@
 
 .meeting-history-item--selected .meeting-history-item-button {
   background: transparent;
-  color: var(--text-on-primary, var(--background-primary));
+  color: var(--text-primary);
 }
 
 .meeting-history-item-name {
@@ -426,7 +427,7 @@
 
 .meeting-history-item--selected .meeting-history-item-date-row,
 .meeting-history-item--selected .meeting-history-item-status-row {
-  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 78%, transparent);
+  color: var(--text-secondary);
 }
 
 .meeting-history-item-date {
@@ -459,7 +460,7 @@
 }
 
 .meeting-history-item--selected .meeting-history-analysis-running {
-  color: var(--text-on-primary, var(--background-primary));
+  color: var(--secondary);
 }
 
 .meeting-history-analysis-progress-icon {
@@ -506,7 +507,7 @@
   place-items: center;
   padding: 4px;
   border-radius: 5px;
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .meeting-history-item:hover .meeting-history-item-delete,

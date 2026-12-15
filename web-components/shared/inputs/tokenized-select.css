@@ -94,7 +94,7 @@
 .tokenized-select__option:hover:not(:disabled),
 .tokenized-select__option:focus-visible {
   outline: none;
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .tokenized-select__option.is-selected {

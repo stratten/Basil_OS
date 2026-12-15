@@ -13,6 +13,7 @@ import logging
 import json as _json
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
+import httpx
 from pydantic import BaseModel, Field
 
 from api.core.logging.api_logger import api_logger
@@ -30,6 +31,8 @@ from api.core.models.models_registry import (
 )
 from langchain_core.tools import StructuredTool
 
+from .provider_stream_watchdog import install_async_httpx_stream_activity_tracking
+
 if TYPE_CHECKING:
     from .agent_progress_system import PlanningState
 
@@ -37,6 +40,29 @@ logger = api_logger.getChild("agent_executor_factory")
 
 # Anthropic caches the longest reusable request prefix for five minutes, so later agent-loop calls read it at a tenth of the input price.
 ANTHROPIC_PROMPT_CACHE_CONTROL: Dict[str, str] = {"type": "ephemeral"}
+# Tighter cloud socket timeouts and zero hidden SDK retries let ModelRecoveryMiddleware and ConnectionWait own every retry, budget pause, and UI status update.
+CLOUD_CONNECT_TIMEOUT_SECONDS = 15.0
+CLOUD_STREAM_READ_TIMEOUT_SECONDS = 60.0
+CLOUD_WRITE_TIMEOUT_SECONDS = 30.0
+CLOUD_POOL_TIMEOUT_SECONDS = 30.0
+CLOUD_HTTPX_TIMEOUT = httpx.Timeout(
+    connect=CLOUD_CONNECT_TIMEOUT_SECONDS,
+    read=CLOUD_STREAM_READ_TIMEOUT_SECONDS,
+    write=CLOUD_WRITE_TIMEOUT_SECONDS,
+    pool=CLOUD_POOL_TIMEOUT_SECONDS,
+)
+
+
+def _install_langchain_stream_activity_tracking(langchain_llm: Any) -> None:
+    """Attach raw socket byte tracking to ChatAnthropic / ChatOpenAI async HTTP clients so SSE pings and non-token lifecycle events reset the silence watchdog."""
+    for sdk_attr in ("_async_client", "root_async_client"):
+        sdk_client = getattr(langchain_llm, sdk_attr, None)
+        if sdk_client is None or callable(sdk_client):
+            continue
+        http_client = getattr(sdk_client, "_client", None)
+        if http_client is None or callable(http_client) or not isinstance(getattr(http_client, "_mounts", None), dict):
+            continue
+        install_async_httpx_stream_activity_tracking(http_client)
 
 
 def _llm_output_log_fields(output: Any) -> str:
@@ -330,7 +356,9 @@ def create_langchain_llm_from_model(
             "model": model_name,
             "max_tokens": max_out_tokens,
             "streaming": True,
-            "max_retries": 4,
+            "max_retries": 0,
+            "timeout": CLOUD_HTTPX_TIMEOUT,
+            "stream_chunk_timeout": CLOUD_STREAM_READ_TIMEOUT_SECONDS,
             **sampling_kwargs,
         }
         # Registry-driven endpoint selection. Reasoning models (e.g. GPT-5.6)
@@ -355,6 +383,7 @@ def create_langchain_llm_from_model(
         else:
             logger.info(f"🤖 Using OpenAI model (direct API): {model_name}")
         langchain_llm = ChatOpenAI(**openai_kwargs)
+        _install_langchain_stream_activity_tracking(langchain_llm)
         return langchain_llm
 
     elif engine_source.lower() == "anthropic":
@@ -366,7 +395,8 @@ def create_langchain_llm_from_model(
             "model": model_name,
             "max_tokens": max_out_tokens,
             "streaming": True,
-            "max_retries": 4,
+            "max_retries": 0,
+            "timeout": CLOUD_STREAM_READ_TIMEOUT_SECONDS,
             "model_kwargs": {"cache_control": dict(ANTHROPIC_PROMPT_CACHE_CONTROL)},
         }
         if thinking_cfg:
@@ -379,6 +409,7 @@ def create_langchain_llm_from_model(
         else:
             anthropic_kwargs.update(sampling_kwargs)
         langchain_llm = ChatAnthropic(**anthropic_kwargs)
+        _install_langchain_stream_activity_tracking(langchain_llm)
         logger.info(
             f"🤖 Using Anthropic model (direct API): {model_name}"
             f"{' [thinking=' + thinking_cfg['thinking']['type'] + ']' if thinking_cfg else ''}"

@@ -23,7 +23,10 @@ from api.core.models.reasoning.streaming_contract import (
     terminal_from_error,
     terminal_from_provider_reason,
 )
+from .agent_loop_connection import ConnectionWait, is_connectivity_error
 from .provider_stream_watchdog import ProviderStreamIdleTimeout, watch_provider_stream
+
+SYNTHESIS_CONNECTION_WAIT_SECONDS = 60.0
 
 # Same convention as the llama.cpp and DeepSeek reasoning adapters (base_reasoning.py
 # documents why each adapter owns its own markers). The raw model/chat streaming
@@ -633,40 +636,67 @@ async def stream_synthesized_final_answer(
                         f"The model has not responded for {int(idle_seconds)} seconds. Basil is still waiting.",
                     )
 
-                for attempt in range(1, _SYNTHESIS_STREAM_ATTEMPTS + 1):
-                    try:
-                        async with aclosing(
-                            watch_provider_stream(
-                                llm_model.stream_chat_completion(messages, resolved_budget),
-                                on_quiet=_announce_quiet,
-                                idle_timeout_seconds=idle_timeout,
+                connection_wait = ConnectionWait(
+                    agent_task_id=getattr(stream_notifier, "agent_task_id", None),
+                    model_label=str(getattr(llm_model, "model_name", "") or "model"),
+                )
+                try:
+                    attempt = 0
+                    while True:
+                        attempt += 1
+                        try:
+                            async with aclosing(
+                                watch_provider_stream(
+                                    llm_model.stream_chat_completion(messages, resolved_budget),
+                                    on_quiet=_announce_quiet,
+                                    idle_timeout_seconds=idle_timeout,
+                                )
+                            ) as watched_stream:
+                                async for event in watched_stream:
+                                    if _is_canceled():
+                                        raise asyncio.CancelledError()
+                                    if event.is_terminal:
+                                        terminal = event.terminal or terminal_from_provider_reason("unknown")
+                                        continue
+                                    if event.text:
+                                        await _route_token(event.text)
+                            await connection_wait.restored()
+                            break
+                        except ProviderStreamIdleTimeout as idle:
+                            nothing_delivered = not (full_response or buffer or thinking_text or thinking_buffer)
+                            if attempt >= _SYNTHESIS_STREAM_ATTEMPTS or not nothing_delivered:
+                                raise
+                            logger.warning(
+                                "Synthesis stream silent for %.0fs with nothing delivered; retrying (attempt %s of %s)",
+                                idle.idle_seconds,
+                                attempt + 1,
+                                _SYNTHESIS_STREAM_ATTEMPTS,
                             )
-                        ) as watched_stream:
-                            async for event in watched_stream:
-                                if _is_canceled():
-                                    raise asyncio.CancelledError()
-                                if event.is_terminal:
-                                    terminal = event.terminal or terminal_from_provider_reason("unknown")
-                                    continue
-                                if event.text:
-                                    await _route_token(event.text)
-                        break
-                    except ProviderStreamIdleTimeout as idle:
-                        nothing_delivered = not (full_response or buffer or thinking_text or thinking_buffer)
-                        if attempt >= _SYNTHESIS_STREAM_ATTEMPTS or not nothing_delivered:
-                            raise
-                        logger.warning(
-                            "Synthesis stream silent for %.0fs with nothing delivered; retrying (attempt %s of %s)",
-                            idle.idle_seconds,
-                            attempt + 1,
-                            _SYNTHESIS_STREAM_ATTEMPTS,
-                        )
-                        router = _ReasoningTagRouter()
-                        await _send_synthesis_progress(
-                            stream_notifier,
-                            "The model stopped responding. Retrying…",
-                            "The connection to the model went quiet, so Basil is asking again.",
-                        )
+                            router = _ReasoningTagRouter()
+                            await _send_synthesis_progress(
+                                stream_notifier,
+                                "The model stopped responding. Retrying…",
+                                "The connection to the model went quiet, so Basil is asking again.",
+                            )
+                        except Exception as stream_exc:
+                            nothing_delivered = not (full_response or buffer or thinking_text or thinking_buffer)
+                            if not nothing_delivered or not is_connectivity_error(stream_exc) or _is_canceled():
+                                raise
+                            decision = await connection_wait.wait_before_retry_decision(
+                                stream_exc,
+                                budget_override=SYNTHESIS_CONNECTION_WAIT_SECONDS,
+                            )
+                            if decision != "retry":
+                                raise
+                            router = _ReasoningTagRouter()
+                            await _send_synthesis_progress(
+                                stream_notifier,
+                                "Connection lost during summary. Retrying…",
+                                "Waiting for the network connection to return before finishing the summary.",
+                            )
+                finally:
+                    connection_wait.close()
+                    await connection_wait.clear_live_state()
             else:
                 async for token in llm_model.chat_completion_streaming(messages):
                     if _is_canceled():

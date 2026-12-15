@@ -1,5 +1,14 @@
 import { cloneElement, useEffect, useMemo, useState, type CSSProperties, type HTMLAttributes, type ReactElement } from 'react';
-import { openCompanionWindow, setCompanionPaneExtent, setSidebarCollapsed, toggleWindowCollapse } from './bridge/meetingBridge';
+import {
+  openCompanionWindow,
+  openDetachedAgentTaskWindow,
+  openExternalUrl,
+  openGraphTarget,
+  setCompanionPaneExtent,
+  setSidebarCollapsed,
+  toggleWindowCollapse,
+} from './bridge/meetingBridge';
+import EntityGraphPanel from '@shared/graph/EntityGraphPanel';
 import { initialMeetingState } from './state/meetingReducer';
 import { useMeetingBridgeState } from './state/useMeetingBridgeState';
 import WindowChrome from './components/WindowChrome';
@@ -67,6 +76,13 @@ export default function MeetingAssistantApp() {
           element="div"
           expanded={!ui.isSidebarCollapsed}
           className="meeting-history-collapsible"
+          resizable={{
+            defaultWidth: 220,
+            minWidth: 170,
+            maxWidth: 400,
+            storageKey: 'basil.sidebar.meetings-history.width',
+            ariaLabel: 'Resize meeting history sidebar',
+          }}
           collapsedContent={(
             <aside className="meeting-history-sidebar meeting-history-sidebar--collapsed" aria-label="Meeting history">
               <CollapsedHistoryRail ariaLabel="Show meeting history" title="Show meeting history" onExpand={() => setSidebarCollapsed(false)} />
@@ -113,6 +129,21 @@ export default function MeetingAssistantApp() {
                   <AnalysisCard ui={ui} analysisHistory={state.analysisHistory} />
                 </div>
               )}
+              {(ui.displayedMeetingWorkOwnerId || ui.selectedMeetingId) && (
+                <EntityGraphPanel
+                  entityType="meeting"
+                  sourceRecordId={ui.displayedMeetingWorkOwnerId || ui.selectedMeetingId}
+                  compact
+                  quietWhenEmpty
+                  navigation={{
+                    openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+                    openTodo: (todoId) => openGraphTarget('todo', todoId),
+                    openConversation: (convId) => openGraphTarget('conversation', convId),
+                    openMeeting: (meetingId) => openGraphTarget('meeting', meetingId),
+                    openExternalUrl: (url) => openExternalUrl(url),
+                  }}
+                />
+              )}
             </div>
           )}
         </div>
@@ -121,6 +152,13 @@ export default function MeetingAssistantApp() {
           side="end"
           expanded={embeddedCompanion.expanded}
           className="companion-collapsible"
+          resizable={{
+            defaultWidth: COMPANION_PANE_WIDTH,
+            minWidth: 260,
+            maxWidth: 560,
+            storageKey: 'basil.sidebar.meetings-companion.width',
+            ariaLabel: 'Resize companion sidebar',
+          }}
           style={{
             '--basil-sidebar-expanded-width': `${COMPANION_PANE_WIDTH}px`,
             '--basil-sidebar-collapsed-width': `${embeddedCompanion.hasRail ? COMPANION_RAIL_WIDTH : 0}px`,

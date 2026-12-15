@@ -3,6 +3,7 @@ import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { notifyProfileSettingsReady, onProfileEvent, requestClearProfile, saveProfile } from '../../services/context/profileBridge'
 import type { ProfileFields, ProfileFormality, ProfileTone } from '../../types'
 import { MacContactsSettingsCard } from '../../components/MacContactsSettingsCard'
+import { GlobalStandingRulesCard } from '../../components/GlobalStandingRulesCard'
 
 const EMPTY_FIELDS: ProfileFields = {
   fullName: null,
@@ -177,6 +178,8 @@ export function ProfileSettingsApp() {
           <span className="profile-settings-field-hint">Standing style/formatting preferences applied whenever Basil personalizes a response for you.</span>
         </label>
       </section>
+
+      <GlobalStandingRulesCard />
 
       <div className="profile-settings-actions">
         <button type="button" className="primary-button" disabled={busy} onClick={handleSave}>

@@ -47,7 +47,7 @@
 }
 
 .basil-window-content {
-  background: var(--background-secondary);
+  background: var(--background-primary);
   flex: 1;
   min-height: 0;
   overflow: auto;

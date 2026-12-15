@@ -16,7 +16,7 @@
   padding: var(--padding-xs) var(--padding-m);
   border: var(--border-thin) solid var(--primary);
   border-radius: var(--corner-radius-medium);
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   color: var(--text-primary);
 }
 

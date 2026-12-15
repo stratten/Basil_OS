@@ -33,7 +33,31 @@ export interface FontConfig {
   fontFamilyBold?: string;
 }
 
-type CssThemeTokenKey = Exclude<keyof ThemeConfig, 'surfaceFinish' | 'separatorColor' | 'fieldBorder' | 'textScale'>;
+type CssThemeTokenKey = Exclude<
+  keyof ThemeConfig,
+  'surfaceFinish' | 'backgroundSecondary' | 'backgroundTertiary' | 'separatorColor' | 'fieldBorder' | 'textScale'
+>;
+
+/**
+ * Strength of the derived secondary and tertiary inset surface tints over the window's primary background.
+ * macOS's `controlBackgroundColor` and `textBackgroundColor` track neutral `.aqua`/`.darkAqua` grays and ignore colored themes (producing flat black blocks on dark colored backgrounds), so the web layer derives subtle hue-matched tints from `--background-primary` and `--text-primary` instead.
+ */
+export const BACKGROUND_SECONDARY_MIX_PERCENT = 5;
+export const BACKGROUND_TERTIARY_MIX_PERCENT = 3;
+
+/** The one derivation every window uses for `--background-secondary`; stays in the theme's hue family on both light and dark colored backgrounds. */
+export function deriveBackgroundSecondary(backgroundPrimary?: string, textPrimary?: string): string {
+  const base = backgroundPrimary?.trim() || 'var(--background-primary)';
+  const tint = textPrimary?.trim() || 'var(--text-primary)';
+  return `color-mix(in srgb, ${tint} ${BACKGROUND_SECONDARY_MIX_PERCENT}%, ${base})`;
+}
+
+/** The one derivation every window uses for `--background-tertiary`; stays in the theme's hue family on both light and dark colored backgrounds. */
+export function deriveBackgroundTertiary(backgroundPrimary?: string, textPrimary?: string): string {
+  const base = backgroundPrimary?.trim() || 'var(--background-primary)';
+  const tint = textPrimary?.trim() || 'var(--text-primary)';
+  return `color-mix(in srgb, ${tint} ${BACKGROUND_TERTIARY_MIX_PERCENT}%, ${base})`;
+}
 
 /**
  * Strength of the shared interior divider: the theme's secondary color at this opacity over whatever surface the line sits on.
@@ -97,8 +121,6 @@ export function applyTextOnColorTokens(theme: Pick<ThemeConfig, TextOnFillThemeK
 
 const themeTokenMap: Readonly<Record<CssThemeTokenKey, string>> = {
   backgroundPrimary: '--background-primary',
-  backgroundSecondary: '--background-secondary',
-  backgroundTertiary: '--background-tertiary',
   primary: '--primary',
   secondary: '--secondary',
   textPrimary: '--text-primary',
@@ -134,7 +156,9 @@ export function applyHostTheme(theme?: ThemeConfig): void {
     if (value) root.style.setProperty(cssToken, value);
   }
   applyTextOnColorTokens(theme);
-  // Dividers and header borders are derived from the theme, never taken from the host's system separator color.
+  // Secondary/tertiary inset surfaces, dividers, and borders are derived from the theme rather than raw macOS system grays.
+  root.style.setProperty('--background-secondary', deriveBackgroundSecondary(theme.backgroundPrimary, theme.textPrimary));
+  root.style.setProperty('--background-tertiary', deriveBackgroundTertiary(theme.backgroundPrimary, theme.textPrimary));
   root.style.setProperty('--separator-color', deriveSeparatorColor(theme.secondary));
   root.style.setProperty('--field-border', deriveFieldBorder(theme.secondary));
 

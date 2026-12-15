@@ -75,6 +75,114 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
     # LangChain only strips them for gpt-5* model names and Astra rejects them.
     # Ref: https://developers.openai.com/api/docs/guides/latest-model
     # -------------------------------------------------------------------------
+    # GPT-6.3 Astra, GPT-6.2 Sol and GPT-6.1 Terra: Responses API only for tool calls, sampling parameters are omitted, and the `none` reasoning effort is rejected by Astra and Sol (Terra accepts it). OpenAI does not publish the exact effort list for GPT-6.2 Sol; the five-level list matches the other GPT-6 Sol and Astra models and only the default (`medium`) is ever sent.
+    "gpt-6.3-astra": {
+        "handler": "openai_api",
+        "location": "cloud",
+        "provider": PROVIDER_OPENAI,
+        "display_name": "GPT-6.3 Astra",
+        "capabilities": ["reasoning", "vision"],
+        "features": [
+            "reasoning_effort",
+            "function_calling",
+            "streaming",
+            "structured_outputs",
+            "web_search",
+            "code_interpreter",
+            "file_search",
+            "mcp",
+        ],
+        "feature_config": {
+            "reasoning_effort": {
+                "levels": ["low", "medium", "high", "xhigh", "max"],
+                "default": "medium",
+            },
+            "request_parameters": {
+                "omit": ["temperature", "top_p"],
+            },
+        },
+        "context_window": 1050000,
+        "max_output_tokens": 128000,
+        "api_endpoint": "responses",
+        "openrouter_id": "openai/gpt-6.3-astra",
+        "description": "OpenAI's most capable GPT-6.3 model for the hardest reasoning, coding, research, and agentic work",
+        "display_order": -12,
+        "default_enabled": False,
+        "recommended": False,
+        "supports_openrouter_proxy": True,
+    },
+    "gpt-6.2-sol": {
+        "handler": "openai_api",
+        "location": "cloud",
+        "provider": PROVIDER_OPENAI,
+        "display_name": "GPT-6.2 Sol",
+        "capabilities": ["reasoning", "vision"],
+        "features": [
+            "reasoning_effort",
+            "function_calling",
+            "streaming",
+            "structured_outputs",
+            "web_search",
+            "code_interpreter",
+            "file_search",
+            "mcp",
+        ],
+        "feature_config": {
+            "reasoning_effort": {
+                "levels": ["low", "medium", "high", "xhigh", "max"],
+                "default": "medium",
+            },
+            "request_parameters": {
+                "omit": ["temperature", "top_p"],
+            },
+        },
+        "context_window": 1050000,
+        "max_output_tokens": 128000,
+        "api_endpoint": "responses",
+        "openrouter_id": "openai/gpt-6.2-sol",
+        "description": "Fast, cost-efficient GPT-6.2 model for complex coding, agentic workflows, and professional work",
+        "display_order": -11,
+        "default_enabled": True,
+        "recommended": True,
+        "recommended_reason": "OpenAI's balanced model for most tasks",
+        "recommended_for_onboarding": True,
+        "supports_openrouter_proxy": True,
+    },
+    "gpt-6.1-terra": {
+        "handler": "openai_api",
+        "location": "cloud",
+        "provider": PROVIDER_OPENAI,
+        "display_name": "GPT-6.1 Terra",
+        "capabilities": ["reasoning", "vision"],
+        "features": [
+            "reasoning_effort",
+            "function_calling",
+            "streaming",
+            "structured_outputs",
+            "web_search",
+            "code_interpreter",
+            "file_search",
+            "mcp",
+        ],
+        "feature_config": {
+            "reasoning_effort": {
+                "levels": ["none", "low", "medium", "high", "xhigh", "max"],
+                "default": "medium",
+            },
+            "request_parameters": {
+                "omit": ["temperature", "top_p"],
+            },
+        },
+        "context_window": 1050000,
+        "max_output_tokens": 128000,
+        "api_endpoint": "responses",
+        "openrouter_id": "openai/gpt-6.1-terra",
+        "description": "Balanced GPT-6.1 model for everyday reasoning, coding, and agentic work",
+        "display_order": -10,
+        "default_enabled": False,
+        "recommended": False,
+        "supports_openrouter_proxy": True,
+    },
     "gpt-6-astra": {
         "handler": "openai_api",
         "location": "cloud",
@@ -281,10 +389,8 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
         "openrouter_id": "openai/gpt-5.6-terra",
         "description": "Balanced GPT-5.6 model for everyday reasoning, coding, and agentic work",
         "display_order": -4,
-        "default_enabled": True,
-        "recommended": True,
-        "recommended_reason": "OpenAI's balanced model for most tasks",
-        "recommended_for_onboarding": True,
+        "default_enabled": False,
+        "recommended": False,
         "supports_openrouter_proxy": True,
     },
     "gpt-5.6-luna": {
@@ -328,19 +434,52 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
     # GOOGLE GEMINI MODELS
     # =========================================================================
     # -------------------------------------------------------------------------
-    # Gemini 3.x models (latest generation).
+    # Gemini 4 models (latest generation).
     # -------------------------------------------------------------------------
-    # Gemini 4 Argon: thinking_level replaces thinking_budget, sampling parameters are ignored, and explicit context caching is unsupported. Google recommends at least 32,768 max output tokens because thinking shares the limit. Not available on the Gemini API free tier.
-    "gemini-4-argon": {
+    # Gemini 4 models: thinking_level replaces thinking_budget, sampling parameters are ignored, explicit context caching is unsupported, and `minimal` is not a valid level. Google's own default level is `high` on Neon and Hydrogen and `medium` on Carbon, but Basil sends `medium` for all three because thinking tokens share max_output_tokens and a high level can exhaust the small budgets used by structured calls. Neon and Hydrogen also accept `xhigh`, which only google-genai 3.3 or later can express, so Basil never sends it; it is listed so the registry matches the provider contract. Carbon limits non-streaming output to 32,768 tokens per call.
+    "gemini-4-neon": {
         "handler": "gemini_api",
         "location": "cloud",
         "provider": PROVIDER_GOOGLE,
-        "display_name": "Gemini 4 Argon",
+        "display_name": "Gemini 4 Neon",
         "capabilities": ["reasoning", "vision"],
         "features": [
             "function_calling",
             "streaming",
             "structured_outputs",
+            "web_search",  # Google Search grounding, attached by GeminiModel.
+            "thinking",
+        ],
+        "feature_config": {
+            "thinking": {
+                "levels": ["low", "medium", "high", "xhigh"],
+                "default": "medium",
+            },
+            "request_parameters": {
+                "omit": ["temperature", "top_p", "top_k"],
+            },
+        },
+        "context_window": 1048576,
+        "max_output_tokens": 65536,
+        "openrouter_id": "google/gemini-4-neon",
+        "description": "Google's balanced Gemini 4 model for complex software engineering, knowledge work, and science",
+        "display_order": -9,
+        "default_enabled": True,
+        "recommended": True,
+        "recommended_reason": "Google's balanced Gemini 4 model for most tasks, with a 1M-token context window",
+        "supports_openrouter_proxy": True,
+    },
+    "gemini-4-carbon": {
+        "handler": "gemini_api",
+        "location": "cloud",
+        "provider": PROVIDER_GOOGLE,
+        "display_name": "Gemini 4 Carbon",
+        "capabilities": ["reasoning", "vision"],
+        "features": [
+            "function_calling",
+            "streaming",
+            "structured_outputs",
+            "web_search",
             "thinking",
         ],
         "feature_config": {
@@ -354,13 +493,48 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
         },
         "context_window": 1048576,
         "max_output_tokens": 32768,
-        "openrouter_id": "google/gemini-4-argon",
-        "description": "Google's most capable model for hard software engineering, math and science, and long-running agent work",
-        "display_order": -6,
+        "openrouter_id": "google/gemini-4-carbon",
+        "description": "Google's most capable Gemini 4 model for hard software engineering, math and science, and long-running agent work",
+        "display_order": -8,
         "default_enabled": False,
         "recommended": False,
         "supports_openrouter_proxy": True,
     },
+    "gemini-4-hydrogen": {
+        "handler": "gemini_api",
+        "location": "cloud",
+        "provider": PROVIDER_GOOGLE,
+        "display_name": "Gemini 4 Hydrogen",
+        "capabilities": ["reasoning", "vision"],
+        "features": [
+            "function_calling",
+            "streaming",
+            "structured_outputs",
+            "web_search",
+            "thinking",
+        ],
+        "feature_config": {
+            "thinking": {
+                "levels": ["low", "medium", "high", "xhigh"],
+                "default": "medium",
+            },
+            "request_parameters": {
+                "omit": ["temperature", "top_p", "top_k"],
+            },
+        },
+        "context_window": 1048576,
+        "max_output_tokens": 65536,
+        "openrouter_id": "google/gemini-4-hydrogen",
+        "description": "Google's fastest and lowest-cost Gemini 4 model for high-volume work",
+        "display_order": -7,
+        "default_enabled": False,
+        "recommended": False,
+        "supports_openrouter_proxy": True,
+    },
+    # Retired Google models stay out of the registry. gemini-4-argon was deprecated by Google on 2026-12-15 and migrates to gemini-4-neon through RETIRED_CLOUD_MODEL_REPLACEMENTS.
+    # -------------------------------------------------------------------------
+    # Gemini 3.x models.
+    # -------------------------------------------------------------------------
     "gemini-3.1-pro-preview": {
         "handler": "gemini_api",
         "location": "cloud",
@@ -371,15 +545,15 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
             "function_calling",
             "streaming",
             "structured_outputs",
+            "web_search",
         ],
         "context_window": 1048576,
         "max_output_tokens": 65536,
         "openrouter_id": "google/gemini-3.1-pro-preview",
         "description": "Advanced intelligence with complex problem-solving and agentic capabilities",
         "display_order": 0,
-        "default_enabled": True,
-        "recommended": True,
-        "recommended_reason": "Google's capable Pro-tier reasoning model with a 1M-token context window",
+        "default_enabled": False,
+        "recommended": False,
         "supports_openrouter_proxy": True,
     },
     # Gemini 3.6+ Flash: Google recommends leaving sampling at defaults on Gemini 3 (lower
@@ -394,6 +568,7 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
             "function_calling",
             "streaming",
             "structured_outputs",
+            "web_search",
             "thinking",
         ],
         "feature_config": {
@@ -425,6 +600,7 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
             "function_calling",
             "streaming",
             "structured_outputs",
+            "web_search",
             "thinking",
         ],
         "feature_config": {
@@ -455,6 +631,7 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
             "function_calling",
             "streaming",
             "structured_outputs",
+            "web_search",
             "thinking",
             "api_key_validation",  # Used for Google API key validation.
         ],
@@ -484,8 +661,8 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
     # ANTHROPIC MODELS
     # =========================================================================
     # -------------------------------------------------------------------------
-    # Claude Opus 5.5 / Fable 5.1 - Latest Anthropic models.
-    # Opus 5.5 and Fable 5.1 keep adaptive thinking always on and reject
+    # Claude Opus 5.5 / Fable 5.1 / Fable 5.2 - Latest Anthropic models.
+    # Opus 5.5, Fable 5.1 and Fable 5.2 keep adaptive thinking always on and reject
     # `thinking.type` "disabled"/"enabled" plus forced `tool_choice` (any/tool).
     # Ref: https://platform.claude.com/docs/en/about-claude/models/overview
     # -------------------------------------------------------------------------
@@ -559,6 +736,39 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
         "recommended": False,
         "supports_openrouter_proxy": True,
     },
+    "claude-fable-5-2": {
+        "handler": "anthropic_api",
+        "location": "cloud",
+        "provider": PROVIDER_ANTHROPIC,
+        "display_name": "Claude Fable 5.2",
+        "capabilities": ["reasoning", "vision"],
+        "features": [
+            "adaptive_thinking",
+            "function_calling",
+            "streaming",
+            "system_prompts",
+        ],
+        "feature_config": {
+            "adaptive_thinking": {
+                "type": "adaptive",
+                "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+                "default_effort": "high",
+                # Request provider summaries for Basil's reasoning UI; empty signed adaptive-thinking blocks remain valid and adapter-normalized.
+                "default_display": "summarized",
+            },
+            "request_parameters": {
+                "omit": ["temperature", "top_p", "top_k"],
+            },
+        },
+        "context_window": 1000000,
+        "max_output_tokens": 128000,
+        "openrouter_id": "anthropic/claude-fable-5.2",
+        "description": "Anthropic's newest Fable model for demanding reasoning and long-horizon agentic work",
+        "display_order": -7,
+        "default_enabled": False,
+        "recommended": False,
+        "supports_openrouter_proxy": True,
+    },
     "claude-fable-5-1": {
         "handler": "anthropic_api",
         "location": "cloud",
@@ -586,8 +796,8 @@ CLOUD_REASONING_MODELS: Dict[str, CloudReasoningConfig] = {
         "context_window": 1000000,
         "max_output_tokens": 128000,
         "openrouter_id": "anthropic/claude-fable-5.1",
-        "description": "Anthropic's most capable model for demanding reasoning and long-horizon agentic work",
-        "display_order": -7,
+        "description": "Anthropic's previous Fable model for demanding reasoning and long-horizon agentic work",
+        "display_order": -6,
         "default_enabled": False,
         "recommended": False,
         "supports_openrouter_proxy": True,

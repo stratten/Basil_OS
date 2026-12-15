@@ -312,7 +312,7 @@
 
 /* Command text display (approval) */
 .command-display {
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--background-primary));
   border-radius: var(--corner-radius-small);
   padding: var(--padding-m);
   font-family: var(--font-family-mono);

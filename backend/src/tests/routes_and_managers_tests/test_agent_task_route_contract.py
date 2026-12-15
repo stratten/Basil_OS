@@ -927,3 +927,50 @@ async def test_recent_conversation_task_summaries_are_origin_scoped_and_follow_l
         await database.list_recent_conversation_task_summaries(" ", 3)
     with pytest.raises(ValueError, match="limit must be at least 1"):
         await database.list_recent_conversation_task_summaries("conversation-1", 0)
+
+
+def test_pending_verification_never_reports_error_or_warning_severity():
+    from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_tasks.queries import (
+        _result_severity_for_sidebar,
+    )
+    from api.routes.agent_tasks.utils import (
+        derive_result_severity,
+        extract_verification_status,
+    )
+
+    pending_result_data = {
+        "finalizer_result": {
+            "success": False,
+            "summary_text": "Provisional answer",
+            "result_payload": {
+                "outcome": "failure",
+                "verification_status": "pending",
+                "files": [],
+            },
+        }
+    }
+    resolved_result_data = {
+        "finalizer_result": {
+            "success": False,
+            "summary_text": "Verified failure",
+            "result_payload": {
+                "outcome": "failure",
+                "verification_status": "resolved",
+                "files": [],
+            },
+        }
+    }
+
+    assert extract_verification_status(pending_result_data) == "pending"
+    assert derive_result_severity("failed", pending_result_data) == "neutral"
+    assert _result_severity_for_sidebar("failed", pending_result_data) == "neutral"
+
+    # When checked with a task_id that has no in-flight verifier in this process (an orphaned row from an earlier server run), it must resolve instead of pretending to still be in progress.
+    assert extract_verification_status(pending_result_data, task_id="orphaned-july-task") == "resolved"
+    assert derive_result_severity("failed", pending_result_data, task_id="orphaned-july-task") == "error"
+    assert _result_severity_for_sidebar("failed", pending_result_data, task_id="orphaned-july-task") == "error"
+
+    assert extract_verification_status(resolved_result_data) == "resolved"
+    assert derive_result_severity("failed", resolved_result_data) == "error"
+    assert _result_severity_for_sidebar("failed", resolved_result_data) == "error"
+

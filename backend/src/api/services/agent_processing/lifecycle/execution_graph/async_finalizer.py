@@ -40,6 +40,13 @@ logger = logging.getLogger(__name__)
 # before completion (asyncio only keeps weak references to bare create_task tasks).
 _PENDING_VERIFICATIONS: Set[asyncio.Task] = set()
 _LOCAL_VERIFICATIONS: Set[asyncio.Task] = set()
+# Reference-counted task IDs (both the turn ID and its root chain ID) whose off-path verification task is actively running in this process. Persisted rows that still say "pending" in SQLite without an entry here are orphaned from a prior process and must not be shown as in progress.
+_PENDING_VERIFICATION_IDS: Dict[str, int] = {}
+
+
+def is_verification_in_flight(task_id: Optional[str]) -> bool:
+    """Return True only while an off-path outcome verification task is actively running for task_id in this process."""
+    return bool(task_id and _PENDING_VERIFICATION_IDS.get(task_id, 0) > 0)
 
 # The evaluator owns its own deadline; this outer bound only covers the rest of the finalizer so a hung step cannot leave the UI waiting.
 _VERIFICATION_OUTER_TIMEOUT_SECONDS = EVALUATOR_TIMEOUT_SECONDS + 30
@@ -153,6 +160,19 @@ def schedule_outcome_verification(
     )
     _PENDING_VERIFICATIONS.add(task)
     task.add_done_callback(_PENDING_VERIFICATIONS.discard)
+    tracked_ids = {tid for tid in (agent_task_id, root_task_id) if isinstance(tid, str) and tid}
+    for tid in tracked_ids:
+        _PENDING_VERIFICATION_IDS[tid] = _PENDING_VERIFICATION_IDS.get(tid, 0) + 1
+    if tracked_ids:
+        def _release_tracked_ids(_done: asyncio.Task, ids: Set[str] = tracked_ids) -> None:
+            for tid in ids:
+                remaining = _PENDING_VERIFICATION_IDS.get(tid, 0) - 1
+                if remaining > 0:
+                    _PENDING_VERIFICATION_IDS[tid] = remaining
+                else:
+                    _PENDING_VERIFICATION_IDS.pop(tid, None)
+
+        task.add_done_callback(_release_tracked_ids)
     if inputs.is_local_model:
         _LOCAL_VERIFICATIONS.add(task)
         task.add_done_callback(_LOCAL_VERIFICATIONS.discard)
@@ -400,6 +420,9 @@ async def _persist_refined_outcome(
             existing_data = {}
 
         existing_data["finalizer_result"] = refined
+        existing_data["final_envelope"] = refined
+        if isinstance(refined.get("result_payload"), dict):
+            existing_data["result_payload"] = refined.get("result_payload")
         if verifier_thinking:
             from ..finalization.task_state_persistence import normalize_thinking_history
 

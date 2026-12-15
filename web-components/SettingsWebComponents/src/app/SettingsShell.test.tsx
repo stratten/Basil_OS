@@ -58,7 +58,8 @@ describe('SettingsShell', () => {
     expect(container.querySelector('.basil-window-title')?.textContent).toBe('Settings')
     expect(Array.from(container.querySelectorAll('.settings-shell-navigation-heading')).map((heading) => heading.textContent))
       .toEqual(['General', 'Personalization', 'Capabilities', 'System'])
-    expect(container.querySelectorAll('.settings-shell-nav-item')).toHaveLength(14)
+    expect(container.querySelectorAll('.settings-shell-nav-item')).toHaveLength(15)
+    expect(navigationButton('Entity Types')).not.toBeNull()
     expect(navigationButton('Appearance & Format')).not.toBeNull()
   })
 
@@ -251,6 +252,14 @@ describe('SettingsShell', () => {
       })
     })
     expect(container.querySelector('.writing-examples-shell')).not.toBeNull()
+  })
+
+  it('enables the Entity Types leaf under Personalization and renders the shared schema manager', () => {
+    const entityTypes = navigationButton('Entity Types')
+    expect(entityTypes.disabled).toBe(false)
+    act(() => { entityTypes.click() })
+    expect(entityTypes.getAttribute('aria-current')).toBe('page')
+    expect(container.querySelector('.entity-types-settings-shell')).not.toBeNull()
   })
 
   it('enables the Models leaf and hydrates its React surface', () => {
@@ -615,5 +624,25 @@ describe('SettingsShell', () => {
     })
     expect(container.querySelector('.permissions-settings-shell')).not.toBeNull()
     expect(container.textContent).toContain('Application Permissions')
+  })
+
+  it('exposes a resizable left sidebar whose width scales with text zoom and resets on double-click', () => {
+    window.localStorage.removeItem('basil.sidebar.settings.width')
+    const shell = container.querySelector<HTMLElement>('.settings-shell')!
+    const handle = container.querySelector<HTMLDivElement>('[role="separator"]')!
+    expect(handle.getAttribute('aria-label')).toBe('Resize settings navigation')
+    const initialWidth = Number.parseInt(shell.style.getPropertyValue('--settings-sidebar-width'), 10)
+    expect(initialWidth).toBeGreaterThanOrEqual(204)
+
+    act(() => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    const widened = Number.parseInt(shell.style.getPropertyValue('--settings-sidebar-width'), 10)
+    expect(widened).toBeGreaterThan(initialWidth)
+
+    act(() => {
+      handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    })
+    expect(Number.parseInt(shell.style.getPropertyValue('--settings-sidebar-width'), 10)).toBe(initialWidth)
   })
 })

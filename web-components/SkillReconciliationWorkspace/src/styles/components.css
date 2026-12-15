@@ -1,4 +1,6 @@
 @import '../../../shared/windowChrome/webkit-window-chrome.css';
+@import '../../../shared/disclosure/sidebar-resize.css';
+@import '../../../shared/disclosure/sidebar-selection.css';
 
 /* Skill Reconciliation Workspace styles.
    Reuses AgentTaskResult's token vocabulary and shared window chrome contract. */
@@ -119,8 +121,8 @@
   gap: var(--padding-m);
   padding: var(--padding-s) var(--padding-l);
   margin: 0 var(--padding-xs);
-  background: var(--background-secondary);
-  border-bottom: var(--border-thin) solid var(--separator-color);
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
   border-radius: var(--corner-radius-small);
   flex-shrink: 0;
   font-size: var(--font-size-footnote);
@@ -253,12 +255,20 @@
   min-height: 0;
 }
 
+.action-list-pane-shell {
+  position: relative;
+  display: flex;
+  flex: 0 0 var(--action-list-pane-width, 300px);
+  width: var(--action-list-pane-width, 300px);
+  min-height: 0;
+}
+
 .action-list-pane {
-  width: 300px;
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   border-right: var(--border-thin) solid var(--separator-color);
   overflow-y: auto;
-  background: var(--background-tertiary);
+  background: var(--background-primary);
 }
 
 .action-detail-pane {
@@ -279,11 +289,15 @@
   transition: background 0.12s;
 }
 
-.action-row:hover { background: var(--background-secondary); }
+.action-row:hover { background: color-mix(in srgb, var(--secondary) 6%, var(--background-primary)); }
 
 .action-row.selected {
-  background: color-mix(in srgb, var(--secondary) 12%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
+  background: var(--sidebar-row-selected-bg);
+  box-shadow: var(--sidebar-row-selected-shadow);
+}
+
+.action-row.selected:hover {
+  background: var(--sidebar-row-selected-bg-hover);
 }
 
 .action-row-title {
@@ -307,23 +321,20 @@
   align-items: center;
   padding: 2px 8px;
   border-radius: 10px;
+  border: var(--border-thin, 1px) solid transparent;
   font-size: var(--font-size-status-small);
   font-family: var(--font-family-medium);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
 
-.risk-badge.kind-merge_candidates { background: rgba(51, 85, 155, 0.15); color: var(--secondary); }
-.risk-badge.kind-enhance_saved_skill { background: rgba(52, 135, 56, 0.18); color: var(--success-base); }
-.risk-badge.kind-keep_new { background: rgba(0, 48, 135, 0.12); color: var(--primary); }
-.risk-badge.kind-duplicate_of_saved_skill { background: rgba(255, 165, 0, 0.22); color: #8a5a00; }
-.risk-badge.kind-delete_saved_skill { background: rgba(139, 0, 0, 0.15); color: var(--error-base); }
+.risk-badge.kind-merge_candidates { background: color-mix(in srgb, var(--secondary) 12%, var(--background-primary)); border-color: color-mix(in srgb, var(--secondary) 32%, transparent); color: var(--secondary); }
+.risk-badge.kind-enhance_saved_skill { background: color-mix(in srgb, var(--success-base) 12%, var(--background-primary)); border-color: color-mix(in srgb, var(--success-base) 36%, transparent); color: var(--success-base); }
+.risk-badge.kind-keep_new { background: color-mix(in srgb, var(--primary) 12%, var(--background-primary)); border-color: color-mix(in srgb, var(--primary) 32%, transparent); color: var(--primary); }
+.risk-badge.kind-duplicate_of_saved_skill { background: color-mix(in srgb, var(--warning-base) 14%, var(--background-primary)); border-color: color-mix(in srgb, var(--warning-base) 42%, transparent); color: var(--warning-text); }
+.risk-badge.kind-delete_saved_skill { background: color-mix(in srgb, var(--error-base) 12%, var(--background-primary)); border-color: color-mix(in srgb, var(--error-base) 36%, transparent); color: var(--error-text); }
 
 .decision-badge {
   font-size: var(--font-size-status-tiny);
   font-family: var(--font-family-medium);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .decision-badge.accepted { color: var(--success-base); }
 .decision-badge.rejected { color: var(--error-base); }
@@ -332,7 +343,7 @@
 /* Detail card */
 .agent-task-card {
   background: var(--background-primary);
-  border: var(--border-thin) solid var(--separator-color);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 30%, transparent));
   border-radius: var(--corner-radius-medium);
   padding: var(--padding-l);
   margin-bottom: var(--padding-l);
@@ -367,7 +378,8 @@
   padding: 2px 8px;
   margin: 2px 4px 2px 0;
   border-radius: 8px;
-  background: var(--background-secondary);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  background: color-mix(in srgb, var(--secondary) 6%, var(--background-primary));
   font-size: var(--font-size-footnote);
   color: var(--text-primary);
 }
@@ -400,29 +412,35 @@
   line-height: 1.5;
   padding: var(--padding-m);
   border-radius: var(--corner-radius-small);
-  border: var(--border-thin) solid var(--separator-color);
-  background: var(--background-tertiary);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  background: var(--background-primary);
   max-height: 320px;
   overflow: auto;
 }
 
-.diff-column.after .diff-body { border-color: rgba(52, 135, 56, 0.4); }
+.diff-column.after .diff-body { border-color: color-mix(in srgb, var(--success-base) 45%, transparent); }
 
 /* Edit textarea */
 .edit-field {
+  box-sizing: border-box;
   width: 100%;
   font-family: var(--font-family-mono);
   font-size: var(--font-size-code-small);
   line-height: 1.5;
   padding: var(--padding-m);
   border-radius: var(--corner-radius-small);
-  border: var(--border-thin) solid var(--separator-color);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 32%, transparent));
   background: var(--background-primary);
   color: var(--text-primary);
   resize: vertical;
 }
 
-.edit-field:focus { outline: none; box-shadow: 0 0 0 2px var(--primary); border-color: var(--primary); }
+.edit-field:focus,
+.edit-field:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
+}
 
 /* Action buttons */
 .detail-actions {
@@ -435,21 +453,55 @@
 .action-btn {
   padding: var(--padding-s) var(--padding-l);
   border-radius: var(--corner-radius-small);
-  border: var(--border-thin) solid var(--separator-color);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 32%, transparent));
   background: var(--background-primary);
   color: var(--text-primary);
   font-family: var(--font-family-medium);
   font-size: var(--font-size-body);
   cursor: pointer;
-  transition: filter 0.12s, background 0.12s;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
 }
 
-.action-btn:hover { filter: brightness(0.97); }
+.action-btn:hover:not(:disabled) {
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 8%, var(--background-primary));
+}
+
+.action-btn:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
+}
+
 .action-btn:disabled { opacity: 0.5; cursor: default; }
 
-.action-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--text-on-primary, var(--background-primary)); }
-.action-btn.success { background: var(--success-base); border-color: var(--success-base); color: var(--text-on-success, var(--background-primary)); }
-.action-btn.danger { background: var(--error-base); border-color: var(--error-base); color: var(--text-on-error, var(--background-primary)); }
+.action-btn.primary {
+  background: var(--background-primary);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.action-btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+}
+
+.action-btn.success {
+  background: color-mix(in srgb, var(--success-base) 10%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--success-base) 65%, transparent);
+  color: var(--success-base);
+}
+.action-btn.success:hover:not(:disabled) {
+  border-color: var(--success-base);
+  background: color-mix(in srgb, var(--success-base) 18%, var(--background-primary));
+}
+
+.action-btn.danger {
+  background: var(--background-primary);
+  border-color: color-mix(in srgb, var(--error-base) 55%, var(--field-border));
+  color: var(--error-text);
+}
+.action-btn.danger:hover:not(:disabled) {
+  border-color: var(--error-base);
+  background: color-mix(in srgb, var(--error-base) 10%, var(--background-primary));
+}
 
 /* Commit bar */
 .commit-bar {
@@ -459,9 +511,9 @@
   gap: var(--padding-m);
   padding: var(--padding-m) var(--padding-l);
   margin: 0 var(--padding-xs);
-  border-top: var(--border-thin) solid var(--separator-color);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
   border-radius: var(--corner-radius-small);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   flex-shrink: 0;
 }
 

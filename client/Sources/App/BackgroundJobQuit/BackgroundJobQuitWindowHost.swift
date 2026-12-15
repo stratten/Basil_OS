@@ -59,7 +59,11 @@ final class BackgroundJobQuitWindowHost: NSObject, WKScriptMessageHandler, WKNav
 
     /// A transparent strip over the header, so the window can be moved by it. The page's close control stays clickable.
     private func installDragArea() {
-        let dragView = WindowDragAreaView(leadingInteractiveWidth: Self.closeControlWidth, trailingInteractiveWidth: 0)
+        let dragView = WindowDragAreaView(
+            leadingInteractiveWidth: Self.closeControlWidth,
+            trailingInteractiveWidth: 0,
+            enablesDoubleClickFill: false
+        )
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
         NSLayoutConstraint.activate([

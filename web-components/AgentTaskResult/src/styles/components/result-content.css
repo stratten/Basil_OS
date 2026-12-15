@@ -228,7 +228,7 @@
 
 /* Result content container — matches Swift's Color(.textBackgroundColor) + border */
 .result-container {
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   border-radius: var(--corner-radius-medium);
   border: var(--border-thin) solid color-mix(in srgb, var(--secondary) 20%, transparent);
   padding: var(--padding-m);
@@ -295,7 +295,7 @@
 }
 
 .result-section pre {
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--background-primary));
   border-radius: var(--corner-radius-small);
   padding: var(--padding-m);
   overflow-x: auto;
@@ -395,7 +395,7 @@
 }
 
 .result-section :not(pre) > code {
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   padding: 1px 4px;
   border-radius: 3px;
 }
@@ -567,7 +567,7 @@
 }
 
 .file-item:hover {
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 
 .file-icon {

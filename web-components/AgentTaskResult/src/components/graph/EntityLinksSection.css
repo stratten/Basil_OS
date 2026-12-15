@@ -1,0 +1,278 @@
+/* Shared Work & Links overview card and modal list. Uses Basil's canonical primary surface token (never --background-secondary, which follows system dark controlBackgroundColor) and uniform 1px hairline borders. */
+
+.entity-links-overview {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 4px);
+  margin: var(--padding-s, 8px) var(--padding-m, 12px) var(--padding-s, 8px);
+  padding: var(--padding-s, 8px);
+  border: var(--border-thin, 1px) solid var(--secondary);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+}
+
+.entity-links-overview__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--padding-xs, 4px) var(--padding-s, 8px);
+}
+
+.entity-links-overview__title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
+  font-weight: normal;
+}
+
+.entity-links-overview__count {
+  color: var(--text-secondary, var(--text-primary));
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  font-variant-numeric: tabular-nums;
+}
+
+.entity-links-overview__flag {
+  padding: 1px var(--padding-s, 8px);
+  border: var(--border-thin, 1px) solid var(--warning-base, var(--primary));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warning-base, var(--primary)) 22%, transparent);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+}
+
+.entity-links-overview__error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-s, 8px);
+}
+
+.entity-links-overview__error {
+  margin: 0;
+  color: var(--error-text, var(--error-base));
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+}
+
+.entity-links-overview__rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entity-links-overview__row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-s, 8px);
+  box-sizing: border-box;
+  padding: var(--padding-xs, 4px);
+  border: 0;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.entity-links-overview__row:hover {
+  background: color-mix(in srgb, var(--secondary) 18%, transparent);
+}
+
+.entity-links-overview__row:focus-visible,
+.entity-links-overview__open:focus-visible {
+  outline: var(--border-medium, 2px) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.entity-links-overview__text {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.entity-links-overview__row-title {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entity-links-overview__row-sub {
+  overflow: hidden;
+  color: var(--text-secondary, var(--text-primary));
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entity-links-overview__row-tag {
+  flex: 0 0 auto;
+  color: var(--primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-tiny, calc(10px * var(--text-scale, 1)));
+}
+
+.entity-links-overview__open {
+  align-self: flex-start;
+  padding: var(--padding-xs, 4px) var(--padding-s, 8px);
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Full modal content inside BasilModalDialog */
+.entity-links-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-m, 14px);
+  color: var(--text-primary);
+}
+
+.entity-links-modal-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 6px);
+}
+
+.entity-links-modal-heading {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  font-weight: normal;
+}
+
+.entity-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 6px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.entity-links-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--padding-s, 8px);
+  padding: var(--padding-s, 8px) var(--padding-m, 10px);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+}
+
+.entity-links-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.entity-links-row-label {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  overflow-wrap: anywhere;
+}
+
+.entity-links-row-link {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.entity-links-row-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.entity-links-row-link:focus-visible {
+  outline: var(--border-medium, 2px) solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.entity-links-row-meta {
+  color: var(--text-secondary, var(--text-primary));
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  overflow-wrap: anywhere;
+}
+
+.entity-links-actions {
+  display: flex;
+  gap: var(--padding-xs, 6px);
+  flex-shrink: 0;
+}
+
+.entity-links-btn {
+  appearance: none;
+  padding: 4px 9px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.entity-links-btn:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.entity-links-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 65%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.entity-links-btn--primary {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.entity-links-btn--primary:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 19%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.entity-links-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

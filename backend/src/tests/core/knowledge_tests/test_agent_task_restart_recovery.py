@@ -404,3 +404,101 @@ async def test_a_stale_timeline_write_cannot_put_an_answered_request_back_to_wai
     refreshed = await service.get_agent_task("task-1")
     assert _interaction_status(refreshed) == "approved"
     assert len([item for item in refreshed.execution_timeline if item["id"] == "user_interaction_approval-1"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_startup_maintenance_settles_orphaned_pending_verifications_without_touching_in_flight(tmp_path) -> None:
+    from api.services.agent_processing.lifecycle.execution_graph import async_finalizer
+
+    service = SQLiteKnowledgeService(tmp_path / "orphaned-pending-verification.db")
+    pending_payload = {
+        "finalizer_result": {
+            "success": False,
+            "summary_text": "Partial result",
+            "result_payload": {"outcome": "partial", "verification_status": "pending", "files": []},
+        },
+        "final_envelope": {
+            "success": False,
+            "summary_text": "Partial result",
+            "result_payload": {"outcome": "partial", "verification_status": "pending", "files": []},
+        },
+        "result_payload": {"outcome": "partial", "verification_status": "pending", "files": []},
+    }
+    await service.store_agent_task(
+        agent_task_id="orphaned-task",
+        original_prompt="Old task",
+        transcribed_prompt="Old task",
+        status="failed",
+    )
+    await service.agent_task_service.update_agent_task_status(
+        agent_task_id="orphaned-task",
+        status="failed",
+        result_data=pending_payload,
+    )
+    await service.store_agent_task(
+        agent_task_id="live-verifying-task",
+        original_prompt="Live task",
+        transcribed_prompt="Live task",
+        status="completed",
+    )
+    await service.agent_task_service.update_agent_task_status(
+        agent_task_id="live-verifying-task",
+        status="completed",
+        result_data=pending_payload,
+    )
+
+    async_finalizer._PENDING_VERIFICATION_IDS["live-verifying-task"] = 1
+    try:
+        settled = await service.agent_task_service.settle_orphaned_pending_verifications()
+    finally:
+        async_finalizer._PENDING_VERIFICATION_IDS.pop("live-verifying-task", None)
+
+    assert settled == 1
+    orphaned = await service.get_agent_task("orphaned-task")
+    live = await service.get_agent_task("live-verifying-task")
+    assert orphaned.result_data["finalizer_result"]["result_payload"]["verification_status"] == "resolved"
+    assert orphaned.result_data["final_envelope"]["result_payload"]["verification_status"] == "resolved"
+    assert orphaned.result_data["result_payload"]["verification_status"] == "resolved"
+    assert live.result_data["finalizer_result"]["result_payload"]["verification_status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_restart_settles_superseded_awaiting_turn_while_preserving_completed_chain(tmp_path) -> None:
+    service = SQLiteKnowledgeService(tmp_path / "superseded-awaiting.db")
+    await service.store_agent_task(
+        agent_task_id="chain-root",
+        original_prompt="Root",
+        transcribed_prompt="Root",
+        status="completed",
+    )
+    await service.store_agent_task(
+        agent_task_id="stale-middle-turn",
+        original_prompt="Middle",
+        transcribed_prompt="Middle",
+        status="awaiting_user_input",
+        root_task_id="chain-root",
+        previous_task_id="chain-root",
+        chain_sequence_number=1,
+    )
+    await service.store_agent_task(
+        agent_task_id="newer-completed-turn",
+        original_prompt="Latest",
+        transcribed_prompt="Latest",
+        status="completed",
+        root_task_id="chain-root",
+        previous_task_id="stale-middle-turn",
+        chain_sequence_number=2,
+    )
+
+    interrupted = await service.agent_task_service.mark_interrupted_active_agent_tasks()
+
+    assert interrupted == 1
+    middle = await service.get_agent_task("stale-middle-turn")
+    latest = await service.get_agent_task("newer-completed-turn")
+    assert middle.status == "failed"
+    assert middle.result_data["failure_info"]["previous_status"] == "awaiting_user_input"
+    assert "superseded" in middle.result_data["failure_info"]["error"].lower()
+    assert latest.status == "completed"
+    summaries = await service.agent_task_service.list_recent_agent_task_summaries(limit=10)
+    assert summaries[0]["id"] == "chain-root"
+    assert summaries[0]["status"] == "completed"

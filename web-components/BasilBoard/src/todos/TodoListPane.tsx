@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { StatusIcon } from '@agent-task/components/sidebar/SidebarIcons';
+import SidebarResizeHandle from '@shared/disclosure/SidebarResizeHandle';
+import { useSidebarResize } from '@shared/disclosure/useSidebarResize';
 import AgentTaskActiveIndicator from '@shared/status/AgentTaskActiveIndicator';
 import { agentTaskIndicatorStatus } from './agentTaskIndicatorStatus';
 import type { TodoItemSummary } from '../contracts';
@@ -82,7 +84,19 @@ export default function TodoListPane({
     }
   }
 
+  const sidebarResize = useSidebarResize({
+    side: 'start',
+    defaultWidth: 260,
+    minWidth: 200,
+    maxWidth: 460,
+    storageKey: 'basil.sidebar.todos-list.width',
+  });
+
   return (
+    <div
+      className={`todo-list-pane-shell${sidebarResize.isResizing ? ' basil-sidebar--resizing' : ''}`}
+      style={{ '--todo-list-pane-width': `${sidebarResize.width}px` } as CSSProperties}
+    >
     <div className="todo-list-pane">
       <div className="todo-list-create">
         <button type="button" onClick={() => setIsCreating((current) => !current)}>
@@ -175,6 +189,15 @@ export default function TodoListPane({
           {loadingMore ? 'Loading more To-Dos...' : 'Load more To-Dos'}
         </button>
       )}
+    </div>
+    <SidebarResizeHandle
+      side="start"
+      ariaLabel="Resize To-Dos list sidebar"
+      width={sidebarResize.width}
+      minWidth={sidebarResize.minWidth}
+      maxWidth={sidebarResize.maxWidth}
+      {...sidebarResize.resizeHandleProps}
+    />
     </div>
   );
 }

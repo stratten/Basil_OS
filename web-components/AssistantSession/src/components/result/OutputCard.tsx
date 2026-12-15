@@ -11,6 +11,7 @@ export function OutputCard({
   isEditMode,
   editedContent,
   onEditedContentChange,
+  onApplyEdits,
   fallbackModelUsed,
   pasteOutcome = null,
   pasteTargetApplicationName = null,
@@ -19,6 +20,7 @@ export function OutputCard({
   isEditMode: boolean;
   editedContent: string;
   onEditedContentChange: (value: string) => void;
+  onApplyEdits?: () => void;
   fallbackModelUsed?: string | null;
   pasteOutcome?: AssistantSessionPasteOutcome | null;
   pasteTargetApplicationName?: string | null;
@@ -50,6 +52,12 @@ export function OutputCard({
             className="assistant-session-result__edit-textarea"
             value={editedContent}
             onChange={(event) => onEditedContentChange(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && onApplyEdits) {
+                event.preventDefault();
+                onApplyEdits();
+              }
+            }}
             autoFocus
           />
         ) : (

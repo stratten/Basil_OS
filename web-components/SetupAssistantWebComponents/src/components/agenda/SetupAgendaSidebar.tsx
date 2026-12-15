@@ -1,4 +1,4 @@
-import { type CSSProperties, memo, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, memo, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { SmoothReveal } from '@/components/intro/SmoothReveal'
 import { prefersReducedMotion } from '@/components/motion/prefersReducedMotion'
@@ -45,6 +45,8 @@ export interface SetupAgendaSidebarProps {
   onSelectItem?: (item: SetupSessionAgendaItem) => void
   /** Plain titles of the changes that were actually applied during setup, shown so the person can see what has been saved. */
   savedSoFar?: readonly string[]
+  /** Optional drag-to-resize handle rendered along the sidebar's right edge while expanded. */
+  resizeHandle?: ReactNode
 }
 
 const STATUS_ORDER: Record<SetupSessionAgendaItemStatus, number> = {
@@ -56,7 +58,7 @@ const STATUS_ORDER: Record<SetupSessionAgendaItemStatus, number> = {
 }
 
 // Anything inside the sidebar that does something of its own, so a click on it never also opens or closes the sidebar.
-const OWN_CONTROL_SELECTOR = 'button, a, summary, details, input, textarea, select, [role="button"]'
+const OWN_CONTROL_SELECTOR = 'button, a, summary, details, input, textarea, select, [role="button"], [role="separator"]'
 
 function isBackgroundClick(event: MouseEvent<HTMLElement>): boolean {
   if (!(event.target instanceof Element) || event.target.closest(OWN_CONTROL_SELECTOR)) return false
@@ -77,6 +79,7 @@ function SetupAgendaSidebarComponent({
   isAgentWorking = false,
   onSelectItem,
   savedSoFar = [],
+  resizeHandle,
 }: SetupAgendaSidebarProps) {
   const hasItems = items.length > 0
   const summary = computeAgendaSummary(items)
@@ -309,6 +312,7 @@ function SetupAgendaSidebarComponent({
           )}
         </SmoothReveal>
       </div>
+      {resizeHandle}
     </aside>
   )
 }

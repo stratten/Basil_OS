@@ -8,7 +8,9 @@ from api.services.whisper_live_core.post_processing import (
 )
 from api.services.whisper_live_core.post_processing.meeting_analysis_executor import (
     MeetingAnalysisExecutor,
-    validate_analysis_timestamps,
+)
+from api.services.whisper_live_core.post_processing.meeting_analysis_timestamps import (
+    repair_analysis_timestamps,
 )
 from api.core.models.model_invocation import StructuredModelOutputError
 from api.services.whisper_live_core.post_processing.meeting_analysis_models import (
@@ -82,7 +84,7 @@ def test_suggested_action_draft_rejects_invalid_classification(
         SuggestedActionDraft.model_validate(payload)
 
 
-def test_structured_analysis_rejects_timestamp_beyond_transcript_duration():
+def test_structured_analysis_moves_a_timestamp_beyond_the_transcript_to_its_end_and_keeps_the_finding(caplog):
     transcript = {
         "segments": [
             {"start": 0.0, "end": 120.0, "text": "Opening"},
@@ -95,11 +97,69 @@ def test_structured_analysis_rejects_timestamp_beyond_transcript_duration():
         ]
     }
 
-    with pytest.raises(
-        RuntimeError,
-        match=r"6810\.0.*outside the transcript range 0\.0-3469\.0",
-    ):
-        validate_analysis_timestamps(result, transcript)
+    with caplog.at_level("WARNING"):
+        repaired = repair_analysis_timestamps(result, transcript)
+
+    assert repaired == 1
+    assert result["positive_moments"][0] == {"timestamp": 3469.0, "description": "Fabricated late moment"}
+    assert "6810.0" in caplog.text and "0.0-3469.0" in caplog.text
+
+
+def test_structured_analysis_moves_a_negative_timestamp_to_the_start():
+    transcript = {"segments": [{"start": 0.0, "end": 60.0, "text": "Only"}]}
+    result = {"items": [{"timestamp": -5.0}]}
+
+    assert repair_analysis_timestamps(result, transcript) == 1
+    assert result["items"][0]["timestamp"] == 0.0
+
+
+def test_structured_analysis_drops_an_optional_source_timestamp_beyond_the_transcript():
+    transcript = {"segments": [{"start": 0.0, "end": 60.0, "text": "Only"}]}
+    result = {"items": [{"source_timestamp": 3056.0, "source_context": "[00:10] A: kept"}]}
+
+    assert repair_analysis_timestamps(result, transcript) == 1
+    assert result["items"][0] == {"source_timestamp": None, "source_context": "[00:10] A: kept"}
+
+
+def test_structured_analysis_repairs_pydantic_findings_in_place():
+    transcript = {"segments": [{"start": 0.0, "end": 2144.54, "text": "Whole meeting"}]}
+    response = SuggestedActionsAnalysisResponse(
+        items=[
+            SuggestedActionDraft(
+                source_task="Follow up with Alex.",
+                source_timestamp=3056.0,
+                suggested_agent_task="Draft the follow-up message.",
+                why_basil_can_help="Unresolved follow-up.",
+                disposition="todo_candidate",
+            ),
+            SuggestedActionDraft(
+                source_task="Send the budget.",
+                source_timestamp=100.0,
+                suggested_agent_task="Send it.",
+                why_basil_can_help="Clear request.",
+                disposition="todo_candidate",
+            ),
+        ]
+    )
+
+    assert repair_analysis_timestamps(response, transcript) == 1
+    assert [item.source_timestamp for item in response.items] == [None, 100.0]
+
+
+def test_structured_analysis_leaves_in_range_timestamps_and_missing_ones_alone():
+    transcript = {"segments": [{"start": 0.0, "end": 60.0, "text": "Only"}]}
+    result = {"items": [{"timestamp": 0.0}, {"timestamp": 60.0}, {"source_timestamp": None}, {"description": "none"}]}
+
+    assert repair_analysis_timestamps(result, transcript) == 0
+    assert result["items"] == [{"timestamp": 0.0}, {"timestamp": 60.0}, {"source_timestamp": None}, {"description": "none"}]
+
+
+def test_structured_analysis_repairs_a_timestamp_that_is_not_a_number():
+    transcript = {"segments": [{"start": 0.0, "end": 60.0, "text": "Only"}]}
+    result = {"items": [{"timestamp": "soon"}, {"timestamp": float("nan")}]}
+
+    assert repair_analysis_timestamps(result, transcript) == 2
+    assert [item["timestamp"] for item in result["items"]] == [0.0, 0.0]
 
 
 def test_structured_analysis_accepts_timestamp_in_final_transcript_minute():
@@ -115,7 +175,8 @@ def test_structured_analysis_accepts_timestamp_in_final_transcript_minute():
         ]
     }
 
-    validate_analysis_timestamps(result, transcript)
+    assert repair_analysis_timestamps(result, transcript) == 0
+    assert result["positive_moments"][0]["timestamp"] == 3421.0
 
 
 @pytest.mark.asyncio

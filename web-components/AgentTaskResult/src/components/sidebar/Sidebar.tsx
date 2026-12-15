@@ -1,6 +1,7 @@
-import { useState, useRef, useCallback } from 'react';
-import type { MouseEvent } from 'react';
+import { useState, useRef, useCallback, type CSSProperties, type MouseEvent } from 'react';
 import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
+import SidebarResizeHandle from '@shared/disclosure/SidebarResizeHandle';
+import { useSidebarResize } from '@shared/disclosure/useSidebarResize';
 import type {
   AgentTaskListItem,
   DisplayableAgentTask,
@@ -373,8 +374,21 @@ export default function Sidebar({
     onToggle();
   };
 
+  const sidebarResize = useSidebarResize({
+    side: 'start',
+    defaultWidth: 220,
+    minWidth: 170,
+    maxWidth: 420,
+    storageKey: 'basil.sidebar.agent-tasks.width',
+    disabled: !isExpanded,
+  });
+
   return (
-    <div className={`sidebar ${isExpanded ? 'expanded' : 'collapsed'}`} data-expanded={isExpanded}>
+    <div
+      className={`sidebar ${isExpanded ? 'expanded' : 'collapsed'}${sidebarResize.isResizing ? ' basil-sidebar--resizing' : ''}`}
+      data-expanded={isExpanded}
+      style={isExpanded ? ({ '--sidebar-expanded-width': `${sidebarResize.width}px` } as CSSProperties) : undefined}
+    >
       <div
         className="sidebar-content-layer sidebar-content-layer--collapsed"
         aria-hidden={isExpanded}
@@ -454,6 +468,16 @@ export default function Sidebar({
       </div>
 
       </div>
+      {isExpanded && (
+        <SidebarResizeHandle
+          side="start"
+          ariaLabel="Resize task history sidebar"
+          width={sidebarResize.width}
+          minWidth={sidebarResize.minWidth}
+          maxWidth={sidebarResize.maxWidth}
+          {...sidebarResize.resizeHandleProps}
+        />
+      )}
       {/* The menu sits beside the two layers, not in the open list's layer, because that layer is inert and invisible while the strip is folded, and a dot's right-click menu has to work there too. */}
       {contextMenu && (
         <SidebarContextMenu

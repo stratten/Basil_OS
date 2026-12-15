@@ -24,7 +24,6 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
     private var panel: NSWindow?
     private var webView: AgentTaskResultWebView?
     private var collapseController: WindowCollapseController?
-    private var fillController: WindowFillController?
     private var keyboardShortcuts: WindowKeyboardShortcuts?
     private let captureOwnerID = UUID()
     private let presentationOwnerID = UUID()
@@ -148,13 +147,6 @@ final class DetachedAgentTaskWindowController: NSObject, NSWindowDelegate, Appea
             compactSize: NSSize(width: 300, height: 64),
             fallbackExpandedSize: initialFrame.size
         )
-        let fillController = WindowFillController(window: panel)
-        self.fillController = fillController
-        // A collapsed window is a compact bar, so a double-click only fills the expanded window.
-        webView.onDragAreaDoubleClick = { [weak self] in
-            guard self?.collapseController?.isCollapsed != true else { return }
-            fillController.performDoubleClickAction()
-        }
         AgentTaskFollowUpFocusRegistry.shared.register(ownerID: presentationOwnerID) { [weak self] rootTaskId in
             self?.startFollowUpCapture(rootTaskId: rootTaskId, previousTaskId: rootTaskId)
         }

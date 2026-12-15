@@ -4,10 +4,10 @@
 }
 
 .meeting-assistant-surface {
-  --meeting-hairline: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
-  --meeting-structural-border: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
-  --meeting-control-border: color-mix(in srgb, var(--primary) 18%, var(--background-primary));
-  --meeting-control-focus-border: color-mix(in srgb, var(--primary) 28%, var(--background-primary));
+  --meeting-hairline: color-mix(in srgb, var(--secondary) 16%, transparent);
+  --meeting-structural-border: color-mix(in srgb, var(--secondary) 26%, transparent);
+  --meeting-control-border: color-mix(in srgb, var(--secondary) 30%, transparent);
+  --meeting-control-focus-border: var(--secondary);
   --field-border: var(--meeting-control-border);
   --separator-color: var(--meeting-hairline);
   display: flex;
@@ -294,7 +294,7 @@
 
 .meeting-card {
   box-sizing: border-box;
-  border: 1px solid var(--separator-color);
+  border: var(--border-thin, 1px) solid var(--meeting-structural-border);
   border-radius: var(--corner-radius-medium);
   padding: var(--padding-m);
   background: var(--background-primary);
@@ -307,19 +307,35 @@
 .meeting-tools-actions button,
 .meeting-start-analysis-button,
 .meeting-transcript-copy-all {
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
-  border: none;
-  border-radius: 8px;
+  background: var(--background-primary);
+  color: var(--primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 55%, transparent);
+  border-radius: var(--corner-radius-medium, 8px);
   padding: 8px 16px;
   font-family: var(--font-family-medium);
   font-weight: 400;
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.meeting-record-button:hover:not(:disabled),
+.meeting-resume-button:hover:not(:disabled),
+.meeting-start-new-button:hover:not(:disabled),
+.meeting-tools-actions button:hover:not(:disabled),
+.meeting-start-analysis-button:hover:not(:disabled),
+.meeting-transcript-copy-all:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .meeting-record-button--stop {
-  background: var(--recording-base);
-  color: var(--text-on-recording, var(--background-primary));
+  border-color: var(--recording-base);
+  background: color-mix(in srgb, var(--recording-base) 12%, var(--background-primary));
+  color: var(--recording-base);
+}
+
+.meeting-record-button--stop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--recording-base) 20%, var(--background-primary));
 }
 
 .meeting-record-button:disabled,
@@ -328,7 +344,7 @@
 .meeting-tools-actions button:disabled,
 .meeting-start-analysis-button:disabled,
 .meeting-transcript-copy-all:disabled {
-  background: var(--text-tertiary);
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
@@ -336,8 +352,8 @@
   flex: 1 1 auto;
   min-height: 140px;
   overflow-y: auto;
-  border: 1px solid var(--separator-color);
-  border-radius: 8px;
+  border: var(--border-thin, 1px) solid var(--meeting-structural-border);
+  border-radius: var(--corner-radius-medium, 8px);
   padding: 8px;
 }
 
@@ -435,14 +451,21 @@
 .meeting-history-expand-button,
 .meeting-new-meeting-button,
 .meeting-history-collapse-button {
-  background: var(--secondary);
-  color: var(--text-on-secondary, var(--background-primary));
-  border: none;
-  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--secondary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 48%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
   padding: 6px 10px;
   cursor: pointer;
   font-family: var(--font-family-medium);
   font-weight: 400;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.meeting-history-expand-button:hover,
+.meeting-new-meeting-button:hover {
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 10%, var(--background-primary));
 }
 
 .meeting-history-collapse-button {

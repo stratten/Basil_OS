@@ -24,13 +24,19 @@ import {
   cancelConversationVoiceCapture,
   copyRichTextToClipboard,
   copyToClipboard,
+  enqueueAgentTaskOriginNavigation,
   openConversationThreadWindow,
+  openDetachedAgentTaskWindow,
+  openExternalUrl,
+  openMeetingWorkspace,
   pickConversationFiles,
   registerConversationComposerFocusHandler,
   setBoardFileDropTarget,
   startConversationVoiceCapture,
   stopConversationVoiceCapture,
 } from '../../services/bridge';
+import { basilBoardWebSocket } from '../../services/websocket';
+import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
 import {
   activeConversationIds,
   createDraftThreadSession,
@@ -172,6 +178,15 @@ export default function ConversationWorkspace({
   const [selectedConversationId, setSelectedConversationId] = useState<string | undefined>(
     () => getPersistedConversationSelection().selectedConversationId,
   );
+  const [graphRefreshToken, setGraphRefreshToken] = useState(0);
+  useEffect(() => {
+    if (typeof basilBoardWebSocket?.subscribe !== 'function') return;
+    return basilBoardWebSocket.subscribe((event) => {
+      if (event.event_type === 'entity_graph_updated') {
+        setGraphRefreshToken((n) => n + 1);
+      }
+    });
+  }, []);
   const artifactPreview = useConversationArtifactPreview({ selectedConversationId });
   const artifactSidebarPresence = usePresenceTransition(Boolean(artifactPreview.selection));
   const retainedArtifactSelection = useRef(artifactPreview.selection);
@@ -893,6 +908,20 @@ export default function ConversationWorkspace({
               onPasteImages={pasteImages}
               onArmFileDropTarget={armConversationFileDropTarget}
               onClearFileDropTarget={clearConversationFileDropTarget}
+              linkedWorkTrigger={selectedConversationId ? (
+                <EntityGraphTriggerChip
+                  entityType="conversation"
+                  sourceRecordId={selectedConversationId}
+                  refreshToken={graphRefreshToken}
+                  navigation={{
+                    openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+                    openTodo: (todoId) => enqueueAgentTaskOriginNavigation({ originType: 'todo', originId: todoId }),
+                    openMeeting: (meetingId) => openMeetingWorkspace(meetingId),
+                    openConversation: (conversationId) => openConversationThreadWindow(conversationId),
+                    openExternalUrl: (url) => openExternalUrl(url),
+                  }}
+                />
+              ) : null}
             />
           </>
         )}

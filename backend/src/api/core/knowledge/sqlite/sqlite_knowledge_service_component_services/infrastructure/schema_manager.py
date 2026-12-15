@@ -59,6 +59,7 @@ from ..schema_management.zettel_migrations import (
 from ..schema_management.american_spelling_migration import migrate_american_spelling
 from ..schema_management.agent_follow_up_migrations import migrate_agent_follow_up_tables
 from ..schema_management.agent_conversation_thread_migrations import migrate_agent_conversation_thread_tables
+from ..schema_management.entity_graph_schema import migrate_entity_graph_tables
 from ..schema_management.fts.tables import (
     ensure_agent_task_search_fts,
     ensure_fts_tables,
@@ -155,6 +156,7 @@ class SchemaManager:
                 self._step(self._migrate_agent_follow_up_tables, conn)
                 self._step(self._migrate_agent_conversation_thread_tables, conn)
                 self._step(self._migrate_writing_samples_table, conn)
+                self._step(self._migrate_entity_graph_tables, conn)
 
                 self._step(self._ensure_fts_tables, conn)
                 conn.commit()
@@ -359,3 +361,7 @@ class SchemaManager:
     def _migrate_agent_conversation_thread_tables(self, conn: sqlite3.Connection) -> None:
         """Create the per-task conversation thread table on fresh and existing databases."""
         migrate_agent_conversation_thread_tables(conn)
+
+    def _migrate_entity_graph_tables(self, conn: sqlite3.Connection) -> None:
+        """Create the Global Entity Graph and Shared Work Ledger tables on fresh and existing databases."""
+        migrate_entity_graph_tables(conn)

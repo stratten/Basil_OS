@@ -8,9 +8,14 @@ extension AgentTaskResultWidgetController {
     /// Called from the capture widget's "show history" button and from
     /// anywhere else that just wants to surface history.
     @discardableResult
-    static func showStandaloneHistory(anchorFrame: NSRect? = nil) -> AgentTaskResultWidgetController {
+    static func showStandaloneHistory(
+        anchorFrame: NSRect? = nil,
+        originatingWindowFrame: NSRect? = nil
+    ) -> AgentTaskResultWidgetController {
         let instance = ensureShared()
-        let placement: Placement = anchorFrame.map { .anchoredLeftOfFrame($0) } ?? .topRightLeavingCaptureSpace
+        let placement: Placement = anchorFrame.map { .anchoredLeftOfFrame($0) }
+            ?? originatingWindowFrame.map { .topRightScreenContainingFrame($0) }
+            ?? .topRightLeavingCaptureSpace
         instance.show(
             placement: placement,
             sidebarExpanded: true,
@@ -59,10 +64,13 @@ extension AgentTaskResultWidgetController {
     @discardableResult
     static func showExistingAgentTask(
         agentTaskId: String,
-        anchorFrame: NSRect? = nil
+        anchorFrame: NSRect? = nil,
+        originatingWindowFrame: NSRect? = nil
     ) -> AgentTaskResultWidgetController {
         let instance = ensureShared()
-        let placement: Placement = anchorFrame.map { .anchoredLeftOfFrame($0) } ?? .topRightLeavingCaptureSpace
+        let placement: Placement = anchorFrame.map { .anchoredLeftOfFrame($0) }
+            ?? originatingWindowFrame.map { .topRightScreenContainingFrame($0) }
+            ?? .topRightLeavingCaptureSpace
         if instance.panel == nil {
             instance.show(
                 placement: placement,

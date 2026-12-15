@@ -39,8 +39,9 @@ body {
   opacity: 1;
 }
 
-:where(input:is([type='text'], [type='number'], [type='time'], [type='search'], [type='email'], [type='password'], [type='url'], :not([type])):focus-visible, textarea:focus-visible) {
-  box-shadow: 0 0 0 2px var(--secondary, var(--primary));
+:where(input:is([type='text'], [type='number'], [type='time'], [type='search'], [type='email'], [type='password'], [type='url'], :not([type])):focus, input:is([type='text'], [type='number'], [type='time'], [type='search'], [type='email'], [type='password'], [type='url'], :not([type])):focus-visible, textarea:focus, textarea:focus-visible) {
+  border-color: var(--secondary, var(--primary));
+  box-shadow: none;
   outline: none;
 }
 
@@ -136,8 +137,8 @@ body {
 }
 
 :where(button:focus-visible) {
-  outline: 2px solid var(--secondary, var(--primary));
-  outline-offset: 2px;
+  outline: var(--border-thin, 1px) solid var(--secondary, var(--primary));
+  outline-offset: 1px;
 }
 
 .primary-button,

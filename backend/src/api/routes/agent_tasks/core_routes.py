@@ -162,11 +162,18 @@ async def process_agent_task(
 
         preview_feedback_context = await _resolve_local_preview_feedback_context(payload, knowledge_service)
 
-        operation_type = "multi_step_workflow" if preview_feedback_context else await service.determine_operation_type(
-            payload.agent_task, payload.clarification_agent_task,
-            root_task_id=payload.root_task_id,
-            model_id=payload.model_id,
-            previous_task_id=payload.previous_task_id,
+        execution_options_dict = (
+            payload.execution_options.model_dump() if payload.execution_options is not None else None
+        )
+        operation_type = (
+            "multi_step_workflow"
+            if (preview_feedback_context or execution_options_dict)
+            else await service.determine_operation_type(
+                payload.agent_task, payload.clarification_agent_task,
+                root_task_id=payload.root_task_id,
+                model_id=payload.model_id,
+                previous_task_id=payload.previous_task_id,
+            )
         )
 
         # Fast-lane follow-ups bypass the full agent pipeline. Dispatched
@@ -216,6 +223,7 @@ async def process_agent_task(
             model_id=payload.model_id,
             approval_policy_override=payload.approval_policy_override,
             local_preview_feedback=preview_feedback_context,
+            execution_options=execution_options_dict,
         )
 
         # Extract response data

@@ -233,6 +233,16 @@ class ConversationRepository:
                         "(id, conversation_id, role, content, timestamp) VALUES (?, ?, 'system', ?, CURRENT_TIMESTAMP)",
                         (msg_id, conversation_id, system_message)
                     )
+                try:
+                    from api.services.entity_graph.sync import sync_conversation_in_tx
+
+                    sync_conversation_in_tx(
+                        conn,
+                        conversation_id=conversation_id,
+                        title=title or "",
+                    )
+                except Exception:
+                    logger.debug("Conversation graph sync skipped during create_conversation", exc_info=True)
                 conn.commit()
             return conversation_id
         
@@ -1193,6 +1203,17 @@ class ConversationRepository:
                            WHERE id = ?""",
                         (title, conversation_id)
                     )
+                    if cursor.rowcount > 0:
+                        try:
+                            from api.services.entity_graph.sync import sync_conversation_in_tx
+
+                            sync_conversation_in_tx(
+                                conn,
+                                conversation_id=conversation_id,
+                                title=title or "",
+                            )
+                        except Exception:
+                            logger.debug("Conversation graph sync skipped during update_conversation_title", exc_info=True)
                     conn.commit()
                     return cursor.rowcount > 0
             except Exception as e:

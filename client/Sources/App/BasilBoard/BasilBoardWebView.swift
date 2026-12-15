@@ -327,7 +327,19 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
             onExpandRequested?()
         case "openExistingAgentTaskWidget":
             if let agentTaskId = dict["agentTaskId"] as? String {
-                AgentTaskResultPresentationRouter.showExistingAgentTask(agentTaskId: agentTaskId)
+                AgentTaskResultPresentationRouter.showExistingAgentTask(
+                    agentTaskId: agentTaskId,
+                    originatingWindowFrame: hostWindow?.frame
+                )
+            } else {
+                emitWidgetLaunchFailed(reason: "missing_agent_task_id", message: "No Paprika task ID was provided.")
+            }
+        case "openDetachedAgentTaskWindow":
+            if let rootTaskId = dict["rootTaskId"] as? String, !rootTaskId.isEmpty {
+                DetachedAgentTaskWindowManager.shared.open(
+                    rootTaskId: rootTaskId,
+                    originatingWindow: hostWindow
+                )
             } else {
                 emitWidgetLaunchFailed(reason: "missing_agent_task_id", message: "No Paprika task ID was provided.")
             }
@@ -498,7 +510,10 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
                 )
                 return
             }
-            BasilBoardNativeTabWindowRegistry.open(tabId: tabId)
+            BasilBoardNativeTabWindowRegistry.open(
+                tabId: tabId,
+                originatingWindowFrame: hostWindow?.frame
+            )
         case "openMeetingWorkspace":
             if let meetingId = dict["meetingId"] as? String, !meetingId.isEmpty {
                 onOpenMeetingWorkspace?(meetingId)
@@ -875,7 +890,10 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
     private func showAgentTaskFromHome(agentTaskId: String) {
         if AgentTaskResultPresentationCoordinator.shared.isStandaloneVisible {
             pendingHomeAgentTaskId = nil
-            AgentTaskResultPresentationRouter.showExistingAgentTask(agentTaskId: agentTaskId)
+            AgentTaskResultPresentationRouter.showExistingAgentTask(
+                agentTaskId: agentTaskId,
+                originatingWindowFrame: hostWindow?.frame
+            )
             return
         }
         if isAgentTasksSurfaceActive, agentTaskResultEmbeddedHost != nil {
@@ -894,7 +912,10 @@ final class BasilBoardWebView: NSObject, WKScriptMessageHandler, WKNavigationDel
             host.dispatchOrQueueWebCommand(.showExisting(agentTaskId: agentTaskId))
         } else if AgentTaskResultPresentationCoordinator.shared.isStandaloneVisible {
             pendingHomeAgentTaskId = nil
-            AgentTaskResultPresentationRouter.showExistingAgentTask(agentTaskId: agentTaskId)
+            AgentTaskResultPresentationRouter.showExistingAgentTask(
+                agentTaskId: agentTaskId,
+                originatingWindowFrame: hostWindow?.frame
+            )
         }
     }
 

@@ -210,12 +210,12 @@ body,
 }
 
 .transcription-widget__mic-icon {
-  color: var(--secondary, #4c7bf0);
+  color: var(--secondary);
   margin-left: 4px;
 }
 
 .transcription-widget__title {
-  color: var(--secondary, #4c7bf0);
+  color: var(--secondary);
   font-size: calc(13px * var(--text-scale, 1));
 }
 
@@ -224,9 +224,10 @@ body,
   flex: 1 1 auto;
   min-height: 0;
   margin: 0 var(--padding-m);
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--secondary) 20%, transparent);
-  background: var(--background-primary, #fff);
+  border-radius: var(--corner-radius-small, 6px);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 40%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--secondary) 6%, transparent), 0 1px 4px color-mix(in srgb, var(--secondary) 10%, transparent);
+  background: var(--background-primary);
   overflow: hidden;
 }
 
@@ -240,12 +241,12 @@ body,
   margin: 0;
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 300;
-  color: var(--text-primary, #111318);
+  color: var(--text-primary);
   white-space: pre-wrap;
 }
 
 .transcription-body__text--status {
-  color: var(--text-secondary, #5b6270);
+  color: var(--text-secondary);
 }
 
 .transcription-body__copy-button {
@@ -255,15 +256,14 @@ body,
   display: flex;
   align-items: center;
   gap: 4px;
-  border: none;
-  border-radius: 6px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 28%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
   padding: 4px 8px;
-  background: color-mix(in srgb, var(--background-primary) 90%, transparent);
-  color: var(--secondary, #4c7bf0);
+  background: color-mix(in srgb, var(--background-primary) 94%, transparent);
+  color: var(--secondary);
   font-size: calc(11px * var(--text-scale, 1));
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-  transition: opacity 0.2s ease-in-out;
+  transition: opacity 0.2s ease-in-out, background-color 120ms ease, border-color 120ms ease;
 }
 
 .transcription-widget__status-messages {
@@ -283,7 +283,7 @@ body,
   padding: 0;
   margin: 4px 0;
   font-size: calc(12px * var(--text-scale, 1));
-  color: var(--primary, #2f6fed);
+  color: var(--primary);
   text-decoration: underline;
   cursor: pointer;
   text-align: left;
@@ -301,13 +301,21 @@ body,
   display: flex;
   align-items: center;
   gap: 4px;
-  border: none;
-  border-radius: 6px;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 36%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
   min-height: 28px;
   padding: 0 12px;
-  color: var(--text-on-primary, var(--background-primary));
+  background: var(--background-primary);
+  color: var(--secondary);
+  font-family: var(--font-family-medium, inherit);
   font-size: calc(13px * var(--text-scale, 1));
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.transcription-widget__primary-button:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 .transcription-widget__primary-button:disabled {
@@ -318,12 +326,24 @@ body,
 .transcription-widget__primary-button--record {
   width: 120px;
   justify-content: center;
-  background: var(--recording-base, #8b0000);
-  color: var(--text-on-recording, var(--background-primary));
+  border-color: var(--recording-base);
+  background: color-mix(in srgb, var(--recording-base) 12%, var(--background-primary));
+  color: var(--recording-base);
+}
+
+.transcription-widget__primary-button--record:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--recording-base) 20%, var(--background-primary));
 }
 
 .transcription-widget__primary-button--clear {
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  background: var(--background-primary);
+  color: var(--primary);
+}
+
+.transcription-widget__primary-button--clear:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .transcription-widget__hotkey-badge {

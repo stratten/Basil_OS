@@ -33,6 +33,9 @@ from .upload_chunking import (
 
 logger = logging.getLogger(__name__)
 
+# The shortest audio OpenAI's transcription endpoint accepts; anything shorter is rejected with a 400 (audio_too_short).
+MIN_API_AUDIO_SECONDS = 0.1
+
 
 def _format_clock(seconds: float) -> str:
     total_seconds = max(0, int(round(seconds)))
@@ -195,9 +198,17 @@ class OpenAIWhisperAPITranscriptionService(BaseTranscriptionService):
             return await self._transcribe_direct_segments(wav_bytes, suffix, language)
 
         trimmed_wav, trimmed_seconds = trim_leading_silence_wav(wav_bytes)
+        sent_duration = estimate_wav_duration_seconds(trimmed_wav)
+        if sent_duration is not None and sent_duration < MIN_API_AUDIO_SECONDS:
+            # A window that is all silence trims to almost nothing, and the API answers a request shorter than 0.1 seconds with a 400. There is nothing to transcribe, so there are no segments.
+            logger.info(
+                "Skipping OpenAI transcription: only %.3fs of audio is left after trimming silence from %s bytes.",
+                sent_duration,
+                len(wav_bytes),
+            )
+            return []
         segments = await self._transcribe_direct_segments(trimmed_wav, ".wav", language)
 
-        sent_duration = estimate_wav_duration_seconds(trimmed_wav)
         if sent_duration is None:
             sent_duration = max(
                 (float(seg.get("end", 0.0)) for seg in segments),

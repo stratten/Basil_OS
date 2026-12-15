@@ -24,6 +24,8 @@ class _ProviderError(Exception):
         (_ProviderError("Your credit balance is too low to access the Anthropic API.", status_code=400), "no_credit"),
         (_ProviderError("rate limit reached for requests", status_code=429), "rate_limited"),
         (RuntimeError("429 RESOURCE_EXHAUSTED. You exceeded your current quota"), "rate_limited"),
+        (_ProviderError("402 RESOURCE_EXHAUSTED. Your prepayment credits are depleted.", status_code=402, code=402), "no_credit"),
+        (RuntimeError("Failed to generate response: 402 RESOURCE_EXHAUSTED. Your prepayment credits are depleted."), "no_credit"),
         (_ProviderError("Incorrect API key provided", status_code=401), "invalid_key"),
         (RuntimeError("API_KEY_INVALID"), "invalid_key"),
         (_ProviderError("The model `gpt-x` does not exist or you do not have access to it", status_code=404, code="model_not_found"), "model_access"),

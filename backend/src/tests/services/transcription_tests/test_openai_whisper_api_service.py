@@ -552,6 +552,34 @@ async def test_single_shot_trims_leading_silence_and_offsets_segments(
 
 
 @pytest.mark.asyncio
+async def test_single_shot_of_under_a_tenth_of_a_second_sends_nothing_and_returns_no_segments(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        openai_whisper_api_service,
+        "should_route_through_auth_service",
+        lambda: False,
+    )
+    # A system-audio track that captured almost nothing: the window read from it is about 0.04s, which the API refuses with a 400.
+    audio_path = tmp_path / "almost_empty.wav"
+    audio_path.write_bytes(
+        _wav_with_leading_silence(silence_seconds=0.042, loud_seconds=0.0, sample_rate=16_000)
+    )
+    service = _ready_service()
+    calls: list = []
+
+    async def fake_transcribe_direct_segments(wav_bytes, suffix, language=None):
+        calls.append(wav_bytes)
+        return [{"start": 0.0, "end": 1.0, "text": "should never be requested"}]
+
+    service._transcribe_direct_segments = fake_transcribe_direct_segments
+
+    assert await service.transcribe_segments_from_file(audio_path, language="en") == []
+    assert calls == []
+
+
+@pytest.mark.asyncio
 async def test_chunked_path_offsets_by_trimmed_leading_silence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

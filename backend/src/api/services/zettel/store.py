@@ -188,6 +188,87 @@ def _safe_payload(payload_json: Optional[str]) -> Dict[str, Any]:
     return decoded if isinstance(decoded, dict) else {}
 
 
+def ensure_graph_linked_column(conn: sqlite3.Connection) -> None:
+    """Idempotently ensure zettel_entries has the graph_linked_at stamp column on upgraded DBs."""
+    cols = {
+        str(r["name"])
+        for r in conn.execute("PRAGMA table_info(zettel_entries)").fetchall()
+    }
+    if cols and "graph_linked_at" not in cols:
+        conn.execute("ALTER TABLE zettel_entries ADD COLUMN graph_linked_at TIMESTAMP")
+
+
+def mark_graph_linked(conn: sqlite3.Connection, entry_id: str) -> None:
+    """Stamp graph_linked_at on a zettel entry after Entity Graph linking has been evaluated."""
+    ensure_graph_linked_column(conn)
+    conn.execute(
+        "UPDATE zettel_entries SET graph_linked_at = ? WHERE id = ?",
+        (utc_now_iso(), entry_id),
+    )
+
+
+def count_unlinked_finalized(conn: sqlite3.Connection, *, source_kinds: Sequence[str]) -> int:
+    """Count finalized zettel entries eligible for historical graph linking that lack graph_linked_at."""
+    ensure_graph_linked_column(conn)
+    kinds = [str(k) for k in source_kinds if k]
+    if not kinds:
+        return 0
+    ph = ",".join("?" for _ in kinds)
+    row = conn.execute(
+        f"""
+        SELECT COUNT(*) AS cnt
+        FROM zettel_entries
+        WHERE narrative_state = 'final'
+          AND graph_linked_at IS NULL
+          AND source_kind IN ({ph})
+        """,
+        tuple(kinds),
+    ).fetchone()
+    return int(row["cnt"] or 0) if row is not None else 0
+
+
+def load_unlinked_finalized(
+    conn: sqlite3.Connection,
+    *,
+    source_kinds: Sequence[str],
+    limit: int = 25,
+) -> List[PendingEntry]:
+    """Load newest-first finalized zettel entries whose graph_linked_at is still NULL."""
+    ensure_graph_linked_column(conn)
+    kinds = [str(k) for k in source_kinds if k]
+    if not kinds:
+        return []
+    ph = ",".join("?" for _ in kinds)
+    rows = conn.execute(
+        f"""
+        SELECT id, source_kind, source_id, event_type, occurred_at, title,
+               summary, outcome, source_status, payload_json
+        FROM zettel_entries
+        WHERE narrative_state = 'final'
+          AND graph_linked_at IS NULL
+          AND source_kind IN ({ph})
+        ORDER BY occurred_at DESC
+        LIMIT ?
+        """,
+        (*kinds, max(1, int(limit))),
+    ).fetchall()
+    return [
+        PendingEntry(
+            entry_id=row["id"],
+            source_kind=row["source_kind"],
+            source_id=row["source_id"],
+            event_type=row["event_type"],
+            occurred_at=row["occurred_at"],
+            title=row["title"],
+            summary=row["summary"],
+            outcome=row["outcome"],
+            source_status=row["source_status"],
+            payload=_safe_payload(row["payload_json"]),
+        )
+        for row in rows
+    ]
+
+
 def write_narrative(
     conn: sqlite3.Connection,
     entry_id: str,

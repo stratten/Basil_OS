@@ -124,10 +124,8 @@
 
 .activity-capture-status-column-heading {
   color: var(--text-secondary);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-family: var(--font-family-medium);
   margin: 0;
 }
 

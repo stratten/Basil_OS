@@ -64,8 +64,9 @@ def call_provider_with_key(provider: str, key: str, validation_model: str) -> No
         )
     elif provider in ("google", "gemini"):
         from google import genai
+        from api.core.models.reasoning.gemini_client_options import build_gemini_http_options
 
-        client = genai.Client(api_key=key)
+        client = genai.Client(api_key=key, http_options=build_gemini_http_options())
         try:
             client.models.generate_content(
                 model=validation_model,
@@ -112,7 +113,7 @@ _NEXT_STEPS: Dict[str, str] = {
     "unknown": "The provider returned an error Basil does not recognize. Test again, and check the provider's status page if it persists.",
 }
 
-_NO_CREDIT_MARKERS = ("insufficient_quota", "credit balance", "billing_hard_limit", "purchase credits")
+_NO_CREDIT_MARKERS = ("insufficient_quota", "credit balance", "billing_hard_limit", "purchase credits", "credits are depleted", "prepayment credits")
 _INVALID_KEY_MARKERS = (
     "invalid api key",
     "incorrect api key",
@@ -139,7 +140,8 @@ def classify_provider_error(exc: Exception) -> str:
     text = str(exc).lower()
     code_text = str(getattr(exc, "code", "") or "").lower()
     status = _status_of(exc)
-    if any(marker in text or marker in code_text for marker in _NO_CREDIT_MARKERS):
+    # HTTP 402 is "payment required". Google reports depleted prepaid credit as a 402 whose status text is RESOURCE_EXHAUSTED, so it must be checked before the rate-limit test below reads that word as a rate limit.
+    if status == 402 or any(marker in text or marker in code_text for marker in _NO_CREDIT_MARKERS):
         return "no_credit"
     if _is_rate_limited(exc):
         return "rate_limited"

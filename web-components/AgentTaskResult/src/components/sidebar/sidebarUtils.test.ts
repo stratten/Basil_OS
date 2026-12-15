@@ -406,4 +406,22 @@ describe('mapDetailToDisplayable suggested follow-ups', () => {
       }],
     })).suggestedFollowUps).toBeUndefined();
   });
+
+  it('keeps a pending verification turn neutral and non-failed while awaiting the verifier', () => {
+    const mapped = mapDetailToDisplayable(detail({
+      status: 'failed',
+      outcome: 'failure',
+      result_severity: 'error',
+      error_message: 'Provisional failure',
+      verification_status: 'pending',
+      suggested_follow_ups: ['Try again'],
+    }));
+
+    expect(mapped.status).toBe('completed');
+    expect(mapped.verificationStatus).toBe('pending');
+    expect(mapped.errorMessage).toBeUndefined();
+    expect(mapped.outcome).toBeUndefined();
+    expect(mapped.resultSeverity).toBe('neutral');
+    expect(mapped.suggestedFollowUps).toBeUndefined();
+  });
 });

@@ -86,7 +86,7 @@
 }
 
 .skills-settings-table th {
-  border-bottom: 2px solid color-mix(in srgb, var(--field-border) 65%, var(--primary));
+  border-bottom: var(--border-thin, 1px) solid color-mix(in srgb, var(--field-border) 65%, var(--primary));
   color: var(--text-secondary);
   font-family: var(--font-family-medium);
   padding: 6px 8px;

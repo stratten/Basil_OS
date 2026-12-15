@@ -31,6 +31,7 @@ from .utils import (
     extract_result_data,
     extract_result_outcome,
     extract_suggested_follow_ups,
+    extract_verification_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -88,15 +89,18 @@ def _prepare_turn(record: Any, report_cards: List[Dict[str, object]], lean: bool
 
 def _chain_item(record: Any, turn: _Turn) -> AgentTaskChainItem:
     result_data = record.result_data
+    verification_status = extract_verification_status(result_data, task_id=record.id)
+    pending = verification_status == "pending"
     return AgentTaskChainItem(
         id=record.id,
         original_prompt=record.original_prompt,
         display_prompt_markdown=record.display_prompt_markdown,
         timestamp=record.timestamp,
-        status=record.status,
-        outcome=extract_result_outcome(result_data),
-        suggested_follow_ups=extract_suggested_follow_ups(result_data),
-        result_severity=derive_result_severity(record.status, result_data),
+        status="completed" if pending and record.status == "failed" else record.status,
+        outcome=None if pending else extract_result_outcome(result_data),
+        suggested_follow_ups=[] if pending else extract_suggested_follow_ups(result_data),
+        result_severity=derive_result_severity(record.status, result_data, task_id=record.id),
+        verification_status=verification_status,
         result_message=turn.result_message,
         files=turn.files,
         agent_task_presentation_summary=AgentTaskPresentationSummaryResponse(**turn.presentation_summary),
@@ -105,7 +109,7 @@ def _chain_item(record: Any, turn: _Turn) -> AgentTaskChainItem:
         root_task_id=record.root_task_id,
         previous_task_id=record.previous_task_id,
         chain_sequence_number=record.chain_sequence_number or 0,
-        error_message=turn.error_message,
+        error_message=None if pending else turn.error_message,
         execution_timeline=turn.timeline,
         timeline_complete=turn.timeline_complete,
         thinking_history=turn.thinking_history,
@@ -150,6 +154,8 @@ def _shape_detail(
     follow_ups.sort(key=lambda item: item.chain_sequence_number)
 
     result_data = root_record.result_data
+    verification_status = extract_verification_status(result_data, task_id=root_record.id)
+    pending = verification_status == "pending"
     return AgentTaskDetailResponse(
         id=root_record.id,
         original_prompt=root_record.original_prompt,
@@ -159,10 +165,11 @@ def _shape_detail(
         origin_type=root_record.origin_type,
         origin_id=root_record.origin_id,
         timestamp=root_record.timestamp,
-        status=root_record.status,
-        outcome=extract_result_outcome(result_data),
-        suggested_follow_ups=extract_suggested_follow_ups(result_data),
-        result_severity=derive_result_severity(root_record.status, result_data),
+        status="completed" if pending and root_record.status == "failed" else root_record.status,
+        outcome=None if pending else extract_result_outcome(result_data),
+        suggested_follow_ups=[] if pending else extract_suggested_follow_ups(result_data),
+        result_severity=derive_result_severity(root_record.status, result_data, task_id=root_record.id),
+        verification_status=verification_status,
         result_message=root_turn.result_message,
         app_name=root_record.app_name,
         window_title=root_record.window_title,
@@ -173,7 +180,7 @@ def _shape_detail(
         root_task_id=root_record.root_task_id,
         previous_task_id=root_record.previous_task_id,
         follow_ups=follow_ups,
-        error_message=root_turn.error_message,
+        error_message=None if pending else root_turn.error_message,
         execution_timeline=root_turn.timeline,
         timeline_complete=root_turn.timeline_complete,
         thinking_history=root_turn.thinking_history,

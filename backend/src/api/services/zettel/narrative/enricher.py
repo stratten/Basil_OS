@@ -68,6 +68,7 @@ class NarrativeProgress:
 class _WorkItem:
     entry: Dict[str, Any]
     context: Dict[str, Any]
+    graph_catalog: Optional[Dict[str, Any]] = None
 
 
 class ZettelEnricher:
@@ -217,6 +218,8 @@ class ZettelEnricher:
                     synthesis_kwargs: Dict[str, Any] = {"model_id": model_id}
                     if concurrency > SEQUENTIAL_NARRATIVE_CONCURRENCY:
                         synthesis_kwargs["model_stage_semaphore"] = self._model_stage_semaphore
+                    if item.graph_catalog is not None:
+                        synthesis_kwargs["graph_catalog"] = item.graph_catalog
                     synthesis = await synthesize(item.entry, item.context, **synthesis_kwargs)
                 except ModelUnavailableError as exc:
                     # Says nothing about this entry, so it keeps its attempts and stays pending untouched.
@@ -230,6 +233,8 @@ class ZettelEnricher:
                     await record(self._record_failure, entry_id, str(exc), max_attempts, result)
                     return
                 await record(self._record_success, entry_id, synthesis, result)
+                if getattr(synthesis, "graph_links", None) is not None and item.graph_catalog is not None:
+                    await self._apply_graph_links_best_effort(item, synthesis.graph_links)
 
         outcomes = await asyncio.gather(
             *(process_item(item) for item in work),
@@ -294,24 +299,63 @@ class ZettelEnricher:
                     logger.exception("Context gathering failed for %s", kind)
                     context_by_kind[kind] = {}
 
-            return [
-                _WorkItem(
-                    entry={
-                        "entry_id": entry.entry_id,
-                        "source_kind": entry.source_kind,
-                        "source_id": entry.source_id,
-                        "event_type": entry.event_type,
-                        "occurred_at": entry.occurred_at,
-                        "title": entry.title,
-                        "summary": entry.summary,
-                        "outcome": entry.outcome,
-                        "source_status": entry.source_status,
-                        "payload": entry.payload,
-                    },
-                    context=context_by_kind.get(entry.source_kind, {}).get(entry.source_id, {}),
+            try:
+                from api.services.entity_graph.zettel_graph_linker import load_graph_linking_catalog_sync
+            except Exception:
+                load_graph_linking_catalog_sync = None
+
+            work_items: List[_WorkItem] = []
+            for entry in pending:
+                catalog = None
+                if load_graph_linking_catalog_sync is not None:
+                    try:
+                        catalog = load_graph_linking_catalog_sync(
+                            conn,
+                            source_kind=entry.source_kind,
+                            source_id=entry.source_id,
+                            payload=entry.payload,
+                        )
+                    except Exception:
+                        logger.debug("Graph catalog lookup failed for %s:%s", entry.source_kind, entry.source_id, exc_info=True)
+                work_items.append(
+                    _WorkItem(
+                        entry={
+                            "entry_id": entry.entry_id,
+                            "source_kind": entry.source_kind,
+                            "source_id": entry.source_id,
+                            "event_type": entry.event_type,
+                            "occurred_at": entry.occurred_at,
+                            "title": entry.title,
+                            "summary": entry.summary,
+                            "outcome": entry.outcome,
+                            "source_status": entry.source_status,
+                            "payload": entry.payload,
+                        },
+                        context=context_by_kind.get(entry.source_kind, {}).get(entry.source_id, {}),
+                        graph_catalog=catalog,
+                    )
                 )
-                for entry in pending
-            ]
+            return work_items
+
+    async def _apply_graph_links_best_effort(self, item: _WorkItem, graph_links: Any) -> None:
+        try:
+            from api.dependencies import get_sqlite_knowledge_service
+            from api.services.entity_graph.zettel_graph_linker import apply_zettel_graph_links
+
+            allowed_work = [w["id"] for w in (item.graph_catalog or {}).get("active_work", [])]
+            await apply_zettel_graph_links(
+                get_sqlite_knowledge_service(),
+                source_kind=str(item.entry.get("source_kind") or ""),
+                source_id=str(item.entry.get("source_id") or ""),
+                payload=item.entry.get("payload") or {},
+                bundle=graph_links,
+                allowed_work_ids=allowed_work,
+                source_agent_task_id=(
+                    str(item.entry.get("source_id")) if item.entry.get("source_kind") == "agent_task" else None
+                ),
+            )
+        except Exception:
+            logger.debug("Best-effort Zettel graph link persistence failed for %s", item.entry.get("entry_id"), exc_info=True)
 
     def _record_success(self, entry_id, synthesis, result: EnrichResult) -> None:
         with self._connection() as conn:
@@ -321,6 +365,8 @@ class ZettelEnricher:
                 narrative=synthesis.narrative,
                 model=synthesis.model_name,
             )
+            if getattr(synthesis, "graph_links", None) is not None:
+                store.mark_graph_linked(conn, entry_id)
             conn.commit()
         self._progress.processed += 1
         result.finalized += 1

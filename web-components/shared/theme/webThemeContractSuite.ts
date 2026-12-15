@@ -1,5 +1,12 @@
 import { expect } from 'vitest';
-import { deriveFieldBorder, deriveSeparatorColor, type FontConfig, type ThemeConfig } from './webTheme';
+import {
+  deriveBackgroundSecondary,
+  deriveBackgroundTertiary,
+  deriveFieldBorder,
+  deriveSeparatorColor,
+  type FontConfig,
+  type ThemeConfig,
+} from './webTheme';
 
 type ContractThemeTokenKey = Exclude<keyof ThemeConfig, 'surfaceFinish' | 'textScale'>;
 
@@ -129,11 +136,15 @@ export function assertAppliesThemeTokens(
       style.getPropertyValue(cssVar),
       `expected ${cssVar} to equal the fixture's ${token} after calling the consumer's apply function`,
     ).toBe(
-      token === 'separatorColor'
-        ? deriveSeparatorColor(fixture.secondary)
-        : token === 'fieldBorder'
-          ? deriveFieldBorder(fixture.secondary)
-          : fixture[token],
+      token === 'backgroundSecondary'
+        ? deriveBackgroundSecondary(fixture.backgroundPrimary, fixture.textPrimary)
+        : token === 'backgroundTertiary'
+          ? deriveBackgroundTertiary(fixture.backgroundPrimary, fixture.textPrimary)
+          : token === 'separatorColor'
+            ? deriveSeparatorColor(fixture.secondary)
+            : token === 'fieldBorder'
+              ? deriveFieldBorder(fixture.secondary)
+              : fixture[token],
     );
   }
 }

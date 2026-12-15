@@ -8,6 +8,7 @@ import uuid
 from typing import Any, Mapping, Optional
 
 from ..infrastructure.connection import run_in_worker_thread, get_sync_connection, run_write_transaction
+from ..agent_tasks.mutations.root_summary import recompute_root_summary, root_task_id_for_agent_task
 from api.core.utc_time import utc_now_naive_iso
 
 
@@ -138,6 +139,8 @@ class ExecutionApprovalRepository:
                 raise ExecutionApprovalConflictError(
                     f"agent task {task_id!r} is terminal and cannot await approval"
                 )
+            resolved_root_id = root_task_id_for_agent_task(conn, task_id) or root_id
+            recompute_root_summary(conn, resolved_root_id)
             return approval_id
 
         try:
@@ -290,6 +293,9 @@ class ExecutionApprovalRepository:
                     raise ExecutionApprovalConflictError(
                         f"agent task {task_id!r} is no longer awaiting approval"
                     )
+                resolved_root_id = root_task_id_for_agent_task(conn, task_id)
+                if resolved_root_id:
+                    recompute_root_summary(conn, resolved_root_id)
 
         run_write_transaction(self.db_path, "resolve_pending_execution_approval", _body)
 

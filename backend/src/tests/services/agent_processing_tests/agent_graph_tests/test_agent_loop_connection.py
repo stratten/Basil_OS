@@ -421,8 +421,8 @@ def loop_seams(monkeypatch):
     monkeypatch.setattr(
         runner,
         "ConnectionWait",
-        lambda notify=None: ConnectionWait(
-            notify=notify, monotonic=clock.monotonic, wall_clock=clock.wall, sleep=clock.sleep
+        lambda notify=None, **kwargs: ConnectionWait(
+            notify=notify, monotonic=clock.monotonic, wall_clock=clock.wall, sleep=clock.sleep, **kwargs
         ),
     )
     yield SimpleNamespace(phases=phases, clock=clock)

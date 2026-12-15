@@ -2,6 +2,7 @@ import {
   memo,
   useEffect,
   type ClipboardEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import type { ConversationVoiceCaptureState } from '../../contracts';
@@ -49,6 +50,7 @@ interface ConversationComposerProps {
   onPasteImages: (files: File[]) => void;
   onArmFileDropTarget: () => void;
   onClearFileDropTarget: () => void;
+  linkedWorkTrigger?: ReactNode;
 }
 
 function voiceErrorMessage(error?: string): string | undefined {
@@ -92,6 +94,7 @@ function ConversationComposerComponent({
   onPasteImages,
   onArmFileDropTarget,
   onClearFileDropTarget,
+  linkedWorkTrigger,
 }: ConversationComposerProps) {
   const voiceBusy = voiceState === 'starting' || voiceState === 'recording' || voiceState === 'processing';
   const composerBusy = processing || voiceBusy;
@@ -141,18 +144,21 @@ function ConversationComposerComponent({
         onSubmit={onSubmit}
         onPaste={handlePaste}
         toolbarEnd={(
-          <button
-            type="button"
-            className="chats-attach-button"
-            onClick={onAttach}
-            disabled={composerBusy}
-            title="Attach files"
-            aria-label="Attach files"
-          >
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M14.5 7.5l-6.3 6.3a3.5 3.5 0 0 1-5-5l6.3-6.3a2.3 2.3 0 0 1 3.3 3.3L6.5 12a1.2 1.2 0 0 1-1.7-1.7l5.8-5.8" />
-            </svg>
-          </button>
+          <>
+            {linkedWorkTrigger}
+            <button
+              type="button"
+              className="chats-attach-button"
+              onClick={onAttach}
+              disabled={composerBusy}
+              title="Attach files"
+              aria-label="Attach files"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14.5 7.5l-6.3 6.3a3.5 3.5 0 0 1-5-5l6.3-6.3a2.3 2.3 0 0 1 3.3 3.3L6.5 12a1.2 1.2 0 0 1-1.7-1.7l5.8-5.8" />
+              </svg>
+            </button>
+          </>
         )}
         bottomStart={(
           <ConversationModelPicker

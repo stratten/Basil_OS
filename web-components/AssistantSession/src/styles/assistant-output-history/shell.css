@@ -52,7 +52,7 @@ body {
   font-size: calc(13px * var(--text-scale, 1));
   font-family: var(--font-family-medium, -apple-system, BlinkMacSystemFont, sans-serif);
   font-weight: 400;
-  border-bottom: 1px solid var(--background-secondary, #f5f6f8);
+  border-bottom: 1px solid var(--separator-color);
   user-select: none;
 }
 

@@ -1,4 +1,4 @@
-"""The finalizer evaluator must see the whole delivered response and must not invent a numbered-item shortfall."""
+"""The finalizer evaluator must see the whole delivered response and must not run regex numbered-item overrides."""
 
 from __future__ import annotations
 
@@ -12,7 +12,9 @@ from api.services.agent_processing.lifecycle.finalization.evaluation import (
     _resolve_max_output_chars,
     build_evaluation_prompt,
 )
-from api.services.agent_processing.lifecycle.finalization.result_finalizer_tool import _detect_explicit_numbered_coverage
+from api.services.agent_processing.lifecycle.finalization.result_finalizer_tool import (
+    finalize_agent_task_result,
+)
 
 
 def _metadata(*, parameters=None, context_window=None) -> ModelMetadata:
@@ -113,61 +115,22 @@ def test_a_clipped_response_is_labeled_so_the_cut_is_not_read_as_the_response_en
     assert "do not judge the response as ending mid-sentence" in prompt
 
 
-# --- the numbered-item count check -----------------------------------------------------------------
-
-BOLD_RESPONSE = "\n".join(f"**{number}. Email {number}**\n- **Action:** Do it." for number in range(1, 6))
+# --- no regex numbered-item override ---------------------------------------------------------------
 
 
-def test_a_reference_to_one_numbered_email_is_not_a_request_for_that_many_items():
-    prompt = "Redeliver the full review. Finish email 4's Reason line. Add the missing email 5 section with a brief summary."
+@pytest.mark.asyncio
+async def test_provisional_finalizer_does_not_apply_regex_numbered_item_failure_override():
+    envelope = await finalize_agent_task_result(
+        original_prompt="Write 5 emails for the launch.",
+        agent_task_id=None,
+        active_app="Mail",
+        steps=[{"service": "mail", "method": "draft", "success": True}],
+        standardized_messages=["Here are the launch drafts in prose without numbered headings."],
+        metrics={"steps_completed": 1, "steps_total": 1},
+        llm_model=None,
+        is_local_model=True,
+    )
 
-    assert _detect_explicit_numbered_coverage(prompt, BOLD_RESPONSE) == (None, 0)
-
-
-@pytest.mark.parametrize(
-    "prompt",
-    [
-        "Add the missing item 3 draft.",
-        "Fix section 2 sections of the report.",
-        "Rewrite number 4 emails again.",
-        "Check #5 items please.",
-    ],
-)
-def test_other_position_references_are_not_counts(prompt):
-    assert _detect_explicit_numbered_coverage(prompt, "") == (None, 0)
-
-
-def test_a_real_count_is_still_detected_and_counted_from_plain_headings():
-    content = "1. First\n2. Second\n3. Third\n"
-
-    assert _detect_explicit_numbered_coverage("Write 3 emails for the launch.", content) == (3, 3)
-
-
-def test_a_real_count_is_still_incomplete_when_items_are_missing():
-    assert _detect_explicit_numbered_coverage("Write all 5 drafts.", "1. First\n2. Second\n") == (5, 2)
-
-
-def test_a_count_after_an_earlier_position_reference_is_still_found():
-    prompt = "Fix email 2 and then write 4 sections."
-
-    assert _detect_explicit_numbered_coverage(prompt, "") == (4, 0)
-
-
-def test_items_set_in_bold_are_counted():
-    assert _detect_explicit_numbered_coverage("Draft 5 emails.", BOLD_RESPONSE) == (5, 5)
-
-
-def test_items_in_markdown_headings_and_bold_headings_are_counted():
-    assert _detect_explicit_numbered_coverage("Draft 2 emails.", "## 1. One\n## **2. Two**\n") == (2, 2)
-
-
-def test_list_entries_with_bold_numbers_are_counted():
-    assert _detect_explicit_numbered_coverage("Draft 2 emails.", "- **1. One**\n- **2. Two**\n") == (2, 2)
-
-
-def test_numbers_in_prose_are_not_counted_as_items():
-    assert _detect_explicit_numbered_coverage("Draft 3 emails.", "I wrote 1. a note and 2. another inline.\n") == (3, 0)
-
-
-def test_a_prompt_without_a_count_is_not_checked():
-    assert _detect_explicit_numbered_coverage("Review my five most recent emails.", BOLD_RESPONSE) == (None, 0)
+    assert envelope["success"] is True
+    assert envelope["outcome"] == "success"
+    assert envelope["result_payload"].get("coverage") is None

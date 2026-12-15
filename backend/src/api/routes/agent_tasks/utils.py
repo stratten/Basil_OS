@@ -156,8 +156,55 @@ def extract_suggested_follow_ups(result_data: Optional[Dict[str, Any]]) -> List[
     return suggestions
 
 
-def derive_result_severity(status: Optional[str], result_data: Optional[Dict[str, Any]]) -> str:
+def extract_verification_status(
+    result_data: Optional[Dict[str, Any]],
+    *,
+    task_id: Optional[str] = None,
+) -> Optional[str]:
+    """Extract the async verification status ('pending' or 'resolved') from stored result data.
+
+    When ``task_id`` is provided, a stored ``"pending"`` status is reported as ``"pending"`` only if this process actually has an off-path verification task running for that task; otherwise it is treated as ``"resolved"`` so orphaned records from an earlier server run never appear stuck in progress.
+    """
+    if not isinstance(result_data, dict):
+        return None
+
+    stored_status: Optional[str] = None
+    finalizer = get_finalizer_envelope(result_data)
+    if isinstance(finalizer, dict):
+        payload = finalizer.get("result_payload")
+        if isinstance(payload, dict):
+            status = payload.get("verification_status")
+            if isinstance(status, str) and status.strip():
+                stored_status = status.strip().lower()
+
+    if stored_status is None:
+        payload = result_data.get("result_payload")
+        if isinstance(payload, dict):
+            status = payload.get("verification_status")
+            if isinstance(status, str) and status.strip():
+                stored_status = status.strip().lower()
+
+    if stored_status == "pending" and task_id is not None:
+        from api.services.agent_processing.lifecycle.execution_graph.async_finalizer import (
+            is_verification_in_flight,
+        )
+
+        if not is_verification_in_flight(task_id):
+            return "resolved"
+
+    return stored_status
+
+
+def derive_result_severity(
+    status: Optional[str],
+    result_data: Optional[Dict[str, Any]],
+    *,
+    task_id: Optional[str] = None,
+) -> str:
     """Map lifecycle status plus finalizer outcome to visual severity."""
+    if extract_verification_status(result_data, task_id=task_id) == "pending":
+        return "neutral"
+
     outcome = (extract_result_outcome(result_data) or "").strip().lower()
     if outcome == "partial":
         return "warning"

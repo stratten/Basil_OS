@@ -53,6 +53,17 @@ export default function BasilBoardShell({ tabs, originNavigation }: BasilBoardSh
     [],
   );
 
+  useEffect(() => {
+    const handleOpenGraphView = () => {
+      const graphTab = activeTabs.find((tab) => tab.configuration?.capability_id === 'graph.lens');
+      if (graphTab) {
+        setActiveTabId(graphTab.id);
+      }
+    };
+    window.addEventListener('basil:open-graph-lens-view', handleOpenGraphView);
+    return () => window.removeEventListener('basil:open-graph-lens-view', handleOpenGraphView);
+  }, [activeTabs]);
+
   const hasTab = useCallback((tabId: string) => activeTabs.some((tab) => tab.id === tabId), [activeTabs]);
   const { contextValue: homeForward, notice, dismissNotice, reroute, setNoticeEngaged } = useHomeForwarding({
     hasTab,

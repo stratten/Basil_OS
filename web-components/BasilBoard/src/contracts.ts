@@ -401,4 +401,6 @@ export interface WSEvent {
   summary?: ConversationAgentActivitySummary;
   timeline_entry?: Record<string, unknown>;
   agent_task_artifact?: Record<string, unknown>;
+  result_payload?: Record<string, unknown>;
+  payload?: Record<string, unknown>;
 }

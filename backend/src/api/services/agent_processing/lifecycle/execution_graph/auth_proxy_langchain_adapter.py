@@ -37,6 +37,7 @@ from pydantic import Field
 from api.core.models.models_registry import apply_request_parameter_omissions
 
 from .auth_proxy_stream import StreamAccumulator, consume_auth_proxy_stream
+from .provider_stream_watchdog import install_async_httpx_stream_activity_tracking
 from .model_errors import TransientModelError, is_transient_error_text
 
 logger = logging.getLogger(__name__)
@@ -516,7 +517,10 @@ class AuthProxyLangChainAdapter(BaseChatModel):
             f"messages={len(converted_messages)}, tools={len(self._bound_tools or [])}"
         )
         
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=15.0, read=60.0, write=30.0, pool=30.0)
+        ) as client:
+            install_async_httpx_stream_activity_tracking(client)
             try:
                 acc = await self._stream_route_request(client, payload, run_manager)
 

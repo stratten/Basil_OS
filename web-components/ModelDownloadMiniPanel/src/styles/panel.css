@@ -110,8 +110,9 @@ body { color: var(--text-primary); font-family: var(--font-family-light); }
 .model-row-action { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; font-size: calc(10px * var(--text-scale, 1)); }
 .model-row-done { color: var(--success-base); }
 .model-row-pending { color: var(--secondary); }
-.model-row-action button { border: 0; border-radius: 4px; padding: 2px 6px; background: var(--primary); color: var(--text-on-primary, var(--background-primary)); cursor: pointer; font-family: var(--font-family-medium); font-size: calc(10px * var(--text-scale, 1)); }
-.model-row-action .model-row-stop { width: 14px; height: 14px; padding: 0; border-radius: 50%; background: var(--recording-base); font-size: calc(7px * var(--text-scale, 1)); }
+.model-row-action button { border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 55%, transparent); border-radius: 4px; padding: 2px 6px; background: var(--background-primary); color: var(--primary); cursor: pointer; font-family: var(--font-family-medium); font-size: calc(10px * var(--text-scale, 1)); }
+.model-row-action button:hover:not(:disabled) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, var(--background-primary)); }
+.model-row-action .model-row-stop { width: 14px; height: 14px; padding: 0; border-radius: 50%; border-color: var(--recording-base); background: color-mix(in srgb, var(--recording-base) 14%, var(--background-primary)); color: var(--recording-base); font-size: calc(7px * var(--text-scale, 1)); }
 
 .explanation-tray { margin: auto -12px 0; border-top: 1px solid color-mix(in srgb, var(--secondary) 16%, transparent); }
 .explanation-toggle { width: 100%; padding: 6px; border: 0; background: transparent; color: var(--secondary); cursor: pointer; font-size: calc(10px * var(--text-scale, 1)); }
@@ -122,4 +123,4 @@ body { color: var(--text-primary); font-family: var(--font-family-light); }
 .explanation-title { color: var(--text-primary); font-family: var(--font-family-medium); font-size: calc(10px * var(--text-scale, 1)); }
 .explanation-detail { margin-top: 2px; color: var(--secondary); font-size: calc(10px * var(--text-scale, 1)); line-height: 1.25; }
 
-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+button:focus-visible { outline: var(--border-thin, 1px) solid var(--primary); outline-offset: 1px; }

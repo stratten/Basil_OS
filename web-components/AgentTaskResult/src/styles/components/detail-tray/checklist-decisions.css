@@ -32,7 +32,7 @@
   padding: var(--padding-s) var(--padding-m);
   border: var(--border-thin) solid color-mix(in srgb, var(--secondary) 45%, transparent);
   border-radius: var(--corner-radius-small);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   color: var(--text-primary);
   transition: border-color var(--motion-quick) var(--motion-ease), background-color var(--motion-quick) var(--motion-ease);
 }
@@ -208,7 +208,7 @@
   padding: var(--padding-s) var(--padding-m);
   border: var(--border-thin) solid var(--warning-base);
   border-radius: var(--corner-radius-medium);
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   color: var(--text-primary);
 }
 

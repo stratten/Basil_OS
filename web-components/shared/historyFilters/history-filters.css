@@ -95,7 +95,7 @@
   padding: 3px 5px;
   border: 1px solid var(--separator-color);
   border-radius: var(--corner-radius-small);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   color: var(--text-primary);
   font-family: var(--font-family-light);
   font-size: var(--font-size-status-small);

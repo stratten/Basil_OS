@@ -3,24 +3,32 @@
   margin-top: var(--padding-s);
 }
 
+/* The offer is the last child of the scrolling sidebar list, so sticking it to the bottom keeps it on screen however many rows the search returned. With few results it simply follows the last row. The solid background keeps scrolled rows from showing through it, and the soft upward shadow separates it from them without a one-sided border. */
 .sidebar-other-side--offer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   justify-content: center;
+  margin-top: 0;
   padding: var(--padding-s) var(--padding-m) var(--padding-m);
+  background: var(--background-primary);
+  box-shadow: 0 -6px 8px -4px color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
-.sidebar-other-side__offer {
+/* An outlined button, not a filled one: the shared .action-btn rule fills with the secondary color at the same specificity as a single class, so the two-class selector is what keeps the outline. */
+.sidebar-other-side .sidebar-other-side__offer {
   width: 100%;
   max-width: 260px;
   border: var(--border-thin, 1px) solid var(--secondary);
-  background: var(--background-primary);
-  color: var(--secondary);
+  background: transparent;
+  color: var(--text-primary);
   font-family: var(--font-family-medium);
 }
 
-.sidebar-other-side__offer:hover {
-  background: var(--secondary);
-  color: var(--text-on-secondary, var(--background-primary));
+.sidebar-other-side .sidebar-other-side__offer:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--secondary) 8%, transparent);
+  opacity: 1;
 }
 
 .sidebar-other-side__heading {
@@ -30,7 +38,7 @@
   margin: 0 var(--padding-xs) var(--padding-xs);
   border-top: var(--border-thin, 1px) solid var(--separator-color);
   border-bottom: var(--border-thin, 1px) solid var(--separator-color);
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .sidebar-other-side__heading-text {

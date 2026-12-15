@@ -52,7 +52,7 @@ pyannote-audio = "^3.1.1"
 mosestokenizer = "^1.2.1"
 wtpsplit = "^1.0.0"
 anthropic = "0.120.0"
-google-genai = "^2.25.0"
+google-genai = "^3.9.0"
 aiofiles = "^24.1.0"
 openwakeword = "^0.6.0"
 # ONNX runtime for Parakeet TDT ASR (already pulled in transitively by

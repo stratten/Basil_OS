@@ -8,6 +8,13 @@
   color: var(--text-primary);
 }
 
+/* The window is one card, drawn like an agent task Result card (emphasis-card.css): a single 1px outline in the secondary color and a soft glow, on the page background. This replaces the shared frame's three stacked strokes for this window only. The glow is kept short because the frame leaves only its 4px inset around the card before the window ends. */
+.basil-webkit-window-frame:has(> .quit-jobs-window)::before {
+  box-shadow:
+    0 0 0 var(--border-thin) var(--secondary),
+    0 0 4px color-mix(in srgb, var(--secondary) 28%, transparent);
+}
+
 .quit-jobs__body {
   box-sizing: border-box;
   display: flex;
@@ -16,7 +23,7 @@
   gap: var(--padding-m);
   min-height: 0;
   padding: var(--padding-l);
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .quit-jobs__title {
@@ -126,4 +133,16 @@ label.quit-jobs__choice {
   padding: var(--padding-m) var(--padding-l);
   border-top: var(--border-thin) solid var(--separator-color);
   background: var(--background-primary);
+}
+
+/* The action that quits is outlined, not filled. Fill is kept for tabs and tags, such as a running job's tag. The quiet buttons keep their own hairline outline. */
+.quit-jobs__footer .basil-modal-button:not(.basil-modal-button--quiet) {
+  border: var(--border-thin) solid var(--secondary);
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.quit-jobs__footer .basil-modal-button:not(.basil-modal-button--quiet):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--secondary) 8%, transparent);
+  opacity: 1;
 }

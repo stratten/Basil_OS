@@ -179,6 +179,37 @@ describe('deriveAgentRunOverviewPresentation', () => {
     artifact: { artifactId: id, displayName: `${id}.md` },
   } as TimelineEntry);
 
+  it('places a note where Basil read it, so work done while the note waited stays above it', () => {
+    const noteEntry: TimelineEntry = {
+      id: 'user_interaction_note-1',
+      type: 'step',
+      // Saved by an earlier version with the send time as the entry time.
+      timestamp: '2026-10-04T23:00:05Z',
+      content: 'Use blue paint',
+      detail_kind: 'user_interaction',
+      metadata: {
+        user_interaction: {
+          interaction_id: 'note-1',
+          kind: 'guidance',
+          status: 'resolved',
+          prompt: 'Use blue paint',
+          asked_at: '2026-10-04T23:00:05Z',
+          responded_at: '2026-10-04T23:00:50Z',
+        },
+      },
+    };
+    const timeline: TimelineEntry[] = [
+      executionEntry('exec-1', '2026-10-04T23:00:00Z'),
+      noteEntry,
+      toolStartEntry('tool-1', '2026-10-04T23:00:20Z'),
+      documentEntry('doc-1', '2026-10-04T23:00:30Z'),
+    ];
+
+    const stageIds = deriveAgentRunPresentation(timeline, 'processing', true).stages.map(item => item.id);
+
+    expect(stageIds.slice(-3)).toEqual(['tool:tool-1', 'artifact:doc-1', 'interaction:user_interaction_note-1']);
+  });
+
   it('keeps commands that Basil approved by its own settings out of the overview, so a long run stays one stretch of work', () => {
     const timeline: TimelineEntry[] = [executionEntry('exec-1', '2026-10-04T23:00:00Z')];
     for (let round = 0; round < 20; round += 1) {
@@ -443,5 +474,12 @@ describe('settling live stage states', () => {
     const overview = deriveAgentRunOverviewPresentation({ terminalState: 'failed', stoppedByUser: true, stages: [] });
 
     expect(overview.stages).toEqual([expect.objectContaining({ kind: 'outcome', label: 'Run stopped', state: 'failed' })]);
+  });
+
+  it('keeps a pending verification run active instead of showing Run failed', () => {
+    const presentation = deriveAgentRunPresentation([], 'failed', false, 'failure', 'pending');
+
+    expect(presentation.terminalState).toBe('active');
+    expect(presentation.stages).toEqual([]);
   });
 });

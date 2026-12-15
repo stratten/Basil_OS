@@ -12,7 +12,10 @@ from api.services.agent_processing.lifecycle.execution_graph.system_prompts impo
     build_turn_runtime_context,
     strip_runtime_context,
 )
-from api.services.agent_processing.lifecycle.runtime.agent_checklist_prompt import build_checklist_prompt_section
+from api.services.agent_processing.lifecycle.runtime.agent_checklist_prompt import (
+    CHECKLIST_MAX_CHARS,
+    build_checklist_prompt_section,
+)
 from api.services.agent_processing.lifecycle.runtime.agent_checklist_service import AgentChecklistService
 from api.services.agent_processing.tools.internal_basil_tools.checklist_tool import create_checklist_tool
 
@@ -65,15 +68,135 @@ def test_agent_owned_items_stay_visible_ahead_of_many_waiting_user_items():
     assert "- [in_progress] Finish report" in compact and "- [pending] Send follow-up" in compact
 
 
-@pytest.mark.parametrize("budget_tokens", [20000, 12000, 100000])
+@pytest.mark.parametrize("budget_tokens", [12000, 20000, 100000, 200000])
 def test_block_stays_under_its_cap_with_hundreds_of_items_and_long_titles(budget_tokens):
     items = [_item(index, "pending", title="very long title " * 40) for index in range(1, 501)]
 
     section = build_checklist_prompt_section(items, _counts(500), EMPTY_NOTES, prompt_budget_tokens=budget_tokens)
 
-    cap = min(3000, int(budget_tokens * 3 * 0.03))
+    cap = min(CHECKLIST_MAX_CHARS, int(budget_tokens * 3 * 0.03))
     assert len(section) <= cap + 80
     assert "more open items" in section
+    assert "checklist list" in section
+
+
+def test_large_context_budgets_scale_past_old_3000_char_cap():
+    items = [_item(index, "pending", title=f"Track vendor follow-up item {index:03d}") for index in range(1, 80)]
+
+    small_section = build_checklist_prompt_section(items, _counts(79), EMPTY_NOTES, prompt_budget_tokens=20000)
+    large_section = build_checklist_prompt_section(items, _counts(79), EMPTY_NOTES, prompt_budget_tokens=100000)
+
+    assert len(large_section) > 3000
+    assert large_section.count("- [pending]") > small_section.count("- [pending]")
+
+
+def test_unacted_decisions_rank_ahead_of_undecided_waiting_items_and_survive_truncation():
+    waiting = [
+        _item(i, "waiting_user", title=f"Waiting item {i} " + ("x" * 35), waiting_on="Approve")
+        for i in range(1, 30)
+    ]
+    answered = _item(
+        99,
+        "waiting_user",
+        title="REQ-1070 production sign-off",
+        waiting_on="Approve",
+        proposal={"prompt": "Approve REQ-1070?", "revision": 1},
+        decision={
+            "state": "submitted",
+            "proposal_revision": 1,
+            "answer": {"selected": ["Yes"], "text": "Proceed after ownership cleanup"},
+            "submitted_at": "2026-12-13T16:17:04Z",
+        },
+    )
+
+    section = build_checklist_prompt_section(
+        [*waiting, answered],
+        _counts(30, waiting_user=30),
+        EMPTY_NOTES,
+        prompt_budget_tokens=12000,
+    )
+
+    assert "UNACTED USER DECISIONS (1):" in section
+    assert "00000099" in section
+    assert "Proceed after ownership cleanup" in section
+    assert "more open items not shown here" in section
+    assert "waiting_user" in section
+
+
+@pytest.mark.asyncio
+async def test_quiet_open_items_callout_fires_across_multi_turn_chains_and_skips_recent_or_user_edited(wired, monkeypatch):
+    service, _published = wired
+    checklist = AgentChecklistService(service)
+    tool = create_checklist_tool()
+
+    await _call(tool, action="add", title="Stale REQ-1070 sign-off")
+    await _call(tool, action="add", title="User edited item")
+    await _call(tool, action="add", title="Recent active item")
+    session = await service.agent_work_session_repository.get_latest_session_for_root("root-1")
+    stored = {item["title"]: item for item in await service.agent_checklist_repository.list_items(session["id"])}
+
+    # Add turns 2, 3, and 4 to the chain.
+    for seq, task_id in ((2, "turn-2"), (3, "turn-3"), (4, "turn-4")):
+        await service.store_agent_task(
+            agent_task_id=task_id,
+            original_prompt=f"Turn {seq}",
+            transcribed_prompt=f"Turn {seq}",
+            status="completed" if seq < 4 else "processing",
+            root_task_id="root-1",
+            chain_sequence_number=seq,
+        )
+
+    # Touch one item in turn-3 (recent) and have the user edit another.
+    await service.agent_checklist_repository.update_item(
+        session_id=session["id"],
+        item_id=stored["Recent active item"]["id"],
+        changes={"status": "in_progress"},
+        actor="agent",
+        agent_task_id="turn-3",
+    )
+    await service.agent_checklist_repository.update_item(
+        session_id=session["id"],
+        item_id=stored["User edited item"]["id"],
+        changes={"note": "Still watching"},
+        actor="user",
+    )
+
+    section_turn_4 = await checklist.prompt_section(
+        {"agent_task_id": "turn-4", "root_task_id": "root-1"},
+        prompt_budget_tokens=100000,
+    )
+
+    assert "QUIET OPEN ITEMS (1 untouched in recent turns):" in section_turn_4
+    assert "silence does not close items" in section_turn_4
+    assert "refocus stale titles" in section_turn_4
+
+    # On a 1-turn chain (before follow-ups), no quiet-items callout appears.
+    section_turn_1 = build_checklist_prompt_section(
+        list(stored.values()),
+        _counts(3),
+        EMPTY_NOTES,
+        prompt_budget_tokens=100000,
+        recent_task_ids=["root-1"],
+        prior_turn_count=1,
+    )
+    assert "QUIET OPEN ITEMS" not in section_turn_1
+
+    # Parked waiting_user items from earlier turns do NOT trigger QUIET OPEN ITEMS.
+    parked_waiting = {
+        **_item(99, "waiting_user", waiting_on="Choose animation route"),
+        "updated_by_task_id": "turn-0",
+        "created_by_task_id": "turn-0",
+        "last_actor": "agent",
+    }
+    section_waiting_only = build_checklist_prompt_section(
+        [parked_waiting],
+        _counts(1, waiting_user=1),
+        EMPTY_NOTES,
+        prompt_budget_tokens=100000,
+        recent_task_ids=["turn-3", "turn-4"],
+        prior_turn_count=4,
+    )
+    assert "QUIET OPEN ITEMS" not in section_waiting_only
 
 
 def test_small_windows_get_counts_and_the_top_three_only():

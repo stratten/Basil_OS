@@ -19,6 +19,7 @@ from .conversation_context_builder import (
 )
 from .conversation_exchange_summaries import current_exchange_summary, valid_conversation_brief
 from .conversation_inline_note import INLINE_NOTE_INSTRUCTION, append_inline_note_reminder
+from .conversation_only_notice import CONVERSATION_ONLY_INSTRUCTION, newest_turn_is_conversation_only
 from .conversation_turn_summarizer import SUMMARY_ELIGIBILITY_TOKENS, conversation_history_tokens
 from .conversation_models import Message
 
@@ -239,6 +240,8 @@ def build_fitted_conversation_messages(
         parts.system_content,
         build_runtime_preamble(current_model_name, current_now),
     )
+    if newest_turn_is_conversation_only(messages):
+        base_system_message = f"{base_system_message}\n\n{CONVERSATION_ONLY_INSTRUCTION}"
     request_inline_note = conversation_history_tokens(parts.exchanges) >= SUMMARY_ELIGIBILITY_TOKENS
     if request_inline_note:
         base_system_message = f"{base_system_message}\n\n{INLINE_NOTE_INSTRUCTION}"

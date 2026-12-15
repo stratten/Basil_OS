@@ -252,10 +252,10 @@ final class ConversationWindowController: NSObject, NSWindowDelegate, Appearance
     }
 
     @objc private func saveWindowSize() {
-        // Never persist the collapsed strip height; it would shrink the window
-        // permanently on the next launch.
+        // Never persist the collapsed strip height or a temporary screen-fill frame; either would overwrite the user's normal widget size on next launch.
         guard collapseController?.isCollapsed != true else { return }
-        guard let size = panel?.frame.size else { return }
+        guard let panel, !WindowFillController.isWindowFilled(panel) else { return }
+        let size = panel.frame.size
         #if DEBUG
         DevLogger.shared.info("💾 Saving conversation widget size: \(size.width) x \(size.height)", context: "ConversationWidget")
         #endif

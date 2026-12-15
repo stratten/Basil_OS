@@ -15,6 +15,7 @@ from api.dependencies import get_sqlite_knowledge_service  # type: ignore[import
 from api.services.agent_follow_ups.follow_up_events import notify_follow_ups_changed
 from api.services.agent_follow_ups.follow_up_scheduler import run_agent_follow_up_scheduler_once
 from api.services.agent_follow_ups.wait_events import active_waits
+from api.services.agent_processing.lifecycle.runtime.connection_status_events import active_connection_states
 from api.services.agent_processing.lifecycle.delegation.delegated_agent_evidence_service import (
     DelegatedAgentEvidenceService,
 )
@@ -23,6 +24,8 @@ from .detail_builder import load_agent_task_detail
 from .detail_cache import CachedAgentTaskDetail
 from .models import (
     ActiveAgentItem,
+    ActiveConnectionStateItem,
+    ActiveConnectionStatesResponse,
     ActiveWaitItem,
     ActiveWaitsResponse,
     ActiveAgentsResponse,
@@ -41,6 +44,7 @@ from .utils import (
     derive_result_severity,
     extract_result_data,
     extract_result_outcome,
+    extract_verification_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -121,15 +125,18 @@ async def get_agent_task_history(
         agent_task_items = []
         for summary in summaries:
             agent_task_id = summary["id"]
+            verification_status = extract_verification_status(summary.get("result_data"), task_id=agent_task_id)
+            pending = verification_status == "pending"
             agent_task_items.append(AgentTaskListItem(
                 id=agent_task_id,
                 original_prompt=summary["original_prompt"],
                 title=summary.get("title"),
                 result_preview=summary.get("result_preview"),
                 timestamp=summary["timestamp"],
-                status=summary["status"],
-                outcome=extract_result_outcome(summary.get("result_data")),
-                result_severity=derive_result_severity(summary["status"], summary.get("result_data")),
+                status="completed" if pending and summary["status"] == "failed" else summary["status"],
+                outcome=None if pending else extract_result_outcome(summary.get("result_data")),
+                result_severity=derive_result_severity(summary["status"], summary.get("result_data"), task_id=agent_task_id),
+                verification_status=verification_status,
                 file_count=summary.get("file_count", 0),
                 app_name=summary.get("app_name"),
                 follow_up_count=summary.get("follow_up_count", 0),
@@ -209,15 +216,18 @@ async def search_agent_task_history(
         agent_task_items = []
         for summary in summaries:
             agent_task_id = summary["id"]
+            verification_status = extract_verification_status(summary.get("result_data"), task_id=agent_task_id)
+            pending = verification_status == "pending"
             agent_task_items.append(AgentTaskListItem(
                 id=agent_task_id,
                 original_prompt=summary["original_prompt"],
                 title=summary.get("title"),
                 result_preview=summary.get("result_preview"),
                 timestamp=summary["timestamp"],
-                status=summary["status"],
-                outcome=extract_result_outcome(summary.get("result_data")),
-                result_severity=derive_result_severity(summary["status"], summary.get("result_data")),
+                status="completed" if pending and summary["status"] == "failed" else summary["status"],
+                outcome=None if pending else extract_result_outcome(summary.get("result_data")),
+                result_severity=derive_result_severity(summary["status"], summary.get("result_data"), task_id=agent_task_id),
+                verification_status=verification_status,
                 file_count=summary.get("file_count", 0),
                 app_name=summary.get("app_name"),
                 follow_up_count=summary.get("follow_up_count", 0),
@@ -332,6 +342,18 @@ async def get_active_waits() -> ActiveWaitsResponse:
             ActiveWaitItem(agent_task_id=wait.agent_task_id, resume_at_epoch_ms=wait.resume_at_epoch_ms, reason=wait.reason)
             for wait in active_waits()
         ]
+    )
+
+
+@router.get(
+    "/connection-states/active",
+    response_model=ActiveConnectionStatesResponse,
+    summary="Get Active Connection States",
+)
+async def get_active_connection_states() -> ActiveConnectionStatesResponse:
+    """List running Agent Tasks that are waiting on a silent model or reconnecting, so freshly opened windows show accurate countdowns."""
+    return ActiveConnectionStatesResponse(
+        states=[ActiveConnectionStateItem(**state.to_payload()) for state in active_connection_states()]
     )
 
 

@@ -19,6 +19,15 @@ class LocalPreviewFeedbackPayload(BaseModel):
     session_status: Optional[Literal["starting", "running", "stopped", "error", "denied"]] = None
 
 
+class AgentExecutionOptionsPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    skip_skill_check: bool = False
+    skip_standing_rules: bool = False
+    ephemeral_if_read_only: bool = False
+    surface_context: Optional[Dict[str, Any]] = None
+
+
 class AgentTaskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -31,6 +40,8 @@ class AgentTaskRequest(BaseModel):
     reference_paths: Optional[List[str]] = None  # File/folder paths dropped as context
     local_preview_feedback: Optional[LocalPreviewFeedbackPayload] = None
     model_id: Optional[str] = None  # Override the default reasoning model for this request
+    # Reusable request-level execution flags (e.g., surface-steering fast path with automatic full-pipeline re-engagement).
+    execution_options: Optional[AgentExecutionOptionsPayload] = None
     # TEST-ONLY: per-run approval-policy override (approval_mode/timeout_behavior/etc.).
     # Normal UI flows never set this; absent == saved-preferences behavior.
     approval_policy_override: Optional[Dict[str, Any]] = None
@@ -222,6 +233,7 @@ class AgentTaskListItem(BaseModel):
     status: str
     outcome: Optional[str] = None
     result_severity: Optional[str] = None
+    verification_status: Optional[str] = None
     file_count: int = 0
     app_name: Optional[str] = None
     follow_up_count: int = 0  # Number of follow-up agent tasks in the chain
@@ -278,6 +290,24 @@ class ActiveWaitItem(BaseModel):
 class ActiveWaitsResponse(BaseModel):
     """Every in-run wait in progress, so a window that missed the start event can still show the countdown."""
     waits: List[ActiveWaitItem] = []
+
+
+class ActiveConnectionStateItem(BaseModel):
+    """Live model-silence or reconnection status for one running Agent Task."""
+    agent_task_id: str
+    state: str
+    model_label: str = ""
+    started_at_epoch_ms: int
+    attempt: int = 0
+    next_retry_at_epoch_ms: Optional[int] = None
+    deadline_at_epoch_ms: Optional[int] = None
+    fallback_model_label: Optional[str] = None
+    reason: str = ""
+
+
+class ActiveConnectionStatesResponse(BaseModel):
+    """Every active model-silence or reconnection state, so windows opened or reconnected mid-stall hydrate immediately."""
+    states: List[ActiveConnectionStateItem] = []
 
 
 class CancelPendingFollowUpsResponse(BaseModel):
@@ -442,6 +472,7 @@ class AgentTaskChainItem(BaseModel):
     status: str
     outcome: Optional[str] = None
     result_severity: Optional[str] = None
+    verification_status: Optional[str] = None
     # Short next requests the verifier offered for a clean success; empty for older or non-success results.
     suggested_follow_ups: List[str] = []
     result_message: Optional[str] = None
@@ -483,6 +514,7 @@ class AgentTaskDetailResponse(BaseModel):
     status: str
     outcome: Optional[str] = None
     result_severity: Optional[str] = None
+    verification_status: Optional[str] = None
     # Short next requests the verifier offered for a clean success; empty for older or non-success results.
     suggested_follow_ups: List[str] = []
     result_message: Optional[str] = None

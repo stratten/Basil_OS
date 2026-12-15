@@ -158,12 +158,12 @@ async def delete_user_profile(
             
             await conn.execute("DELETE FROM personalization_insights WHERE user_id = ?", (user_id,))
             await conn.execute("DELETE FROM user_signatures WHERE user_id = ?", (user_id,))
-            await conn.execute("DELETE FROM contact_relationships WHERE user_id = ?", (user_id,))
             await conn.execute("DELETE FROM writing_samples WHERE user_id = ?", (user_id,))
             await conn.execute("DELETE FROM communication_style_profile WHERE user_id = ?", (user_id,))
             await conn.execute("DELETE FROM user_profile WHERE id = ?", (user_id,))
             
             await conn.commit()
+            await service.contacts.delete_contacts_for_user(user_id)
             
             logger.info(f"Deleted all personalization data for user: {user_id}")
             

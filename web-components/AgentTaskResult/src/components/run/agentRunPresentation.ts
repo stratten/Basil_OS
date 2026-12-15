@@ -1,6 +1,7 @@
 import type { TimelineEntry } from '../../types';
 import {
   interactionAskerLabel,
+  interactionPlacedAt,
   userInteractionsFromTimeline,
   type UserInteraction,
 } from '../interaction/userInteractions';
@@ -56,12 +57,20 @@ function userFacingLabel(entry: TimelineEntry, fallback: string): string {
   return label.trim() || fallback;
 }
 
-function stableChronologicalEntries(timeline: TimelineEntry[]): IndexedTimelineEntry[] {
+/** Orders entries by when they happened. A recorded exchange is ordered by where it belongs in the run (`interactionPlacedAt`), which for a note is when Basil read it, so notes saved with their send time as the entry time still land in the right place. */
+function stableChronologicalEntries(
+  timeline: TimelineEntry[],
+  interactionsByEntryId: ReadonlyMap<string, UserInteraction>,
+): IndexedTimelineEntry[] {
+  const placedAt = (entry: TimelineEntry): string => {
+    const interaction = interactionsByEntryId.get(entry.id || entry.timestamp);
+    return interaction ? interactionPlacedAt(interaction) : entry.timestamp;
+  };
   return timeline
     .map((entry, index) => ({ entry, index }))
     .sort((left, right) => {
-      const leftTime = timelineEntryTime(left.entry.timestamp);
-      const rightTime = timelineEntryTime(right.entry.timestamp);
+      const leftTime = timelineEntryTime(placedAt(left.entry));
+      const rightTime = timelineEntryTime(placedAt(right.entry));
       if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && leftTime !== rightTime) return leftTime - rightTime;
       if (Number.isFinite(leftTime) !== Number.isFinite(rightTime)) return Number.isFinite(leftTime) ? -1 : 1;
       return left.index - right.index;
@@ -140,7 +149,12 @@ function settledStage(stage: AgentRunStage, settlement: StageSettlement): AgentR
   return stage;
 }
 
-function terminalState(status: string, outcome: string | undefined): AgentRunPresentation['terminalState'] {
+function terminalState(
+  status: string,
+  outcome: string | undefined,
+  verificationStatus?: 'pending' | 'resolved',
+): AgentRunPresentation['terminalState'] {
+  if (verificationStatus === 'pending' && status !== 'canceled') return 'active';
   if (isPartialOutcome(outcome) || status === 'partial') return 'completed';
   if (status === 'failed' || status === 'canceled') return 'failed';
   if (status === 'completed') return 'completed';
@@ -152,6 +166,7 @@ export function deriveAgentRunPresentation(
   taskStatus: string,
   isProcessing: boolean,
   taskOutcome?: string,
+  verificationStatus?: 'pending' | 'resolved',
 ): AgentRunPresentation {
   const stages: AgentRunStage[] = [];
   const indexesById = new Map<string, number>();
@@ -173,7 +188,7 @@ export function deriveAgentRunPresentation(
 
   const interactionEntryIds = new Set(interactionsByEntryId.keys());
 
-  for (const { entry } of stableChronologicalEntries(timeline)) {
+  for (const { entry } of stableChronologicalEntries(timeline, interactionsByEntryId)) {
     if (entry.detail_kind === 'final_summary') {
       finalSummary = entry;
       continue;
@@ -234,7 +249,7 @@ export function deriveAgentRunPresentation(
     }
   }
 
-  const resolvedTerminalState = terminalState(taskStatus, taskOutcome);
+  const resolvedTerminalState = terminalState(taskStatus, taskOutcome, verificationStatus);
   const hasPartialOutcome = isPartialOutcome(taskOutcome) || taskStatus === 'partial';
   const stoppedByUser = taskStatus === 'canceled';
   const awaitingUser = AWAITING_USER_TASK_STATUSES.has(taskStatus);

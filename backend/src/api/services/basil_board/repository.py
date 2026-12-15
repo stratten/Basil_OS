@@ -302,6 +302,16 @@ class BasilBoardRepository:
                     """,
                     (conversation_id, title, json.dumps(metadata or {"surface": "basil_board_home"})),
                 )
+                try:
+                    from api.services.entity_graph.sync import sync_conversation_in_tx
+
+                    sync_conversation_in_tx(
+                        conn,
+                        conversation_id=conversation_id,
+                        title=title or "",
+                    )
+                except Exception:
+                    pass
                 conn.commit()
             return conversation_id
 

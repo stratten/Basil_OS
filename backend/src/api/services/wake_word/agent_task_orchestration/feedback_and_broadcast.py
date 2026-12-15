@@ -160,7 +160,20 @@ async def broadcast(service, message_data: Dict[str, Any]) -> None:
         message_data: Dictionary containing the message to broadcast
     """
     try:
-        await _project_conversation_agent_task_progress(message_data)
+        from api.services.agent_processing.lifecycle.execution_graph.execution_options import (
+            prepare_surface_steering_broadcast,
+        )
+
+        outbound = prepare_surface_steering_broadcast(message_data)
+        if outbound is None:
+            logger.debug(
+                "Suppressing %s for hidden surface_steering task %s",
+                message_data.get("event_type", message_data.get("type", "unknown")),
+                message_data.get("agent_task_id"),
+            )
+            return
+
+        await _project_conversation_agent_task_progress(outbound)
 
         # Import here to avoid circular imports
         from api.services.websocket_connection_manager import active_connections
@@ -168,22 +181,22 @@ async def broadcast(service, message_data: Dict[str, Any]) -> None:
         successful_sends = 0
         for connection in active_connections:
             try:
-                await connection.send_json(message_data)
+                await connection.send_json(outbound)
                 successful_sends += 1
             except Exception as e:
                 logger.error(f"❌ CRITICAL: Failed to send WebSocket message to a connection: {e}")
-                logger.error(f"❌ Message data: {message_data}")
+                logger.error(f"❌ Message data: {outbound}")
                 logger.error(f"❌ Connection state: {connection}")
                 import traceback
                 logger.error(f"❌ Full traceback: {traceback.format_exc()}")
 
-        logger.info(f"Successfully broadcasted message to {successful_sends}/{len(active_connections)} WebSocket clients: {message_data.get('event_type', message_data.get('type', 'unknown'))}")
+        logger.info(f"Successfully broadcasted message to {successful_sends}/{len(active_connections)} WebSocket clients: {outbound.get('event_type', outbound.get('type', 'unknown'))}")
 
         # Special logging for agent_task_result messages
-        if message_data.get('event_type') == 'agent_task_result':
-            message_size = len(json.dumps(message_data))
+        if outbound.get('event_type') == 'agent_task_result':
+            message_size = len(json.dumps(outbound))
             logger.info(f"🎯 VOICE AGENT TASK RESULT SENT - Message size: {message_size} bytes")
-            logger.info(f"🎯 Message content preview: {str(message_data)[:200]}..." if len(str(message_data)) > 200 else f"🎯 Message content: {message_data}")
+            logger.info(f"🎯 Message content preview: {str(outbound)[:200]}..." if len(str(outbound)) > 200 else f"🎯 Message content: {outbound}")
 
     except Exception as e:
         logger.error(f"Error broadcasting WebSocket message: {e}")

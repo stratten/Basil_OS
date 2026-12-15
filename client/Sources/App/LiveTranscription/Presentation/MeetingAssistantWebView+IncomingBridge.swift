@@ -74,6 +74,33 @@ extension MeetingAssistantWebView {
                 return
             }
             openExternalLink(url)
+        case .openDetachedAgentTaskWindow:
+            guard let rootTaskId = dict["rootTaskId"] as? String, !rootTaskId.isEmpty else {
+                return
+            }
+            DetachedAgentTaskWindowManager.shared.open(
+                rootTaskId: rootTaskId,
+                originatingWindow: webView.window
+            )
+        case .openGraphTarget:
+            guard let originType = dict["originType"] as? String,
+                  let originId = dict["originId"] as? String,
+                  !originType.isEmpty,
+                  !originId.isEmpty else {
+                return
+            }
+            if originType == "conversation" {
+                DetachedConversationThreadWindowManager.shared.open(
+                    conversationId: originId,
+                    originatingWindow: webView.window
+                )
+            } else {
+                AgentTaskOriginNavigator.open(
+                    originType: originType,
+                    originId: originId,
+                    originatingWindow: webView.window
+                )
+            }
         default:
             onIntent?(intent, dict)
         }

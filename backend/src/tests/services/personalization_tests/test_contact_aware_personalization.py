@@ -28,13 +28,20 @@ from api.services.assistant_sessions.assistant_session_router_components.persona
 )
 
 
+from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.schema_management.entity_graph_schema import (
+    migrate_entity_graph_tables,
+)
+
+
 def _create_personalization_db(db_path):
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     try:
         for statement in PERSONALIZATION_TABLES:
             conn.execute(statement)
         for statement in PERSONALIZATION_INDICES:
             conn.execute(statement)
+        migrate_entity_graph_tables(conn)
         conn.commit()
     finally:
         conn.close()
@@ -46,9 +53,14 @@ def _contact_row(db_path, email: str):
     try:
         return conn.execute(
             """
-            SELECT contact_email, contact_name, message_count
-            FROM contact_relationships
-            WHERE contact_email = ?
+            SELECT
+                ae.text_value AS contact_email,
+                CASE WHEN LOWER(e.display_name) = LOWER(ae.text_value) THEN NULL ELSE e.display_name END AS contact_name,
+                CAST(COALESCE(am.num_value, 0) AS INTEGER) AS message_count
+            FROM graph_entities e
+            JOIN entity_attributes ae ON ae.entity_id = e.id AND ae.attr_key = 'email' AND ae.state = 'active'
+            LEFT JOIN entity_attributes am ON am.entity_id = e.id AND am.attr_key = 'message_count' AND am.state = 'active'
+            WHERE e.entity_type = 'contact' AND e.status = 'active' AND ae.text_value = ?
             """,
             (email,),
         ).fetchone()
@@ -59,7 +71,9 @@ def _contact_row(db_path, email: str):
 def _contact_count(db_path):
     conn = sqlite3.connect(db_path)
     try:
-        return conn.execute("SELECT COUNT(*) FROM contact_relationships").fetchone()[0]
+        return conn.execute(
+            "SELECT COUNT(*) FROM graph_entities WHERE entity_type = 'contact' AND status = 'active'"
+        ).fetchone()[0]
     finally:
         conn.close()
 

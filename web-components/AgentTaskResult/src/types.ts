@@ -178,6 +178,7 @@ export interface AgentTaskHistoryItem {
   errorMessage?: string;
   outcome?: string;
   resultSeverity?: ResultSeverity;
+  verificationStatus?: 'pending' | 'resolved';
   status?: AgentStatus | string;
   // The model shown in this run's Result header: the recorded answering model, else the explicit override.
   modelUsed?: string;
@@ -521,6 +522,7 @@ export interface AgentTaskListItem {
   status: string;
   outcome?: string;
   result_severity?: ResultSeverity;
+  verification_status?: 'pending' | 'resolved' | string | null;
   file_count: number;
   app_name?: string;
   follow_up_count: number;
@@ -618,6 +620,7 @@ export interface AgentTaskDetail {
   status: string;
   outcome?: string;
   result_severity?: ResultSeverity;
+  verification_status?: 'pending' | 'resolved' | string | null;
   /** Next requests the verifier suggested for a clean success. Absent from older servers and records. */
   suggested_follow_ups?: string[];
   result_message?: string;
@@ -654,6 +657,7 @@ export interface AgentTaskFollowUp {
   status: string;
   outcome?: string;
   result_severity?: ResultSeverity;
+  verification_status?: 'pending' | 'resolved' | string | null;
   /** Next requests the verifier suggested for a clean success. Absent from older servers and records. */
   suggested_follow_ups?: string[];
   result_message?: string;
@@ -897,6 +901,8 @@ export type WSEventType =
   | 'background_jobs_updated'
   | 'agent_wait_started'
   | 'agent_wait_finished'
+  | 'agent_connection_state_updated'
+  | 'agent_connection_state_cleared'
   | 'step_progress_update'
   | 'dynamic_step_added'
   | 'dynamic_step_updated'
@@ -923,5 +929,6 @@ export type WSEventType =
 export interface WSEvent {
   event_type: WSEventType;
   agent_task_id?: string;
+  session_type?: string;
   [key: string]: unknown;
 }

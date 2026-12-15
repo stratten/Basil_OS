@@ -44,6 +44,7 @@ GENERATION_TOKEN_CEILING = 8_192
 class SynthesisResult:
     narrative: str
     model_name: Optional[str]
+    graph_links: Optional[Any] = None
 
 
 class SynthesisError(RuntimeError):
@@ -66,25 +67,29 @@ async def synthesize(
     *,
     model_id: Optional[str] = None,
     model_stage_semaphore: Optional[asyncio.Semaphore] = None,
+    graph_catalog: Optional[Dict[str, Any]] = None,
+    llm_model: Any = None,
 ) -> SynthesisResult:
-    from api.dependencies import get_model_usage_service
+    model = llm_model
+    if model is None:
+        from api.dependencies import get_model_usage_service
 
-    async def acquire_model():
-        return await get_model_usage_service().get_model_for_task(
-            capabilities={ModelCapability.REASONING},
-            explicit_model_id=model_id or None,
-        )
+        async def acquire_model():
+            return await get_model_usage_service().get_model_for_task(
+                capabilities={ModelCapability.REASONING},
+                explicit_model_id=model_id or None,
+            )
 
-    # Serializing only model acquisition lets concurrent API generations overlap while still protecting local model selection/loading from competing calls.
-    if model_stage_semaphore is not None:
-        async with model_stage_semaphore:
+        # Serializing only model acquisition lets concurrent API generations overlap while still protecting local model selection/loading from competing calls.
+        if model_stage_semaphore is not None:
+            async with model_stage_semaphore:
+                model = await acquire_model()
+        else:
             model = await acquire_model()
-    else:
-        model = await acquire_model()
     if model is None:
         raise ModelUnavailableError("No reasoning model available for narrative synthesis")
 
-    prompt = build_prompt(entry, context)
+    prompt = build_prompt(entry, context, graph_catalog=graph_catalog) if graph_catalog is not None else build_prompt(entry, context)
     try:
         raw = await call_model_with_prompt(
             model,
@@ -100,7 +105,8 @@ async def synthesize(
     if not raw or not str(raw).strip():
         raise SynthesisError("Model returned an empty narrative")
 
-    return _parse(str(raw), model_id or _model_label(model))
+    allowed_types = graph_catalog.get("allowed_entity_types") if isinstance(graph_catalog, dict) else None
+    return _parse(str(raw), model_id or _model_label(model), allowed_entity_types=allowed_types)
 
 
 class NarrativePayload(BaseModel):
@@ -126,7 +132,12 @@ def _model_label(model: Any) -> Optional[str]:
     return type(model).__name__
 
 
-def _parse(raw: str, model_name: Optional[str]) -> SynthesisResult:
+def _parse(
+    raw: str,
+    model_name: Optional[str],
+    *,
+    allowed_entity_types: Optional[Any] = None,
+) -> SynthesisResult:
     payload = _extract_payload(raw)
     if payload is None:
         raise SynthesisError("Model reply contained no JSON object with a narrative")
@@ -147,9 +158,20 @@ def _parse(raw: str, model_name: Optional[str]) -> SynthesisResult:
             f"{MAX_NARRATIVE_CHARS}-character limit; the model ignored the "
             "length contract"
         )
+    graph_links = None
+    if any(key in payload for key in ("conceptual_links", "work_links", "attributes")):
+        try:
+            from api.services.entity_graph.zettel_graph_linker import parse_graph_link_bundle
+
+            parsed_bundle = parse_graph_link_bundle(payload, allowed_entity_types=allowed_entity_types)
+            if not parsed_bundle.is_empty:
+                graph_links = parsed_bundle
+        except Exception:
+            logger.debug("Optional Entity Graph link parsing failed during Zettel synthesis", exc_info=True)
     return SynthesisResult(
         narrative=narrative,
         model_name=model_name,
+        graph_links=graph_links,
     )
 
 

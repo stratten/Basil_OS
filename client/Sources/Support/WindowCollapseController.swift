@@ -9,11 +9,18 @@ import AppKit
 /// constructs one.
 @MainActor
 final class WindowCollapseController {
+    private static let controllersByWindow = NSMapTable<NSWindow, WindowCollapseController>.weakToWeakObjects()
+
     private weak var window: NSWindow?
     private var state: WindowChromeCollapse.State?
     private let compactSize: NSSize
     private let fallbackExpandedSize: NSSize
     private let textScaleProvider: () -> Double
+
+    /// Whether the given window is currently collapsed by a `WindowCollapseController`.
+    static func isWindowCollapsed(_ window: NSWindow) -> Bool {
+        controllersByWindow.object(forKey: window)?.isCollapsed == true
+    }
 
     /// Whether the window is currently collapsed. Callers that need to
     /// suppress frame-size persistence while collapsed (as
@@ -45,6 +52,7 @@ final class WindowCollapseController {
         self.compactSize = compactSize
         self.fallbackExpandedSize = fallbackExpandedSize
         self.textScaleProvider = textScaleProvider
+        Self.controllersByWindow.setObject(self, forKey: window)
     }
 
     /// - Parameters:

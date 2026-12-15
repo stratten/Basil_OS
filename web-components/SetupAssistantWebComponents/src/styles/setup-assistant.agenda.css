@@ -1,3 +1,7 @@
+@import '../../../shared/disclosure/sidebar-resize.css';
+
+@import '../../../shared/disclosure/sidebar-resize.css';
+
 /* Session agenda sidebar + inline confirmation card styles.
  *
  * Three component families live here:
@@ -49,14 +53,15 @@
 }
 
 .setup-workspace.with-artifact {
-  grid-template-columns: var(--setup-agenda-width) minmax(0, 1fr) minmax(0, 360px);
+  grid-template-columns: var(--setup-agenda-width) minmax(0, 1fr) minmax(0, var(--setup-artifact-width, 340px));
 }
 
 .setup-workspace.with-artifact.with-collapsed-agenda {
-  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 360px);
+  grid-template-columns: 64px minmax(0, 1fr) minmax(0, var(--setup-artifact-width, 340px));
 }
 
 .setup-workspace > .artifact-panel {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -82,7 +87,7 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  position: static;
+  position: relative;
 }
 
 /* ---------- Agenda sidebar (expanded) ----------------------------- */

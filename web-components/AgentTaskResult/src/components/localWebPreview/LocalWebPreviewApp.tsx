@@ -605,7 +605,20 @@ export default function LocalWebPreviewApp() {
             <label htmlFor="local-web-preview-feedback">Preview feedback</label>
             <span>{feedbackText.length}/{MAX_FEEDBACK_CHARS}</span>
           </div>
-          <textarea id="local-web-preview-feedback" className="local-web-preview-feedback-input" value={feedbackText} maxLength={MAX_FEEDBACK_CHARS} placeholder="Describe what should change about this rendered page…" onChange={(event) => setFeedbackText(event.target.value)} />
+          <textarea
+            id="local-web-preview-feedback"
+            className="local-web-preview-feedback-input"
+            value={feedbackText}
+            maxLength={MAX_FEEDBACK_CHARS}
+            placeholder="Describe what should change about this rendered page…"
+            onChange={(event) => setFeedbackText(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canSendFeedback) {
+                event.preventDefault();
+                void handleSendFeedback();
+              }
+            }}
+          />
           <div className="local-web-preview-feedback-actions">
             <button type="button" className="file-preview-window-action local-web-preview-send-action" disabled={!canSendFeedback} onClick={() => void handleSendFeedback()}>
               <NativeSymbolIcon name="send" />Send follow-up

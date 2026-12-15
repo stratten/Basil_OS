@@ -244,6 +244,12 @@ function ProposalCard({ proposal, departing = false }: { proposal: MeetingAction
                     }
                     updateProposal(proposal.id, { draftPrompt: event.target.value });
                   }}
+                  onKeyDown={(event) => {
+                    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                      event.preventDefault();
+                      updateProposal(proposal.id, { isEditingDraft: false });
+                    }
+                  }}
                 />
               ) : (
                 <div

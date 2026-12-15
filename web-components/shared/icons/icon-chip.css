@@ -30,7 +30,7 @@
   padding: 2px var(--padding-xs) 2px 5px;
   border: 1px solid color-mix(in srgb, var(--text-primary) 28%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--background-secondary) 75%, var(--background-primary));
+  background: var(--background-primary);
   color: var(--text-primary);
   font-family: var(--font-family-light);
   font-size: var(--font-size-footnote);

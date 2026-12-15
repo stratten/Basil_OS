@@ -33,6 +33,7 @@ from .conversation_timestamps import utc_now_naive
 from .conversation_context_builder import user_message_model_content
 from .conversation_context_window import build_fitted_conversation_messages
 from .conversation_inline_note import InlineNoteStreamFilter, build_inline_turn_summary, split_inline_note
+from .model_failure_message import plain_model_failure_message
 from .conversation_summary_contract import TURN_SUMMARY_METADATA_KEY
 from .conversation_turn_summarizer import ConversationTurnSummarizer
 from .conversation_turn_contract import (
@@ -469,7 +470,7 @@ class ConversationService:
             
         except Exception as e:
             self.logger.exception(f"Error getting response from model: {e}")
-            error_message = await self.add_message(conversation_id, "error", f"Error: {str(e)}")
+            error_message = await self.add_message(conversation_id, "error", plain_model_failure_message(e, model_id) or f"Error: {str(e)}")
             return ConversationResponse(
                 message=error_message,
                 conversation_id=conversation_id,
@@ -679,6 +680,20 @@ class ConversationService:
                 completion_patch,
             )
             self._request_turn_summaries(conversation_id)
+            try:
+                from api.services.entity_graph.zettel_graph_linker import (
+                    schedule_conversation_turn_live_enrichment,
+                )
+
+                schedule_conversation_turn_live_enrichment(
+                    conversation_id=conversation_id,
+                    assistant_message_id=pair.assistant_message_id,
+                    user_message=content,
+                    assistant_response=full_content,
+                    conversation_title=getattr(conversation, "title", "") or "",
+                )
+            except Exception:
+                self.logger.debug("Conversation live Zettel/graph enrichment scheduling skipped", exc_info=True)
             yield {
                 "token": "",
                 "message_id": pair.assistant_message_id,
@@ -718,7 +733,8 @@ class ConversationService:
 
         except Exception as exc:
             self.logger.exception(f"Error getting streaming response from model: {exc}")
-            error_content = f"Error: {str(exc)}"
+            # A refused provider request (no credit, a rejected key, a rate limit) is explained in plain words; any other failure keeps its raw text.
+            error_content = plain_model_failure_message(exc, model_id) or f"Error: {str(exc)}"
             await self.conversation_repository.update_message(
                 message_id=pair.assistant_message_id,
                 content=error_content,

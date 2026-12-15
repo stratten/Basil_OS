@@ -134,7 +134,7 @@ def migrate_zettel_source_catalog_in_data(data: dict) -> bool:
     return True
 
 
-# Models removed from the registry because their provider or OpenRouter retires them (OpenAI 2026-10-23 and 2027-01-14, Anthropic 2026-11-30, Gemini 2.5 on OpenRouter 2026-10-20), mapped to the model a saved preference should use instead. Targets follow each provider's published replacement, except that the GPT-4o Mini and GPT-4.1 Mini family moves to GPT-5.4 Mini by owner decision. The Opus generations before 5.5, GPT-5.2, GPT-5.2 Pro, and the Gemini 3.5 and 3.7 Flash aliases were removed by owner decision, with the replacement named in the registry. No target is itself scheduled for shutdown. The dated GPT-4o snapshots were never registry entries but can be saved by hand or through a custom setup.
+# Models removed from the registry because their provider or OpenRouter retires them (OpenAI 2026-10-23 and 2027-01-14, Anthropic 2026-11-30, Gemini 2.5 on OpenRouter 2026-10-20, Gemini 4 Argon by Google 2026-12-15), mapped to the model a saved preference should use instead. Targets follow each provider's published replacement, except that the GPT-4o Mini and GPT-4.1 Mini family moves to GPT-5.4 Mini by owner decision. The Opus generations before 5.5, GPT-5.2, GPT-5.2 Pro, and the Gemini 3.5 and 3.7 Flash aliases were removed by owner decision, with the replacement named in the registry. No target is itself scheduled for shutdown. The dated GPT-4o snapshots were never registry entries but can be saved by hand or through a custom setup.
 RETIRED_CLOUD_MODEL_REPLACEMENTS = {
     # OpenAI, retired on 2027-01-14.
     "gpt-4o-mini": "gpt-5.4-mini",
@@ -178,6 +178,7 @@ RETIRED_CLOUD_MODEL_REPLACEMENTS = {
     "gemini-3.5-flash": "gemini-3.6-flash",
     "gemini-3.7-flash": "gemini-3.8-flash",
     "gemini-3.1-flash-lite": "gemini-3.5-flash-lite",
+    "gemini-4-argon": "gemini-4-neon",
 }
 
 # Local models removed from the registry, mapped to the model a saved preference should use instead. Both the registry's dash-form id and the slash-form id that preferences also store are listed, and a slash-form value maps to a slash-form replacement. SOLAR was removed outright, so it moves to the current onboarding default. Mistral Nemo Base and Mistral 7B v0.3 moved to the current Mistral instruct model. The Qwen2.5-VL vision fallbacks moved to the Qwen3-VL model of comparable size.

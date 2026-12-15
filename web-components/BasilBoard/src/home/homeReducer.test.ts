@@ -22,6 +22,13 @@ describe('homeReducer', () => {
       event_type: 'agent_task_result',
       status: 'completed',
     })).toBe(false);
+    expect(isTerminalAgentTaskEvent({
+      event_type: 'agent_task_result',
+      agent_task_id: 'task-1',
+      success: false,
+      status: 'failed',
+      result_payload: { verification_status: 'pending', outcome: 'partial' },
+    })).toBe(false);
   });
 
   it('rejects unknown tab kinds', () => {

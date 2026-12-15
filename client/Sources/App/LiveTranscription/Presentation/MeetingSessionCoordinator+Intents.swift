@@ -403,7 +403,7 @@ extension MeetingSessionCoordinator {
         case .pickCompanionFolder:
             // Answered by the presenting web view's native open panel before it could reach this handler.
             break
-        case .openExternalUrl:
+        case .openExternalUrl, .openDetachedAgentTaskWindow, .openGraphTarget:
             // Opened by the presenting web view (`MeetingAssistantWebView+IncomingBridge`) before it could reach this handler.
             break
         case .exportAnalysis, .reactReady, .closeWindow, .minimizeWindow, .setWindowPinned, .toggleWindowCollapse, .chromeHeight, .setCompanionPaneExtent:

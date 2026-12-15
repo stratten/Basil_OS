@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { copyText, exportAnalysis, toggleWindowCollapse, viewAnalysis } from './bridge/meetingBridge';
+import {
+  copyText,
+  exportAnalysis,
+  openDetachedAgentTaskWindow,
+  openExternalUrl,
+  openGraphTarget,
+  toggleWindowCollapse,
+  viewAnalysis,
+} from './bridge/meetingBridge';
+import EntityGraphPanel from '@shared/graph/EntityGraphPanel';
 import { useMeetingBridgeState } from './state/useMeetingBridgeState';
 import AnalysisResults from './components/AnalysisResults';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
@@ -132,6 +141,21 @@ export default function MeetingAnalysisApp() {
                 <AnalysisResults result={result} mode={selectedTab} proposals={proposals} />
               ) : (
                 <p className="meeting-analysis-empty-state">No analysis results available</p>
+              )}
+              {(state.ui?.displayedMeetingWorkOwnerId || state.ui?.selectedMeetingId) && (
+                <EntityGraphPanel
+                  entityType="meeting"
+                  sourceRecordId={state.ui?.displayedMeetingWorkOwnerId || state.ui?.selectedMeetingId}
+                  compact
+                  quietWhenEmpty
+                  navigation={{
+                    openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+                    openTodo: (todoId) => openGraphTarget('todo', todoId),
+                    openConversation: (convId) => openGraphTarget('conversation', convId),
+                    openMeeting: (meetingId) => openGraphTarget('meeting', meetingId),
+                    openExternalUrl: (url) => openExternalUrl(url),
+                  }}
+                />
               )}
             </main>
           </>

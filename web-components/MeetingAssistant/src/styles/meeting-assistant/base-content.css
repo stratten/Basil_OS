@@ -46,24 +46,25 @@
 .meeting-resume-button,
 .meeting-start-new-button {
   padding: 6px var(--padding-m);
-  border: 0;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 55%, transparent);
   border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+  color: var(--primary);
   cursor: pointer;
 }
 
-.meeting-resume-button {
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
-}
-
-.meeting-start-new-button {
-  border: 1px solid var(--primary);
-  background: var(--background-primary);
-  color: var(--primary);
+.meeting-resume-button:hover:not(:disabled),
+.meeting-start-new-button:hover:not(:disabled),
+.meeting-transcript-copy-all:hover:not(:disabled),
+.meeting-tools-actions button:hover:not(:disabled),
+.meeting-start-analysis-button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .meeting-transcript-tools-card,
 .meeting-analysis-card {
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .meeting-tools-row {

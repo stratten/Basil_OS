@@ -70,6 +70,7 @@ class RetrievalSearchRequest:
     end: Optional[str] = None
     mode: Literal["exact", "semantic", "hybrid"] = "hybrid"
     limit: int = 20
+    expand_graph: bool = True
 
 
 @dataclass(frozen=True)

@@ -1,3 +1,4 @@
+import TokenizedSelect from '@shared/inputs/TokenizedSelect';
 import { NativeSymbol } from '../NativeSymbol';
 import { RefineBadge } from '../RefineBadge';
 import type { HistoryRefinementInput } from '../../bridge/historyTypes';
@@ -38,17 +39,14 @@ export function HistoryActionButtons({
   return (
     <div className="assistant-output-history-detail__actions">
       {contextPicker && sampleStatus === 'unsaved' && (isEditMode ? (
-        <select
+        <TokenizedSelect
           className="assistant-output-history-detail__context-select"
-          aria-label="Sample context"
+          ariaLabel="Sample context"
           value={contextPicker.value}
+          options={contextPicker.options}
           disabled={savingSample}
-          onChange={(event) => contextPicker.onChange(event.target.value as SampleContextType)}
-        >
-          {contextPicker.options.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+          onValueChange={contextPicker.onChange}
+        />
       ) : (
         <span className="assistant-output-history-detail__context-chip" title="Writing sample context. Edit to change it.">
           {contextLabel}

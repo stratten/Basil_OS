@@ -57,8 +57,8 @@ body,
   min-width: 520px;
   min-height: 480px;
   font-family: var(--font-family-light);
-  color: var(--text-primary, #111318);
-  background: var(--background-primary, #ffffff);
+  color: var(--text-primary);
+  background: var(--background-primary);
 }
 
 .audio-upload-body {
@@ -83,12 +83,18 @@ body,
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 2px dashed transparent;
-  border-radius: 8px;
-  background: none;
+  border: var(--border-thin, 1px) dashed var(--field-border, color-mix(in srgb, var(--secondary) 36%, transparent));
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
   font-family: inherit;
-  color: var(--text-secondary, #5b6270);
+  color: var(--text-secondary);
   cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.audio-upload-file-info__empty:hover {
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 6%, var(--background-primary));
 }
 
 .audio-upload-file-info__selected {
@@ -97,13 +103,13 @@ body,
   gap: 12px;
   height: 100%;
   padding: 0 16px;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-medium, 8px);
 }
 
 .audio-upload-file-info__icon {
   font-size: calc(28px * var(--text-scale, 1));
-  color: var(--primary, #2f6fed);
+  color: var(--primary);
 }
 
 .audio-upload-file-info__details {
@@ -113,7 +119,7 @@ body,
 
 .audio-upload-file-info__name {
   margin: 0;
-  font-weight: 600;
+  font-family: var(--font-family-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -122,7 +128,7 @@ body,
 .audio-upload-file-info__meta {
   margin: 2px 0 0;
   font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-secondary, #5b6270);
+  color: var(--text-secondary);
 }
 
 .audio-upload-file-info__clear {
@@ -153,10 +159,19 @@ body,
   font-family: inherit;
   font-size: calc(13px * var(--text-scale, 1));
   padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  border: var(--border-thin, 1px) solid var(--field-border);
   color: var(--text-primary);
   background: var(--background-primary);
+}
+
+.audio-upload-form__field textarea:focus,
+.audio-upload-form__field textarea:focus-visible,
+.audio-upload-form__field select:focus,
+.audio-upload-form__field select:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
 }
 
 .audio-upload-actions {
@@ -172,26 +187,40 @@ body,
 }
 
 .audio-upload-actions button {
-  font-family: inherit;
+  font-family: var(--font-family-medium, inherit);
   font-size: calc(13px * var(--text-scale, 1));
   padding: 6px 14px;
-  border-radius: 6px;
+  border-radius: var(--corner-radius-small, 6px);
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.audio-upload-actions button:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 .audio-upload-actions__cancel {
-  border: 1px solid var(--field-border);
-  background: none;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  background: var(--background-primary);
+  color: var(--text-primary);
 }
 
 .audio-upload-actions__select {
-  border: 1px solid var(--field-border);
-  background: none;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 48%, transparent);
+  background: var(--background-primary);
+  color: var(--secondary);
+}
+
+.audio-upload-actions__cancel:hover:not(:disabled),
+.audio-upload-actions__select:hover:not(:disabled) {
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 8%, var(--background-primary));
 }
 
 .audio-upload-actions__upload {
-  border: none;
-  background: var(--primary, #2f6fed);
+  border: var(--border-thin, 1px) solid var(--primary);
+  background: var(--primary);
   color: var(--text-on-primary, var(--background-primary));
 }
 

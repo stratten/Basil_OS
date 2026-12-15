@@ -56,9 +56,7 @@ Note
 
 from __future__ import annotations
 
-import json
-import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from api.services.agent_processing.shared.material_outcome_brief import (
     build_material_outcome_brief,
@@ -86,44 +84,6 @@ from .summary_payload import (
     normalize_outcome_after_content,
     recover_standardized_messages_from_database,
 )
-
-
-def _step_succeeded(step: Dict[str, Any]) -> bool:
-    return step.get("success") is True or step.get("status") in ("completed", "success")
-
-
-def _retry_key(step: Dict[str, Any]) -> Optional[Tuple[str, ...]]:
-    """Identify the call a step made, so a later success of the same call can be recognized as a retry of it.
-
-    A dispatcher call (``external_catalog``) is identified by its connection and the MCP tool it names, because a retry usually fixes the arguments. Any other tool is identified by its exact input, so a success elsewhere never hides a failure.
-    """
-    tool_input = step.get("tool_input")
-    service, method = step.get("service"), step.get("method")
-    if not isinstance(tool_input, dict) or not service or not method:
-        return None
-    if "tool_name" in tool_input:
-        return (str(service), str(method), str(tool_input.get("connection_id")), str(tool_input.get("tool_name")))
-    try:
-        return (str(service), str(method), json.dumps(tool_input, sort_keys=True, default=str))
-    except (TypeError, ValueError):
-        return None
-
-
-def unrecovered_failed_steps(steps: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
-    """Steps that did not succeed and were not later redone successfully.
-
-    A tool error the agent recovered from, such as a schema complaint followed by the same call made correctly, is not a reason on its own to call the outcome partial.
-    """
-    ordered = [step for step in (steps or []) if isinstance(step, dict)]
-    unresolved: List[Dict[str, Any]] = []
-    for index, step in enumerate(ordered):
-        if _step_succeeded(step):
-            continue
-        key = _retry_key(step)
-        if key is not None and any(_step_succeeded(later) and _retry_key(later) == key for later in ordered[index + 1 :]):
-            continue
-        unresolved.append(step)
-    return unresolved
 
 
 async def finalize_agent_task_result(
@@ -199,10 +159,11 @@ async def finalize_agent_task_result(
     suggested_follow_ups: List[str] = []
     failure_basis = ""
     has_tool_errors = bool(tool_error_history)
-    has_failed_steps = _has_failed_steps(unrecovered_failed_steps(steps))
+    has_failed_steps = _has_failed_steps(steps)
     material_outcome_brief = build_material_outcome_brief(steps)
     material_effect_summary = summarize_material_effects(steps)
     evaluator_ran = False
+    evaluation = None
     if llm_model is not None and full_agent_output:
         from ..runtime.user_interaction_timeline import user_run_notes_context
 
@@ -247,30 +208,6 @@ async def finalize_agent_task_result(
                 outcome_reason = evaluation.outcome_reason or "The final response coverage is incomplete."
                 technical_reason = evaluation.technical_reason or "Evaluator reported incomplete coverage."
     
-    # Fallback: mechanical check if LLM evaluation wasn't used or failed
-    if success is None:
-        if isinstance(mechanical_success_hint, bool):
-            success = mechanical_success_hint
-        # Every step succeeded (explicit success field or status="completed"/"success"), or was redone successfully after failing.
-        elif steps:
-            success = not unrecovered_failed_steps(steps)
-        else:
-            success = True
-
-        content_for_fallback = "\n".join(standardized_messages or "").strip()
-        if success:
-            outcome = "success"
-        else:
-            outcome = "partial" if content_for_fallback else "failure"
-        outcome_reason = _default_outcome_reason(
-            outcome,
-            has_tool_errors=has_tool_errors,
-            has_failed_steps=has_failed_steps,
-            has_content=bool(content_for_fallback),
-        )
-        if not technical_reason and (has_tool_errors or has_failed_steps):
-            technical_reason = "Mechanical fallback observed failed tool attempts before finalization."
-
     standardized_messages = await recover_standardized_messages_from_database(
         agent_task_id,
         standardized_messages,
@@ -283,6 +220,28 @@ async def finalize_agent_task_result(
 
     files = merge_file_results(steps)
     files = merge_read_file_artifacts(files, read_file_artifacts)
+
+    # Fallback when LLM evaluation was skipped (provisional pass) or unavailable: never mechanically fail a run from intermediate tool-step heuristics. Only treat an explicit caller hint or completely empty output (no text and no files) as a failure without an evaluator.
+    if success is None:
+        content_for_fallback = "\n".join(standardized_messages or "").strip()
+        if isinstance(mechanical_success_hint, bool):
+            success = mechanical_success_hint
+        else:
+            success = bool(content_for_fallback or files)
+
+        if success:
+            outcome = "success"
+            outcome_reason = ""
+        else:
+            outcome = "partial" if content_for_fallback else "failure"
+            outcome_reason = _default_outcome_reason(
+                outcome,
+                has_tool_errors=has_tool_errors,
+                has_failed_steps=has_failed_steps,
+                has_content=bool(content_for_fallback),
+            )
+            if not technical_reason and not content_for_fallback and not files:
+                technical_reason = "No deliverable text or files were produced."
 
     validation_issues = collect_validation_issues(
         files=files,
@@ -307,58 +266,7 @@ async def finalize_agent_task_result(
         )
         technical_reason = "Final synthesis terminal metadata prevented clean success."
 
-    synthesis_truncation_list = (
-        (synthesis_evidence or {}).get("truncation_evidence")
-        if isinstance(synthesis_evidence, dict)
-        else None
-    )
-    synthesis_coverage_truncated = bool(
-        isinstance(synthesis_truncation_list, list)
-        and any(
-            isinstance(item, dict) and item.get("affects_coverage")
-            for item in synthesis_truncation_list
-        )
-    )
-    if synthesis_coverage_truncated and not evaluator_ran and success:
-        success = False
-        outcome = "partial" if "\n".join(standardized_messages or "").strip() else "failure"
-        outcome_reason = (
-            "The tool trace given to the final response writer was truncated to fit its "
-            "input budget, so some tool results may not be reflected; Basil marked the "
-            "result incomplete rather than reporting an unverified success."
-        )
-        technical_reason = (
-            "Synthesis input truncation evidence marked tool-trace coverage as affected, "
-            "and no evaluator ran to independently confirm coverage was still sufficient."
-        )
-
-    content_text = "\n".join(standardized_messages or "")
-    if material_effect_summary.has_failed_effects and success and not evaluator_ran:
-        success = False
-        outcome = "partial" if content_text.strip() else "failure"
-        outcome_reason = (
-            "A requested change did not complete successfully, so the result may "
-            "not fully reflect the requested outcome."
-        )
-        technical_reason = (
-            "Material receipt evidence includes a failed requested change that "
-            "the evaluator did not treat as a failure."
-            if evaluator_ran
-            else "No subjective evaluator ran and material receipt evidence includes "
-            "a failed requested change."
-        )
-    elif not evaluator_ran and material_effect_summary.has_unresolved and success:
-        success = False
-        outcome = "partial"
-        outcome_reason = (
-            "The requested change could not be independently confirmed; the "
-            "response distinguishes confirmed outcomes from attempted ones."
-        )
-        technical_reason = (
-            "No subjective evaluator ran and material receipt evidence includes "
-            "an unverified requested change."
-        )
-    elif (
+    if (
         evaluator_ran
         and outcome == "partial"
         and not success
@@ -381,24 +289,13 @@ async def finalize_agent_task_result(
             "unfulfilled effect, a failed verification, or an unavailable artifact."
         )
 
-    requested_count, delivered_count = _detect_explicit_numbered_coverage(
-        original_prompt,
-        content_text,
-    )
     coverage_metrics = None
-    if requested_count is not None:
+    if evaluator_ran and evaluation is not None and evaluation.requested_item_count is not None:
         coverage_metrics = {
-            "requested_item_count": requested_count,
-            "delivered_item_count": delivered_count,
-            "coverage_status": "complete" if delivered_count >= requested_count else "incomplete",
+            "requested_item_count": evaluation.requested_item_count,
+            "delivered_item_count": evaluation.delivered_item_count,
+            "coverage_status": evaluation.coverage_status,
         }
-        if delivered_count < requested_count:
-            success = False
-            outcome = "partial" if content_text.strip() else "failure"
-            outcome_reason = (
-                f"The final response includes {delivered_count} of {requested_count} requested numbered items."
-            )
-            technical_reason = "Explicit numbered deliverable coverage was incomplete."
 
     doubt_override = apply_plausibility_doubt_override(
         success=success,
@@ -530,39 +427,6 @@ async def finalize_agent_task_result(
         # Transient hand-off for the async verifier, which applies it to the checklist and removes the key.
         envelope["checklist_review"] = checklist_review
     return envelope
-
-
-# Text ending in a word that names one numbered thing ("email", "item", "#", "no."), so the number after it is a position and not a count.
-_ORDINAL_REFERENCE_PATTERN = re.compile(r"(?:\b(?:emails?|items?|sections?|deliverables?|numbers?|no\.?)\s+|#\s*)$", re.IGNORECASE)
-
-
-def _detect_explicit_numbered_coverage(
-    original_prompt: str,
-    content_text: str,
-) -> tuple[Optional[int], int]:
-    """Detect simple explicit numeric deliverable coverage in markdown output."""
-    prompt = original_prompt or ""
-    number_match = None
-    for candidate in re.finditer(
-        r"\b(?:all\s+)?(\d{1,3})\s+(?:personalized\s+)?(?:emails?|items?|drafts?|sections?|deliverables?)\b",
-        prompt,
-        flags=re.IGNORECASE,
-    ):
-        # "email 5 section" or "item 3 draft" points at one numbered thing; it does not ask for that many.
-        if _ORDINAL_REFERENCE_PATTERN.search(prompt[: candidate.start(1)]):
-            continue
-        number_match = candidate
-        break
-    if not number_match:
-        return None, 0
-    requested = int(number_match.group(1))
-    headings = re.findall(r"(?m)^\s*#{1,6}\s+(?:\*\*|__)?(\d{1,3})\.\s+", content_text or "")
-    if not headings:
-        # A plain "1. " line, or one set in bold ("**1. Title**"), optionally as a list entry.
-        headings = re.findall(r"(?m)^\s*(?:[-*+]\s+)?(?:\*\*|__)?(\d{1,3})\.\s+", content_text or "")
-    delivered_numbers = {int(value) for value in headings if value.isdigit()}
-    delivered = len([value for value in delivered_numbers if 1 <= value <= requested])
-    return requested, delivered
 
 
 # Optional adapter: simple callable signature for LangChain tool wrappers

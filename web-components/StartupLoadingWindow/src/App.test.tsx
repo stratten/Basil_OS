@@ -72,14 +72,22 @@ describe('StartupLoadingWindow', () => {
     expect(container.querySelector('.startup-loading-spinner')?.textContent).toBe('⠙')
   })
 
-  it('draws the status as a card with a header band holding the spinner, and the current step in the body', () => {
+  it('draws the Basil icon at the left of the status, with the message and spinner beside it and no embedded card', () => {
     act(() => state.initHandler!(init))
 
-    const card = container.querySelector('.startup-loading-card')!
-    expect(card.querySelector('.startup-loading-band .startup-loading-spinner')).not.toBeNull()
-    expect(card.querySelector('.startup-loading-band-label')?.textContent).toBe('Starting up')
-    expect(card.querySelector('.startup-loading-message')?.textContent).toBe('Starting Basil...')
-    expect(container.querySelector('.startup-loading-body')?.getAttribute('aria-label')).toBe('Starting Basil...')
+    const body = container.querySelector('.startup-loading-body')!
+    expect(body.getAttribute('aria-label')).toBe('Starting Basil...')
+    const [first, second, third] = Array.from(body.children)
+    expect(first.classList.contains('startup-loading-logo')).toBe(true)
+    expect(first.getAttribute('aria-hidden')).toBe('true')
+    expect(first.querySelector('img')?.getAttribute('alt')).toBe('')
+    expect(first.querySelector('img')?.getAttribute('src')).toBeTruthy()
+    expect(second.classList.contains('startup-loading-message')).toBe(true)
+    expect(second.textContent).toBe('Starting Basil...')
+    expect(third.classList.contains('startup-loading-spinner')).toBe(true)
+    expect(body.children).toHaveLength(3)
+    expect(container.querySelector('.startup-loading-card')).toBeNull()
+    expect(container.querySelector('.startup-loading-band')).toBeNull()
   })
 
   it('replaces the status line when Swift sends a later message', () => {

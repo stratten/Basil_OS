@@ -239,6 +239,7 @@ async def test_orchestrator_process_agent_task_delegates_to_submission_service()
         "todo_workspace_context": None,
         "todo_worker_context": None,
         "connection_ids": None,
+        "execution_options": None,
     }]
 
 
@@ -852,6 +853,42 @@ async def test_workflow_result_service_broadcasts_final_envelope_with_chain_iden
         "root_task_id": "root-1",
         "previous_task_id": "prev-1",
     }]
+
+
+@pytest.mark.asyncio
+async def test_workflow_result_service_never_persists_or_broadcasts_failed_while_verification_pending():
+    websocket = _WebsocketRecorder()
+    service = AgentTaskWorkflowResultService(
+        db_service=_DbService(),
+        websocket_manager=websocket,
+        is_canceled=lambda _agent_task_id: False,
+    )
+    workflow_result = {
+        "success": False,
+        "workflow_result": "Provisional answer",
+        "final_envelope": {
+            "success": False,
+            "summary_text": "Provisional answer",
+            "outcome": "partial",
+            "outcome_reason": "Unverified provisional check",
+            "result_payload": {"outcome": "partial", "verification_status": "pending", "files": []},
+        },
+    }
+    request = SimpleNamespace(
+        agent_task="Check the inbox",
+        agent_task_id="task-pending-1",
+        root_task_id="task-pending-1",
+        previous_task_id=None,
+    )
+
+    operation_result = await service.finalize_workflow_output(workflow_result, request)
+
+    assert operation_result.success is True
+    assert operation_result.error_message is None
+    assert len(websocket.messages) == 1
+    assert websocket.messages[0]["success"] is True
+    assert websocket.messages[0]["error"] is None
+    assert websocket.messages[0]["result_payload"]["verification_status"] == "pending"
 
 
 @pytest.mark.asyncio

@@ -186,6 +186,7 @@ def test_saved_background_model_preferences_move_to_replacements():
         ("gemini-3.5-flash", "gemini-3.6-flash"),
         ("gemini-3.7-flash", "gemini-3.8-flash"),
         ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite"),
+        ("gemini-4-argon", "gemini-4-neon"),
     ],
 )
 def test_provider_published_replacements(retired_id, replacement):

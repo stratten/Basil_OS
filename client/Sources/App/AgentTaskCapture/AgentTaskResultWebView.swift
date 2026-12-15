@@ -24,10 +24,6 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
     let webView: WKWebView
     private let userContentController: WKUserContentController
     var dragAreaView: WindowDragAreaView?
-    /// Set by the window that hosts this view when it is a normal resizable window; a double-click on the header strip then calls it, so it can fill its screen. It may be set before or after ``installDragArea()``. While it is nil the strip keeps its plain drag behavior.
-    var onDragAreaDoubleClick: (() -> Void)? {
-        didSet { dragAreaView?.onDoubleClick = onDragAreaDoubleClick }
-    }
     private var dragAreaHeightConstraint: NSLayoutConstraint?
     var hasReceivedReadyAck = false
     var initRetryGeneration = UUID()
@@ -175,7 +171,6 @@ final class AgentTaskResultWebView: NSObject, WKScriptMessageHandler, WKNavigati
         let headerHeight: CGFloat = 44
         let dragView = WindowDragAreaView()
         dragView.translatesAutoresizingMaskIntoConstraints = false
-        dragView.onDoubleClick = onDragAreaDoubleClick
         webView.addSubview(dragView)
         let heightConstraint = dragView.heightAnchor.constraint(equalToConstant: headerHeight)
         NSLayoutConstraint.activate([

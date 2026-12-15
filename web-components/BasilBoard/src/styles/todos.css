@@ -21,9 +21,18 @@
   min-height: 0;
 }
 
+.todo-list-pane-shell {
+  position: relative;
+  display: flex;
+  flex: 0 0 var(--todo-list-pane-width, 260px);
+  width: var(--todo-list-pane-width, 260px);
+  min-height: 0;
+}
+
 .todo-list-pane {
-  flex: 0 0 260px;
-  width: 260px;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
 }
 
 .todo-detail-pane {
@@ -324,30 +333,30 @@
 }
 
 .todo-list-item--viewing {
-  border-color: color-mix(in srgb, var(--primary) 85%, transparent);
-  background: color-mix(in srgb, var(--primary) 88%, transparent);
-  box-shadow: 0 3px 9px rgba(0, 32, 77, 0.2);
+  border-color: var(--sidebar-row-selected-border);
+  background: var(--sidebar-row-selected-bg);
+  box-shadow: var(--sidebar-row-selected-border-shadow);
 }
 
 .todo-list-item--viewing:hover,
 .todo-list-item--viewing:focus-within {
-  border-color: color-mix(in srgb, var(--primary) 85%, transparent);
-  background: color-mix(in srgb, var(--primary) 88%, transparent);
+  border-color: var(--sidebar-row-selected-border);
+  background: var(--sidebar-row-selected-bg-hover);
 }
 
-.todo-list-item--viewing .todo-list-item-title,
-.todo-list-item--viewing .todo-list-item-meta {
-  color: var(--text-on-primary, var(--background-primary));
+.todo-list-item--viewing .todo-list-item-title {
+  color: var(--text-primary);
 }
 
+.todo-list-item--viewing .todo-list-item-meta,
 .todo-list-item--viewing .todo-list-item-due,
 .todo-list-item--viewing .todo-list-item-completed {
-  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 82%, transparent);
+  color: var(--text-secondary);
 }
 
 .todo-list-item--viewing.todo-list-item--selected {
-  background: color-mix(in srgb, var(--primary) 88%, transparent);
-  border-color: color-mix(in srgb, var(--primary) 85%, transparent);
+  background: var(--sidebar-row-selected-bg);
+  border-color: var(--sidebar-row-selected-border);
 }
 
 .todo-list-item-title {
@@ -457,10 +466,10 @@
   line-height: 1.5;
 }
 
-/* On the selected (solid blue) row the chip keeps a solid, theme-surface fill so its color stays legible. */
+/* On the selected row the status chip keeps a solid theme-surface fill so its color stays legible over the tinted selection glow. */
 .todo-list-item--viewing .todo-list-item-status.todo-status {
   background: var(--background-primary);
-  border-color: var(--background-primary);
+  border-color: color-mix(in srgb, var(--todo-status) 65%, transparent);
   color: color-mix(in srgb, var(--todo-status) 60%, var(--text-primary));
 }
 

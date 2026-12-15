@@ -191,7 +191,7 @@ h3 {
 
 /* A rounded bar like the cards beneath it, with room on every side so the pills never touch its edge. */
 .setup-header--with-progress {
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border: 0.5px solid color-mix(in srgb, var(--primary) 18%, var(--separator-color));
   border-radius: var(--corner-radius-large);
   padding: var(--padding-s) var(--padding-m);
@@ -213,7 +213,7 @@ h3 {
 
 .phase-pill {
   align-items: center;
-  background: color-mix(in srgb, var(--background-tertiary) 88%, var(--background-secondary));
+  background: var(--background-primary);
   border: 0.5px solid var(--separator-color);
   border-radius: 999px;
   color: var(--text-secondary);
@@ -232,7 +232,7 @@ h3 {
 
 .phase-pill span {
   align-items: center;
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 6%, var(--background-primary));
   border-radius: 50%;
   color: var(--text-primary);
   display: inline-flex;
@@ -256,13 +256,13 @@ h3 {
 }
 
 .phase-pill.complete {
-  background: color-mix(in srgb, var(--text-secondary) 6%, var(--background-secondary));
+  background: color-mix(in srgb, var(--text-secondary) 6%, var(--background-primary));
   border-color: color-mix(in srgb, var(--text-secondary) 18%, var(--separator-color));
   color: color-mix(in srgb, var(--text-secondary) 85%, var(--text-primary));
 }
 
 .phase-pill.complete span {
-  background: color-mix(in srgb, var(--text-secondary) 38%, var(--background-secondary));
+  background: color-mix(in srgb, var(--text-secondary) 38%, var(--background-primary));
   color: var(--background-primary);
 }
 
@@ -353,7 +353,7 @@ h3 {
 }
 
 .setup-skip-button:hover {
-  background: color-mix(in srgb, var(--background-secondary) 60%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
   border-color: var(--separator-color);
   color: var(--text-primary);
 }
@@ -382,7 +382,7 @@ h3 {
 }
 
 .setup-report-link:hover {
-  background: color-mix(in srgb, var(--background-secondary) 60%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
   border-color: var(--separator-color);
   color: var(--text-primary);
 }
@@ -433,7 +433,7 @@ h3 {
 }
 
 .warning-button {
-  background: color-mix(in srgb, var(--primary) 9%, var(--background-tertiary));
+  background: color-mix(in srgb, var(--primary) 9%, var(--background-primary));
   border: 0.5px solid color-mix(in srgb, var(--primary) 28%, var(--separator-color));
   color: var(--secondary);
 }
@@ -457,7 +457,7 @@ h3 {
 
 .choice-option {
   align-items: center;
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   border: 0.5px solid var(--separator-color);
   border-radius: var(--corner-radius-medium);
   color: var(--text-primary);
@@ -472,7 +472,7 @@ h3 {
 }
 
 .choice-option:hover {
-  background: color-mix(in srgb, var(--primary) 6%, var(--background-tertiary));
+  background: color-mix(in srgb, var(--primary) 6%, var(--background-primary));
   border-color: color-mix(in srgb, var(--primary) 30%, var(--separator-color));
 }
 

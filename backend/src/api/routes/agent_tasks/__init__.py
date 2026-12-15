@@ -15,12 +15,14 @@ from .managed_file_history_routes import router as managed_file_history_router
 from .provider_interaction_routes import router as provider_interaction_router
 from .rename_routes import router as rename_router
 from .schedule_routes import run_router, schedule_router
+from .standing_rules_routes import chain_rules_router, global_rules_router
 from .task_auto_approve_routes import router as task_auto_approve_router
 
 router.include_router(audio_router)
 router.include_router(background_job_router)
 router.include_router(checklist_router)
 router.include_router(checklist_decision_router)
+router.include_router(chain_rules_router)
 router.include_router(execution_approval_router)
 router.include_router(command_input_router)
 router.include_router(composer_draft_router)
@@ -35,4 +37,4 @@ router.include_router(rename_router)
 # never reach once the generic path claims a full match first.
 router.include_router(history_router)
 
-__all__ = ["router", "schedule_router", "run_router", "execution_control_router"]
+__all__ = ["router", "schedule_router", "run_router", "execution_control_router", "global_rules_router"]

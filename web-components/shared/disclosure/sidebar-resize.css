@@ -1,0 +1,53 @@
+/* Shared drag-to-resize handle for left (`--start`) and right (`--end`) sidebars across Basil web surfaces. */
+.basil-sidebar-resize-handle {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.basil-sidebar-resize-handle--start {
+  right: 0;
+}
+
+.basil-sidebar-resize-handle--end {
+  left: 0;
+}
+
+.basil-sidebar-resize-handle::after {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 36px;
+  border-radius: 999px;
+  background: transparent;
+  content: '';
+  transform: translateY(-50%);
+  transition: background var(--motion-quick, 150ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.basil-sidebar-resize-handle--start::after {
+  right: 1px;
+}
+
+.basil-sidebar-resize-handle--end::after {
+  left: 1px;
+}
+
+.basil-sidebar-resize-handle:hover::after,
+.basil-sidebar-resize-handle:focus-visible::after,
+.basil-sidebar--resizing .basil-sidebar-resize-handle::after {
+  background: var(--primary);
+}
+
+.basil-sidebar-resize-handle:focus-visible {
+  outline: none;
+}
+
+.basil-sidebar--resizing {
+  transition: none !important;
+  user-select: none;
+}

@@ -58,6 +58,10 @@ export function ResultState({
         isEditMode={state.isEditMode}
         editedContent={editedContent}
         onEditedContentChange={setEditedContent}
+        onApplyEdits={() => {
+          setLastAppliedContent(editedContent);
+          applyEdits(editedContent);
+        }}
         fallbackModelUsed={state.fallbackModelUsed}
         pasteOutcome={state.assistantSessionStatus === 'completed' ? state.pasteOutcome : null}
         pasteTargetApplicationName={state.pasteTargetApplicationName}

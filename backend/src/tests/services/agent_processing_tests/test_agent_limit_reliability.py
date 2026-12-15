@@ -95,13 +95,13 @@ async def test_final_synthesis_preserves_max_token_terminal_state():
 
 
 @pytest.mark.asyncio
-async def test_finalizer_marks_missing_numbered_deliverables_partial():
+async def test_finalizer_marks_truncated_synthesis_partial_and_avoids_regex_downgrade():
     twelve_items = "\n\n".join(
         f"## {index}. Draft {index}\n\nBody {index}"
         for index in range(1, 13)
     )
 
-    envelope = await finalize_agent_task_result(
+    clean_envelope = await finalize_agent_task_result(
         original_prompt="Draft 15 emails for these contacts.",
         agent_task_id="task-1",
         active_app="Basil",
@@ -117,10 +117,24 @@ async def test_finalizer_marks_missing_numbered_deliverables_partial():
         },
     )
 
-    assert envelope["success"] is False
-    assert envelope["outcome"] == "partial"
-    assert envelope["result_payload"]["coverage"] == {
-        "requested_item_count": 15,
-        "delivered_item_count": 12,
-        "coverage_status": "incomplete",
-    }
+    assert clean_envelope["success"] is True
+    assert clean_envelope["outcome"] == "success"
+
+    truncated_envelope = await finalize_agent_task_result(
+        original_prompt="Draft 15 emails for these contacts.",
+        agent_task_id="task-2",
+        active_app="Basil",
+        steps=[],
+        self_assessment="I drafted the emails.",
+        standardized_messages=[twelve_items],
+        metrics={"steps_completed": 1, "steps_total": 1},
+        success=True,
+        llm_model=None,
+        synthesis_evidence={
+            "terminal": {"reason": "max_tokens", "truncated": True},
+            "completed_cleanly": False,
+        },
+    )
+
+    assert truncated_envelope["success"] is False
+    assert truncated_envelope["outcome"] == "partial"

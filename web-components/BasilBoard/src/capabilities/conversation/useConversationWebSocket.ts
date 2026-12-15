@@ -205,6 +205,10 @@ function reduceConversationEvent(
       responseError: event.message || 'The response failed. Your message was saved.',
     }));
     nextStore = clearRequest(nextStore, requestId);
+    // The backend has already saved the conversation, the message, and the failed reply, so the list and the thread are brought up to date. Without this a first message that fails never shows up in the list, and the failure leaves no trace beyond the error line.
+    refresh();
+    const failedConversationId = event.conversation_id ?? request?.conversationId;
+    if (failedConversationId) reload(failedConversationId);
     return { store: nextStore, effects };
   }
 

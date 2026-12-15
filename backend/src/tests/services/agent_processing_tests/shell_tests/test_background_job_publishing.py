@@ -205,6 +205,31 @@ async def test_stopping_a_chain_publishes_an_empty_list(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_stopping_a_chain_that_never_ran_a_job_publishes_nothing(tmp_path):
+    recorder = _Recorder()
+    async with _manager(recorder) as manager:
+        assert await manager.stop_chain("root-never-ran-a-job") == 0
+
+        # Publishing runs in the background, so give any stray publish a chance to land before asserting there was none.
+        await asyncio.sleep(0.2)
+        assert recorder.events == []
+
+
+@pytest.mark.asyncio
+async def test_stopping_a_chain_whose_jobs_all_finished_still_publishes_the_cleared_list(tmp_path):
+    recorder = _Recorder()
+    async with _manager(recorder) as manager:
+        job = await _start(manager, tmp_path, "print('done')")
+        await asyncio.wait_for(job.finished.wait(), timeout=20)
+        await _until(lambda: recorder.events and recorder.events[-1][1] != [])
+        published_before = len(recorder.events)
+
+        assert await manager.stop_chain("root-1") == 0
+
+        await _until(lambda: len(recorder.events) > published_before and recorder.events[-1][1] == [])
+
+
+@pytest.mark.asyncio
 async def test_a_publisher_that_fails_does_not_disturb_the_job(tmp_path):
     async def failing(_root, _jobs):
         raise RuntimeError("socket gone")

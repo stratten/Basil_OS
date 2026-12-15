@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import basilLogo from '@shared/assets/basil-logo.png'
 import { BasilWindowChrome } from '@shared/windowChrome/BasilWindowChrome'
 import {
   closeWindow,
@@ -113,13 +114,11 @@ export default function App() {
       onExpand={expandWindow}
     >
       <div className="startup-loading-body" role="status" aria-live="polite" aria-label={message}>
-        <div className="startup-loading-card">
-          <div className="startup-loading-band">
-            <span className="startup-loading-spinner" aria-hidden="true">{spinner}</span>
-            <span className="startup-loading-band-label">Starting up</span>
-          </div>
-          <p className="startup-loading-message">{message}</p>
-        </div>
+        <span className="startup-loading-logo" aria-hidden="true">
+          <img src={basilLogo} alt="" draggable={false} />
+        </span>
+        <p className="startup-loading-message">{message}</p>
+        <span className="startup-loading-spinner" aria-hidden="true">{spinner}</span>
       </div>
     </BasilWindowChrome>
   )

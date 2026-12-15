@@ -302,6 +302,14 @@ export function openExternalUrl(url: string) {
   postToSwift({ type: 'openExternalUrl', url });
 }
 
+export function openDetachedAgentTaskWindow(rootTaskId: string) {
+  postToSwift({ type: 'openDetachedAgentTaskWindow', rootTaskId });
+}
+
+export function openGraphTarget(originType: 'todo' | 'conversation' | 'meeting', originId: string) {
+  postToSwift({ type: 'openGraphTarget', originType, originId });
+}
+
 /** Tells the native window how wide the Companion column is (0 when absent) so it grows to the right by that much instead of narrowing the main column. */
 export function setCompanionPaneExtent(width: number) {
   postToSwift({ type: 'setCompanionPaneExtent', width });

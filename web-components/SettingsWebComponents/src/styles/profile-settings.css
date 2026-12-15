@@ -1,4 +1,5 @@
-.profile-settings-shell {
+.profile-settings-shell,
+.entity-types-settings-shell {
   display: flex;
   flex-direction: column;
   gap: var(--settings-card-gap);
@@ -100,4 +101,136 @@
   flex-direction: column;
   gap: 12px;
   max-width: 650px;
+}
+
+.global-standing-rules-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.global-standing-rules-description {
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 0;
+  line-height: 1.45;
+}
+
+.global-standing-rules-subheading {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 0 0 8px;
+}
+
+.global-standing-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.global-standing-rule-item {
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--separator-color);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 32, 77, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.global-standing-rule-item--suggested {
+  border-color: var(--primary);
+}
+
+.global-standing-rule-item--paused {
+  opacity: 0.72;
+}
+
+.global-standing-rule-header {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.global-standing-rule-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.global-standing-rule-badge {
+  background: var(--text-primary);
+  border-radius: 4px;
+  color: var(--background-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(11px * var(--text-scale, 1));
+  padding: 2px 6px;
+}
+
+.global-standing-rule-badge--suggested {
+  background: var(--primary);
+  color: var(--text-on-primary);
+}
+
+.global-standing-rule-title {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: normal;
+}
+
+.global-standing-rule-paused {
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+.global-standing-rule-body {
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.45;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.global-standing-rule-reason {
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 0;
+}
+
+.global-standing-rule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.global-standing-rule-editor,
+.global-standing-rules-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.global-standing-rules-add-form {
+  border-top: var(--border-thin, 1px) solid var(--separator-color);
+  padding-top: 12px;
+}
+
+.global-standing-rules-error-row {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

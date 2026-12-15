@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ThinkingSegment, TimelineEntry } from '../../types';
 import {
   interactionAskerSpeaker,
+  interactionPlacedAt,
   interactionResponseLabel,
   interactionResponseSpeaker,
   interactionSummary,
@@ -200,6 +201,74 @@ describe('splitReasoningAroundInteractions', () => {
 
   it('shows exchanges even with no reasoning at all', () => {
     expect(splitReasoningAroundInteractions([], [asked]).map(block => block.type)).toEqual(['interaction']);
+  });
+
+  it('keeps reasoning done while a note waited above the note, because Basil read the note afterward', () => {
+    const note: UserInteraction = {
+      ...asked,
+      id: 'note',
+      entryId: 'user_interaction_note',
+      kind: 'guidance',
+      status: 'resolved',
+      prompt: 'Use blue paint',
+      askedAt: '2026-10-04T23:40:00+00:00',
+      respondedAt: '2026-10-04T23:40:42+00:00',
+    };
+    const blocks = splitReasoningAroundInteractions(
+      [
+        segment(1, '2026-10-04T23:39:00+00:00'),
+        segment(2, '2026-10-04T23:40:20+00:00'),
+        segment(3, '2026-10-04T23:41:00+00:00'),
+      ],
+      [note],
+    );
+
+    expect(blocks.map(block => (block.type === 'reasoning'
+      ? block.segments.map(item => item.iteration).join(',')
+      : block.interaction.id))).toEqual(['1,2', 'note', '3']);
+  });
+});
+
+describe('where a note belongs in the run', () => {
+  const note = (fields: Record<string, unknown>, timestamp: string) => interactionEntry('note', { kind: 'guidance', prompt: 'Use blue paint', ...fields }, timestamp);
+  const question = (askedAt: string) => interactionEntry('q', { kind: 'clarification', status: 'answered', prompt: 'Which hotel?', responded_at: '2026-10-04T23:50:00+00:00' }, askedAt);
+
+  it('places a delivered note where Basil read it and keeps the send time for display', () => {
+    const [delivered] = userInteractionsFromTimeline([
+      note({ status: 'resolved', asked_at: '2026-10-04T23:40:00+00:00', responded_at: '2026-10-04T23:40:42+00:00' }, '2026-10-04T23:40:42+00:00'),
+    ]);
+
+    expect(delivered.askedAt).toBe('2026-10-04T23:40:00+00:00');
+    expect(interactionPlacedAt(delivered)).toBe('2026-10-04T23:40:42+00:00');
+  });
+
+  it('orders a note after an exchange that happened while the note waited, even in data saved with the send time as the entry time', () => {
+    const interactions = userInteractionsFromTimeline([
+      note({ status: 'resolved', asked_at: '2026-10-04T23:40:00+00:00', responded_at: '2026-10-04T23:40:42+00:00' }, '2026-10-04T23:40:00+00:00'),
+      question('2026-10-04T23:40:20+00:00'),
+    ]);
+
+    expect(interactions.map(interaction => interaction.id)).toEqual(['q', 'note']);
+  });
+
+  it('places a note the run never read where the run ended', () => {
+    const [unread] = userInteractionsFromTimeline([
+      note({ status: 'canceled', asked_at: '2026-10-04T23:40:00+00:00', responded_at: '2026-10-04T23:49:00+00:00' }, '2026-10-04T23:40:00+00:00'),
+    ]);
+
+    expect(interactionPlacedAt(unread)).toBe('2026-10-04T23:49:00+00:00');
+  });
+
+  it('places every other exchange where it was asked, whenever it was answered', () => {
+    const [answered] = userInteractionsFromTimeline([question('2026-10-04T23:40:20+00:00')]);
+
+    expect(interactionPlacedAt(answered)).toBe('2026-10-04T23:40:20+00:00');
+  });
+
+  it('falls back to the send time for a note with no read time', () => {
+    const [unrecorded] = userInteractionsFromTimeline([note({ status: 'resolved', asked_at: '2026-10-04T23:40:00+00:00' }, '2026-10-04T23:40:00+00:00')]);
+
+    expect(interactionPlacedAt(unrecorded)).toBe('2026-10-04T23:40:00+00:00');
   });
 });
 

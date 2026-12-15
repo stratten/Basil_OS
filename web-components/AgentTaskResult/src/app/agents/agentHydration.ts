@@ -277,6 +277,8 @@ export async function seedDurableFollowUpHistory(rootTaskId: string, activeChild
   try {
     const detail = await api.getAgentTaskDetail(rootTaskId);
     if (agentStore.getCurrentTurnTaskId(rootTaskId) !== activeChildId) return;
+    // A chain opened live has no generated title yet, and the sidebar would name it after the turn on display.
+    agentStore.updateAgentTaskTitle(rootTaskId, detail.title);
     seedDurableChainHistory(rootTaskId, detail, activeChildId);
   } catch (error) {
     console.debug('[AgentTaskResult] Failed to seed durable follow-up history', { rootTaskId, activeChildId, error });
@@ -377,6 +379,9 @@ export function hydrateAgentFromBackend(agentTaskId: string): Promise<HydrationO
         agentStore.setCurrentTurnTaskId(agentTaskId, mostRecentFollowUp?.id || detail.id);
         agentStore.setCurrentTurnOrigin(agentTaskId, mostRecentFollowUp?.origin_type, mostRecentFollowUp?.origin_id);
       }
+      // The earlier turns are loaded before the guard below, which ends this read early. Otherwise a chain a scheduled run opened here, and whose turn is finished while the window still counts it as active, was opened with only that turn in its thread.
+      seedDurableChainHistory(agentTaskId, detail, mostRecentFollowUp?.id ?? detail.id);
+
       if (isTerminal && agentStore.hasActiveFollowUpTurn(agentTaskId)) {
         console.debug('[AgentTaskResult] Ignoring terminal parent hydration while follow-up is active', {
           agentTaskId,
@@ -385,8 +390,6 @@ export function hydrateAgentFromBackend(agentTaskId: string): Promise<HydrationO
         });
         return 'hydrated';
       }
-
-      seedDurableChainHistory(agentTaskId, detail, mostRecentFollowUp?.id ?? detail.id);
 
       const prompt = turn.original_prompt || detail.transcribed_prompt;
       if (prompt) {
@@ -495,13 +498,27 @@ export function hydrateAgentFromBackend(agentTaskId: string): Promise<HydrationO
           agentStore.setReferencePaths(agentTaskId, turn.reference_paths || []);
           agentStore.setConnectionReferences(agentTaskId, turn.connection_references || []);
         }
-        const finalStatus = turn.status === 'failed' ? 'failed' : 'completed';
+        const turnVerificationStatus = (
+          turn.verification_status === 'pending' || turn.verification_status === 'resolved'
+            ? turn.verification_status
+            : undefined
+        );
+        const isPendingVerification = turnVerificationStatus === 'pending';
+        const finalStatus = !isPendingVerification && turn.status === 'failed' ? 'failed' : 'completed';
         agentStore.updateStatus(agentTaskId, finalStatus);
         if (finalStatus === 'failed') {
           agentStore.setError(agentTaskId, turn.error_message || turn.result_message || 'Task failed');
         }
-        agentStore.setResultOutcome(agentTaskId, turn.outcome, turn.result_severity);
-        agentStore.setSuggestedFollowUps(agentTaskId, turn.outcome === 'success' ? turn.suggested_follow_ups : undefined);
+        agentStore.setVerificationStatus(agentTaskId, turnVerificationStatus);
+        agentStore.setResultOutcome(
+          agentTaskId,
+          isPendingVerification ? undefined : turn.outcome,
+          isPendingVerification ? 'neutral' : turn.result_severity,
+        );
+        agentStore.setSuggestedFollowUps(
+          agentTaskId,
+          !isPendingVerification && turn.outcome === 'success' ? turn.suggested_follow_ups : undefined,
+        );
         agentStore.setThinkingSegments(
           agentTaskId,
           normalizePersistedThinkingSegments(turn.thinking_history),
@@ -626,13 +643,27 @@ export function hydrateActiveFollowUpChild(rootTaskId: string, childId: string):
         agentStore.setReferencePaths(rootTaskId, detail.reference_paths || []);
         agentStore.setConnectionReferences(rootTaskId, detail.connection_references || []);
       }
-      const finalStatus = detail.status === 'failed' ? 'failed' : 'completed';
+      const detailVerificationStatus = (
+        detail.verification_status === 'pending' || detail.verification_status === 'resolved'
+          ? detail.verification_status
+          : undefined
+      );
+      const isPendingVerification = detailVerificationStatus === 'pending';
+      const finalStatus = !isPendingVerification && detail.status === 'failed' ? 'failed' : 'completed';
       agentStore.updateStatus(rootTaskId, finalStatus);
       if (finalStatus === 'failed') {
         agentStore.setError(rootTaskId, detail.error_message || detail.result_message || 'Task failed');
       }
-      agentStore.setResultOutcome(rootTaskId, detail.outcome, detail.result_severity);
-      agentStore.setSuggestedFollowUps(rootTaskId, detail.outcome === 'success' ? detail.suggested_follow_ups : undefined);
+      agentStore.setVerificationStatus(rootTaskId, detailVerificationStatus);
+      agentStore.setResultOutcome(
+        rootTaskId,
+        isPendingVerification ? undefined : detail.outcome,
+        isPendingVerification ? 'neutral' : detail.result_severity,
+      );
+      agentStore.setSuggestedFollowUps(
+        rootTaskId,
+        !isPendingVerification && detail.outcome === 'success' ? detail.suggested_follow_ups : undefined,
+      );
       agentStore.setThinkingSegments(
         rootTaskId,
         normalizePersistedThinkingSegments(detail.thinking_history),

@@ -25,6 +25,7 @@
 @import './components/overlays-and-approvals.css';
 @import './components/detail-tray/checklist.css';
 @import './components/detail-tray/checklist-decisions.css';
+@import './components/standing-rules.css';
 @import './components/background-jobs.css';
 @import './components/background-job-output.css';
 @import './components/checkpoint-flow.css';

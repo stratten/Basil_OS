@@ -22,6 +22,7 @@ def _install_recording_nodes(monkeypatch, visited: List[str]) -> None:
     monkeypatch.setattr(agent_graph_runtime, "_node_plan_capabilities", _node("plan_capabilities"))
     monkeypatch.setattr(agent_graph_runtime, "_node_create_tools", _node("create_tools"))
     monkeypatch.setattr(agent_graph_runtime, "_node_consider_skills", _node("consider_skills"))
+    monkeypatch.setattr(agent_graph_runtime, "_node_load_standing_rules", _node("load_standing_rules"))
     monkeypatch.setattr(agent_graph_runtime, "_node_execute_todos_with_tools", _node("execute_todos_with_tools"))
 
 
@@ -42,6 +43,7 @@ async def test_fresh_run_visits_every_node(monkeypatch, tmp_path):
         "plan_capabilities",
         "create_tools",
         "consider_skills",
+        "load_standing_rules",
         "execute_todos_with_tools",
     ]
 
@@ -57,7 +59,7 @@ async def test_resumed_run_skips_analysis_and_skill_selection(monkeypatch, tmp_p
         "resumed",
     )
 
-    assert visited == ["plan_capabilities", "create_tools", "execute_todos_with_tools"]
+    assert visited == ["plan_capabilities", "create_tools", "load_standing_rules", "execute_todos_with_tools"]
 
 
 def test_route_functions_key_off_the_resume_input():
@@ -67,4 +69,4 @@ def test_route_functions_key_off_the_resume_input():
     assert agent_graph_runtime.route_graph_entry(fresh) == "analyze_request"
     assert agent_graph_runtime.route_graph_entry(resumed) == "plan_capabilities"
     assert agent_graph_runtime.route_after_create_tools(fresh) == "consider_skills"
-    assert agent_graph_runtime.route_after_create_tools(resumed) == "execute_todos_with_tools"
+    assert agent_graph_runtime.route_after_create_tools(resumed) == "load_standing_rules"

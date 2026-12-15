@@ -14,10 +14,23 @@ class AgentTaskEventBroadcaster:
     async def broadcast(self, message_data: Dict[str, Any]) -> None:
         """Publish one event to connected clients without failing submission work."""
         try:
+            from api.services.agent_processing.lifecycle.execution_graph.execution_options import (
+                prepare_surface_steering_broadcast,
+            )
+
+            outbound = prepare_surface_steering_broadcast(message_data)
+            if outbound is None:
+                logger.debug(
+                    "Suppressing %s for hidden surface_steering task %s",
+                    message_data.get("event_type", message_data.get("type", "unknown")),
+                    message_data.get("agent_task_id"),
+                )
+                return
+
             from api.services.websocket_connection_manager import active_connections
 
-            event_type = message_data.get("event_type", message_data.get("type", "unknown"))
-            await self._project_conversation_progress(event_type, message_data)
+            event_type = outbound.get("event_type", outbound.get("type", "unknown"))
+            await self._project_conversation_progress(event_type, outbound)
             logger.info(
                 "Broadcasting %s to %s WebSocket connection(s)",
                 event_type,
@@ -26,7 +39,7 @@ class AgentTaskEventBroadcaster:
             successful_sends = 0
             for connection in active_connections:
                 try:
-                    await connection.send_json(message_data)
+                    await connection.send_json(outbound)
                     successful_sends += 1
                 except Exception as exc:
                     logger.error(

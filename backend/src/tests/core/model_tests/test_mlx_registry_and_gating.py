@@ -1,4 +1,4 @@
-"""The 12 MLX registry entries obey the registry's invariants and mirror their GGUF entries, and the registry shows MLX as the default on a machine that can run it and hides it on one that cannot."""
+"""The 15 MLX registry entries obey the registry's invariants and mirror their GGUF entries, and the registry shows MLX as the default on a machine that can run it and hides it on one that cannot."""
 
 import importlib.util
 import platform
@@ -41,6 +41,9 @@ MLX_TO_GGUF = {
     "HuggingFace-smollm3-3b-mlx-4bit": "HuggingFace-smollm3-3b-q4km",
     "Mistral-ministral3-8b-instruct-mlx-4bit": "Mistral-ministral3-8b-instruct-q4km",
     "Mistral-ministral3-14b-instruct-mlx-4bit": "Mistral-ministral3-14b-instruct-q4km",
+    "Qwen-qwen38-27b-mlx-4bit": "Qwen-qwen38-27b-ud-q4km",
+    "Google-gemma4-26b-a4b-it-qat-mlx-4bit": "Google-gemma4-26b-a4b-it-qat-q4_0",
+    "Google-gemma4-31b-it-mlx-4bit": "Google-gemma4-31b-it-qat-q4_0",
 }
 EXPECTED_MLX_IDS = set(MLX_TO_GGUF)
 MIRRORED_FIELDS = (

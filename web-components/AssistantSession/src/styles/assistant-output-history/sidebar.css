@@ -169,8 +169,8 @@
 }
 
 .assistant-output-history-sidebar__row--active .assistant-output-history-sidebar__delete {
-  background: color-mix(in srgb, var(--text-on-secondary, var(--background-primary)) 16%, transparent);
-  color: color-mix(in srgb, var(--text-on-secondary, var(--background-primary)) 95%, transparent);
+  background: var(--background-primary);
+  color: var(--error-text);
 }
 
 .assistant-output-history-sidebar__swipe-delete {
@@ -190,9 +190,9 @@
 }
 
 .assistant-output-history-sidebar__row--active {
-  border-color: color-mix(in srgb, var(--secondary, #4c7bf0) 85%, transparent);
-  background: color-mix(in srgb, var(--secondary, #4c7bf0) 88%, transparent);
-  box-shadow: 0 3px 9px rgba(0, 32, 77, 0.2);
+  border-color: var(--sidebar-row-selected-border);
+  background: var(--sidebar-row-selected-bg);
+  box-shadow: var(--sidebar-row-selected-border-shadow);
 }
 
 .assistant-output-history-sidebar__row:hover {
@@ -201,8 +201,8 @@
 }
 
 .assistant-output-history-sidebar__row--active:hover {
-  border-color: color-mix(in srgb, var(--secondary, #4c7bf0) 85%, transparent);
-  background: color-mix(in srgb, var(--secondary, #4c7bf0) 88%, transparent);
+  border-color: var(--sidebar-row-selected-border);
+  background: var(--sidebar-row-selected-bg-hover);
 }
 
 .assistant-output-history-sidebar__row-title {
@@ -229,6 +229,14 @@
   margin-top: 2px;
 }
 
-.assistant-output-history-sidebar__row--active :is(.assistant-output-history-sidebar__row-title, .assistant-output-history-sidebar__row-preview, .assistant-output-history-sidebar__row-date) {
-  color: color-mix(in srgb, var(--text-on-secondary, var(--background-primary)) 82%, transparent);
+.assistant-output-history-sidebar__row--active .assistant-output-history-sidebar__row-title {
+  color: var(--text-primary);
+}
+
+.assistant-output-history-sidebar__row--active .assistant-output-history-sidebar__row-preview {
+  color: var(--text-secondary);
+}
+
+.assistant-output-history-sidebar__row--active .assistant-output-history-sidebar__row-date {
+  color: var(--text-tertiary);
 }

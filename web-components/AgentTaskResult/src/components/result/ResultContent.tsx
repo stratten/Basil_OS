@@ -27,6 +27,7 @@ import PresenceRegion from '@shared/motion/PresenceRegion';
 import { usePacedLiveText } from '@shared/motion/usePacedLiveText';
 import { TurnLabel } from './TurnLabel';
 import { ResultFooter } from './ResultFooter';
+import StandingRuleTurnCallout from '../rules/StandingRuleTurnCallout';
 import { resolveTurnStatus } from './turnPresentation';
 import { agentTaskRunLabelsForTask } from '../run/agentTaskRunFocus';
 import { RunStatusCard } from '../run/RunStatusCard';
@@ -374,6 +375,7 @@ export default function ResultContent({
           />
           <HistoryCard
             item={item}
+            rootTaskId={agentTask.rootTaskId || agentTask.agentTaskId}
             isExpanded={expandedIds.includes(item.id) || findRevealedIds.has(item.id)}
             onToggle={() => toggleTurn(item.id)}
             selectedDetailId={selectedDetailOwnerId === item.id ? selectedDetailId : null}
@@ -546,7 +548,7 @@ export default function ResultContent({
                 value={skillPreview.title}
                 onChange={event => setSkillPreview(current => current ? { ...current, title: event.target.value } : current)}
                 style={{
-                  background: 'var(--background-secondary)',
+                  background: 'var(--background-primary)',
                   border: '0.5px solid var(--separator-color)',
                   borderRadius: 'var(--corner-radius-small)',
                   color: 'var(--text-primary)',
@@ -559,7 +561,7 @@ export default function ResultContent({
                 value={skillPreview.body}
                 onChange={event => setSkillPreview(current => current ? { ...current, body: event.target.value } : current)}
                 style={{
-                  background: 'var(--background-secondary)',
+                  background: 'var(--background-primary)',
                   border: '0.5px solid var(--separator-color)',
                   borderRadius: 'var(--corner-radius-small)',
                   color: 'var(--text-primary)',
@@ -582,6 +584,11 @@ export default function ResultContent({
           </PresenceRegion>
         </div>
       </PresenceRegion>
+
+      <StandingRuleTurnCallout
+        rootTaskId={agentTask.rootTaskId || agentTask.agentTaskId}
+        agentTaskId={currentRunId}
+      />
 
       {afterResult}
       </div>

@@ -42,7 +42,7 @@
 .meeting-metadata-name-input,
 .meeting-metadata-purpose-input {
   border-color: var(--field-border);
-  background: var(--background-tertiary);
+  background: var(--background-primary);
 }
 
 .meeting-participant-field {
@@ -55,7 +55,7 @@
   padding: 5px 8px;
   border: 1px solid var(--field-border);
   border-radius: 6px;
-  background: var(--background-tertiary);
+  background: var(--background-primary);
 }
 
 .meeting-participant-chip {

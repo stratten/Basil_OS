@@ -27,6 +27,10 @@ export default defineConfig({
       input: {
         'startup-loading': 'src/entries/startup-loading.html',
       },
+      output: {
+        // SwiftPM flattens every bundle's files into one resource namespace, so an asset shared with another bundle, such as the Basil logo, must carry this bundle's name or the client fails to build with "multiple resources named".
+        assetFileNames: 'assets/startup-loading-[name]-[hash][extname]',
+      },
     },
   },
 })

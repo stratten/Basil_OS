@@ -18,7 +18,7 @@ enum NativeCommandParser {
     /// The Settings window's top-level tabs. Keep in step with `SettingsShell.tsx`; a backend test checks it.
     static let settingsTabs: Set<String> = [
         // tabs:begin
-        "home", "hotkeys", "profile", "memory-intelligence", "writing-examples", "models", "reasoning",
+        "home", "hotkeys", "profile", "memory-intelligence", "writing-examples", "entity-types", "models", "reasoning",
         "transcription", "meetings", "capture", "connections", "permissions", "account", "appearance",
         // tabs:end
     ]

@@ -165,7 +165,7 @@
   align-items: center;
   padding: var(--padding-xs) 0;
   border-right: 1px solid var(--separator-color);
-  background: color-mix(in srgb, var(--background-secondary), var(--text-primary) 5%);
+  background: var(--background-primary);
   gap: var(--padding-xs);
 }
 
@@ -573,7 +573,7 @@
   width: 13px;
   height: 13px;
   box-sizing: border-box;
-  border: 2px solid var(--background-secondary);
+  border: 2px solid var(--background-primary);
   border-radius: 50%;
   pointer-events: none;
   background: radial-gradient(circle at 32% 28%, var(--orb-highlight), var(--orb-base) 72%);

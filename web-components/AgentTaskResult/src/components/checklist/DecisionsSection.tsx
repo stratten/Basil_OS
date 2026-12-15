@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import * as checklistApi from '../../services/checklistApi';
@@ -29,6 +29,24 @@ import { useTallestChildHeight } from './useTallestChildHeight';
 import { useWheelEscalation } from '../wheelEscalation';
 
 const noop = () => undefined;
+
+/** The nearest ancestor that scrolls vertically: the dock's body in the run window, and the checklist window's own body in that window. */
+function scrollingAncestor(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
+  }
+  return null;
+}
+
+/** Brings the top of `element` back into view when the reader has scrolled it out of sight above, and never scrolls down, so a reader who is already looking at the top is not moved. */
+function scrollTopIntoView(element: HTMLElement): void {
+  const scroller = scrollingAncestor(element);
+  if (!scroller) return;
+  const edge = scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).paddingTop) || 0);
+  const hiddenAbove = element.getBoundingClientRect().top - edge;
+  if (hiddenAbove < 0) scroller.scrollTop += hiddenAbove;
+}
 
 interface Props {
   items: readonly ChecklistItem[];
@@ -72,6 +90,14 @@ export default function DecisionsSection({ items, actions, deliver, onAllSent }:
   const stagedIds = stagedDecisionIds(active);
   const showDone = nothingWaiting || skippedAllLeft;
   const canReturnToReview = single && !reviewing && allOpenStaged(sequence);
+  // Moving to another card, or to the staged answers, starts at the top of the decisions. The next card may be shorter than the one the reader had scrolled down through to reach its buttons, and staying at the same offset would leave them below the question it is asking.
+  const placeKey = single ? (current?.id ?? (reviewing ? 'review' : '')) : '';
+  const placedKeyRef = useRef(placeKey);
+  useLayoutEffect(() => {
+    if (placedKeyRef.current === placeKey) return;
+    placedKeyRef.current = placeKey;
+    if (rootRef.current) scrollTopIntoView(rootRef.current);
+  }, [placeKey]);
   useListReorderAnimation(listRef, shown.map(item => item.id));
   // The panel's own sections slide when the list above them grows or shrinks, and a section that arrives or leaves fades. The staged bar is not one of them, because it eases its own height.
   useListReorderAnimation(rootRef, [...(message ? ['message'] : []), 'list', ...(reviewing ? ['review'] : []), ...(canReturnToReview ? ['back'] : []), ...(showDone ? ['done'] : []), ...(handled.length > 0 ? ['handled'] : [])]);

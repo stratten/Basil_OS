@@ -397,6 +397,7 @@ class TodoService:
                 actor_kind="agent" if actor_agent_task_id else "user",
                 actor_id=actor_agent_task_id,
             )
+            await self._broadcast_graph_updated(kind="todo_reference_added")
             return await self._hydrate_detail(detail)
         except TodoRevisionConflict as exc:
             latest = await self.get_item_detail(todo_id)
@@ -416,6 +417,7 @@ class TodoService:
                 actor_kind="user",
                 actor_id=None,
             )
+            await self._broadcast_graph_updated(kind="todo_reference_removed")
             return await self._hydrate_detail(detail)
         except TodoRevisionConflict as exc:
             latest = await self.get_item_detail(todo_id)
@@ -555,6 +557,21 @@ class TodoService:
                 detail=detail,
             )
         return detail
+
+    async def _broadcast_graph_updated(self, *, kind: str = "todo_updated") -> None:
+        try:
+            from api.services.agent_processing.lifecycle.submission.agent_task_event_broadcaster import (
+                AgentTaskEventBroadcaster,
+            )
+
+            await AgentTaskEventBroadcaster().broadcast(
+                {
+                    "event_type": "entity_graph_updated",
+                    "kind": kind,
+                }
+            )
+        except Exception:
+            logger.debug("To-Do entity graph broadcast failed", exc_info=True)
 
     async def _hydrate_detail(self, detail: TodoItemDetail) -> TodoItemDetail:
         detail.worker_attempts = [

@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+
+import SidebarResizeHandle from '@shared/disclosure/SidebarResizeHandle'
+import { useSidebarResize } from '@shared/disclosure/useSidebarResize'
 
 import { SetupAgendaSidebar } from '@/components/agenda/SetupAgendaSidebar'
 import { agendaSelectionMessage } from '@/components/agenda/agendaPillState'
@@ -280,6 +283,52 @@ export function SetupAssistantApp() {
   )
   const hasActiveArtifact = Boolean(store.state.activeArtifact?.is_open)
 
+  const agendaResize = useSidebarResize({
+    side: 'start',
+    defaultWidth: 240,
+    minWidth: 180,
+    maxWidth: 400,
+    maxViewportFraction: 0.36,
+    storageKey: 'basil.sidebar.setup-agenda.width',
+    disabled: store.state.setupStage !== 'conversation' || store.state.isAgendaSidebarCollapsed,
+  })
+
+  const artifactResize = useSidebarResize({
+    side: 'end',
+    defaultWidth: 340,
+    minWidth: 240,
+    maxWidth: 520,
+    maxViewportFraction: 0.42,
+    storageKey: 'basil.sidebar.setup-artifact.width',
+    disabled: store.state.setupStage !== 'conversation' || !hasActiveArtifact,
+  })
+
+  const agendaResizeHandle = useMemo(() => (
+    !store.state.isAgendaSidebarCollapsed ? (
+      <SidebarResizeHandle
+        side="start"
+        ariaLabel="Resize setup agenda sidebar"
+        width={agendaResize.width}
+        minWidth={agendaResize.minWidth}
+        maxWidth={agendaResize.maxWidth}
+        {...agendaResize.resizeHandleProps}
+      />
+    ) : null
+  ), [agendaResize.maxWidth, agendaResize.minWidth, agendaResize.resizeHandleProps, agendaResize.width, store.state.isAgendaSidebarCollapsed])
+
+  const artifactResizeHandle = useMemo(() => (
+    hasActiveArtifact ? (
+      <SidebarResizeHandle
+        side="end"
+        ariaLabel="Resize setup artifact panel"
+        width={artifactResize.width}
+        minWidth={artifactResize.minWidth}
+        maxWidth={artifactResize.maxWidth}
+        {...artifactResize.resizeHandleProps}
+      />
+    ) : null
+  ), [artifactResize.maxWidth, artifactResize.minWidth, artifactResize.resizeHandleProps, artifactResize.width, hasActiveArtifact])
+
   const renderCurrentSetupStage = () => {
     if (store.state.setupStage === 'welcome' && offeredSession) {
       return <ResumeChoice session={offeredSession} onResume={resumeSavedSession} onStartOver={startOverFromTheTop} />
@@ -366,7 +415,12 @@ export function SetupAssistantApp() {
               'setup-workspace'
               + (hasActiveArtifact ? ' with-artifact' : '')
               + (store.state.isAgendaSidebarCollapsed ? ' with-collapsed-agenda' : '')
+              + (agendaResize.isResizing || artifactResize.isResizing ? ' basil-sidebar--resizing' : '')
             }
+            style={{
+              '--setup-agenda-width': `${agendaResize.width}px`,
+              '--setup-artifact-width': `${artifactResize.width}px`,
+            } as CSSProperties}
           >
             <SetupAgendaSidebar
               items={store.state.sessionAgenda}
@@ -376,6 +430,7 @@ export function SetupAssistantApp() {
               isAgentWorking={store.state.isStreaming}
               onSelectItem={selectAgendaItem}
               savedSoFar={savedSoFar}
+              resizeHandle={agendaResizeHandle}
             />
             <BasilConversation
               messages={store.state.messages}
@@ -399,6 +454,7 @@ export function SetupAssistantApp() {
               pendingProposals={store.state.pendingProposals}
               onClose={closeArtifact}
               onReceiptAction={invokeReceiptAction}
+              resizeHandle={artifactResizeHandle}
             />
           </div>
           <SetupStepActions>

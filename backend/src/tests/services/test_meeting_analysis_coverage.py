@@ -575,7 +575,7 @@ async def test_single_chunk_run_does_not_reconcile(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_typed_chunk_rejects_out_of_range_timestamp_before_finalization(
+async def test_typed_chunk_moves_out_of_range_timestamp_into_the_transcript_before_finalization(
     monkeypatch,
 ):
     async def fake_structured_call(
@@ -611,15 +611,20 @@ async def test_typed_chunk_rejects_out_of_range_timestamp_before_finalization(
         MeetingAnalysisPromptBuilder(),
     )
 
-    with pytest.raises(RuntimeError, match=r"999\.0.*outside the transcript range"):
-        await executor.analyze_mode(
-            mode=AnalysisMode.ACTION_ITEMS,
-            transcript=_transcript(),
-            meeting_metadata=_metadata(),
-            custom_instructions=None,
-            prior_results={},
-            model=_Model(context_window=1_000_000),
-        )
+    transcript = _transcript()
+    items = await executor.analyze_mode(
+        mode=AnalysisMode.ACTION_ITEMS,
+        transcript=transcript,
+        meeting_metadata=_metadata(),
+        custom_instructions=None,
+        prior_results={},
+        model=_Model(context_window=1_000_000),
+    )
+
+    # The item is kept, cited at the last moment of the transcript instead of at 999 seconds.
+    last_second = max(max(float(s.get("start", 0.0)), float(s.get("end", 0.0))) for s in transcript["segments"])
+    assert [item.task for item in items] == ["fabricated future task"]
+    assert [item.timestamp for item in items] == [last_second]
 
 
 @pytest.mark.asyncio

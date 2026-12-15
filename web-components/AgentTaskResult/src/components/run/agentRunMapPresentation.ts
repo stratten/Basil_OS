@@ -88,6 +88,7 @@ export function deriveRunOverview(run: AgentTaskRunFocusSummary): AgentRunOvervi
     run.taskStatus,
     run.isProcessing,
     run.outcome,
+    run.verificationStatus,
   ));
 }
 

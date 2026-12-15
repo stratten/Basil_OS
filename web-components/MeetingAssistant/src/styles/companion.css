@@ -108,7 +108,7 @@
 
 @keyframes companion-row-highlight {
   from {
-    background-color: color-mix(in srgb, var(--secondary) 22%, var(--background-secondary));
+    background-color: color-mix(in srgb, var(--secondary) 22%, var(--background-primary));
   }
 }
 
@@ -244,7 +244,7 @@
   margin: var(--padding-xs) var(--padding-m) 0;
   border: 1px solid var(--field-border);
   border-radius: var(--corner-radius-medium);
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .companion-pinned-toggle,
@@ -457,7 +457,7 @@
   padding: var(--padding-s) 10px;
   border: 1px solid var(--field-border);
   border-radius: var(--corner-radius-medium);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   color: var(--text-primary);
 }
 
@@ -714,7 +714,7 @@
   padding: 6px var(--padding-s);
   border: 1px solid var(--field-border);
   border-radius: var(--corner-radius-medium);
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .companion-watch-copy {
@@ -845,7 +845,7 @@
 
 .companion-chat-message--assistant {
   align-self: flex-start;
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--background-primary));
 }
 
 .companion-chat-message.is-error {

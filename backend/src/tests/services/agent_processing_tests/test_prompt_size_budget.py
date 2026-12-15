@@ -22,7 +22,8 @@ from api.services.agent_processing.tools.internal_basil_tools.iterative_work_too
 # The full prompt goes to API models and large local models, whose windows leave plenty of room, so its ceiling is a sanity check against pasting in thousands of characters by accident, not a budget.
 # The budget that matters is the compact prompt below, which models with a small prompt budget get. Every character there is paid on every cold call by the models that can least afford it, so raising that ceiling needs a reason.
 TEMPLATE_CHAR_CEILING = 48_000
-COMPACT_TEMPLATE_CHAR_CEILING = 21_500
+# Raised from 21_500 to 21_700 for the suppressed-pipeline false-negative safety rule before data writes.
+COMPACT_TEMPLATE_CHAR_CEILING = 21_700
 
 REMOVED_FROM_TEMPLATE = (
     "ITERATIVE WORK STRATEGY:",
@@ -73,6 +74,7 @@ STEERS_THAT_MUST_STAY_IN_THE_PROMPT = (
     "permission_blocked=true",
     "outcome_unknown",
     "do not treat an unverified empty result as clean success",
+    "Never treat empty, `null`, or `exit_code: 0` output from a pipeline that suppresses errors",
     "say so plainly in your handoff",
     "you MUST call `request_user_input` with a clear prompt and then STOP",
     "name where it is saved and which tool call holds its final saved text",
@@ -172,6 +174,7 @@ STEERS_THAT_MUST_STAY_IN_THE_COMPACT_PROMPT = (
     "load the `provider` family",
     "schedule_agent_follow_up",
     "do not treat an unverified empty result as clean success",
+    "Never treat empty or `null` output from an error-suppressing pipeline",
     "say so plainly in your handoff",
     "you MUST call `request_user_input` with a clear prompt and then STOP",
     "name where it is saved and which tool call holds its final saved text",

@@ -75,8 +75,6 @@ enum AestheticWebPayload {
             if (!root) return;
             const tokenMap = {
                 backgroundPrimary: '--background-primary',
-                backgroundSecondary: '--background-secondary',
-                backgroundTertiary: '--background-tertiary',
                 primary: '--primary',
                 secondary: '--secondary',
                 textSecondary: '--text-secondary',
@@ -94,6 +92,10 @@ enum AestheticWebPayload {
             Object.entries(tokenMap).forEach(([themeKey, cssToken]) => {
                 if (theme[themeKey]) root.style.setProperty(cssToken, theme[themeKey]);
             });
+            const bgPrimary = theme.backgroundPrimary || 'var(--background-primary)';
+            const txtPrimary = theme.textPrimary || 'var(--text-primary)';
+            root.style.setProperty('--background-secondary', `color-mix(in srgb, ${txtPrimary} 5%, ${bgPrimary})`);
+            root.style.setProperty('--background-tertiary', `color-mix(in srgb, ${txtPrimary} 3%, ${bgPrimary})`);
             root.dataset.surfaceFinish = theme.surfaceFinish === 'metal' || theme.surfaceFinish === 'metal_backdrop' ? 'metal' : 'flat';
         })(\(themeJSON));
         """

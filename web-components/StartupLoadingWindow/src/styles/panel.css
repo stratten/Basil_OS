@@ -22,54 +22,53 @@ body { color: var(--text-primary); font-family: var(--font-family-light); }
 
 .startup-loading-placeholder { width: 100%; height: 100%; }
 
+/* The window content is the primary background, with no inner card. Without this the shared chrome fills it with the secondary background, which reads as a dark panel. */
+.basil-window-content {
+  background: var(--background-primary);
+}
+
 .startup-loading-body {
   display: flex;
   align-items: center;
-  justify-content: center;
-  min-height: 112px;
-  padding: 16px 20px 20px;
+  gap: 12px;
+  height: 100%;
+  padding: 4px 16px 12px;
 }
 
-/* The status as the same card family an agent task Result is drawn as: a header band holding the spinner and what Basil is doing, the current step below it on the page background, one even accent border, and a soft glow. */
-.startup-loading-card {
-  --startup-accent: var(--secondary);
-  width: 100%;
-  border: var(--border-thin, 1px) solid var(--startup-accent);
-  border-radius: var(--corner-radius-medium, 8px);
+/* The Basil app icon, drawn as it is beside a Basil turn in a conversation: a circle on the primary background. */
+.startup-loading-logo {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: block;
+  overflow: hidden;
+  border-radius: 50%;
   background: var(--background-primary);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--startup-accent) 14%, transparent);
 }
 
-.startup-loading-band {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  background: color-mix(in srgb, var(--startup-accent) 14%, var(--background-primary));
-  border-bottom: var(--border-thin, 1px) solid var(--startup-accent);
-  border-radius: calc(var(--corner-radius-medium, 8px) - var(--border-thin, 1px)) calc(var(--corner-radius-medium, 8px) - var(--border-thin, 1px)) 0 0;
-}
-
-.startup-loading-spinner {
-  color: var(--primary);
-  font-family: ui-monospace, Menlo, Monaco, "Courier New", monospace;
-  font-size: calc(16px * var(--text-scale, 1));
-  line-height: 1;
-}
-
-.startup-loading-band-label {
-  color: var(--text-primary);
-  font-family: var(--font-family-medium);
-  font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.3;
+.startup-loading-logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  user-select: none;
 }
 
 .startup-loading-message {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
-  padding: 10px 12px 12px;
   color: var(--text-primary);
   font-family: var(--font-family-light);
   font-size: calc(14px * var(--text-scale, 1));
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.startup-loading-spinner {
+  flex: 0 0 auto;
+  color: var(--primary);
+  font-family: ui-monospace, Menlo, Monaco, "Courier New", monospace;
+  font-size: calc(16px * var(--text-scale, 1));
+  line-height: 1;
 }

@@ -175,7 +175,7 @@ async def test_file_payload_is_preserved_for_successful_file_steps():
 
 
 @pytest.mark.asyncio
-async def test_unverified_material_write_without_evaluator_is_partial():
+async def test_unverified_material_write_without_evaluator_records_issues_without_mechanical_downgrade():
     result = await finalize_agent_task_result(
         original_prompt="Create a calendar draft.",
         agent_task_id="agent-5",
@@ -205,10 +205,8 @@ async def test_unverified_material_write_without_evaluator_is_partial():
         llm_model=None,
     )
 
-    assert result["success"] is False
-    assert result["outcome"] == "partial"
-    assert "could not be independently confirmed" in result["outcome_reason"]
-    assert "Step 1:" not in result["outcome_reason"]
+    assert result["success"] is True
+    assert result["outcome"] == "success"
     assert "Step 1:" not in result["summary_text"]
     assert result["result_payload"]["outcome_review_issues"] == [
         "Step 1: Outlook accepted the write but did not expose readback."
@@ -620,9 +618,8 @@ async def test_failed_material_write_verification_appears_in_payload():
         llm_model=None,
     )
 
-    assert result["success"] is False
-    assert result["outcome"] == "partial"
-    assert "Step 1:" not in result["outcome_reason"]
+    assert result["success"] is True
+    assert result["outcome"] == "success"
     assert "Step 1:" not in result["summary_text"]
     assert result["result_payload"]["outcome_review_issues"] == [
         "Step 1: Readback did not match the requested fields. Discrepancies: attendees missing, date mismatch"
@@ -695,10 +692,8 @@ async def test_evaluator_success_survives_incidental_failed_material_receipt():
 
 
 @pytest.mark.asyncio
-async def test_mechanical_fallback_with_coverage_truncated_tool_trace_is_partial():
-    """Regression for the false-success bug: a local model with no evaluator
-    must not report success when the synthesis input truncated the tool
-    trace badly enough to affect coverage."""
+async def test_mechanical_fallback_with_coverage_truncated_tool_trace_defers_to_verifier():
+    """Without an evaluator, synthesis input truncation evidence is preserved in the payload without mechanically downgrading the provisional outcome."""
     result = await finalize_agent_task_result(
         original_prompt="Investigate the build script and report findings.",
         agent_task_id="agent-truncation-1",
@@ -740,9 +735,9 @@ async def test_mechanical_fallback_with_coverage_truncated_tool_trace_is_partial
         },
     )
 
-    assert result["success"] is False
-    assert result["outcome"] == "partial"
-    assert "truncated to fit its" in result["outcome_reason"]
+    assert result["success"] is True
+    assert result["outcome"] == "success"
+    assert result["result_payload"]["synthesis_evidence"]["truncation_evidence"][0]["affects_coverage"] is True
 
 
 @pytest.mark.asyncio

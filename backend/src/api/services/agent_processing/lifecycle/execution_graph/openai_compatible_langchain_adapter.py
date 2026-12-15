@@ -23,6 +23,7 @@ from langchain_core.tools import BaseTool
 from pydantic import Field
 
 from .auth_proxy_stream import StreamAccumulator, apply_chunk
+from .provider_stream_watchdog import install_async_httpx_stream_activity_tracking, record_stream_activity
 from api.core.models.reasoning.ollama_native_chat import (
     build_ollama_chat_body,
     ollama_context_tokens_used,
@@ -333,6 +334,9 @@ class OpenAICompatibleLangChainAdapter(BaseChatModel):
         caller's tool-call parsing stays identical to the old non-streaming path.
         Returns the same ``(content, tool_calls)`` shape the caller expects.
         """
+        http_client = getattr(self._client, "_client", None)
+        if http_client is not None and not callable(http_client) and isinstance(getattr(http_client, "_mounts", None), dict):
+            install_async_httpx_stream_activity_tracking(http_client)
         stream = self._client.chat.completions.create(**call_kwargs)
         if inspect.isawaitable(stream):
             stream = await stream
@@ -340,6 +344,7 @@ class OpenAICompatibleLangChainAdapter(BaseChatModel):
         acc = StreamAccumulator()
 
         async def _handle(chunk: Any) -> None:
+            record_stream_activity()
             data = chunk.model_dump() if hasattr(chunk, "model_dump") else chunk
             if not isinstance(data, dict):
                 return

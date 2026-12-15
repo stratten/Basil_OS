@@ -62,6 +62,12 @@ class PlanningState:
     selected_skill_section: Optional[str] = None
     selected_skill_slug: Optional[str] = None
 
+    # Unified standing rules preloaded before execution (both chain and global; primitives only)
+    standing_rules_section: Optional[str] = None
+    standing_rules_fingerprint: Optional[str] = None
+    # True when a request submitted with skip_* execution_options escalated back into the full skill + standing-rule pipeline.
+    escalated_to_full_pipeline: bool = False
+
     # Finalization output (must persist so downstream can pass-through untouched)
     final_envelope: Optional[Dict[str, Any]] = None
     workflow_result: Optional[str] = None

@@ -168,6 +168,20 @@ describe('MonitoringRow', () => {
   it('renders nothing when there are no checks', () => {
     expect(renderToStaticMarkup(<MonitoringRow checks={[]}><span>x</span></MonitoringRow>)).toBe('');
   });
+
+  it('groups labels and summary inside a wrappable meta container separate from the disclosure chevron', () => {
+    act(() => root.render(<MonitoringRow checks={checks}><div data-testid="inner">original cards</div></MonitoringRow>));
+
+    const toggle = container.querySelector('button.monitoring-row__toggle')!;
+    const meta = toggle.querySelector('.monitoring-row__meta')!;
+    expect(meta).not.toBeNull();
+    expect(meta.querySelector('.monitoring-row__title')?.textContent).toBe('Monitoring');
+    expect(meta.querySelector('.monitoring-row__count')?.textContent).toBe('3 read-only checks');
+    expect(meta.querySelector('.monitoring-row__summary')?.textContent).toBe('Check suite progress (read-only)');
+    expect(toggle.children).toHaveLength(2);
+    expect(toggle.children[0]).toBe(meta);
+    expect(toggle.children[1].tagName.toLowerCase()).toBe('svg');
+  });
 });
 
 describe('ReasoningWithInteractions with routine checks', () => {

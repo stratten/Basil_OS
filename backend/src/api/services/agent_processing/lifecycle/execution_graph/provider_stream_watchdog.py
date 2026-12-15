@@ -6,14 +6,124 @@ A provider stream can go quiet for minutes: the model may be thinking or searchi
 from __future__ import annotations
 
 import asyncio
+import sys
 import time
-from contextlib import suppress
-from typing import Any, AsyncIterator, Awaitable, Callable, Optional, Sequence, Tuple
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Optional, Sequence, Tuple
 
 # Seconds of silence after which the user is told Basil is still waiting. Each threshold fires at most once per silence, so a long stall adds a couple of timeline rows rather than one per second.
 QUIET_NOTICE_AFTER_SECONDS: Tuple[float, ...] = (30.0, 90.0)
 
 QuietNotice = Callable[[float], Awaitable[None]]
+
+_STREAM_ACTIVITY_RECORDER: ContextVar[Optional[Callable[[], None]]] = ContextVar(
+    "basil_stream_activity_recorder",
+    default=None,
+)
+_BYTE_STREAM_WRAPPER_CACHE: dict[type, type] = {}
+
+
+def record_stream_activity() -> None:
+    """Reset the active inner-loop stream silence timer when raw bytes or keepalive events arrive."""
+    recorder = _STREAM_ACTIVITY_RECORDER.get()
+    if recorder is not None:
+        recorder()
+
+
+@contextmanager
+def bind_stream_activity_recorder(recorder: Callable[[], None]) -> Iterator[None]:
+    """Bind ``recorder`` for the current async task and any child tasks it spawns."""
+    token = _STREAM_ACTIVITY_RECORDER.set(recorder)
+    try:
+        yield
+    finally:
+        _STREAM_ACTIVITY_RECORDER.reset(token)
+
+
+def _wrap_response_async_byte_stream(response: Any) -> None:
+    stream = getattr(response, "stream", None)
+    if stream is None or getattr(stream, "_basil_activity_wrapped", False):
+        return
+    base = next((cls for cls in type(stream).__mro__ if cls.__name__ == "AsyncByteStream"), None)
+    if base is None:
+        root_module = sys.modules.get(type(response).__module__.split(".", 1)[0])
+        base = getattr(root_module, "AsyncByteStream", object)
+    wrapper_cls = _BYTE_STREAM_WRAPPER_CACHE.get(base)
+    if wrapper_cls is None:
+        class _ActivityTrackingAsyncByteStream(base):  # type: ignore[valid-type,misc]
+            _basil_activity_wrapped = True
+
+            def __init__(self, inner: Any) -> None:
+                self._inner = inner
+
+            async def __aiter__(self) -> AsyncIterator[bytes]:
+                async for chunk in self._inner:
+                    if chunk:
+                        record_stream_activity()
+                    yield chunk
+
+            async def aclose(self) -> None:
+                aclose = getattr(self._inner, "aclose", None)
+                if aclose is not None:
+                    await aclose()
+
+        wrapper_cls = _ActivityTrackingAsyncByteStream
+        _BYTE_STREAM_WRAPPER_CACHE[base] = wrapper_cls
+    response.stream = wrapper_cls(stream)
+
+
+class _ActivityTrackingAsyncTransport:
+    """Wraps an httpx or httpx2 async transport so headers and every received byte chunk count as stream activity."""
+
+    _basil_activity_wrapped = True
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    async def handle_async_request(self, request: Any) -> Any:
+        response = await self._inner.handle_async_request(request)
+        record_stream_activity()
+        _wrap_response_async_byte_stream(response)
+        return response
+
+    async def aclose(self) -> None:
+        aclose = getattr(self._inner, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
+    async def __aenter__(self) -> "_ActivityTrackingAsyncTransport":
+        aenter = getattr(self._inner, "__aenter__", None)
+        if aenter is not None:
+            await aenter()
+        return self
+
+    async def __aexit__(self, exc_type: Any = None, exc_value: Any = None, traceback: Any = None) -> None:
+        aexit = getattr(self._inner, "__aexit__", None)
+        if aexit is not None:
+            await aexit(exc_type, exc_value, traceback)
+
+
+def install_async_httpx_stream_activity_tracking(http_client: Any) -> None:
+    """Idempotently wrap an httpx or httpx2 AsyncClient's transports to record raw socket bytes as stream activity."""
+    if http_client is None:
+        return
+    transport = getattr(http_client, "_transport", None)
+    if (
+        transport is not None
+        and not getattr(transport, "_basil_activity_wrapped", False)
+        and callable(getattr(transport, "handle_async_request", None))
+    ):
+        http_client._transport = _ActivityTrackingAsyncTransport(transport)
+    mounts = getattr(http_client, "_mounts", None)
+    if isinstance(mounts, dict):
+        for pattern, mounted_transport in list(mounts.items()):
+            if (
+                mounted_transport is not None
+                and not getattr(mounted_transport, "_basil_activity_wrapped", False)
+                and callable(getattr(mounted_transport, "handle_async_request", None))
+            ):
+                mounts[pattern] = _ActivityTrackingAsyncTransport(mounted_transport)
 
 
 class ProviderStreamIdleTimeout(RuntimeError):

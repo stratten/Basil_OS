@@ -388,7 +388,7 @@ async def test_suggested_actions_without_citations_sends_the_full_transcript(mon
 
 
 @pytest.mark.asyncio
-async def test_narrowed_run_still_validates_timestamps_against_the_full_transcript(monkeypatch):
+async def test_narrowed_run_still_repairs_timestamps_against_the_full_transcript(monkeypatch):
     async def fake_call(_model, *, prompt, response_model, max_tokens):
         return StructuredModelResponse(
             value=response_model.model_validate(
@@ -413,12 +413,15 @@ async def test_narrowed_run_still_validates_timestamps_against_the_full_transcri
         task="send budget", context="evidence", timestamp=100.0, speaker="A"
     )
 
-    with pytest.raises(RuntimeError, match="outside the transcript range"):
-        await executor.analyze_mode(
-            mode=AnalysisMode.SUGGESTED_ACTIONS,
-            transcript=_transcript(segment_count=400, words_per_segment=40),
-            meeting_metadata=_metadata(),
-            custom_instructions=None,
-            prior_results={AnalysisMode.ACTION_ITEMS.value: [action_item]},
-            model=_model(context_window=1_000_000),
-        )
+    proposals = await executor.analyze_mode(
+        mode=AnalysisMode.SUGGESTED_ACTIONS,
+        transcript=_transcript(segment_count=400, words_per_segment=40),
+        meeting_metadata=_metadata(),
+        custom_instructions=None,
+        prior_results={AnalysisMode.ACTION_ITEMS.value: [action_item]},
+        model=_model(context_window=1_000_000),
+    )
+
+    # The suggestion survives; its citation, 999999 seconds into a meeting that is far shorter, is dropped.
+    assert [proposal.source_task for proposal in proposals] == ["t"]
+    assert [proposal.source_timestamp for proposal in proposals] == [None]

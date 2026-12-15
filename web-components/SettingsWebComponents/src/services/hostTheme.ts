@@ -1,7 +1,7 @@
 import type { FontPayload, ThemePayload } from '../types'
 import { applySurfaceFinish } from '@shared/theme/surfaceFinish'
 import { markHostThemeApplied } from '@shared/theme/hostThemeSignal'
-import { applyTextOnColorTokens, normalizeTextScale } from '@shared/theme/webTheme'
+import { applyTextOnColorTokens, deriveBackgroundSecondary, deriveBackgroundTertiary, normalizeTextScale } from '@shared/theme/webTheme'
 
 /**
  * Applies native-supplied theme colors and fonts as CSS custom properties on
@@ -14,8 +14,8 @@ import { applyTextOnColorTokens, normalizeTextScale } from '@shared/theme/webThe
 export function applyHostTheme(theme: ThemePayload, fonts: FontPayload) {
   const root = document.documentElement
   root.style.setProperty('--background-primary', theme.backgroundPrimary)
-  root.style.setProperty('--background-secondary', theme.backgroundSecondary)
-  root.style.setProperty('--background-tertiary', theme.backgroundTertiary)
+  root.style.setProperty('--background-secondary', deriveBackgroundSecondary(theme.backgroundPrimary, theme.textPrimary))
+  root.style.setProperty('--background-tertiary', deriveBackgroundTertiary(theme.backgroundPrimary, theme.textPrimary))
   root.style.setProperty('--primary', theme.primary)
   root.style.setProperty('--secondary', theme.secondary)
   // textPrimary/separatorColor/fieldBorder are published under --host-* names

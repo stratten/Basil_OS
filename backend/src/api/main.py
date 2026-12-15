@@ -178,6 +178,35 @@ async def _run_deferred_startup_maintenance() -> None:
     except Exception as error:
         logger.warning("Startup maintenance: closing stale waiting interactions failed: %s", error)
 
+    try:
+        settled_verifications = await get_sqlite_knowledge_service().agent_task_service.settle_orphaned_pending_verifications()
+        if settled_verifications:
+            logger.info("Startup maintenance: settled %s orphaned pending verification(s) on finished tasks", settled_verifications)
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        logger.warning("Startup maintenance: settling orphaned pending verifications failed: %s", error)
+
+    try:
+        from .services.entity_graph.service import EntityGraphService
+
+        backfilled = await EntityGraphService(get_sqlite_knowledge_service()).backfill_active_work(limit=250)
+        logger.info("Startup maintenance: reconciled active work ledger (%s)", backfilled)
+        from .services.agent_processing.lifecycle.execution_graph.execution_options import (
+            prune_expired_ephemeral_tasks_sync,
+        )
+
+        pruned = await asyncio.to_thread(
+            prune_expired_ephemeral_tasks_sync,
+            get_sqlite_knowledge_service().db_path,
+        )
+        if pruned:
+            logger.info("Startup maintenance: pruned %d expired ephemeral surface_steering task(s)", pruned)
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        logger.warning("Startup maintenance: active work ledger backfill failed: %s", error)
+
 
 @app.on_event("startup")
 async def startup_event():

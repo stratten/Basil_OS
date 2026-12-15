@@ -74,6 +74,13 @@ function ConversationSidebarComponent({
       expanded={!isCollapsed}
       className={isCollapsed ? 'chats-sidebar chats-sidebar-collapsed' : 'chats-sidebar'}
       ariaLabel="Conversation history"
+      resizable={{
+        defaultWidth: 220,
+        minWidth: 170,
+        maxWidth: 420,
+        storageKey: 'basil.sidebar.chats.width',
+        ariaLabel: 'Resize conversation history sidebar',
+      }}
       collapsedContent={<CollapsedHistoryRail ariaLabel="Show conversation history" title="Show conversation history" onExpand={() => onCollapsedChange(false)} classNames={{ button: 'chats-sidebar-expand-button', symbol: 'chats-native-symbol chats-native-symbol-sidebar-expand' }} />}
     >
       <HistorySidebarHeader title="History" onStartNew={onStartNew} onCollapse={() => onCollapsedChange(true)} startLabel="Start new conversation" collapseLabel="Hide conversation history" classNames={{ root: 'chats-sidebar-header', actions: 'chats-sidebar-header-actions', button: 'chats-icon-button', symbol: 'chats-native-symbol chats-native-symbol-header' }} />

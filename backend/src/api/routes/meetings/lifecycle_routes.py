@@ -138,6 +138,16 @@ async def update_meeting_metadata(
             _save_meeting_metadata(item)
             meeting_search_indexer.reindex(item.id)
 
+        try:
+            from api.dependencies import get_sqlite_knowledge_service
+            from api.services.entity_graph.service import EntityGraphService
+            from api.services.entity_graph.zettel_graph_linker import schedule_meeting_live_enrichment
+
+            await EntityGraphService(get_sqlite_knowledge_service()).broadcast_update(kind="meeting_synced")
+            schedule_meeting_live_enrichment(meeting_id, allow_relink_final=True)
+        except Exception:
+            logger.debug("Could not schedule Entity Graph refresh after meeting metadata edit for %s", meeting_id, exc_info=True)
+
         logger.info(
             "Updated meeting metadata for %s (session members=%s): name=%s",
             meeting_id,
@@ -307,6 +317,14 @@ async def delete_meeting(meeting_id: str) -> Dict[str, str]:
         # Drop every removed id from the transcript search index (cascade parity).
         for deleted_id in deleted_ids:
             meeting_search_indexer.remove(deleted_id)
+
+        try:
+            from api.dependencies import get_sqlite_knowledge_service
+            from api.services.entity_graph.service import EntityGraphService
+
+            await EntityGraphService(get_sqlite_knowledge_service()).broadcast_update(kind="meeting_removed")
+        except Exception:
+            logger.debug("Could not broadcast Entity Graph update after meeting deletion %s", meeting_id, exc_info=True)
         
         logger.info(f"Deleted meeting {meeting_id} (removed: {deleted_ids})")
         
@@ -326,4 +344,11 @@ async def discard_meeting_recording(meeting_id: str) -> Dict[str, str]:
         raise HTTPException(status_code=400, detail="Invalid meeting id")
     found = meeting_recording_registry.discard(meeting_id, MeetingRecorder.get_meeting_directory(meeting_id))
     meeting_search_indexer.remove(meeting_id)
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+        from api.services.entity_graph.service import EntityGraphService
+
+        await EntityGraphService(get_sqlite_knowledge_service()).broadcast_update(kind="meeting_removed")
+    except Exception:
+        logger.debug("Could not broadcast Entity Graph update after meeting discard %s", meeting_id, exc_info=True)
     return {"status": "discarded" if found else "not_found", "meeting_id": meeting_id}

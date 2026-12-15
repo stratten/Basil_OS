@@ -6,7 +6,7 @@
   overflow: hidden;
   border: 1px solid var(--field-border);
   border-radius: 8px;
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .meeting-transcript-scroll {
@@ -106,7 +106,7 @@
 /* The lines a Companion card came from. The outline is drawn outside the line so no text shifts. */
 .meeting-transcript-row.is-linked {
   border-radius: 6px;
-  background: color-mix(in srgb, var(--secondary) 14%, var(--background-secondary));
+  background: color-mix(in srgb, var(--secondary) 14%, var(--background-primary));
   outline: 1px solid var(--secondary);
   outline-offset: 2px;
 }
@@ -117,7 +117,7 @@
 
 @keyframes transcript-link-flash {
   from {
-    background: color-mix(in srgb, var(--secondary) 34%, var(--background-secondary));
+    background: color-mix(in srgb, var(--secondary) 34%, var(--background-primary));
   }
 }
 

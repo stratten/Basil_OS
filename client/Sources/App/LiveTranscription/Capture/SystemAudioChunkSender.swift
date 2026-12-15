@@ -134,7 +134,13 @@ final class SystemAudioChunkSender: @unchecked Sendable {
             currentElapsed: currentElapsed,
             timing: timing,
             send: { sendNow($0, via: transport) },
-            goLive: { updateGate { $0.isStreamTimingReady = true } }
+            goLive: {
+                // The replay is the hand-over to the new socket, so a reconnect is no longer in flight as far as sending goes. The view model clears its own flag a moment later, when the reconnect task ends. A chunk that arrived in between would be held back with live sending switched off, and nothing would ever turn it back on, which silently dropped the rest of a recording.
+                updateGate {
+                    $0.isStreamTimingReady = true
+                    $0.isReconnectInFlight = false
+                }
+            }
         )
     }
 

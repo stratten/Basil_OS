@@ -77,7 +77,7 @@ final class AmbientSuggestionsPanelWebView: NSObject, WKScriptMessageHandler, WK
         let topGutter: CGFloat = 3
         let headerInnerHeight: CGFloat = 34
         let headerHeight = topGutter + headerInnerHeight
-        let dragView = WindowDragAreaView(trailingInteractiveWidth: 76)
+        let dragView = WindowDragAreaView(trailingInteractiveWidth: 76, enablesDoubleClickFill: false)
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)
         NSLayoutConstraint.activate([

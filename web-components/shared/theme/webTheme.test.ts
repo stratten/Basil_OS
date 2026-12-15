@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyHostFonts, applyHostTheme, applyTextOnColorTokens, deriveFieldBorder, deriveSeparatorColor, deriveTextOnColor, normalizeTextScale } from './webTheme';
+import {
+  applyHostFonts,
+  applyHostTheme,
+  applyTextOnColorTokens,
+  deriveBackgroundSecondary,
+  deriveBackgroundTertiary,
+  deriveFieldBorder,
+  deriveSeparatorColor,
+  deriveTextOnColor,
+  normalizeTextScale,
+} from './webTheme';
 import { enableBackdropSurfaceFinish } from './surfaceFinish';
 import { HOST_THEME_APPLIED_ATTRIBUTE, HOST_THEME_APPLIED_EVENT, isHostThemeApplied } from './hostThemeSignal';
 
@@ -30,11 +40,29 @@ describe('webTheme', () => {
 
     const style = document.documentElement.style;
     expect(style.getPropertyValue('--background-primary')).toBe('#ffffff');
-    expect(style.getPropertyValue('--background-secondary')).toBe('#f0f0f0');
+    expect(style.getPropertyValue('--background-secondary')).toBe(deriveBackgroundSecondary('#ffffff', '#111318'));
+    expect(style.getPropertyValue('--background-tertiary')).toBe(deriveBackgroundTertiary('#ffffff', '#111318'));
     expect(style.getPropertyValue('--text-primary')).toBe('#111318');
     expect(style.getPropertyValue('--success-base')).toBe('#1e8e5a');
     expect(style.getPropertyValue('--ready-accent')).toBe('#c8f0cb');
     expect(style.getPropertyValue('color-scheme')).toBe('light');
+  });
+
+  it('derives secondary and tertiary inset surfaces from primary background and text color instead of host system grays', () => {
+    applyHostTheme({
+      backgroundPrimary: '#0c1c36',
+      backgroundSecondary: '#1e1e1e',
+      backgroundTertiary: '#282828',
+      textPrimary: '#f5f7fa',
+    });
+    expect(document.documentElement.style.getPropertyValue('--background-secondary')).toBe(
+      'color-mix(in srgb, #f5f7fa 5%, #0c1c36)',
+    );
+    expect(document.documentElement.style.getPropertyValue('--background-tertiary')).toBe(
+      'color-mix(in srgb, #f5f7fa 3%, #0c1c36)',
+    );
+    expect(deriveBackgroundSecondary()).toBe('color-mix(in srgb, var(--text-primary) 5%, var(--background-primary))');
+    expect(deriveBackgroundTertiary()).toBe('color-mix(in srgb, var(--text-primary) 3%, var(--background-primary))');
   });
 
   it('resolves a dark color scheme from hexadecimal and RGB background colors', () => {

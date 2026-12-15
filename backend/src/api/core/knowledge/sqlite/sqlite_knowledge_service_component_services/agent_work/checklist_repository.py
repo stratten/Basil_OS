@@ -236,8 +236,11 @@ class AgentChecklistRepository:
                 kind="carried" if origin == "carried" else "added", actor=item_actor, text=clean_title,
             )
             _touch(conn, session_id)
+            loaded = _load_one(conn, session_id, item_id)
+            from api.services.entity_graph.sync import sync_checklist_item_in_tx
+            sync_checklist_item_in_tx(conn, item=loaded, session_id=session_id)
             conn.commit()
-            return {"created": True, "item": _load_one(conn, session_id, item_id)}
+            return {"created": True, "item": loaded}
 
     @run_in_worker_thread
     def update_item(
@@ -298,7 +301,16 @@ class AgentChecklistRepository:
                 sets["done_basis"] = basis_after
             if not sets:
                 return {"item": current, "changed": False}
-            assignments = ", ".join(f"{field} = ?" for field in sets)
+            update_columns: Dict[str, Any] = dict(sets)
+            active_decision = checklist_decisions.submitted_decision(current)
+            if active_decision is not None and (
+                (item_actor == "agent" and bool(set(sets) - {"sort_order"}))
+                or status_after in checklist_decisions.CLOSED_ITEM_STATUSES
+            ):
+                acted = checklist_decisions.mark_decision_acted(active_decision, agent_task_id=agent_task_id)
+                if acted is not None:
+                    update_columns["decision_json"] = json.dumps(acted, ensure_ascii=False)
+            assignments = ", ".join(f"{field} = ?" for field in update_columns)
             conn.execute(
                 f"""
                 UPDATE agent_checklist_items
@@ -306,7 +318,7 @@ class AgentChecklistRepository:
                     updated_by_task_id = COALESCE(?, updated_by_task_id)
                 WHERE id = ? AND session_id = ?
                 """,
-                [*sets.values(), agent_task_id if item_actor == "agent" else None, item_id, session_id],
+                [*update_columns.values(), agent_task_id if item_actor == "agent" else None, item_id, session_id],
             )
             if "status" in sets:
                 kind, text = "status", f"{current['status']} to {sets['status']}"
@@ -325,8 +337,11 @@ class AgentChecklistRepository:
             if sets.get("status") in ("pending", "in_progress", "waiting_user", "waiting_external"):
                 conn.execute("UPDATE agent_checklists SET closed_at = NULL WHERE session_id = ?", (session_id,))
             _touch(conn, session_id)
+            loaded = _load_one(conn, session_id, item_id)
+            from api.services.entity_graph.sync import sync_checklist_item_in_tx
+            sync_checklist_item_in_tx(conn, item=loaded, session_id=session_id)
             conn.commit()
-            return {"item": _load_one(conn, session_id, item_id), "changed": True}
+            return {"item": loaded, "changed": True}
 
     @run_in_worker_thread
     def set_archived(
@@ -355,8 +370,11 @@ class AgentChecklistRepository:
                 kind="archived" if archived else "restored", actor=normalize_actor(actor),
             )
             _touch(conn, session_id)
+            loaded = _load_one(conn, session_id, item_id)
+            from api.services.entity_graph.sync import sync_checklist_item_in_tx
+            sync_checklist_item_in_tx(conn, item=loaded, session_id=session_id)
             conn.commit()
-            return _load_one(conn, session_id, item_id)
+            return loaded
 
     @run_in_worker_thread
     def add_ref(
@@ -383,7 +401,11 @@ class AgentChecklistRepository:
                     actor=normalize_actor(added_by), text=clean["label"] or clean["external_id"],
                 )
                 _touch(conn, session_id)
+                loaded = _load_one(conn, session_id, item_id)
+                from api.services.entity_graph.sync import sync_checklist_item_in_tx
+                sync_checklist_item_in_tx(conn, item=loaded, session_id=session_id)
                 conn.commit()
+                return loaded
             return _load_one(conn, session_id, item_id)
 
     @run_in_worker_thread
@@ -579,6 +601,22 @@ class AgentChecklistRepository:
                 (session_id, item_id, max(1, min(int(limit), MAX_EVENTS_PER_ITEM))),
             ).fetchall()
             return [row_to_event(row) for row in rows]
+
+    @run_in_worker_thread
+    def chain_task_ids(self, root_task_id: str) -> List[str]:
+        """Lightweight ordered task ids in a chain without loading accumulated_artifacts blobs."""
+        if not root_task_id:
+            return []
+        with get_sync_connection(self.db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT id FROM agent_tasks
+                WHERE id = ? OR root_task_id = ?
+                ORDER BY chain_sequence_number ASC, created_at ASC, rowid ASC
+                """,
+                (root_task_id, root_task_id),
+            ).fetchall()
+        return [str(row["id"]) for row in rows if row["id"]]
 
     @run_in_worker_thread
     def last_actor_by_item(self, session_id: str) -> Dict[str, str]:

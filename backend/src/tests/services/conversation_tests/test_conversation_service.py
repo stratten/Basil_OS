@@ -572,6 +572,58 @@ async def test_send_message_streaming_persists_terminal_error_on_direct_placehol
 
 
 @pytest.mark.asyncio
+async def test_send_message_streaming_explains_a_provider_billing_refusal_in_plain_words(
+    conversation_service,
+):
+    conversation = await conversation_service.create_conversation()
+    conversation_service.conversation_repository.admit_and_create_message_pair = AsyncMock(
+        return_value=ConversationMessagePair(
+            conversation_id=conversation.id,
+            user_message_id="user-1",
+            assistant_message_id="assistant-1",
+        )
+    )
+    conversation_service.conversation_repository.merge_message_metadata = AsyncMock()
+    conversation_service.conversation_repository.update_message = AsyncMock()
+    conversation_service._auto_title_conversation = AsyncMock()
+    model = AsyncMock()
+
+    class ClientError(Exception):
+        code = 402
+
+    ClientError.__module__ = "google.genai.errors"
+
+    async def failing_stream(_messages):
+        try:
+            raise ClientError("402 RESOURCE_EXHAUSTED. Your prepayment credits are depleted.")
+        except ClientError as inner:
+            raise RuntimeError(f"Failed to generate response: {inner}") from inner
+        yield
+
+    model.chat_completion_streaming = failing_stream
+    conversation_service._get_model_for_task = AsyncMock(return_value=model)
+
+    chunks = [
+        chunk
+        async for chunk in conversation_service.send_message_streaming(
+            conversation.id,
+            "Hello",
+            model_id="gemini-4-neon",
+        )
+    ]
+
+    assert len(chunks) == 1
+    assert chunks[0]["error"] is True
+    assert chunks[0]["is_final"] is True
+    assert chunks[0]["token"].startswith("Google refused this reply because the account behind your Google API key has no credit left.")
+    assert "RESOURCE_EXHAUSTED" not in chunks[0]["token"]
+    conversation_service.conversation_repository.update_message.assert_awaited_once_with(
+        message_id="assistant-1",
+        content=chunks[0]["token"],
+    )
+
+
+@pytest.mark.asyncio
 async def test_send_message_without_metadata_or_files_persists_none_metadata(conversation_service):
     conversation = await conversation_service.create_conversation()
     conversation_service.conversation_repository.add_message = AsyncMock(return_value="user-1")

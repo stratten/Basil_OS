@@ -9,8 +9,8 @@ final class StartupLoadingWindowController: NSWindowController, NSWindowDelegate
     private var collapseController: WindowCollapseController?
     private var didHide = false
 
-    private static let windowSize = NSSize(width: 400, height: 188)
-    private static let compactSize = NSSize(width: 400, height: 64)
+    private static let windowSize = NSSize(width: 280, height: 108)
+    private static let compactSize = NSSize(width: 280, height: 64)
     private static let headerHeight: CGFloat = 44
 
     init() {

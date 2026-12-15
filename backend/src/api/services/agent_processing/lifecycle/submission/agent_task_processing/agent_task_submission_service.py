@@ -132,6 +132,7 @@ class AgentTaskSubmissionService:
         todo_workspace_context: Optional[Dict[str, Any]] = None,
         todo_worker_context: Optional[Dict[str, Any]] = None,
         connection_ids: Optional[List[str]] = None,
+        execution_options: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Process a new AgentTask using event-driven or synchronous architecture.
 
@@ -177,6 +178,24 @@ class AgentTaskSubmissionService:
                 artifacts["todo_workspace_context"] = todo_workspace_context
             if todo_worker_context is not None:
                 artifacts["todo_worker_context"] = todo_worker_context
+            if execution_options:
+                artifacts["execution_options"] = dict(execution_options)
+
+            resolved_session_type = chain_context.get("session_type") if chain_context else None
+            if (
+                not resolved_session_type
+                and isinstance(execution_options, dict)
+                and execution_options.get("ephemeral_if_read_only")
+            ):
+                resolved_session_type = "surface_steering"
+
+            is_surface_steering = resolved_session_type == "surface_steering"
+            if is_surface_steering:
+                from api.services.agent_processing.lifecycle.execution_graph.execution_options import (
+                    register_surface_steering_task,
+                )
+
+                register_surface_steering_task(agent_task_id)
 
             await self.db_service.store_agent_task(
                 agent_task_id=agent_task_id,
@@ -186,7 +205,7 @@ class AgentTaskSubmissionService:
                 status="capturing",
                 app_name=None,
                 window_title=None,
-                screen_text=None,
+                screen_text="" if is_surface_steering else None,
                 screen_capture_path=None,
                 root_task_id=(
                     chain_context.get("root_task_id")
@@ -195,7 +214,7 @@ class AgentTaskSubmissionService:
                 ),
                 previous_task_id=chain_context.get("previous_task_id") if chain_context else None,
                 chain_sequence_number=chain_context.get("chain_sequence_number", 0) if chain_context else 0,
-                session_type=chain_context.get("session_type") if chain_context else None,
+                session_type=resolved_session_type,
                 accumulated_artifacts=artifacts if artifacts else None,
                 origin_type=origin_type,
                 origin_id=origin_id,
@@ -222,7 +241,8 @@ class AgentTaskSubmissionService:
                     "message": "Task canceled",
                 }
 
-            asyncio.ensure_future(self.routing_service.generate_agent_task_title(agent_task_id, agent_task))
+            if not is_surface_steering:
+                asyncio.ensure_future(self.routing_service.generate_agent_task_title(agent_task_id, agent_task))
 
             root_task_id = chain_context.get("root_task_id") if chain_context else None
             previous_task_id = chain_context.get("previous_task_id") if chain_context else None
@@ -277,17 +297,17 @@ class AgentTaskSubmissionService:
                 return await self._process_synchronously(agent_task_id, agent_task, context)
 
             # Async path: capture screen OFF the critical path so agent execution
-            # starts immediately. The captured text is written back to this task's
-            # own row when OCR finishes; the agent pulls it via
-            # recall_agent_tasks(scope='screen') only if the request needs it.
-            asyncio.ensure_future(
-                self._capture_and_persist_screen_context(
-                    agent_task_id=agent_task_id,
-                    pre_captured_screenshot=pre_captured_screenshot,
-                    root_task_id=root_task_id,
-                    previous_task_id=previous_task_id,
+            # starts immediately. Surface-steering tasks already carry explicit
+            # UI surface_context and should not capture unrelated desktop apps.
+            if not is_surface_steering:
+                asyncio.ensure_future(
+                    self._capture_and_persist_screen_context(
+                        agent_task_id=agent_task_id,
+                        pre_captured_screenshot=pre_captured_screenshot,
+                        root_task_id=root_task_id,
+                        previous_task_id=previous_task_id,
+                    )
                 )
-            )
 
             await self.db_service.update_agent_task_status(
                 agent_task_id=agent_task_id,

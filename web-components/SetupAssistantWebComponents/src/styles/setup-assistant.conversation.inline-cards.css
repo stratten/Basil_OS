@@ -25,10 +25,8 @@
 
 .inline-email-context-card {
   animation: setupSoftRise 480ms var(--setup-motion-ease-out) both;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--primary) 5%, var(--background-primary)), var(--background-primary) 70%),
-    var(--background-primary);
-  border: 0.5px solid color-mix(in srgb, var(--primary) 22%, var(--separator-color));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 28%, transparent);
   border-radius: var(--corner-radius-medium);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
   display: flex;
@@ -45,11 +43,9 @@
 }
 
 .inline-email-context-eyebrow {
-  color: color-mix(in srgb, var(--primary) 70%, var(--text-secondary));
+  color: color-mix(in srgb, var(--primary) 75%, var(--text-secondary));
   font-family: var(--font-family-medium);
   font-size: var(--font-size-status-small);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .inline-email-context-subject {
@@ -74,12 +70,12 @@
 
 .inline-email-context-sender-address {
   color: var(--text-secondary);
-  font-family: var(--font-family-regular);
+  font-family: var(--font-family-light);
 }
 
 .inline-email-context-body {
-  background: color-mix(in srgb, var(--primary) 3%, var(--background-tertiary));
-  border-left: 2px solid color-mix(in srgb, var(--primary) 30%, var(--separator-color));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 24%, transparent);
   border-radius: var(--corner-radius-small);
   color: var(--text-primary);
   font-size: var(--font-size-callout);
@@ -134,10 +130,8 @@
  */
 .inline-dill-draft-card {
   animation: setupSoftRise 480ms var(--setup-motion-ease-out) both;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--primary) 5%, var(--background-primary)), var(--background-primary) 70%),
-    var(--background-primary);
-  border: 0.5px solid color-mix(in srgb, var(--primary) 22%, var(--separator-color));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 28%, transparent);
   border-radius: var(--corner-radius-medium);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
   display: flex;
@@ -148,10 +142,8 @@
 }
 
 .inline-dill-draft-card.state-failed {
-  border-left-color: color-mix(in srgb, var(--danger, #c0392b) 70%, var(--separator-color));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--danger, #c0392b) 4%, var(--background-primary)), var(--background-primary) 70%),
-    var(--background-primary);
+  border-color: color-mix(in srgb, var(--error-base) 55%, transparent);
+  background: var(--background-primary);
 }
 
 .inline-dill-draft-header {
@@ -163,31 +155,29 @@
 }
 
 .inline-dill-draft-eyebrow {
-  color: color-mix(in srgb, var(--primary) 70%, var(--text-secondary));
+  color: color-mix(in srgb, var(--primary) 75%, var(--text-secondary));
   font-family: var(--font-family-medium);
   font-size: var(--font-size-status-small);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .inline-dill-draft-card.state-failed .inline-dill-draft-eyebrow {
-  color: color-mix(in srgb, var(--danger, #c0392b) 80%, var(--text-secondary));
+  color: var(--error-text, var(--error-base));
 }
 
 .inline-dill-draft-status-pill {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, var(--background-primary));
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 32%, transparent);
   border-radius: 999px;
-  color: color-mix(in srgb, var(--primary) 80%, var(--text-primary));
+  color: var(--primary);
   font-family: var(--font-family-medium);
   font-size: var(--font-size-status-small);
-  letter-spacing: 0.04em;
   padding: 2px 8px;
-  text-transform: uppercase;
 }
 
 .inline-dill-draft-card.state-failed .inline-dill-draft-status-pill {
-  background: color-mix(in srgb, var(--danger, #c0392b) 14%, transparent);
-  color: color-mix(in srgb, var(--danger, #c0392b) 80%, var(--text-primary));
+  background: color-mix(in srgb, var(--error-base) 12%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--error-base) 40%, transparent);
+  color: var(--error-text, var(--error-base));
 }
 
 .inline-dill-draft-heading {
@@ -200,14 +190,14 @@
 
 .inline-dill-draft-application {
   color: var(--text-secondary);
-  font-family: var(--font-family-regular);
+  font-family: var(--font-family-light);
   font-size: var(--font-size-footnote);
   margin: 0;
 }
 
 .inline-dill-draft-body {
-  background: color-mix(in srgb, var(--primary) 3%, var(--background-tertiary));
-  border-left: 2px solid color-mix(in srgb, var(--primary) 30%, var(--separator-color));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 24%, transparent);
   border-radius: var(--corner-radius-small);
   color: var(--text-primary);
   font-size: var(--font-size-callout);
@@ -235,8 +225,8 @@
 }
 
 .inline-dill-draft-error {
-  background: color-mix(in srgb, var(--danger, #c0392b) 5%, var(--background-tertiary));
-  border-left: 2px solid color-mix(in srgb, var(--danger, #c0392b) 50%, var(--separator-color));
+  background: color-mix(in srgb, var(--error-base) 6%, var(--background-primary));
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--error-base) 45%, transparent);
   border-radius: var(--corner-radius-small);
   color: var(--text-primary);
   font-size: var(--font-size-callout);
@@ -282,10 +272,8 @@
  */
 .inline-setup-visual-card {
   animation: setupSoftRise 480ms var(--setup-motion-ease-out) both;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--primary) 5%, var(--background-primary)), var(--background-primary) 70%),
-    var(--background-primary);
-  border: 0.5px solid color-mix(in srgb, var(--primary) 22%, var(--separator-color));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 28%, transparent);
   border-radius: var(--corner-radius-medium);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
   display: flex;
@@ -300,16 +288,14 @@
 }
 
 .inline-setup-visual-eyebrow {
-  color: color-mix(in srgb, var(--primary) 70%, var(--text-secondary));
+  color: color-mix(in srgb, var(--primary) 75%, var(--text-secondary));
   font-family: var(--font-family-medium);
   font-size: var(--font-size-status-small);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .inline-setup-visual-image {
-  background: color-mix(in srgb, var(--primary) 3%, var(--background-tertiary));
-  border: 0.5px solid color-mix(in srgb, var(--primary) 12%, var(--separator-color));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 20%, transparent);
   border-radius: var(--corner-radius-small);
   display: block;
   height: auto;
@@ -354,8 +340,8 @@
 
 .inline-setup-bubble-state {
   align-items: center;
-  background: color-mix(in srgb, var(--primary) 3%, var(--background-tertiary));
-  border: 0.5px solid color-mix(in srgb, var(--primary) 12%, var(--separator-color));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 22%, transparent);
   border-radius: var(--corner-radius-small);
   display: flex;
   flex-direction: column;
@@ -394,7 +380,7 @@
 }
 
 .inline-setup-visual-card.kind-icon .inline-setup-visual-icon {
-  background: color-mix(in srgb, var(--primary) 3%, var(--background-tertiary));
+  background: color-mix(in srgb, var(--primary) 3%, var(--background-primary));
   border: 0.5px solid color-mix(in srgb, var(--primary) 12%, var(--separator-color));
   border-radius: var(--corner-radius-small);
   flex-shrink: 0;
@@ -453,8 +439,8 @@
 }
 
 .inline-setup-visual-zoom:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent);
-  outline-offset: 2px;
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 .inline-setup-visual-zoom-hint {
@@ -516,7 +502,7 @@
 }
 
 .setup-image-lightbox-image {
-  background: color-mix(in srgb, var(--primary) 3%, var(--background-tertiary));
+  background: color-mix(in srgb, var(--primary) 3%, var(--background-primary));
   border: 0.5px solid color-mix(in srgb, var(--primary) 12%, var(--separator-color));
   border-radius: var(--corner-radius-small);
   display: block;
@@ -553,8 +539,8 @@
 
 .setup-image-lightbox-close:hover,
 .setup-image-lightbox-close:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent);
-  outline-offset: 2px;
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {

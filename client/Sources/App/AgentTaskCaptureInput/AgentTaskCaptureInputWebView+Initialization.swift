@@ -46,7 +46,8 @@ extension AgentTaskCaptureInputWebView {
         // even though the vertical/16px icon layout itself is unchanged.
         let dragView = WindowDragAreaView(
             leadingInteractiveWidth: 44,
-            trailingInteractiveWidth: 44
+            trailingInteractiveWidth: 44,
+            enablesDoubleClickFill: false
         )
         dragView.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(dragView)

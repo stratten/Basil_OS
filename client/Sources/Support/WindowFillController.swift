@@ -14,6 +14,26 @@ final class WindowFillController {
     /// How far a frame may differ from the filled frame, in points, and still count as filled. Window frames can land a fraction of a point off the target after an animated reframe.
     static let filledFrameTolerance: CGFloat = 2
 
+    @MainActor
+    private static let controllersByWindow = NSMapTable<NSWindow, WindowFillController>.weakToStrongObjects()
+
+    /// Shared per-window fill controller so drag overlays reinstalled on collapse/expand preserve the window's fill and restore state.
+    @MainActor
+    static func shared(for window: NSWindow) -> WindowFillController {
+        if let existing = controllersByWindow.object(forKey: window) {
+            return existing
+        }
+        let controller = WindowFillController(window: window)
+        controllersByWindow.setObject(controller, forKey: window)
+        return controller
+    }
+
+    /// Whether `window` is currently filled by its shared controller.
+    @MainActor
+    static func isWindowFilled(_ window: NSWindow) -> Bool {
+        controllersByWindow.object(forKey: window)?.isFilled == true
+    }
+
     private weak var window: NSWindow?
     private var restoreFrame: NSRect?
     private var filledFrame: NSRect?
@@ -30,9 +50,10 @@ final class WindowFillController {
         return Self.isFilled(current: window.frame, filled: filledFrame)
     }
 
-    /// Performs the action the user chose in System Settings for a double-click on a window's title area.
+    /// Performs the action the user chose in System Settings for a double-click on a window's title area. Ignored while the window is collapsed to a compact bar.
+    @MainActor
     func performDoubleClickAction(_ action: DoubleClickAction = WindowFillController.systemDoubleClickAction()) {
-        guard let window else { return }
+        guard let window, !WindowCollapseController.isWindowCollapsed(window) else { return }
         switch action {
         case .fill: toggleFill()
         case .minimize: window.miniaturize(nil)
@@ -40,9 +61,15 @@ final class WindowFillController {
         }
     }
 
-    /// Fills the window's screen, or restores the frame it had before the fill. Ignored while a previous fill or restore is still animating, so a fast second double-click cannot record a half-animated frame as the one to restore.
+    /// Fills the window's screen, or restores the frame it had before the fill. Ignored while a previous fill or restore is still animating, or when the window is non-resizable, fixed-size, or collapsed.
+    @MainActor
     func toggleFill() {
         guard let window, !isAnimating else { return }
+        guard window.styleMask.contains(.resizable),
+              !WindowCollapseController.isWindowCollapsed(window),
+              !(window.minSize.width == window.maxSize.width && window.minSize.height == window.maxSize.height) else {
+            return
+        }
         let target: NSRect
         if isFilled, let restoreFrame {
             let visibleFrames = NSScreen.screens.map(\.visibleFrame)

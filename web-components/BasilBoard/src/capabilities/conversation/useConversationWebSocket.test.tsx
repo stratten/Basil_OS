@@ -159,6 +159,46 @@ describe('useConversationWebSocket', () => {
     expect(refreshConversations).toHaveBeenCalled();
   });
 
+  it('keeps the failed turn visible: a conversation_error shows the reason and refreshes the list and the thread', () => {
+    const registered = registerSubmission(
+      initialConversationSessionStore(),
+      '__draft__',
+      draftSubmission('request-1', undefined),
+    );
+    const { getStore, refreshConversations, loadHistory } = renderConversationWebSocket(registered);
+
+    act(() => {
+      emit({
+        event_type: 'conversation_error',
+        request_id: 'request-1',
+        conversation_id: 'created-conversation',
+        message: 'Google refused this reply because the account has no credit left.',
+      });
+    });
+
+    expect(getStore().requestsById['request-1']).toBeUndefined();
+    expect(getStore().threadsByKey['created-conversation'].responseError).toBe('Google refused this reply because the account has no credit left.');
+    expect(getStore().threadsByKey['created-conversation'].persistedFailedSubmission?.requestId).toBe('request-1');
+    expect(refreshConversations).toHaveBeenCalledTimes(1);
+    expect(loadHistory).toHaveBeenCalledWith('created-conversation');
+  });
+
+  it('refreshes and reloads an existing conversation after a conversation_error that names no conversation', () => {
+    const registered = registerSubmission(
+      initialConversationSessionStore(),
+      'conversation-1',
+      draftSubmission('request-1'),
+    );
+    const { refreshConversations, loadHistory } = renderConversationWebSocket(registered);
+
+    act(() => {
+      emit({ event_type: 'conversation_error', request_id: 'request-1', message: 'Model failed' });
+    });
+
+    expect(refreshConversations).toHaveBeenCalledTimes(1);
+    expect(loadHistory).toHaveBeenCalledWith('conversation-1');
+  });
+
   it('ignores tokens that do not match a registered request', () => {
     const { getStore } = renderConversationWebSocket();
 

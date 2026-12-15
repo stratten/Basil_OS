@@ -117,4 +117,31 @@ describe('ResultState', () => {
     expect(screen.getByText('Refinement Mode')).toBeInTheDocument();
     expect(screen.getByText('(Iteration 1)')).toBeInTheDocument();
   });
+
+  it('submits typed refinement on Command+Enter when content is present and ignores empty input', () => {
+    render(
+      <ResultState
+        state={{
+          ...initialAssistantSessionState,
+          assistantSessionStatus: 'completed',
+          assistantOutput: 'Original output',
+          isRefinementMode: true,
+          iterationCount: 2,
+          shouldPersistUI: true,
+        }}
+        typedRefinementRequested
+      />,
+    );
+
+    const textarea = screen.getByRole('textbox');
+    fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true });
+    expect(postMessage).not.toHaveBeenCalled();
+
+    fireEvent.change(textarea, { target: { value: 'Make it shorter' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'submitTypedRefinement',
+      text: 'Make it shorter',
+    });
+  });
 });

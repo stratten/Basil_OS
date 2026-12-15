@@ -1,0 +1,482 @@
+.shared-graph-panel {
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family-light, inherit);
+  margin: 10px 0;
+}
+
+.shared-graph-panel--compact {
+  margin: 6px 12px;
+  border-radius: var(--corner-radius-small, 6px);
+}
+
+.shared-graph-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.shared-graph-panel__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-body, calc(13px * var(--text-scale, 1)));
+  font-weight: normal;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.shared-graph-panel__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--secondary) 10%, var(--background-primary));
+  border: var(--border-thin, 1px) solid var(--field-border);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-graph-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+}
+
+.shared-graph-badge--suggested {
+  border: var(--border-thin, 1px) solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.shared-graph-panel__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shared-graph-panel__body {
+  border-top: var(--border-thin, 1px) solid var(--separator-color);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shared-graph-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shared-graph-section__heading {
+  margin: 0;
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  font-weight: normal;
+  color: var(--text-secondary);
+}
+
+.shared-graph-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shared-graph-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--corner-radius-small, 6px);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  background: var(--background-primary);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.shared-graph-row:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: color-mix(in srgb, var(--primary) 6%, var(--background-primary));
+}
+
+.shared-graph-row.is-selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--background-primary));
+}
+
+.shared-graph-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.shared-graph-row__name {
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12.5px * var(--text-scale, 1)));
+  font-weight: normal;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-graph-link-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12.5px * var(--text-scale, 1)));
+  font-weight: normal;
+  color: var(--text-primary);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-graph-link-btn:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.shared-graph-row__meta {
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-graph-row__btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.shared-graph-btn {
+  appearance: none;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  font-weight: normal;
+  line-height: 1.25;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.shared-graph-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 65%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.shared-graph-btn:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.shared-graph-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.shared-graph-btn--primary {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.shared-graph-btn--primary:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 19%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.shared-graph-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.shared-graph-btn--ghost:hover:not(:disabled) {
+  border-color: var(--field-border);
+  background: color-mix(in srgb, var(--secondary) 8%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.shared-graph-editor {
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-medium, 8px);
+  padding: 10px;
+  background: var(--background-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shared-graph-editor__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shared-graph-editor__title {
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12.5px * var(--text-scale, 1)));
+  font-weight: normal;
+  color: var(--text-primary);
+}
+
+.shared-graph-editor__controls,
+.shared-graph-create-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shared-graph-input,
+.shared-graph-select {
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12.5px * var(--text-scale, 1)));
+  padding: 5px 8px;
+}
+
+.shared-graph-input:focus,
+.shared-graph-input:focus-visible,
+.shared-graph-select:focus,
+.shared-graph-select:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
+}
+
+.shared-graph-input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.shared-graph-select-trigger {
+  min-width: 120px;
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  border-color: var(--field-border);
+}
+
+.shared-graph-attr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.shared-graph-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-small, calc(11.5px * var(--text-scale, 1)));
+  font-weight: normal;
+  color: var(--text-secondary);
+}
+
+.shared-graph-field .tokenized-select {
+  width: 100%;
+}
+
+.shared-graph-search-results {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.shared-graph-empty {
+  margin: 0;
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  color: var(--text-secondary);
+}
+
+.shared-graph-error {
+  margin: 0;
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  color: var(--error-text, var(--error-base));
+}
+
+/* Rendered inside BasilModalDialog, which owns the card border, radius, padding, and shadow. */
+.shared-graph-merge-modal__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-m, 12px);
+  width: 100%;
+}
+
+.shared-graph-merge-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--padding-m, 12px);
+}
+
+.shared-graph-merge-modal__header h3 {
+  margin: 0 0 4px 0;
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-headline, calc(15px * var(--text-scale, 1)));
+  font-weight: normal;
+}
+
+.shared-graph-merge-modal__sub {
+  margin: 0;
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12.5px * var(--text-scale, 1)));
+  color: var(--text-secondary);
+}
+
+.shared-graph-merge-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--padding-s, 8px);
+}
+
+.shared-graph-panel--modal {
+  border: 0;
+  margin: 0;
+  border-radius: 0;
+}
+
+.shared-graph-panel--modal .shared-graph-panel__header {
+  padding: 0 0 var(--padding-s, 8px) 0;
+}
+
+.shared-graph-panel--modal .shared-graph-panel__body {
+  padding: 10px 0 0 0;
+}
+
+.shared-graph-quiet-row {
+  display: flex;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.shared-graph-quiet-trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 3px 2px;
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.shared-graph-quiet-trigger:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.shared-graph-quiet-trigger:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 2px;
+  border-radius: var(--corner-radius-small, 6px);
+}
+
+/* Matches .rich-text-composer-toolbar-button and .chats-attach-button cadence inside the composer toolbar. */
+.shared-graph-trigger-chip {
+  position: relative;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 3px 5px;
+  border: var(--border-thin, 1px) solid transparent;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--secondary);
+  opacity: 0.78;
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-tiny, calc(10px * var(--text-scale, 1)));
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.shared-graph-trigger-chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.shared-graph-trigger-chip:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
+}
+
+.shared-graph-trigger-chip--active {
+  padding: 2px 6px;
+  border-color: var(--field-border);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.shared-graph-trigger-chip--active:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
+}
+
+.shared-graph-trigger-chip:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.shared-graph-trigger-chip__count {
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.shared-graph-trigger-chip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--warning-base, var(--primary));
+  flex-shrink: 0;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { ActionDecision, ActionEditFields, ProposedAction, SessionSnapshot } from '../types';
 import { KIND_LABELS, KINDS_WITH_BODY } from '../app/actionMeta';
 import { DiffView } from './DiffView';
@@ -43,6 +43,12 @@ export function ActionDetail({ action, snapshot, locked, onDecide }: ActionDetai
 
   const accept = () => onDecide('accepted', hasBody ? buildEdited() : undefined);
   const reject = () => onDecide('rejected');
+  const handleEditKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !locked) {
+      event.preventDefault();
+      accept();
+    }
+  };
 
   const beforeText = computeBeforeText(action, snapshot);
   const afterText = hasBody ? (editing ? procedure : action.merged_procedure_markdown ?? '') : '';
@@ -66,13 +72,13 @@ export function ActionDetail({ action, snapshot, locked, onDecide }: ActionDetai
               <label className="detail-section-label">Title</label>
               <input className="edit-field" value={title} onChange={(e) => setTitle(e.target.value)} />
               <label className="detail-section-label">When to use</label>
-              <textarea className="edit-field" rows={2} value={whenToUse} onChange={(e) => setWhenToUse(e.target.value)} />
+              <textarea className="edit-field" rows={2} value={whenToUse} onChange={(e) => setWhenToUse(e.target.value)} onKeyDown={handleEditKeyDown} />
               <label className="detail-section-label">Triggers (one per line)</label>
-              <textarea className="edit-field" rows={3} value={triggersText} onChange={(e) => setTriggersText(e.target.value)} />
+              <textarea className="edit-field" rows={3} value={triggersText} onChange={(e) => setTriggersText(e.target.value)} onKeyDown={handleEditKeyDown} />
               <label className="detail-section-label">Procedure</label>
-              <textarea className="edit-field" rows={10} value={procedure} onChange={(e) => setProcedure(e.target.value)} />
+              <textarea className="edit-field" rows={10} value={procedure} onChange={(e) => setProcedure(e.target.value)} onKeyDown={handleEditKeyDown} />
               <label className="detail-section-label">Expected result</label>
-              <textarea className="edit-field" rows={2} value={expected} onChange={(e) => setExpected(e.target.value)} />
+              <textarea className="edit-field" rows={2} value={expected} onChange={(e) => setExpected(e.target.value)} onKeyDown={handleEditKeyDown} />
             </div>
           ) : (
             <div style={{ marginTop: 12 }}>

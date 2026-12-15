@@ -75,6 +75,12 @@ export function AudioFileUploadApp() {
           <textarea
             value={state.description}
             onChange={(event) => setDescription(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && state.canUpload && !state.isUploading) {
+                event.preventDefault();
+                uploadAudioFile();
+              }
+            }}
             placeholder="Add a description or notes about this audio file"
             rows={3}
           />

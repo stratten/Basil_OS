@@ -21,6 +21,7 @@ from .mappers import (
 from .restart_recovery import (
     close_stale_waiting_interactions,
     mark_interrupted_active_agent_tasks,
+    settle_orphaned_pending_verifications,
 )
 from .root_summary import (
     append_search_value,
@@ -307,6 +308,10 @@ class AgentTaskMutations:
     async def close_stale_waiting_interactions(self) -> int:
         """Close waiting user interactions left on finished tasks, without holding the write lock while scanning."""
         return await close_stale_waiting_interactions(self.db_path)
+
+    async def settle_orphaned_pending_verifications(self) -> int:
+        """Settle orphaned pending verification flags left on finished tasks after an earlier restart."""
+        return await settle_orphaned_pending_verifications(self.db_path)
 
     async def delete_agent_task(self, agent_task_id: str, cascade: bool = True) -> bool:
         """Delete a agent_task by ID."""

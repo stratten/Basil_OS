@@ -164,7 +164,8 @@
 }
 
 .connections-device-flow-code {
-  background: var(--background-secondary, color-mix(in srgb, var(--background-primary) 88%, var(--text-primary)));
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--background-primary));
+  border: 1px solid var(--field-border);
   border-radius: 6px;
   color: var(--text-primary);
   font-family: monospace;

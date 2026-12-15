@@ -172,7 +172,35 @@ class CompletionNudgeMiddleware(AgentMiddleware):
             return None
         self.handoff_check_used = True
         logger.info("[AgentTelemetry] handoff-check triggered=True tool_steps=%s", len(steps))
-        return {"messages": [HumanMessage(content=HANDOFF_CHECK_PROMPT)], "jump_to": "model"}
+        return {"messages": [HumanMessage(content=await self._build_handoff_check_prompt())], "jump_to": "model"}
+
+    async def _build_handoff_check_prompt(self) -> str:
+        """Return HANDOFF_CHECK_PROMPT, enriched with any waiting_user items lacking a proposal so the model can judge whether structured decisions would help."""
+        try:
+            from api.dependencies import get_sqlite_knowledge_service
+            from api.services.agent_processing.shared.agent_runtime_context import get_current_agent_context
+
+            from ..runtime.agent_checklist_prompt import short_id
+            from ..runtime.agent_checklist_service import AgentChecklistService
+
+            context = get_current_agent_context()
+            if not context:
+                return HANDOFF_CHECK_PROMPT
+            unproposed = await AgentChecklistService(get_sqlite_knowledge_service()).waiting_user_without_proposal(context)
+        except Exception:
+            return HANDOFF_CHECK_PROMPT
+        if not unproposed:
+            return HANDOFF_CHECK_PROMPT
+        lines = []
+        for item in unproposed:
+            waiting = f" — waiting on: {' '.join(str(item.get('waiting_on') or '').split())[:80]}" if item.get("waiting_on") else ""
+            lines.append(f"  - [{short_id(item['id'])}] {' '.join(str(item.get('title') or '').split())[:80]}{waiting}")
+        return (
+            f"{HANDOFF_CHECK_PROMPT}\n"
+            "- Open `waiting_user` checklist items with no `proposal` attached:\n"
+            + "\n".join(lines)
+            + "\n  Use your judgment: for any item above that asks the user for a concrete decision, approval, choice, or draft review, attach a `proposal` via `checklist` update so it appears in the Decisions view; leave `proposal` off when the item is an open-ended user action outside the app (such as making a phone call)."
+        )
 
     def _handoff_check_owed(self, steps: Sequence[Any]) -> bool:
         """The check is asked once, and only after work was done: an answer with no tool use has nothing to compare against its request."""

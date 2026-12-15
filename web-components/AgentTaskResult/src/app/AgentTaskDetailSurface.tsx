@@ -140,6 +140,7 @@ export function AgentTaskDetailSurface({
       displaySource.originalPrompt,
       displaySource.outcome,
       displaySource.status,
+      displaySource.verificationStatus,
       displaySource.structuredFiles,
       displaySource.structuredFiles.length,
       displaySource.timestamp,
@@ -180,8 +181,9 @@ export function AgentTaskDetailSurface({
       focusedRun.taskStatus,
       focusedRun.isProcessing,
       focusedRun.outcome,
+      focusedRun.verificationStatus,
     ),
-    [focusedRun.executionTimeline, focusedRun.isProcessing, focusedRun.outcome, focusedRun.taskStatus],
+    [focusedRun.executionTimeline, focusedRun.isProcessing, focusedRun.outcome, focusedRun.taskStatus, focusedRun.verificationStatus],
   );
   const previewArtifact = previewArtifacts.find(artifact => artifact.artifactId === artifactPreviewId);
   const isPreviewArtifactFileAvailable = Boolean(
@@ -201,6 +203,7 @@ export function AgentTaskDetailSurface({
         run.taskStatus,
         run.isProcessing,
         run.outcome,
+        run.verificationStatus,
       );
       return deriveAgentRunOverviewPresentation(presentation).stages.length > 0 || run.documentCount > 0;
     }),

@@ -29,9 +29,16 @@
 
 /* The overview column runs to the window edge: the checklist and task map drop their right margin, border, and corner radius so the edge of the window is their right edge. The scrollbar, when the content really overflows, then sits between them and the edge. */
 .run-overview-body > .checklist-overview,
+.run-overview-checklist-anchor > .checklist-overview,
+.run-overview-body > .entity-links-overview,
+.run-overview-body > .standing-rules-overview,
 .run-overview-body > .agent-run-map {
   margin-right: 0;
   border-right: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+.run-overview-checklist-anchor {
+  flex: 0 0 auto;
 }

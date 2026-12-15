@@ -2,7 +2,7 @@
 .agent-task-card.history-card {
   border-width: 1px;
   border-color: color-mix(in srgb, var(--primary) 15%, transparent);
-  background: color-mix(in srgb, var(--background-secondary) 50%, transparent);
+  background: var(--background-primary);
   overflow: hidden;
 }
 

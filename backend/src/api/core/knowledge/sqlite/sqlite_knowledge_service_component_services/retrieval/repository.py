@@ -17,6 +17,21 @@ class RetrievalRepository:
             "SELECT * FROM retrieval_index_state WHERE embedding_model = ?", (model,)
         ).fetchone()
 
+    def active_vector_map(self, conn, model: str) -> dict[str, tuple[str, int]]:
+        """Return {document_id: (content_digest, vector_id)} for the active generation."""
+        rows = conn.execute(
+            """
+            SELECT document_id, content_digest, vector_id
+            FROM retrieval_documents
+            WHERE embedding_model = ? AND is_active = 1
+            """,
+            (model,),
+        ).fetchall()
+        return {
+            str(row["document_id"]): (str(row["content_digest"]), int(row["vector_id"]))
+            for row in rows
+        }
+
     def matches_generation(
         self, conn, model: str, documents: list[RetrievalDocument]
     ) -> bool:

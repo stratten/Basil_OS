@@ -604,5 +604,7 @@ enum MeetingBridgeIntent: String {
     case openCompanionAssistantSession // { instruction: String, contextText: String }
     case openAppSettings // {}
     case openExternalUrl // { url: String } (http, https, or mailto only; handled by the host, not forwarded)
+    case openDetachedAgentTaskWindow // { rootTaskId: String }
+    case openGraphTarget // { originType: String, originId: String }
     case setCompanionPaneExtent // { width: Double }
 }

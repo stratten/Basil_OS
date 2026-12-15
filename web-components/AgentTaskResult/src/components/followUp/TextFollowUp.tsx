@@ -15,6 +15,7 @@ import RichTextComposer from '../../../../shared/text/RichTextComposer';
 import ReasoningModelPicker from '../../../../shared/inputs/ReasoningModelPicker';
 import TaskAutoApproveToggle from '../../../../shared/inputs/TaskAutoApproveToggle';
 import { useTaskAutoApprove } from '../../store/taskAutoApproveStore';
+import StandingRulesPill from '../rules/StandingRulesPill';
 import AttachmentDropZone from '../../../../shared/attachments/AttachmentDropZone';
 import CollapsibleRegion from '../../../../shared/disclosure/CollapsibleRegion';
 import ExecutionDisclosureChevron from '../../../../shared/disclosure/ExecutionDisclosureChevron';
@@ -364,6 +365,7 @@ export default function TextFollowUp({
                     confirmation={exiting ? null : autoApprove.confirmation}
                     onConfirmationAnswer={autoApprove.answerConfirmation}
                   />
+                  <StandingRulesPill rootTaskId={rootIdForModelPreference} disabled={exiting} />
                 </>
               )}
               bottomEnd={(

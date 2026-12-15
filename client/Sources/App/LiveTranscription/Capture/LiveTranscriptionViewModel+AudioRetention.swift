@@ -47,6 +47,20 @@ extension LiveTranscriptionViewModel {
            systemAudioWebSocketTask != nil, !systemAudioReconnectInFlight, systemAudioSender.retention.isStalled() {
             recoverSystemAudioWebSocket(reason: "backend stopped confirming system audio")
         }
+        recoverSocketsWhoseAudioIsHeldBack()
+    }
+
+    /// Recovers a socket that exists while captured audio is being held back instead of sent. The capture side is healthy and nothing is stalled on the backend, so neither the confirmation check nor a missing-socket check can see it. The replay on the new socket sends everything held back.
+    private func recoverSocketsWhoseAudioIsHeldBack() {
+        if microphoneWebSocketTask != nil, !microphoneReconnectInFlight, microphoneAudioRetention.isStarved() {
+            Self.logReleaseDiagnostic("microphone audio is captured but not being sent; replacing the socket")
+            recoverMicrophoneWebSocket(reason: "captured microphone audio is not being sent")
+        }
+        if #available(macOS 14.0, *),
+           systemAudioWebSocketTask != nil, !systemAudioReconnectInFlight, systemAudioSender.retention.isStarved() {
+            Self.logReleaseDiagnostic("system audio is captured but not being sent; replacing the socket")
+            recoverSystemAudioWebSocket(reason: "captured system audio is not being sent")
+        }
     }
 
     /// Applies an `audio_ack` message and returns true when `message` was one, so the transcript decoder never sees it. An acknowledgment from a socket that has since been replaced is consumed but ignored, because its count refers to a connection that no longer exists.

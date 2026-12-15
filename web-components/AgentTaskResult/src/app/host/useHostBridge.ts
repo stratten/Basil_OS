@@ -36,6 +36,7 @@ import {
 } from '../agents/followUpHistory';
 import { DetachedAgentTaskScope } from '../detached/DetachedAgentTaskScope';
 import { planDetachedInitHydration } from '../detached/detachedInitPlan';
+import { chainAboutToOpenForBackgroundRun, seedChainOpenedByBackgroundRun } from '../agents/seedBackgroundRunChain';
 import { markLiveFeedLost } from '../../store/liveActivityClock';
 import { mapDetailToDisplayable } from '../../components/sidebar/sidebarUtils';
 
@@ -68,12 +69,14 @@ export async function hydrateDetachedChain(rootTaskId: string): Promise<void> {
       agentStore.setResult(rootTaskId, displayable.result, displayable.structuredFiles);
       agentStore.setReferencePaths(rootTaskId, displayable.referencePaths);
       agentStore.setConnectionReferences(rootTaskId, displayable.connectionReferences ?? []);
+      agentStore.setVerificationStatus(rootTaskId, displayable.verificationStatus);
       agentStore.setResultOutcome(rootTaskId, displayable.outcome, displayable.resultSeverity);
       agentStore.setThinkingSegments(rootTaskId, displayable.thinkingSegments);
       if (displayable.executionTimeline.length > 0) {
         agentStore.setExecutionTimeline(rootTaskId, displayable.executionTimeline);
       }
-      const finalStatus: 'completed' | 'failed' = displayable.status === 'failed' ? 'failed' : 'completed';
+      const isPendingVerification = displayable.verificationStatus === 'pending' && !displayable.isCanceled;
+      const finalStatus: 'completed' | 'failed' = !isPendingVerification && displayable.status === 'failed' ? 'failed' : 'completed';
       agentStore.updateStatus(rootTaskId, finalStatus);
       if (displayable.isCanceled) {
         agentStore.markCanceled(rootTaskId);
@@ -438,7 +441,9 @@ export function useHostBridge({
       if (detachedScopeRef.current && !detachedScopeRef.current.admits(event)) {
         return;
       }
+      const chainOpenedByBackgroundRun = chainAboutToOpenForBackgroundRun(event);
       agentStore.handleWSEvent(event);
+      if (chainOpenedByBackgroundRun) void seedChainOpenedByBackgroundRun(chainOpenedByBackgroundRun, event.agent_task_id as string);
 
       if (event.event_type === 'agent_task_provisional_failed') {
         const provisionalId = (event.agent_task_id as string | undefined) || '';

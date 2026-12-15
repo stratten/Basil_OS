@@ -1,0 +1,99 @@
+@import '../dialogs/modal-surface-tokens.css';
+
+/* Reusable anchored popover modal rendered in a document.body portal (see AnchoredPopoverModal.tsx). Uses one even 1px hairline border on all four sides and copies appearance tokens from its anchor element so it renders identically across hosts. */
+.basil-anchored-popover {
+  box-sizing: border-box;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
+  border: var(--border-thin, 1px) solid var(--modal-card-border-color);
+  border-radius: var(--corner-radius-large, 16px);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-dark);
+  color: var(--text-primary);
+  font-family: var(--font-family-light, inherit);
+  cursor: default;
+}
+
+.basil-anchored-popover:focus {
+  outline: none;
+}
+
+.basil-anchored-popover__header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: var(--padding-s, 8px) var(--padding-m, 12px);
+  border-bottom: var(--border-thin, 1px) solid var(--separator-color);
+  background: var(--background-primary);
+}
+
+.basil-anchored-popover__heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.basil-anchored-popover__title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
+  font-weight: normal;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.basil-anchored-popover__subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-status-tiny, calc(10px * var(--text-scale, 1)));
+  line-height: 1.3;
+}
+
+.basil-anchored-popover__close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.basil-anchored-popover__close:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.basil-anchored-popover__close:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 24%, transparent);
+  outline: none;
+}
+
+.basil-anchored-popover__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--padding-m, 12px);
+}
+
+.basil-anchored-popover__footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-s, 8px);
+  padding: var(--padding-s, 8px) var(--padding-m, 12px);
+  border-top: var(--border-thin, 1px) solid var(--separator-color);
+  background: color-mix(in srgb, var(--secondary) 6%, var(--background-primary));
+}

@@ -141,10 +141,6 @@
   height: 16px;
 }
 
-.sidebar-row.selected .agent-schedule-run-btn {
-  color: var(--text-on-primary, var(--background-primary));
-}
-
 /* The status dot is the activate and deactivate switch. The 9px dot is too small to hit, so the button pads it out and takes the same amount of negative margin, which leaves the row layout exactly as it was. */
 .agent-task-row__schedule-dot-btn {
   display: flex;
@@ -167,10 +163,6 @@
 .agent-task-row__schedule-dot-btn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 0;
-}
-
-.sidebar-row.selected .agent-task-row__schedule-dot-btn:focus-visible {
-  outline-color: var(--text-on-primary, var(--background-primary));
 }
 
 .row-title.agent-task-row__title {
@@ -250,27 +242,6 @@
   color: var(--primary);
 }
 
-/* A selected row is filled with the primary color, so the waiting accents switch to white there. */
-.sidebar-row.selected .row-preview.agent-task-row__preview--waiting,
-.sidebar-row.selected .row-preview.agent-task-row__preview--paused,
-.sidebar-row.selected .agent-task-row__waiting-icon {
-  color: var(--text-on-primary, var(--background-primary));
-}
-
-.sidebar-row.selected .agent-task-active-indicator--paused {
-  fill: var(--text-on-primary, var(--background-primary));
-}
-
-/* The processing purple and the selected row's blue fill are nearly the same lightness, so on a selected row the purple dot sits inside a white halo and the turning arc is white. The waiting-for-approval variant keeps its own amber. */
-.sidebar-row.selected .agent-task-processing-spinner:not(.agent-task-processing-spinner--attention)::after {
-  box-shadow: 0 0 0 2px var(--text-on-primary, var(--background-primary));
-}
-
-.sidebar-row.selected .agent-task-processing-spinner:not(.agent-task-processing-spinner--attention)::before {
-  border-top-color: var(--text-on-primary, var(--background-primary));
-  border-right-color: var(--text-on-primary, var(--background-primary));
-}
-
 /* Schedule rows: a solid green dot means the schedule is still firing, a hollow ring means it is inactive. */
 .agent-task-row__schedule-dot {
   display: inline-block;
@@ -297,14 +268,6 @@
   width: 10px;
   height: 10px;
   margin: 0;
-}
-
-.sidebar-row.selected .agent-task-row__schedule-dot.is-active {
-  box-shadow: 0 0 0 2px var(--text-on-primary, var(--background-primary));
-}
-
-.sidebar-row.selected .agent-task-row__schedule-dot.is-inactive {
-  border-color: var(--text-on-primary, var(--background-primary));
 }
 
 .agent-task-row__alert-icon {
@@ -385,14 +348,6 @@
   white-space: nowrap;
 }
 
-.sidebar-row.selected .agent-task-row__checklist-waiting {
-  color: currentColor;
-}
-
-.sidebar-row.selected .agent-task-row__checklist.is-attention svg {
-  color: currentColor;
-}
-
 .agent-task-row__meta-item--thread {
   color: color-mix(in srgb, var(--secondary) 80%, transparent);
 }
@@ -402,6 +357,7 @@
 }
 
 .action-btn.action-btn--neutral {
-  background: var(--background-secondary);
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--separator-color);
   color: var(--text-primary);
 }

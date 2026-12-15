@@ -271,6 +271,23 @@ async def handle_checkpoint_request(
                 result_data=existing_data
             )
             logger.info(f"💾 Marked agent task {agent_task_id} as awaiting_user_input in database (merged with existing data)")
+            try:
+                from api.services.entity_graph.zettel_graph_linker import schedule_agent_turn_live_enrichment
+
+                checkpoint_summary = "\n".join(
+                    part for part in (
+                        str(checkpoint_data.get("prompt") or "").strip(),
+                        str(checkpoint_data.get("context_summary") or "").strip(),
+                    ) if part
+                )
+                schedule_agent_turn_live_enrichment(
+                    agent_task_id=agent_task_id,
+                    root_task_id=root_task_id or agent_task_id,
+                    user_prompt=state.user_agent_task or "",
+                    synthesized_text=checkpoint_summary,
+                )
+            except Exception:
+                logger.debug("Checkpoint live Zettel/graph enrichment scheduling skipped", exc_info=True)
         except Exception as db_err:
             logger.warning(f"⚠️ Failed to update database status: {db_err}")
 

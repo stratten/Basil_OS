@@ -116,3 +116,69 @@ async def test_final_answer_is_not_sent_back_for_a_run_with_no_records_or_with_a
     await service.agent_checklist_repository.add_item(session_id=session["id"], title="Reply", agent_task_id="root-1")
 
     assert await ChecklistCompletionGate().review_final_answer(CONTEXT) is None
+
+
+def test_cues_and_gate_message_mention_proposals_and_allow_open_ended_user_actions():
+    from api.services.agent_processing.lifecycle.runtime.agent_checklist_gate import build_gate_message
+    from api.services.agent_processing.lifecycle.runtime.agent_checklist_prompt import build_empty_checklist_review, build_mid_run_cue
+
+    mid = build_mid_run_cue()
+    empty = build_empty_checklist_review()
+    gate = build_gate_message([{"id": "a" * 32, "title": "Approve REQ-1152", "status": "pending"}])
+
+    for text in (mid, empty, gate):
+        assert "proposal" in text
+        assert "phone call" in text
+
+
+@pytest.mark.asyncio
+async def test_handoff_check_surfaces_unproposed_waiting_user_items_for_model_judgment(service, monkeypatch):
+    from api.services.agent_processing.lifecycle.execution_graph.agent_loop_nudges import (
+        HANDOFF_CHECK_PROMPT,
+        CompletionNudgeMiddleware,
+    )
+    from api.services.agent_processing.lifecycle.execution_graph.agent_loop_tool_surface import ToolSurfaceTracker
+
+    monkeypatch.setattr(
+        "api.services.agent_processing.shared.agent_runtime_context.get_current_agent_context",
+        lambda: CONTEXT,
+    )
+    session = await _record(service, 1)
+    await service.agent_checklist_repository.add_item(
+        session_id=session["id"],
+        title="Approve REQ-1152",
+        status="waiting_user",
+        waiting_on="Stratten approval",
+        agent_task_id="root-1",
+    )
+    proposed = await service.agent_checklist_repository.add_item(
+        session_id=session["id"],
+        title="Already proposed item",
+        status="waiting_user",
+        waiting_on="Pick an option",
+        agent_task_id="root-1",
+    )
+    await service.agent_checklist_repository.set_proposal(
+        session_id=session["id"],
+        item_id=proposed["item"]["id"],
+        proposal={"prompt": "Proceed?", "input_type": "yes_no"},
+        agent_task_id="root-1",
+    )
+
+    middleware = CompletionNudgeMiddleware(ToolSurfaceTracker([]), _Flags())
+    state = {
+        "messages": [
+            HumanMessage(content="Catch up on Cloud First"),
+            AIMessage(content="", tool_calls=[{"name": "checklist", "args": {}, "id": "1"}]),
+            ToolMessage(content="ok", tool_call_id="1"),
+            AIMessage(content="Here is your summary."),
+        ]
+    }
+    outcome = await middleware.aafter_model(state, None)
+    assert outcome is not None and outcome["jump_to"] == "model"
+    prompt = outcome["messages"][0].content
+    assert prompt.startswith(HANDOFF_CHECK_PROMPT)
+    assert "Approve REQ-1152" in prompt
+    assert "Already proposed item" not in prompt
+    assert "Use your judgment" in prompt
+    assert "phone call" in prompt

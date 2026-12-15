@@ -116,9 +116,32 @@ export function SkillCandidateEditor({ apiBaseUrl, candidateId }: Props) {
         </div>
       )}
       <input className="editor-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Title" disabled={isDisabled} />
-      <textarea className="editor-textarea editor-textarea--short" value={whenToUse} onChange={(event) => setWhenToUse(event.target.value)} placeholder="When to use" disabled={isDisabled} />
+      <textarea
+        className="editor-textarea editor-textarea--short"
+        value={whenToUse}
+        onChange={(event) => setWhenToUse(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !isDisabled) {
+            event.preventDefault();
+            void approve();
+          }
+        }}
+        placeholder="When to use"
+        disabled={isDisabled}
+      />
       <input className="editor-input" value={triggers} onChange={(event) => setTriggers(event.target.value)} placeholder="Triggers, comma separated" disabled={isDisabled} />
-      <textarea className="editor-textarea editor-textarea--mono" value={procedure} onChange={(event) => setProcedure(event.target.value)} disabled={isDisabled} />
+      <textarea
+        className="editor-textarea editor-textarea--mono"
+        value={procedure}
+        onChange={(event) => setProcedure(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !isDisabled) {
+            event.preventDefault();
+            void approve();
+          }
+        }}
+        disabled={isDisabled}
+      />
       <div className="editor-source-tasks">
         <span className="editor-source-tasks-label">Source tasks</span>
         {sourceTaskIds.length === 0 ? (

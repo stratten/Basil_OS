@@ -41,6 +41,7 @@ TRANSIENT_ERROR_TYPE_NAMES = frozenset(
         "ConnectionRefusedError",
         "ConnectionAbortedError",
         "OSError",
+        "ProviderStreamIdleTimeout",
     }
 )
 

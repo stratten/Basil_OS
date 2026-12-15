@@ -33,7 +33,7 @@
   flex: 0 0 auto;
   min-width: 0;
   padding: 3px var(--padding-xs, 4px);
-  background: color-mix(in srgb, var(--background-secondary) 50%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   border-radius: var(--corner-radius-small, 4px);
 }
 

@@ -52,6 +52,7 @@ from .context_window_budget import with_context_trimmed_notice
 from .execution_limits import agent_run_max_active_seconds
 from ..runtime.agent_checklist_evidence import finalizer_checklist_block
 from ..runtime.agent_checklist_gate import with_not_completed_footer
+from ..runtime.agent_standing_rules_service import finalizer_standing_rules_block
 from ..runtime.workflow_status_notifier import WorkflowStatusNotifier
 from .agent_execution_core import (
     setup_live_callbacks,
@@ -270,7 +271,63 @@ async def _node_analyze_request(state: PlanningState) -> Dict[str, Any]:
         pass
     
     analysis = await analyzer.analyze_request(state.user_agent_task, state.context)
-    return {"request_analysis": analysis}
+    updates: Dict[str, Any] = {"request_analysis": analysis}
+
+    # For surface-originated fast-path requests, let the reasoning model decide semantically whether to stay in read-only steering mode or escalate to the full pipeline.
+    from .execution_options import (
+        decide_surface_steering_escalation,
+        extract_execution_options,
+        extract_surface_context,
+        promote_ephemeral_task_sync,
+    )
+
+    exec_opts = extract_execution_options(state.context)
+    surface_ctx = extract_surface_context(state.context)
+    wants_fast_steering = bool(
+        surface_ctx
+        and (
+            exec_opts.get("skip_skill_check")
+            or exec_opts.get("skip_standing_rules")
+            or exec_opts.get("ephemeral_if_read_only")
+        )
+    )
+    already_escalated = bool(
+        state.escalated_to_full_pipeline
+        or (isinstance(state.context, dict) and state.context.get("escalated_to_full_pipeline"))
+    )
+    if wants_fast_steering and not already_escalated:
+        cancel_event = state.context.get("cancel_event") if isinstance(state.context, dict) else None
+        if cancel_event is None or not (hasattr(cancel_event, "is_set") and cancel_event.is_set()):
+            decision = await decide_surface_steering_escalation(
+                model=coordinator._llm_model,
+                user_request=state.user_agent_task,
+                surface_context=surface_ctx,
+            )
+            logger.info(
+                "surface-steering-escalation escalate=%s reason=%r",
+                decision.escalate,
+                decision.reason,
+            )
+            if isinstance(state.context, dict):
+                state.context["surface_escalation_evaluated"] = True
+            if decision.escalate:
+                updates["escalated_to_full_pipeline"] = True
+                if isinstance(state.context, dict):
+                    state.context["escalated_to_full_pipeline"] = True
+                if exec_opts.get("ephemeral_if_read_only"):
+                    try:
+                        from api.dependencies import get_sqlite_knowledge_service
+
+                        ks = get_sqlite_knowledge_service()
+                        promote_ephemeral_task_sync(
+                            ks.db_path,
+                            agent_task_id=state.context.get("agent_task_id") if isinstance(state.context, dict) else None,
+                            root_task_id=state.context.get("root_task_id") if isinstance(state.context, dict) else None,
+                        )
+                    except Exception:
+                        pass
+
+    return updates
 
 
 # =============================================================================
@@ -583,6 +640,38 @@ async def _node_consider_skills(state: PlanningState) -> Dict[str, Any]:
 
 
 # =============================================================================
+# NODE: LOAD STANDING RULES (Unified Task-Chain + Global Standing Rules)
+# =============================================================================
+
+async def _node_load_standing_rules(state: PlanningState) -> Dict[str, Any]:
+    """Node: load_standing_rules -> pull active Task-Chain and Global Standing Rules together before execution begins."""
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+        from ..runtime.agent_standing_rules_service import AgentStandingRulesService
+        from .context_window_budget import prompt_budget_tokens as _prompt_budget_tokens
+
+        budget_tokens = None
+        if isinstance(state.context, dict) and state.context.get("context_window"):
+            budget_tokens = _prompt_budget_tokens(int(state.context["context_window"]))
+        section, fingerprint = await AgentStandingRulesService(get_sqlite_knowledge_service()).load_for_turn(
+            state.context,
+            prompt_budget_tokens=budget_tokens,
+        )
+        logger.info(
+            "standing-rules-loaded has_section=%s fingerprint=%s",
+            bool(section),
+            fingerprint or "empty",
+        )
+        return {
+            "standing_rules_section": section,
+            "standing_rules_fingerprint": fingerprint,
+        }
+    except Exception as e:
+        logger.warning(f"Standing rules loading step failed; proceeding without preloaded rules: {e}")
+        return {"standing_rules_section": "", "standing_rules_fingerprint": ""}
+
+
+# =============================================================================
 # NODE: EXECUTE TODOS WITH TOOLS (Main Execution Node)
 # =============================================================================
 
@@ -673,6 +762,8 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
         
         # Skill the agent selected during the consider_skills node (if any).
         selected_skill_section = state.selected_skill_section or ""
+        standing_rules_section = state.standing_rules_section or ""
+        standing_rules_fingerprint = state.standing_rules_fingerprint
 
         # Set up live progress callbacks
         live_callbacks = setup_live_callbacks(state, coordinator)
@@ -688,6 +779,18 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
         if _timing is not None:
             _timing.start("agent_loop")
         prior_thread = await load_prior_thread(state.context)
+        fallback_model_label: Optional[str] = None
+        try:
+            from api.dependencies import get_model_usage_service
+            from api.core.models.model_types import ModelCapability
+
+            designated_fallback = await get_model_usage_service().get_designated_local_fallback_model(
+                {ModelCapability.REASONING}
+            )
+            if designated_fallback is not None:
+                fallback_model_label = str(getattr(designated_fallback, "model_name", "") or "").strip() or None
+        except Exception:
+            fallback_model_label = None
         run_request = AgentRunRequest(
             langchain_llm=langchain_llm,
             state=state,
@@ -698,6 +801,9 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
             live_callbacks=live_callbacks,
             cancel_event=cancel_event,
             prior_thread=prior_thread,
+            fallback_model_label=fallback_model_label,
+            standing_rules_section=standing_rules_section,
+            standing_rules_fingerprint=standing_rules_fingerprint,
         )
         try:
             agent_run = await run_agent_loop(run_request)
@@ -828,11 +934,14 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
             mark_verification_status,
             schedule_outcome_verification,
         )
-        # The checklist goes to the verifier first, so the context clip cannot cut it, and as read-only evidence only.
+        # The checklist and active standing rules go to the verifier first, so the context clip cannot cut them, and as read-only evidence only.
         checklist_evidence = await finalizer_checklist_block(ctx)
+        rules_evidence = await finalizer_standing_rules_block(ctx)
         evaluation_context = _build_finalizer_evaluation_context(ctx)
-        if checklist_evidence:
-            evaluation_context = f"{checklist_evidence}\n\n{evaluation_context}" if evaluation_context else checklist_evidence
+        prefix_blocks = [block for block in (checklist_evidence, rules_evidence) if block]
+        if prefix_blocks:
+            joined_prefix = "\n\n".join(prefix_blocks)
+            evaluation_context = f"{joined_prefix}\n\n{evaluation_context}" if evaluation_context else joined_prefix
         finalize_inputs = FinalizeInputs(
             original_prompt=state.user_agent_task,
             agent_task_id=ctx.get("agent_task_id"),
@@ -869,6 +978,24 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
             # No model instance available at all (should not happen in practice);
             # resolve the deterministic (unforced) provisional outcome as final.
             mark_verification_status(final_envelope, "resolved")
+
+        if final_envelope is not None:
+            try:
+                from api.services.entity_graph.zettel_graph_linker import (
+                    schedule_agent_turn_live_enrichment,
+                )
+
+                schedule_agent_turn_live_enrichment(
+                    agent_task_id=ctx.get("agent_task_id"),
+                    root_task_id=ctx.get("root_task_id"),
+                    user_prompt=state.user_agent_task,
+                    synthesized_text=synthesized_text,
+                    steps=finalizer_steps,
+                    fallback_llm_model=coordinator._llm_model,
+                    cancel_event=cancel_event,
+                )
+            except Exception:
+                logger.debug("Could not schedule live Zettel/graph enrichment for task %s", ctx.get("agent_task_id"), exc_info=True)
 
         if isinstance(final_envelope, dict) and state.context is not None:
             state.context["captured_finalizer_envelope"] = final_envelope

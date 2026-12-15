@@ -19,7 +19,8 @@ interface Props {
  * It sits after the shown rows, so a search never has to be repeated by hand to make sure nothing was missed because it was archived.
  */
 export function OtherSideSearchSection({ otherSide, status, offerVisible, rows, onSearch }: Props) {
-  const name = otherSide === 'archived' ? 'archived' : 'tasks';
+  // Archived tasks are tasks too, so the list that is not Archived is called "active", never "tasks".
+  const name = otherSide === 'archived' ? 'archived' : 'active';
   if (status === 'idle') {
     if (!offerVisible) return null;
     return (
@@ -57,7 +58,7 @@ export function OtherSideSearchSection({ otherSide, status, offerVisible, rows, 
   return (
     <section className="sidebar-other-side" aria-label={`Matches in ${name}`}>
       <div className="sidebar-other-side__heading">
-        <span className="sidebar-other-side__heading-text">{name === 'archived' ? 'Archived matches' : 'Task matches'}</span>
+        <span className="sidebar-other-side__heading-text">{name === 'archived' ? 'Archived matches' : 'Active matches'}</span>
         <span className="sidebar-other-side__heading-count">{rows.length}</span>
       </div>
       {rows.length === 0 ? (

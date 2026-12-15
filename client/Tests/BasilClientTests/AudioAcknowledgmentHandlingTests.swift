@@ -117,4 +117,18 @@ final class AudioAcknowledgmentHandlingTests: XCTestCase {
         XCTAssertEqual(viewModel.microphoneReconnectAttempt, 0, "A healthy retention never triggers a recovery")
         viewModel.isRecording = false
     }
+
+    func testAudioHeldBackForLessThanTheGracePeriodDoesNotTriggerARecovery() throws {
+        let viewModel = LiveTranscriptionViewModel()
+        viewModel.isRecording = true
+        viewModel.microphoneWebSocketTask = try makeTask()
+        viewModel.systemAudioWebSocketTask = try makeTask()
+        // A chunk captured before the socket went live is held back, which is normal while connecting.
+        viewModel.microphoneAudioRetention.submit(Data(repeating: 1, count: 3_200), startElapsed: 0, canSend: { false }, send: { _ in })
+        viewModel.systemAudioSender.retention.submit(Data(repeating: 1, count: 3_200), startElapsed: 0, canSend: { false }, send: { _ in })
+        viewModel.recoverSocketsThatStoppedConfirmingAudio()
+        XCTAssertEqual(viewModel.microphoneReconnectAttempt, 0)
+        XCTAssertEqual(viewModel.systemAudioReconnectAttempt, 0)
+        viewModel.isRecording = false
+    }
 }

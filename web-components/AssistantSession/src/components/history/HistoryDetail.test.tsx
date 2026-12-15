@@ -75,15 +75,16 @@ describe('HistoryDetail writing samples', () => {
     const { container } = renderDetail({ ...BASE_ENTRY, appName: 'Notes', sampleContextType: null, recipient: null });
 
     const actions = container.querySelector('.assistant-output-history-detail__actions')!;
-    expect(screen.queryByRole('combobox', { name: /sample context/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sample context/i })).not.toBeInTheDocument();
     expect(actions.firstElementChild).toHaveClass('assistant-output-history-detail__context-chip');
     expect(actions.firstElementChild).toHaveTextContent('Document');
 
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
-    const picker = screen.getByRole('combobox', { name: /sample context/i }) as HTMLSelectElement;
-    expect(actions.firstElementChild).toBe(picker);
-    expect(picker.value).toBe('document');
-    fireEvent.change(picker, { target: { value: 'social_media' } });
+    const picker = screen.getByRole('button', { name: /sample context/i });
+    expect(actions.firstElementChild?.contains(picker)).toBe(true);
+    expect(picker).toHaveAttribute('data-value', 'document');
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole('option', { name: 'Social Media' }));
     fireEvent.click(screen.getByRole('button', { name: /apply edits/i }));
     expect(actions.firstElementChild).toHaveTextContent('Social Media');
     fireEvent.click(screen.getByRole('button', { name: /save as sample/i }));
@@ -93,12 +94,12 @@ describe('HistoryDetail writing samples', () => {
       'http://localhost:8000/assistant-outputs/7/save-sample',
       expect.objectContaining({ body: JSON.stringify({ content: 'Original reply', context_type: 'social_media' }) }),
     );
-    expect(screen.queryByRole('combobox', { name: /sample context/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sample context/i })).not.toBeInTheDocument();
   });
 
   it('hides the picker when the row has a stored context', () => {
     renderDetail(BASE_ENTRY);
-    expect(screen.queryByRole('combobox', { name: /sample context/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sample context/i })).not.toBeInTheDocument();
   });
 
   it('shows a save error and re-enables the button when the save is rejected', async () => {

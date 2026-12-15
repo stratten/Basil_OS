@@ -130,7 +130,9 @@ describe('checklist styling contract', () => {
 
   it('shows the short list in the Run overview and keeps nothing checklist-shaped above the follow-up box', () => {
     const tray = read('../ExecutionDetailTray.tsx');
-    expect(tray).toMatch(/<div className="run-overview-body">\s*<ChecklistOverviewSection rootTaskId=\{rootTaskId\} \/>\s*\{overviewBody\}/);
+    expect(tray).toMatch(
+      /<div className="run-overview-body"[^>]*>\s*<div[^>]*className="run-overview-checklist-anchor"[^>]*>\s*<ChecklistOverviewSection rootTaskId=\{rootTaskId\} \/>\s*<\/div>\s*\{overviewBody\}/,
+    );
     const surface = read('../../app/AgentTaskDetailSurface.tsx');
     expect(surface).not.toMatch(/ChecklistInline/);
     expect(read('./ChecklistRailPill.tsx')).toMatch(/onClick=\{\(\) => openChecklistWindow\(rootTaskId\)\}/);

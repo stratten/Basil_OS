@@ -11,7 +11,7 @@ siblings into a single sidebar entry happens in the search route.
 import logging
 import sqlite3
 from dataclasses import dataclass
-from typing import Iterable, List
+from typing import Iterable, List, Optional
 
 from ..infrastructure.connection import get_sync_connection
 from ..schema_management.fts.query import (
@@ -88,8 +88,17 @@ class MeetingTranscriptSearchRepository:
         ensure_meeting_transcript_fts(conn)
         return conn
 
-    def reindex_meeting(self, meeting_id: str, document: MeetingSearchDocument) -> None:
-        """Replace the indexed document for a meeting (DELETE + INSERT)."""
+    def reindex_meeting(
+        self,
+        meeting_id: str,
+        document: MeetingSearchDocument,
+        *,
+        graph_meeting_id: Optional[str] = None,
+        graph_name: Optional[str] = None,
+        graph_purpose: Optional[str] = None,
+        graph_participants: Optional[str] = None,
+    ) -> None:
+        """Replace the indexed document for a meeting (DELETE + INSERT) and project it into the Entity Graph in the same transaction."""
         if not meeting_id:
             return
         with self._get_connection() as conn:
@@ -111,9 +120,23 @@ class MeetingTranscriptSearchRepository:
                     document.transcript,
                 ),
             )
+            try:
+                from api.services.entity_graph.sync import sync_meeting_in_tx
+
+                target_id = graph_meeting_id or meeting_id
+                sync_meeting_in_tx(
+                    conn,
+                    meeting_id=target_id,
+                    name=graph_name if graph_name is not None else document.name,
+                    purpose=graph_purpose if graph_purpose is not None else document.purpose,
+                    participants=graph_participants if graph_participants is not None else document.participants,
+                    replace_sibling_id=meeting_id if target_id != meeting_id else None,
+                )
+            except Exception:
+                logger.debug("In-transaction entity graph sync failed for meeting %s", meeting_id, exc_info=True)
 
     def remove_meeting(self, meeting_id: str) -> None:
-        """Drop a meeting's indexed document (used on delete)."""
+        """Drop a meeting's indexed document and archive its Entity Graph node in the same transaction."""
         if not meeting_id:
             return
         with self._get_connection() as conn:
@@ -121,6 +144,12 @@ class MeetingTranscriptSearchRepository:
                 "DELETE FROM meeting_transcript_fts WHERE meeting_id = ?",
                 (meeting_id,),
             )
+            try:
+                from api.services.entity_graph.sync import archive_meeting_in_tx
+
+                archive_meeting_in_tx(conn, meeting_id=meeting_id)
+            except Exception:
+                logger.debug("In-transaction entity graph archive failed for meeting %s", meeting_id, exc_info=True)
 
     def clear_all(self) -> None:
         """Empty the index (used before a full backfill)."""

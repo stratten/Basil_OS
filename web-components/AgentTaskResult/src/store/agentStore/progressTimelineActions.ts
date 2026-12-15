@@ -157,8 +157,24 @@ export class ProgressTimelineAgentStore extends FollowUpAgentStore {
 
   setResultOutcome(agentTaskId: string, outcome: string | undefined, resultSeverity: ResultSeverity | undefined) {
     this.updateAgent(agentTaskId, a => {
+      if (a.verificationStatus === 'pending') {
+        a.outcome = undefined;
+        a.resultSeverity = 'neutral';
+        return;
+      }
       a.outcome = outcome;
       a.resultSeverity = resultSeverity || deriveResultSeverity(a.status, outcome);
+    });
+  }
+
+  setVerificationStatus(agentTaskId: string, verificationStatus: 'pending' | 'resolved' | undefined) {
+    this.updateAgent(agentTaskId, a => {
+      a.verificationStatus = verificationStatus;
+      if (verificationStatus === 'pending') {
+        a.errorMessage = undefined;
+        a.outcome = undefined;
+        a.resultSeverity = 'neutral';
+      }
     });
   }
 

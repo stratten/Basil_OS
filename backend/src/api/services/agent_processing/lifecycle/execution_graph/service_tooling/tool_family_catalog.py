@@ -281,6 +281,10 @@ CORE_TOOL_NAMES: frozenset[str] = frozenset(
         # reaches after loading a family is a step list it never uses.
         "checklist",
         "checklist_notes",
+        # Standing rules are preloaded at turn start; task_rules stays core so the model can record explicit recurring directives or propose rules immediately.
+        "task_rules",
+        # Shared work ledger stays core so agents can check overlapping cross-session work and link conceptual entities without loading a family first.
+        "work_ledger",
         # A result too large for the conversation is saved and read back through this tool, so it must be present from the first pass.
         "stored_result",
     }

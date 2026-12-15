@@ -287,6 +287,32 @@ final class SystemAudioChunkSenderTests: XCTestCase {
         XCTAssertEqual(chunkSizes(replacement.calls), [3200, 3200, 3200, 400, 3200, 3200], "Live audio follows the replay")
     }
 
+    func testAChunkThatArrivesBetweenTheReplayAndTheViewModelClearingItsReconnectFlagIsStillSent() {
+        let harness = makeHarness()
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+        harness.sender.retention.acknowledge(connectionBytes: 3200)
+
+        harness.sender.updateGate { $0.transport = nil; $0.isReconnectInFlight = true; $0.isStreamTimingReady = false }
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+
+        // The view model assigns the new socket and replays while its own reconnect flag is still set; it clears the flag only when the reconnect task ends.
+        let replacement = FakeTransport()
+        harness.sender.updateGate { $0.transport = replacement }
+        _ = harness.sender.replayRetainedAudio(currentElapsed: 99, timing: { _ in }, transport: replacement)
+        XCTAssertFalse(harness.sender.currentGate().isReconnectInFlight, "The replay is the hand-over, so it ends the in-flight state as far as sending goes")
+
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+        XCTAssertEqual(chunkSizes(replacement.calls), [3200, 3200], "The replayed chunk and the chunk that arrived right after it both reach the new socket")
+        XCTAssertTrue(harness.sender.retention.isSendingLive, "Live sending must still be on, or the rest of the recording is silently dropped")
+
+        harness.sender.submit(floatAudio: floatAudio(sampleCount: 1600))
+        harness.sender.waitUntilIdle()
+        XCTAssertEqual(chunkSizes(replacement.calls), [3200, 3200, 3200])
+    }
+
     func testPausedAudioIsNotRetained() {
         let harness = makeHarness()
         harness.sender.updateGate { $0.isCapturePaused = true }

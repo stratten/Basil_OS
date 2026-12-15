@@ -45,6 +45,14 @@ _BASIL_BOARD_SEED_TABS = (
         "capability",
         '{"capability_id": "agent_tasks.history", "detach_behavior": "useNativeWindow"}',
     ),
+    (
+        "work_map",
+        "Work Map",
+        "graph",
+        5,
+        "capability",
+        '{"capability_id": "graph.lens", "detach_behavior": "useBoardWindow"}',
+    ),
 )
 
 

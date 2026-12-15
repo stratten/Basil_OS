@@ -50,12 +50,20 @@ enum AgentTaskResultPresentationRouter {
         return installNewAgent(agentTaskId: agentTaskId, initialAgentTask: initialAgentTask)
     }
 
-    static func showExistingAgentTask(agentTaskId: String, anchorFrame: NSRect? = nil) {
+    static func showExistingAgentTask(
+        agentTaskId: String,
+        anchorFrame: NSRect? = nil,
+        originatingWindowFrame: NSRect? = nil
+    ) {
         let coordinator = AgentTaskResultPresentationCoordinator.shared
         if coordinator.activePresenter == .board, let host = coordinator.activeEmbeddedHost {
             host.dispatchOrQueueWebCommand(.showExisting(agentTaskId: agentTaskId))
             return
         }
-        AgentTaskResultWidgetController.showExistingAgentTask(agentTaskId: agentTaskId, anchorFrame: anchorFrame)
+        AgentTaskResultWidgetController.showExistingAgentTask(
+            agentTaskId: agentTaskId,
+            anchorFrame: anchorFrame,
+            originatingWindowFrame: originatingWindowFrame
+        )
     }
 }

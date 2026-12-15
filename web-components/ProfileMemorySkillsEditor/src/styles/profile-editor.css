@@ -7,12 +7,11 @@
   --background-tertiary: #e9edf3;
   --primary: #33559b;
   --secondary: #0047ab;
-  --accent: #1d6cff;
   --text-primary: #06142f;
   --text-secondary: #516078;
   --text-tertiary: rgba(6, 20, 47, 0.4);
   --separator-color: rgba(0, 32, 77, 0.14);
-  --field-border: rgba(0, 48, 135, 0.2);
+  --field-border: rgba(0, 48, 135, 0.26);
   --recording-base: #8b0000;
   --recording-accent: #c94f4f;
   --success-base: #348738;
@@ -22,7 +21,7 @@
   --processing-accent: #c8a8f5;
   --ready-base: #348738;
   --ready-accent: #c8f0cb;
-  --font-family-regular: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --font-family-light: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-family-medium: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-size-title3: calc(18px * var(--text-scale, 1));
   --font-size-status-small: calc(12px * var(--text-scale, 1));
@@ -45,7 +44,7 @@ body,
   width: 100%;
   height: 100%;
   margin: 0;
-  font-family: var(--font-family-regular);
+  font-family: var(--font-family-light);
   background: transparent;
 }
 
@@ -113,8 +112,8 @@ body {
 }
 
 .header-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--secondary) 45%, transparent);
-  outline-offset: 2px;
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 .profile-editor-window-title-group {
@@ -143,21 +142,55 @@ body {
 .editor-primary-button,
 .editor-secondary-button,
 .editor-danger-button {
-  border: none;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 32%, transparent));
   border-radius: var(--corner-radius-small);
   padding: calc(var(--padding-xs) + 2px) var(--padding-m);
-  color: var(--text-on-secondary, var(--background-primary));
-  background: var(--secondary);
+  background: var(--background-primary);
+  color: var(--text-primary);
   font-family: var(--font-family-medium);
   font-size: var(--font-size-status-small);
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.editor-primary-button {
+  border-color: var(--primary);
+  background: var(--background-primary);
+  color: var(--primary);
+}
+
+.editor-primary-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+}
+
+.editor-secondary-button:hover:not(:disabled) {
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 8%, var(--background-primary));
+}
+
+.editor-danger-button {
+  border-color: color-mix(in srgb, var(--error-base) 55%, var(--field-border));
+  background: var(--background-primary);
+  color: var(--error-text);
+}
+
+.editor-danger-button:hover:not(:disabled) {
+  border-color: var(--error-base);
+  background: color-mix(in srgb, var(--error-base) 10%, var(--background-primary));
+}
+
+.editor-primary-button:focus-visible,
+.editor-secondary-button:focus-visible,
+.editor-danger-button:focus-visible {
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 .editor-primary-button:disabled,
 .editor-secondary-button:disabled,
 .editor-danger-button:disabled {
   cursor: wait;
-  opacity: 0.58;
+  opacity: 0.55;
 }
 
 .editor-operation-status {
@@ -165,14 +198,11 @@ body {
   font-size: var(--font-size-status-small);
 }
 
-.editor-secondary-button { background: var(--text-secondary); }
-.editor-danger-button { background: var(--error-base); }
-
 .profile-editor-window-content {
   flex: 1;
   min-height: 0;
   padding: var(--padding-m);
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .editor-panel {
@@ -184,13 +214,22 @@ body {
 
 .editor-input,
 .editor-textarea {
-  border: 1px solid color-mix(in srgb, var(--secondary) 20%, transparent);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 32%, transparent));
   border-radius: var(--corner-radius-small);
   padding: var(--padding-s);
   color: var(--text-primary);
   background: var(--background-primary);
-  font-family: var(--font-family-regular);
+  font-family: var(--font-family-light);
   font-size: calc(13px * var(--text-scale, 1));
+}
+
+.editor-input:focus,
+.editor-input:focus-visible,
+.editor-textarea:focus,
+.editor-textarea:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
 }
 
 .editor-textarea {
@@ -274,8 +313,8 @@ body {
   background: transparent;
   padding: 0;
   margin: 0;
-  color: var(--accent);
-  font-family: var(--font-family-regular);
+  color: var(--primary);
+  font-family: var(--font-family-light);
   font-size: var(--font-size-status-small);
   cursor: pointer;
   overflow: hidden;

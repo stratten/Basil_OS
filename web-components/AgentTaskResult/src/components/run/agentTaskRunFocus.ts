@@ -16,6 +16,7 @@ export interface AgentTaskRunFocusSummary {
   taskStatus: string;
   outcome?: string;
   resultSeverity?: ResultSeverity;
+  verificationStatus?: 'pending' | 'resolved';
   isProcessing: boolean;
   documentCount: number;
   hasVerifiedArtifactOutput?: boolean;
@@ -126,6 +127,7 @@ export function deriveAgentTaskRunFocusSummaries(
       taskStatus: item.status ?? 'completed',
       outcome: item.outcome,
       resultSeverity: item.resultSeverity,
+      verificationStatus: item.verificationStatus,
       isProcessing: false,
       documentCount: documentCount(item.files, executionTimeline),
       hasVerifiedArtifactOutput: hasVerifiedArtifactOutput(item.files, executionTimeline),
@@ -150,6 +152,7 @@ export function deriveAgentTaskRunFocusSummaries(
     taskStatus: displaySource.isCanceled ? 'canceled' : displaySource.status,
     outcome: displaySource.outcome,
     resultSeverity: displaySource.resultSeverity,
+    verificationStatus: displaySource.verificationStatus,
     isProcessing,
     documentCount: documentCount(displaySource.structuredFiles, displaySource.executionTimeline),
     hasVerifiedArtifactOutput: hasVerifiedArtifactOutput(

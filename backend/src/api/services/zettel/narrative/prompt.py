@@ -8,11 +8,12 @@ The contract covers length as well as shape. MAX_NARRATIVE_CHARS is stated to th
 from __future__ import annotations
 
 import json
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 # The gathered context can be large (an agent task's result_data especially);
 # cap what reaches the model so a single row cannot blow the context window.
 CONTEXT_MAX_CHARS = 6000
+GRAPH_CATALOG_MAX_CHARS = 2200
 
 # The stored-narrative length contract. It lives here, beside the instruction
 # that states it, and the synthesizer imports it to validate against; keeping one
@@ -67,7 +68,28 @@ def _bounded_json(value: Any) -> str:
     return encoded[:CONTEXT_MAX_CHARS] + "\n... [truncated]"
 
 
-def build_prompt(entry: Dict[str, Any], context: Dict[str, Any]) -> str:
+def _bounded_catalog_json(catalog: Dict[str, Any]) -> str:
+    compact = {
+        "allowed_entity_types": catalog.get("allowed_entity_types") or ["topic", "concept"],
+        "existing_conceptual_entities": catalog.get("conceptual_entities") or [],
+        "active_work_items": catalog.get("active_work") or [],
+        "already_linked": catalog.get("existing_links") or [],
+    }
+    try:
+        encoded = json.dumps(compact, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        encoded = str(compact)
+    if len(encoded) <= GRAPH_CATALOG_MAX_CHARS:
+        return encoded
+    return encoded[:GRAPH_CATALOG_MAX_CHARS] + "... [truncated]"
+
+
+def build_prompt(
+    entry: Dict[str, Any],
+    context: Dict[str, Any],
+    *,
+    graph_catalog: Optional[Dict[str, Any]] = None,
+) -> str:
     kind = str(entry.get("source_kind") or "event")
     hint = _KIND_HINTS.get(kind, "an application event")
     header = {
@@ -79,6 +101,36 @@ def build_prompt(entry: Dict[str, Any], context: Dict[str, Any]) -> str:
         "card_summary": entry.get("summary"),
         "metadata": entry.get("payload"),
     }
+    if graph_catalog is None:
+        json_schema_block = (
+            "Provide your answer as a JSON object with exactly this structure:\n"
+            "{\n"
+            f'  "narrative": "Two to four sentences, under {MAX_NARRATIVE_CHARS} '
+            'characters, of the substantive event or intent recorded"\n'
+            "}\n\n"
+        )
+        catalog_section = ""
+        graph_guidelines = ""
+    else:
+        allowed_types = graph_catalog.get("allowed_entity_types") or ["topic", "concept"]
+        allowed_types_expr = "|".join(str(t) for t in allowed_types if str(t or "").strip()) or "topic|concept"
+        json_schema_block = (
+            "Provide your answer as a JSON object with this structure (omit or leave link arrays empty when no grounded entities or links apply):\n"
+            "{\n"
+            f'  "narrative": "Two to four sentences, under {MAX_NARRATIVE_CHARS} '
+            'characters, of the substantive event or intent recorded",\n'
+            f'  "conceptual_links": [{{"entity_type": "{allowed_types_expr}", "display_name": "Canonical Name", "existing_entity_id": "optional id from catalog", "edge_type": "belongs_to|about|relates_to|depends_on|blocks", "confidence": 0.9, "reason": "short grounded evidence"}}],\n'
+            '  "work_links": [{"target_entity_id": "exact id from active_work_items", "edge_type": "relates_to|depends_on|blocks|annotates", "confidence": 0.85, "reason": "short grounded evidence"}],\n'
+            '  "attributes": [{"attr_key": "severity|priority|effort|due_at", "value": "low|medium|high|critical or 1-10 or YYYY-MM-DD", "confidence": 0.85, "reason": "short grounded evidence"}]\n'
+            "}\n\n"
+        )
+        graph_guidelines = (
+            "9. For conceptual_links, prefer reusing an existing_entity_id and display_name from EXISTING WORK GRAPH CATALOG rather than creating near-duplicates; never invent generic labels like 'Client', 'Project', or 'Task', and NEVER create conceptual hub entities for raw external ticket/request/issue IDs (such as REQ-2026-1061, INC-1234, JIRA-456, PR numbers, or email message IDs)\n"
+            "10. For work_links, ONLY use target_entity_id values that appear verbatim in active_work_items; never guess IDs\n"
+            "11. Calibrate confidence honestly: >= 0.80 only for explicit, unmistakable evidence; 0.55-0.79 for plausible inferences; omit weak guesses\n"
+        )
+        catalog_section = f"\nEXISTING WORK GRAPH CATALOG:\n{_bounded_catalog_json(graph_catalog)}\n"
+
     return (
         "You summarize a single item from a personal activity log. This item is "
         f"{hint}.\n\n"
@@ -94,11 +146,7 @@ def build_prompt(entry: Dict[str, Any], context: Dict[str, Any]) -> str:
         "This is a terminal memory event. Describe its actual outcome faithfully, "
         "including a failure or cancellation when recorded, but do not decide "
         "whether it remains open.\n\n"
-        "Provide your answer as a JSON object with exactly this structure:\n"
-        "{\n"
-        f'  "narrative": "Two to four sentences, under {MAX_NARRATIVE_CHARS} '
-        'characters, of the substantive event or intent recorded"\n'
-        "}\n\n"
+        f"{json_schema_block}"
         "IMPORTANT GUIDELINES:\n"
         '1. Address the user as "you" and describe the substantive event or intent; distinguish a request from its outcome\n'
         f"2. Keep the narrative under {MAX_NARRATIVE_CHARS} characters; a longer one is rejected\n"
@@ -109,9 +157,11 @@ def build_prompt(entry: Dict[str, Any], context: Dict[str, Any]) -> str:
         "5. Do not include reasoning, planning, or commentary outside the JSON object\n"
         "6. Do not use markdown code blocks or backticks - return raw JSON only\n"
         "7. Return exactly one JSON object; do not emit a second one\n"
-        "8. Return valid JSON that can be parsed programmatically\n\n"
+        "8. Return valid JSON that can be parsed programmatically\n"
+        f"{graph_guidelines}\n"
         "ITEM HEADER:\n"
         f"{_bounded_json(header)}\n\n"
         "SOURCE MATERIAL:\n"
         f"{_bounded_json(context)}\n"
+        f"{catalog_section}"
     )

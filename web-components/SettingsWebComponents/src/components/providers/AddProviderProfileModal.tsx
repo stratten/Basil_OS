@@ -72,7 +72,18 @@ export function AddProviderProfileModal({ configuration, disabled, onTrackReques
 
       <label className="connections-add-form-field">
         Description
-        <textarea rows={3} value={description} disabled={disabled} onChange={(event) => setDescription(event.target.value)} />
+        <textarea
+          rows={3}
+          value={description}
+          disabled={disabled}
+          onChange={(event) => setDescription(event.target.value)}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !disabled && isValid) {
+              event.preventDefault();
+              handleSave();
+            }
+          }}
+        />
       </label>
 
       <StringListEditor label="Routing hints" values={routingHints} placeholder="Hint" maxCount={8} disabled={disabled} onChange={setRoutingHints} />

@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 
 import { plainMarkdownText } from '@shared/text/plainMarkdownText'
 
@@ -12,6 +12,7 @@ interface Props {
   pendingProposals: Record<string, SetupPendingProposal>
   onClose: (artifactId: string) => void
   onReceiptAction: (proposalId: string, approvalState: SetupToolApprovalState) => void
+  resizeHandle?: ReactNode
 }
 
 function BasilArtifactPanelComponent({
@@ -19,6 +20,7 @@ function BasilArtifactPanelComponent({
   pendingProposals,
   onClose,
   onReceiptAction,
+  resizeHandle,
 }: Props) {
   if (!artifact || !artifact.is_open) {
     return null
@@ -26,6 +28,7 @@ function BasilArtifactPanelComponent({
 
   return (
     <aside className="artifact-panel" aria-label="Basil setup artifact">
+      {resizeHandle}
       <div className="artifact-panel-header">
         <div>
           <p className="eyebrow">{artifact.kind.replace(/_/g, ' ')}</p>
@@ -62,6 +65,7 @@ function artifactPanelPropsAreEqual(previous: Readonly<Props>, next: Readonly<Pr
     previous.artifact !== next.artifact
     || previous.onClose !== next.onClose
     || previous.onReceiptAction !== next.onReceiptAction
+    || previous.resizeHandle !== next.resizeHandle
   ) return false
 
   return previous.artifact?.rows

@@ -1,0 +1,13 @@
+/* Shared selected-row tokens for sidebar lists across Basil web surfaces: uniform 1px hairline outline, low-opacity tinted surface, and subtle inner/outer elevation glow that preserves full text and action-icon legibility in all themes. */
+:root {
+  --sidebar-row-selected-border: var(--primary);
+  --sidebar-row-selected-bg: color-mix(in srgb, var(--primary) 11%, var(--background-primary));
+  --sidebar-row-selected-bg-hover: color-mix(in srgb, var(--primary) 15%, var(--background-primary));
+  --sidebar-row-selected-shadow:
+    inset 0 0 0 var(--border-thin, 1px) var(--primary),
+    inset 0 0 12px color-mix(in srgb, var(--primary) 11%, transparent),
+    0 2px 8px color-mix(in srgb, var(--primary) 16%, transparent);
+  --sidebar-row-selected-border-shadow:
+    inset 0 0 12px color-mix(in srgb, var(--primary) 11%, transparent),
+    0 2px 8px color-mix(in srgb, var(--primary) 16%, transparent);
+}

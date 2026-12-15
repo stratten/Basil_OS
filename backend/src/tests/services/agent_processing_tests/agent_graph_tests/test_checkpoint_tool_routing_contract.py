@@ -20,7 +20,7 @@ def test_system_prompt_requires_tool_inspection_before_user_checkpoint():
     prompt = AGENT_SYSTEM_PROMPT_TEMPLATE
 
     assert "Do not ask the user for information that available tools can determine" in prompt
-    assert "load that family and inspect first" in prompt
+    assert "Load any needed tool family and inspect first" in prompt
     assert "load the `browser` tool family before asking whether a website or browser tab is open" in prompt
     assert "browser_tabs first" in prompt
     assert "authorize_target" in prompt

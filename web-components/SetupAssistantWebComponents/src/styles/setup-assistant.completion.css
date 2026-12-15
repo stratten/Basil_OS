@@ -78,7 +78,7 @@
 }
 
 .setup-wrapup-next-steps li {
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   border: 0.5px solid var(--separator-color);
   border-radius: var(--corner-radius-medium);
   padding: 10px 12px;

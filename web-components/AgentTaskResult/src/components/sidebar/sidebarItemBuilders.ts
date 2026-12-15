@@ -112,11 +112,14 @@ export function buildHistoryItems({
       // window closes while genuinely still awaiting, the badge returns.
       const rootId = agent.rootTaskId || agent.agentTaskId;
       const isDetachedElsewhere = detachedRoots.has(rootId);
+      const isVerifying = agent.verificationStatus === 'pending' && !agent.isCanceled;
       const rowStatus = agent.isCanceled
         ? 'canceled'
-        : isDetachedElsewhere && agent.status === 'awaitingInput'
+        : isVerifying
           ? 'processing'
-          : agent.status;
+          : isDetachedElsewhere && agent.status === 'awaitingInput'
+            ? 'processing'
+            : agent.status;
       const active = isActiveStatus(rowStatus);
       const attentionPreview = isDetachedElsewhere ? undefined : sidebarAttentionPreview(agent);
       const scheduledSource = scheduledHistoryById.get(rootId) ?? scheduledHistoryById.get(agent.agentTaskId);
@@ -132,8 +135,8 @@ export function buildHistoryItems({
               : 'Processing...',
         renameValue: renameValueFor(agent.taskTitle, agent.agentTaskHistory[0]?.agentTaskText || agent.originalPrompt),
         status: rowStatus,
-        resultSeverity: sidebarResultSeverity(agent.resultSeverity, agent.outcome),
-        currentStep: active ? (agent.currentStep || rowStatus) : undefined,
+        resultSeverity: isVerifying ? 'neutral' : sidebarResultSeverity(agent.resultSeverity, agent.outcome),
+        currentStep: active ? (isVerifying ? 'Verifying result' : (agent.currentStep || rowStatus)) : undefined,
         timestamp: agent.timestamp || undefined,
         fileCount: 0,
         followUpCount: agent.agentTaskHistory.length,
@@ -164,44 +167,47 @@ export function buildHistoryItems({
         }
         return true;
       })
-      .map((item): AgentTaskRowProps => ({
-        id: item.id,
-        title: item.title
-          ? plainSidebarText(item.title)
-          : truncateTitle(plainSidebarText(item.original_prompt)),
-        renameValue: renameValueFor(item.title, item.original_prompt),
-        status: item.status,
-        resultSeverity: sidebarResultSeverity(item.result_severity, item.outcome),
-        preview: item.result_preview
-          ? plainSidebarText(stripStepMarkers(item.result_preview))
-          : undefined,
-        timestamp: item.timestamp,
-        fileCount: item.file_count,
-        followUpCount: item.follow_up_count,
-        hasUnreadResult: false,
-        isSelected: item.id === selectedId
-          || (!!selectedId && getAgentRootTaskId(selectedId) === item.id)
-          || item.id === viewedAgentTaskId
-          || item.id === viewedRootId,
-        isOpening: item.id === openingId,
-        onSelect: handleSelectHistoryId,
-        onDetach: detachAgentTask,
-        onRequestDelete: requestDeleteId,
-        onArchive: UNARCHIVABLE_BACKEND_STATUSES.includes(item.status) ? undefined : archiveAgentTask,
-        archiveLabel,
-        onContextMenu: openContextMenuForId,
-        // Surface the scheduled-run provenance to the row itself so it can
-        // render the clock badge inline next to the title.
-        scheduledRunSourceTitle: item.is_scheduled_run ? scheduledRunLabel(item) : undefined,
-        originSourceLabel: item.origin_type === 'conversation'
-          ? 'From Conversation'
-          : undefined,
-        nextFollowUpAt: pendingFollowUps[item.id],
-        checklistRootId: item.id,
-        checklistDone: item.checklist_done ?? 0,
-        checklistTotal: item.checklist_total ?? 0,
-        checklistWaitingUser: item.checklist_waiting_user ?? 0,
-      })),
+      .map((item): AgentTaskRowProps => {
+        const isVerifying = item.verification_status === 'pending' && item.status !== 'canceled';
+        return {
+          id: item.id,
+          title: item.title
+            ? plainSidebarText(item.title)
+            : truncateTitle(plainSidebarText(item.original_prompt)),
+          renameValue: renameValueFor(item.title, item.original_prompt),
+          status: isVerifying ? 'processing' : item.status,
+          resultSeverity: isVerifying ? 'neutral' : sidebarResultSeverity(item.result_severity, item.outcome),
+          preview: item.result_preview
+            ? plainSidebarText(stripStepMarkers(item.result_preview))
+            : undefined,
+          timestamp: item.timestamp,
+          fileCount: item.file_count,
+          followUpCount: item.follow_up_count,
+          hasUnreadResult: false,
+          isSelected: item.id === selectedId
+            || (!!selectedId && getAgentRootTaskId(selectedId) === item.id)
+            || item.id === viewedAgentTaskId
+            || item.id === viewedRootId,
+          isOpening: item.id === openingId,
+          onSelect: handleSelectHistoryId,
+          onDetach: detachAgentTask,
+          onRequestDelete: requestDeleteId,
+          onArchive: isVerifying || UNARCHIVABLE_BACKEND_STATUSES.includes(item.status) ? undefined : archiveAgentTask,
+          archiveLabel,
+          onContextMenu: openContextMenuForId,
+          // Surface the scheduled-run provenance to the row itself so it can
+          // render the clock badge inline next to the title.
+          scheduledRunSourceTitle: item.is_scheduled_run ? scheduledRunLabel(item) : undefined,
+          originSourceLabel: item.origin_type === 'conversation'
+            ? 'From Conversation'
+            : undefined,
+          nextFollowUpAt: pendingFollowUps[item.id],
+          checklistRootId: item.id,
+          checklistDone: item.checklist_done ?? 0,
+          checklistTotal: item.checklist_total ?? 0,
+          checklistWaitingUser: item.checklist_waiting_user ?? 0,
+        };
+      }),
   ];
 
   historyItems.sort((a, b) => {

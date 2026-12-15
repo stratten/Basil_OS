@@ -330,11 +330,15 @@ class BackgroundJobManager:
         return job
 
     async def stop_chain(self, root_task_id: str) -> int:
-        """Stop every running job of the chain and forget the chain. Returns how many were running."""
+        """Stop every running job of the chain and forget the chain. Returns how many were running.
+
+        Windows hear about it only when the chain had jobs to forget. Archiving or canceling a chain that never ran one calls this too, and an update for a chain with nothing to show changes nothing on screen while still naming the chain's task id to every connected window.
+        """
         running = self.running_jobs_for(root_task_id)
         await asyncio.gather(*(self._stop_job(job, "stopped") for job in running), return_exceptions=True)
-        self._jobs.pop(root_task_id, None)
-        self._notify(root_task_id)
+        had_jobs = bool(self._jobs.pop(root_task_id, None))
+        if had_jobs:
+            self._notify(root_task_id)
         return len(running)
 
     def dismiss(self, root_task_id: str, job_id: str) -> Optional[BackgroundJob]:

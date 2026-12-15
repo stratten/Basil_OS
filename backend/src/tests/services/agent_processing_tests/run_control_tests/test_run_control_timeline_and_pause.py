@@ -103,6 +103,83 @@ async def test_record_user_interaction_entry_persists_and_announces_a_final_stat
     assert [event["event_type"] for event in broadcasts.events] == ["agent_task_step_detail"]
 
 
+def test_a_delivered_note_sits_where_basil_read_it_and_keeps_its_send_time_for_display():
+    entry = build_user_interaction_entry(
+        interaction_id="note_1",
+        kind="guidance",
+        prompt="Use blue paint",
+        status="resolved",
+        asked_at="2026-10-05T10:00:00+00:00",
+        responded_at="2026-10-05T10:00:42+00:00",
+    )
+
+    assert entry["timestamp"] == "2026-10-05T10:00:42+00:00"
+    interaction = entry["metadata"]["user_interaction"]
+    assert interaction["asked_at"] == "2026-10-05T10:00:00+00:00"
+    assert interaction["responded_at"] == "2026-10-05T10:00:42+00:00"
+
+
+def test_a_note_the_run_never_read_sits_where_the_run_ended():
+    entry = build_user_interaction_entry(
+        interaction_id="note_2",
+        kind="guidance",
+        prompt="Also check the ceiling",
+        status="canceled",
+        asked_at="2026-10-05T10:00:00+00:00",
+        responded_at="2026-10-05T10:09:00+00:00",
+    )
+
+    assert entry["timestamp"] == "2026-10-05T10:09:00+00:00"
+    assert entry["metadata"]["user_interaction"]["asked_at"] == "2026-10-05T10:00:00+00:00"
+
+
+@pytest.mark.parametrize("kind", ["approval", "clarification", "pause", "command_input"])
+def test_other_exchanges_still_sit_where_they_were_asked(kind):
+    entry = build_user_interaction_entry(
+        interaction_id="x",
+        kind=kind,
+        prompt="p",
+        status="resolved" if kind in ("pause",) else "answered" if kind in ("clarification", "command_input") else "approved",
+        asked_at="2026-10-05T10:00:00+00:00",
+        responded_at="2026-10-05T10:05:00+00:00",
+    )
+
+    assert entry["timestamp"] == "2026-10-05T10:00:00+00:00"
+
+
+def test_a_note_that_is_still_waiting_sits_at_its_send_time():
+    entry = build_user_interaction_entry(
+        interaction_id="note_3",
+        kind="guidance",
+        prompt="p",
+        status="waiting",
+        asked_at="2026-10-05T10:00:00+00:00",
+    )
+
+    assert entry["timestamp"] == "2026-10-05T10:00:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_a_recorded_note_is_saved_at_the_moment_it_is_read_not_when_it_was_sent(monkeypatch):
+    knowledge = _KnowledgeService()
+    monkeypatch.setattr(dependencies_module, "get_sqlite_knowledge_service", lambda: knowledge)
+
+    await record_user_interaction_entry(
+        "task-1",
+        interaction_id="note_1",
+        kind="guidance",
+        prompt="Use blue paint",
+        status="resolved",
+        asked_at="2026-10-05T10:00:00+00:00",
+    )
+
+    [entry] = knowledge.timeline()
+    interaction = entry["metadata"]["user_interaction"]
+    assert interaction["asked_at"] == "2026-10-05T10:00:00+00:00"
+    assert entry["timestamp"] == interaction["responded_at"]
+    assert entry["timestamp"] > interaction["asked_at"]
+
+
 @pytest.mark.asyncio
 async def test_record_user_interaction_entry_never_raises(monkeypatch):
     knowledge = _KnowledgeService()

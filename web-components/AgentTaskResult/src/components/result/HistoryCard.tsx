@@ -8,6 +8,7 @@ import {
 } from '../../store/turnTimelineStore';
 import MarkdownRenderer from '../MarkdownRenderer';
 import { ResultCard } from './ResultCard';
+import AnimatedContentHeight from '@shared/disclosure/AnimatedContentHeight';
 import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import { ProgressStepsSection } from './ExecutionTimeline';
@@ -22,11 +23,13 @@ import AgentTaskOriginChip from '../request/AgentTaskOriginChip';
 import RequestDisplay from '../request/RequestDisplay';
 import { plainMarkdownText } from '../../../../shared/text/plainMarkdownText';
 import { ResultFooter } from './ResultFooter';
+import StandingRuleTurnCallout from '../rules/StandingRuleTurnCallout';
 
 const COLLAPSED_PREVIEW_MAX_CHARACTERS = 600;
 
-export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSelectDetail, revealInteraction = null }: {
+export function HistoryCard({ item, rootTaskId, isExpanded, onToggle, selectedDetailId, onSelectDetail, revealInteraction = null }: {
   item: AgentTaskHistoryItem;
+  rootTaskId?: string;
   isExpanded: boolean;
   onToggle: () => void;
   selectedDetailId?: string | null;
@@ -80,6 +83,8 @@ export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSe
       data-run-content={item.id}
       onClick={onToggle}
     >
+      {/* The folded and opened presentations are two different layouts, so the card eases between their heights and everything below it slides instead of jumping. */}
+      <AnimatedContentHeight changeKey={isExpanded}>
       {!isExpanded ? (
         <div className="history-card__collapsed">
           <div className="history-card__collapsed-head">
@@ -194,9 +199,15 @@ export function HistoryCard({ item, isExpanded, onToggle, selectedDetailId, onSe
             />
             <RunDetailsDisclosure details={histRunDetails.details} />
             <FilesDisplay files={item.files} resultText={presentationResult} taskContext={{ agentTaskId: item.id }} />
+            {rootTaskId && (
+              <div onClick={(event) => event.stopPropagation()}>
+                <StandingRuleTurnCallout rootTaskId={rootTaskId} agentTaskId={item.id} />
+              </div>
+            )}
           </div>
         </div>
       )}
+      </AnimatedContentHeight>
     </div>
   );
 }

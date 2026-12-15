@@ -446,6 +446,10 @@ class AgentTaskService:
         """Close waiting user interactions left on finished tasks; run after startup, not inside it."""
         return await self._mutations.close_stale_waiting_interactions()
 
+    async def settle_orphaned_pending_verifications(self) -> int:
+        """Settle orphaned pending verification flags left on finished tasks after an earlier restart."""
+        return await self._mutations.settle_orphaned_pending_verifications()
+
     async def clear_agent_task_execution_timeline(self, agent_task_id: str) -> None:
         """Clear visible execution details before retrying a task."""
         await self._mutations.clear_agent_task_execution_timeline(agent_task_id)

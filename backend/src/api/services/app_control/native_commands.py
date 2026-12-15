@@ -16,6 +16,7 @@ SETTINGS_TABS: Dict[str, str] = {
     "profile": "Profile",
     "memory-intelligence": "Personal Context",
     "writing-examples": "Writing Examples",
+    "entity-types": "Entity Types",
     "models": "Models",
     "reasoning": "Automation & Agents",
     "transcription": "Transcription",

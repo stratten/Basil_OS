@@ -144,7 +144,7 @@
   padding: 1px 6px;
   border: var(--border-thin) solid var(--separator-color);
   border-radius: var(--corner-radius-small);
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--background-primary));
   color: var(--text-primary);
 }
 
@@ -192,7 +192,7 @@
 .approval-explanation {
   padding: var(--padding-s) var(--padding-m);
   border: var(--border-thin) solid color-mix(in srgb, var(--primary) 45%, transparent);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border-radius: var(--corner-radius-small);
 }
 
@@ -225,7 +225,7 @@
 .approval-content-preview {
   padding: var(--padding-s) var(--padding-m);
   border: var(--border-thin) solid var(--primary);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border-radius: var(--corner-radius-small);
   color: var(--text-primary);
 }

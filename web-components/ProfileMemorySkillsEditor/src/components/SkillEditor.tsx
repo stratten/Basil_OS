@@ -102,9 +102,32 @@ export function SkillEditor({ apiBaseUrl, slug }: Props) {
         v{version} · observed {observationCount} time{observationCount === 1 ? '' : 's'}
       </div>
       <input className="editor-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Title" disabled={isDisabled} />
-      <textarea className="editor-textarea editor-textarea--short" value={whenToUse} onChange={(event) => setWhenToUse(event.target.value)} placeholder="When to use" disabled={isDisabled} />
+      <textarea
+        className="editor-textarea editor-textarea--short"
+        value={whenToUse}
+        onChange={(event) => setWhenToUse(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !isDisabled) {
+            event.preventDefault();
+            void save();
+          }
+        }}
+        placeholder="When to use"
+        disabled={isDisabled}
+      />
       <input className="editor-input" value={triggers} onChange={(event) => setTriggers(event.target.value)} placeholder="Triggers, comma separated" disabled={isDisabled} />
-      <textarea className="editor-textarea editor-textarea--mono" value={body} onChange={(event) => setBody(event.target.value)} disabled={isDisabled} />
+      <textarea
+        className="editor-textarea editor-textarea--mono"
+        value={body}
+        onChange={(event) => setBody(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !isDisabled) {
+            event.preventDefault();
+            void save();
+          }
+        }}
+        disabled={isDisabled}
+      />
       <div className="editor-footer">
         {isConfirmingDelete ? (
           <>

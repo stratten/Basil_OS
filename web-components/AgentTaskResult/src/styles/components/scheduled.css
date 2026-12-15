@@ -248,7 +248,7 @@
   padding: var(--padding-xs) var(--padding-s);
   border: 1px solid color-mix(in srgb, var(--text-primary) 25%, transparent);
   border-radius: var(--corner-radius-small);
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   color: var(--text-primary);
   font-family: var(--font-family-light);
   font-size: var(--font-size-callout);
@@ -329,7 +329,7 @@
   padding: 5px var(--padding-s);
   border: 1px solid color-mix(in srgb, var(--text-primary) 25%, transparent);
   border-radius: var(--corner-radius-small);
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   color: var(--text-primary);
   cursor: pointer;
   font-family: var(--font-family-medium);
@@ -344,17 +344,17 @@
 }
 
 .scheduled-weekday:hover:not(:disabled):not(.is-selected) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--background-tertiary));
+  background: color-mix(in srgb, var(--primary) 12%, var(--background-primary));
 }
 
 .scheduled-weekday.is-selected {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--secondary) 85%, transparent);
-  color: var(--text-on-secondary, var(--background-primary));
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
 }
 
 .scheduled-weekday:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: var(--border-thin, 1px) solid var(--secondary);
   outline-offset: 1px;
 }
 
@@ -543,7 +543,7 @@
 }
 
 .scheduled-run.is-navigable:hover {
-  background: var(--background-tertiary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
 }
 
 .scheduled-run.is-navigable:focus-visible {

@@ -154,6 +154,11 @@ export interface UserInteractionOptions {
   runEnded?: boolean;
 }
 
+/** When an exchange belongs in the run's chronology. A note waits in a queue until the agent's next model call, so it belongs where Basil read it, not where the reader sent it: work done while it waited stays above it. `askedAt` is still the send time shown on the card. Everything else belongs where it was asked. */
+export function interactionPlacedAt(interaction: Pick<UserInteraction, 'kind' | 'askedAt' | 'respondedAt'>): string {
+  return interaction.kind === 'guidance' && interaction.respondedAt ? interaction.respondedAt : interaction.askedAt;
+}
+
 /** Return the ask/response exchanges recorded in a task timeline, oldest first. Tasks recorded before exchanges were persisted fall back to their clarification questions, without answers. A request still marked waiting on a run that has ended is stale and is presented as canceled. */
 export function userInteractionsFromTimeline(
   timeline: TimelineEntry[] | undefined,
@@ -172,8 +177,8 @@ export function userInteractionsFromTimeline(
   return interactions
     .map((interaction, index) => ({ interaction, index }))
     .sort((left, right) => {
-      const leftTime = timelineEntryTime(left.interaction.askedAt);
-      const rightTime = timelineEntryTime(right.interaction.askedAt);
+      const leftTime = timelineEntryTime(interactionPlacedAt(left.interaction));
+      const rightTime = timelineEntryTime(interactionPlacedAt(right.interaction));
       if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && leftTime !== rightTime) return leftTime - rightTime;
       return left.index - right.index;
     })
@@ -192,8 +197,8 @@ export function splitReasoningAroundInteractions(
     let slot = interactions.length;
     if (Number.isFinite(recordedTime)) {
       const nextIndex = interactions.findIndex(interaction => {
-        const askedTime = timelineEntryTime(interaction.askedAt);
-        return Number.isFinite(askedTime) && recordedTime <= askedTime;
+        const placedTime = timelineEntryTime(interactionPlacedAt(interaction));
+        return Number.isFinite(placedTime) && recordedTime <= placedTime;
       });
       slot = nextIndex === -1 ? interactions.length : nextIndex;
     }

@@ -57,6 +57,9 @@ extension LiveTranscriptionViewModel {
         guard isRecording, isCapturePaused else { return }
         recordingClock.resume()
         isCapturePaused = false
+        // Time spent paused is not time the backend went without confirming audio. Without this, the stall check fires the moment the pause ends and replaces both healthy sockets.
+        microphoneAudioRetention.restartStallClock()
+        systemAudioSender.retention.restartStallClock()
 
         if microphoneWebSocketTask != nil {
             do {

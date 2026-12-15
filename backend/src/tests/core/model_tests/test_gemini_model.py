@@ -6,6 +6,7 @@ import pytest
 
 from api.core.models.base_model import ModelState
 from api.core.models.model_types import ModelCapability
+from api.core.models.reasoning import gemini_model as gemini_model_module
 from api.core.models.reasoning.gemini_model import GeminiModel
 
 
@@ -241,3 +242,51 @@ async def test_unload_closes_client_and_marks_unloaded():
     assert client.closed is True
     assert model._client is None
     assert model.state == ModelState.UNLOADED
+
+
+@pytest.mark.parametrize(
+    ("model_name", "max_output_tokens"),
+    [
+        ("gemini-4-neon", 65536),
+        ("gemini-4-hydrogen", 65536),
+        ("gemini-4-carbon", 32768),
+    ],
+)
+def test_gemini_4_config_sends_medium_thinking_and_omits_sampling(model_name, max_output_tokens):
+    model = _loaded_model(model_name, _FakeModels())
+    assert model.max_output_tokens == max_output_tokens
+    assert model._build_generation_config(100) == {
+        "max_output_tokens": 100,
+        "thinking_config": {"thinking_level": "medium"},
+        "automatic_function_calling": {"disable": True},
+    }
+
+
+def test_gemini_4_config_caps_output_at_the_model_limit():
+    model = _loaded_model("gemini-4-carbon", _FakeModels())
+    assert model._build_generation_config(10_000_000)["max_output_tokens"] == 32768
+
+
+@pytest.mark.asyncio
+async def test_load_pins_the_gemini_api_version(monkeypatch):
+    captured = {}
+
+    class Client:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    async def ready():
+        return None
+
+    monkeypatch.setattr(gemini_model_module, "genai", SimpleNamespace(Client=Client))
+    monkeypatch.setattr(gemini_model_module, "await_provider_keys_ready", ready)
+    monkeypatch.setattr(gemini_model_module, "get_api_key", lambda provider: "AIza-test-key")
+    monkeypatch.setattr(GeminiModel, "SHOULD_CHECK_API_KEY", True)
+
+    model = GeminiModel(Path("gemini"), {ModelCapability.REASONING})
+    model.model_name = "gemini-4-neon"
+    await model.load()
+
+    assert captured["api_key"] == "AIza-test-key"
+    assert captured["http_options"].api_version == "v1beta"
+    assert model.state == ModelState.READY

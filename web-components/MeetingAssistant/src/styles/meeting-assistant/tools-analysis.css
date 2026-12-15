@@ -2,9 +2,9 @@
   position: relative;
   flex: 0 0 auto;
   padding: 8px 16px;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--background-secondary);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
 }
 
 .meeting-tools-header,
@@ -34,9 +34,15 @@
 
 .meeting-automation-button,
 .meeting-tools-actions button {
-  border: 0;
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 55%, transparent);
+  background: var(--background-primary);
+  color: var(--primary);
+}
+
+.meeting-automation-button:hover:not(:disabled),
+.meeting-tools-actions button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .meeting-tools-model {
@@ -68,7 +74,7 @@
   padding: 16px;
   border: 1px solid var(--field-border);
   border-radius: 10px;
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   box-shadow: var(--shadow-dark);
   font-family: var(--font-family-light);
   font-size: var(--font-size-body);
@@ -150,16 +156,26 @@
 
 .meeting-automation-instructions textarea {
   min-height: 60px;
-  border: 1px solid var(--field-border);
-  border-radius: 6px;
+  padding: 6px 8px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+}
+
+.meeting-automation-instructions textarea:focus,
+.meeting-automation-instructions textarea:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
 }
 
 .meeting-analysis-card {
   flex: 0 0 auto;
   padding: 8px 16px;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--background-secondary);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
 }
 
 .meeting-analysis-disclosure {
@@ -263,8 +279,8 @@
 }
 
 .meeting-analysis-mode-checkbox input:focus-visible + .meeting-switch-track {
-  outline: 2px solid var(--secondary);
-  outline-offset: 2px;
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 .meeting-analysis-mode-checkbox input:disabled + .meeting-switch-track {
@@ -302,8 +318,19 @@
 .meeting-analysis-custom-instructions {
   min-height: 140px;
   margin: 0;
-  background: var(--background-secondary);
+  padding: 6px 8px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
   font-size: var(--font-size-callout);
+}
+
+.meeting-analysis-custom-instructions:focus,
+.meeting-analysis-custom-instructions:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
 }
 
 .meeting-analysis-progress > span {

@@ -180,13 +180,19 @@ class AgentTaskWorkflowResultService:
 
         if not needs_user_input and not needs_provider_delegation:
             final_envelope = result_data.get("final_envelope")
+            envelope_payload = final_envelope.get("result_payload") if isinstance(final_envelope, dict) else None
+            verification_pending = (
+                isinstance(envelope_payload, dict)
+                and envelope_payload.get("verification_status") == "pending"
+            )
             if not isinstance(final_envelope, dict):
                 workflow_success = False
                 workflow_error = self.extract_workflow_error(result_data) or (
                     "Workflow failed - the agent did not properly finalize its work."
                 )
                 self.logger.error("🧪 Workflow missing finalizer envelope - marking as failed")
-            elif final_envelope.get("success") is True:
+            elif verification_pending or final_envelope.get("success") is True:
+                # Never persist a task as failed while async verification is still pending; the verifier resolves the durable outcome once it finishes.
                 workflow_success = True
                 workflow_error = None
             elif final_envelope.get("success") is False:
@@ -286,14 +292,15 @@ class AgentTaskWorkflowResultService:
             return
 
         payload = final_envelope.get("result_payload") or {}
-        env_success = final_envelope.get("success")
+        verification_pending = isinstance(payload, dict) and payload.get("verification_status") == "pending"
+        env_success = True if verification_pending else final_envelope.get("success")
         if env_success is None:
             env_success = bool(result_data.get("success", True))
 
         await self.send_result_message(
             success=bool(env_success),
             result=final_envelope.get("summary_text", ""),
-            error=None if env_success else final_envelope.get("outcome_reason"),
+            error=None if (env_success or verification_pending) else final_envelope.get("outcome_reason"),
             operation="multi_step_workflow",
             agent_task_id=getattr(request, "agent_task_id", None),
             payload=payload,

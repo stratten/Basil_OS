@@ -51,6 +51,7 @@ def get_zettel_schema_statements() -> List[str]:
             -- IS NULL scan, so consumption cannot depend on the order the
             -- narrative pass happens to settle entries in.
             memory_swept_at TIMESTAMP,
+            graph_linked_at TIMESTAMP,
 
             UNIQUE (source_kind, source_id)
         )

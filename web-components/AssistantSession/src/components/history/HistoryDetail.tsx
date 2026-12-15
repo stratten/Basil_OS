@@ -192,6 +192,13 @@ export function HistoryDetail({
             aria-label="Edit output"
             value={editedContent}
             onChange={(event) => setEditedContent(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                event.preventDefault();
+                setAppliedOutput(editedContent);
+                setIsEditMode(false);
+              }
+            }}
           />
         ) : (
           <MarkdownView className="assistant-output-history-detail__output" content={currentOutput} />

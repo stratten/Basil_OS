@@ -135,7 +135,7 @@
 }
 
 .appearance-change-summary {
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   border: 0.5px solid var(--separator-color);
   border-radius: var(--corner-radius-medium);
   margin: 8px 0 0;

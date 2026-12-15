@@ -20,7 +20,12 @@ from ....models import AgentTask
 logger = logging.getLogger(__name__)
 
 
-def _result_severity_for_sidebar(status: Optional[str], result_data: Dict[str, Any]) -> str:
+def _result_severity_for_sidebar(
+    status: Optional[str],
+    result_data: Dict[str, Any],
+    *,
+    task_id: Optional[str] = None,
+) -> str:
     """Map persisted finalizer outcome to the sidebar status icon semantics.
 
     This intentionally lives below the route layer so the SQLite service
@@ -36,6 +41,15 @@ def _result_severity_for_sidebar(status: Optional[str], result_data: Dict[str, A
             else None
         )
     payload = envelope.get("result_payload") if isinstance(envelope, dict) else result_data.get("result_payload")
+    if isinstance(payload, dict) and str(payload.get("verification_status") or "").strip().lower() == "pending":
+        if task_id is None:
+            return "neutral"
+        from api.services.agent_processing.lifecycle.execution_graph.async_finalizer import (
+            is_verification_in_flight,
+        )
+
+        if is_verification_in_flight(task_id):
+            return "neutral"
     outcome = payload.get("outcome", "").strip().lower() if isinstance(payload, dict) else ""
     if outcome == "partial":
         return "warning"
@@ -278,7 +292,7 @@ class AgentTaskQueries:
                     f"""
                     SELECT {self._SELECT_COLUMNS}
                     FROM agent_tasks 
-                    WHERE status = ? AND COALESCE(root_task_id, id) = id
+                    WHERE status = ? AND COALESCE(root_task_id, id) = id AND COALESCE(session_type, '') != 'surface_steering'
                     ORDER BY {order_expr}
                     LIMIT ? OFFSET ?
                     """,
@@ -289,7 +303,7 @@ class AgentTaskQueries:
                     f"""
                     SELECT {self._SELECT_COLUMNS}
                     FROM agent_tasks 
-                    WHERE COALESCE(root_task_id, id) = id
+                    WHERE COALESCE(root_task_id, id) = id AND COALESCE(session_type, '') != 'surface_steering'
                     ORDER BY {order_expr}
                     LIMIT ? OFFSET ?
                     """,
@@ -316,7 +330,10 @@ class AgentTaskQueries:
 
         ``archived`` None returns every chain, True only archived chains and False only unarchived ones.
         ``filters`` narrows the list further and ``app_name`` keeps only chains captured in exactly that application."""
-        conditions: List[str] = ["COALESCE(root.root_task_id, root.id) = root.id"]
+        conditions: List[str] = [
+            "COALESCE(root.root_task_id, root.id) = root.id",
+            "COALESCE(root.session_type, '') != 'surface_steering'",
+        ]
         params: List[Any] = []
 
         if status_filter:
@@ -393,6 +410,7 @@ class AgentTaskQueries:
                     root.origin_id
                 FROM agent_tasks root
                 WHERE COALESCE(root.root_task_id, root.id) = root.id
+                  AND COALESCE(root.session_type, '') != 'surface_steering'
                   AND root.origin_type = 'conversation'
                   AND root.origin_id = ?
                   AND COALESCE(root.latest_status, root.status) IN (?, ?, ?)
@@ -414,30 +432,40 @@ class AgentTaskQueries:
 
     @run_in_worker_thread
     def list_active_agent_tasks(self) -> List[AgentTask]:
-        """List all currently active/processing agent_tasks.
-        
-        Active agent tasks are those with status in ('routing', 'processing', 'awaiting_user_input').
-        These represent agents that are currently running or waiting for user input.
-        
-        Returns:
-            List of AgentTask objects for active agent tasks, ordered by timestamp DESC.
+        """List currently active unarchived agent task chains using each chain's latest turn.
+
+        Aligns with ``list_recent_agent_task_summaries`` (the history route) so superseded earlier
+        turns in a chain and archived chains are never reported as active.
         """
-        active_statuses = ('routing', 'processing', 'awaiting_user_input')
-        
+        active_statuses = ('capturing', 'routing', 'processing', 'awaiting_user_input')
+        latest_columns = ", ".join(
+            "COALESCE(NULLIF(root.origin_type, ''), latest.origin_type) AS origin_type"
+            if col == "origin_type"
+            else "COALESCE(NULLIF(root.origin_id, ''), latest.origin_id) AS origin_id"
+            if col == "origin_id"
+            else f"latest.{col}"
+            for col in (c.strip() for c in self._SELECT_COLUMNS.split(",") if c.strip())
+        )
+
         with self._get_connection() as conn:
             cursor = conn.execute(
                 f"""
-                SELECT {self._SELECT_COLUMNS}
-                FROM agent_tasks 
-                WHERE status IN (?, ?, ?)
-                ORDER BY timestamp DESC
+                SELECT {latest_columns}
+                FROM agent_tasks root
+                JOIN agent_tasks latest ON latest.id = COALESCE(root.latest_agent_task_id, root.id)
+                WHERE COALESCE(root.root_task_id, root.id) = root.id
+                  AND root.archived_at IS NULL
+                  AND COALESCE(root.session_type, '') != 'surface_steering'
+                  AND COALESCE(latest.session_type, '') != 'surface_steering'
+                  AND COALESCE(root.latest_status, latest.status) IN (?, ?, ?, ?)
+                ORDER BY COALESCE(root.last_turn_timestamp, latest.timestamp) DESC
                 """,
-                active_statuses
+                active_statuses,
             )
-            
+
             rows = cursor.fetchall()
             agent_tasks = [self._row_to_agent_task(row) for row in rows]
-            
+
             logger.info(f"Retrieved {len(agent_tasks)} active agent_tasks")
             return agent_tasks
 
@@ -466,7 +494,10 @@ class AgentTaskQueries:
         Returns:
             List of matching AgentTask objects ordered by timestamp DESC.
         """
-        conditions: List[str] = ["COALESCE(root_task_id, id) = id"]  # Only root tasks
+        conditions: List[str] = [
+            "COALESCE(root_task_id, id) = id",
+            "COALESCE(session_type, '') != 'surface_steering'",
+        ]  # Only root tasks
         params: List[Any] = []
         
         if query:
@@ -565,7 +596,9 @@ class AgentTaskQueries:
         ]
         params: List[Any] = [fts_query, *like_params, *like_params, *like_params]
 
-        conditions: List[str] = []
+        conditions: List[str] = [
+            "COALESCE(root.session_type, '') != 'surface_steering'",
+        ]
 
         if app_name:
             conditions.append("root.app_name = ?")
@@ -782,7 +815,7 @@ class AgentTaskQueries:
             origin_id = str(row["origin_id"])
             is_active = row["status"] in self._NONTERMINAL_STATUSES
             result_data = self._parse_result_data(row["result_data"])
-            result_severity = _result_severity_for_sidebar(row["status"], result_data)
+            result_severity = _result_severity_for_sidebar(row["status"], result_data, task_id=row["id"])
             candidate = {
                 "agent_task_id": row["id"],
                 "status": row["status"],

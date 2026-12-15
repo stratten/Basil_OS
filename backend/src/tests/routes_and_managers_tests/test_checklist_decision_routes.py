@@ -299,3 +299,19 @@ def test_a_run_with_a_large_window_takes_every_staged_decision_in_one_message(en
 
     assert len(body["messages"]) == 1 and body["messages"][0]["item_ids"] == [item["id"] for item in items]
     assert body["skipped"] == []
+
+
+def test_decision_message_intro_requires_reading_all_decisions_together_and_keeps_transcript_prefix(env):
+    client, service = env
+    item = _full_item(client, _propose(service, "Update CloudFirst entry"))
+    _stage(client, item, {"selected": ["Yes"], "text": "Confirm nothing is invoiced first."})
+
+    body = client.post(f"{BASE}/decisions/submit", json={"item_ids": [item["id"]]}).json()
+    text = body["messages"][0]["text"]
+    intro, _, _rest = text.partition("\n\n")
+
+    assert intro.startswith("These are my decisions on the proposals you attached to checklist items.")
+    assert "\n\n" not in intro
+    assert "Read ALL decisions together before acting" in intro
+    assert "precondition or stop-gate that supersedes earlier items" in intro
+    assert "never from a suppressed or failed query" in intro

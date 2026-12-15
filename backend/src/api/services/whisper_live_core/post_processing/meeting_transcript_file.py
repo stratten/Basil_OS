@@ -168,3 +168,12 @@ async def refresh_after_recording_stopped(meeting_id: str) -> None:
         get_zettel_scheduler().kick()
     except Exception as exc:
         logger.warning("Could not ask the memory scheduler to collect meeting %s: %s", meeting_id, exc)
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+        from api.services.entity_graph.service import EntityGraphService
+        from api.services.entity_graph.zettel_graph_linker import schedule_meeting_live_enrichment
+
+        await EntityGraphService(get_sqlite_knowledge_service()).broadcast_update(kind="meeting_synced")
+        schedule_meeting_live_enrichment(meeting_id)
+    except Exception as exc:
+        logger.debug("Could not schedule live Entity Graph enrichment for meeting %s: %s", meeting_id, exc)

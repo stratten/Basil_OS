@@ -1,3 +1,6 @@
+@import './sidebar-resize.css';
+@import './sidebar-selection.css';
+
 .basil-collapsible-sidebar {
   position: relative;
   box-sizing: border-box;

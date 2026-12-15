@@ -103,6 +103,10 @@ class RetrievalToolInput(BaseModel):
             "search, browse, and aggregate only: collect any records that have not been indexed yet before running. Set true when the user refers to something that just finished (a meeting that ended, a task that completed) and it is missing from the results. Costs no model tokens, takes a few seconds, and is skipped if it already ran in the last 30 seconds. The response reports what happened under memory_refresh."
         ),
     )
+    expand_graph: bool = Field(
+        default=True,
+        description="search only: expand query via 1-2 hop Entity Graph aliases and conceptual links to surface connected meetings, tasks, conversations, and To-Dos.",
+    )
 
     @model_validator(mode="after")
     def validate_action(self):
@@ -129,6 +133,7 @@ async def _retrieve_basil_history(max_output_chars: Optional[int] = None, **kwar
         result = service.search(RetrievalSearchRequest(
             query=args.query or "", source_kinds=args.source_kinds, start=args.start_time,
             end=args.end_time, mode=args.mode, limit=args.limit,
+            expand_graph=args.expand_graph,
         ))
     elif args.action == "browse":
         result = service.browse(RetrievalBrowseRequest(

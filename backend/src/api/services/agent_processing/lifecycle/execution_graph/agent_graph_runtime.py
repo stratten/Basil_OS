@@ -34,6 +34,7 @@ from .activity_graph_nodes import (
     _node_plan_capabilities, 
     _node_create_tools,
     _node_consider_skills,
+    _node_load_standing_rules,
     _node_execute_todos_with_tools
     # _node_construct_todos, _node_persist_todos removed - pre-planning phase deprecated
 )
@@ -148,9 +149,49 @@ def route_graph_entry(state: PlanningState) -> str:
     return "plan_capabilities" if state.agent_resume_input is not None else "analyze_request"
 
 
+def _resolve_execution_skip_flags(state: PlanningState) -> tuple[bool, bool]:
+    """Read request-level execution_options after model-driven escalation evaluation in analyze_request.
+
+    Surface-context requests only skip skills/standing rules when the model explicitly judged escalate=False during analyze_request; otherwise they run the full pipeline.
+    """
+    from .execution_options import extract_execution_options, extract_surface_context
+
+    opts = extract_execution_options(state.context)
+    if not opts:
+        return False, False
+    skip_skills = bool(opts.get("skip_skill_check"))
+    skip_rules = bool(opts.get("skip_standing_rules"))
+    if not (skip_skills or skip_rules):
+        return False, False
+
+    if state.escalated_to_full_pipeline or (isinstance(state.context, dict) and state.context.get("escalated_to_full_pipeline")):
+        return False, False
+
+    surface_ctx = extract_surface_context(state.context)
+    if surface_ctx and not (isinstance(state.context, dict) and state.context.get("surface_escalation_evaluated")):
+        return False, False
+
+    return skip_skills, skip_rules
+
+
 def route_after_create_tools(state: PlanningState) -> str:
-    """A resumed run keeps its earlier skill selection, so it goes straight back to the agent loop."""
-    return "execute_todos_with_tools" if state.agent_resume_input is not None else "consider_skills"
+    """Route after tool creation, honoring request-level execution_options with automatic full-pipeline re-engagement."""
+    if state.agent_resume_input is not None:
+        return "load_standing_rules"
+    skip_skills, skip_rules = _resolve_execution_skip_flags(state)
+    if skip_skills and skip_rules:
+        return "execute_todos_with_tools"
+    if skip_skills:
+        return "load_standing_rules"
+    return "consider_skills"
+
+
+def route_after_consider_skills(state: PlanningState) -> str:
+    """Route after skill selection, honoring skip_standing_rules unless escalated to the full pipeline."""
+    if state.agent_resume_input is not None or state.escalated_to_full_pipeline:
+        return "load_standing_rules"
+    _, skip_rules = _resolve_execution_skip_flags(state)
+    return "execute_todos_with_tools" if skip_rules else "load_standing_rules"
 
 
 @asynccontextmanager
@@ -180,6 +221,7 @@ async def _open_tool_enhanced_graph(
     graph.add_node("plan_capabilities", _timed_node("plan_capabilities", _node_plan_capabilities))
     graph.add_node("create_tools", _timed_node("create_tools", _node_create_tools))
     graph.add_node("consider_skills", _timed_node("consider_skills", _node_consider_skills))
+    graph.add_node("load_standing_rules", _timed_node("load_standing_rules", _node_load_standing_rules))
     graph.add_node("execute_todos_with_tools", _timed_node("execute_todos_with_tools", _node_execute_todos_with_tools))
 
     graph.set_conditional_entry_point(
@@ -191,9 +233,21 @@ async def _open_tool_enhanced_graph(
     graph.add_conditional_edges(
         "create_tools",
         route_after_create_tools,
-        {"consider_skills": "consider_skills", "execute_todos_with_tools": "execute_todos_with_tools"},
+        {
+            "consider_skills": "consider_skills",
+            "load_standing_rules": "load_standing_rules",
+            "execute_todos_with_tools": "execute_todos_with_tools",
+        },
     )
-    graph.add_edge("consider_skills", "execute_todos_with_tools")
+    graph.add_conditional_edges(
+        "consider_skills",
+        route_after_consider_skills,
+        {
+            "load_standing_rules": "load_standing_rules",
+            "execute_todos_with_tools": "execute_todos_with_tools",
+        },
+    )
+    graph.add_edge("load_standing_rules", "execute_todos_with_tools")
 
     checkpoint_database_path = os.path.expanduser(checkpoint_path)
     Path(checkpoint_database_path).parent.mkdir(parents=True, exist_ok=True)
@@ -314,6 +368,16 @@ async def execute_tool_enhanced_workflow(user_agent_task: str, context: Dict[str
     if _is_canceled():
         raise asyncio.CancelledError()
     
+    if isinstance(context, dict):
+        from .execution_options import extract_execution_options, extract_surface_context
+
+        exec_opts = extract_execution_options(context)
+        if exec_opts and "execution_options" not in context:
+            context["execution_options"] = exec_opts
+        surf_ctx = extract_surface_context(context)
+        if surf_ctx and "surface_context" not in context:
+            context["surface_context"] = surf_ctx
+
     logger.info(f"🔧 DEBUG: About to build tool-enhanced graph")
     all_states = []
     async with _open_tool_enhanced_graph() as app:

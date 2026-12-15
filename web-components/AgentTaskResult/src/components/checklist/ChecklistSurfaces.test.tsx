@@ -435,4 +435,22 @@ describe('checklist surfaces', () => {
       expect(q('.checklist-window__items')).not.toBeNull();
     });
   });
+
+  describe('ChecklistOverviewPinnedBar', () => {
+    it('stays collapsed while pinned, expands in place on click, and resets when scrolled back to top', async () => {
+      const { ChecklistOverviewPinnedBar } = await import('./ChecklistOverviewSection');
+      api.getChecklist.mockResolvedValue(three());
+      await render(<ChecklistOverviewPinnedBar rootTaskId="root-1" visible />);
+      const toggle = q<HTMLButtonElement>('.checklist-overview__pinned-toggle');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle.textContent).toContain('1 of 3 done');
+
+      await click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(container.querySelectorAll('.checklist-overview__row').length).toBeGreaterThan(0);
+
+      await render(<ChecklistOverviewPinnedBar rootTaskId="root-1" visible={false} />);
+      expect(q<HTMLButtonElement>('.checklist-overview__pinned-toggle').getAttribute('aria-expanded')).toBe('false');
+    });
+  });
 });

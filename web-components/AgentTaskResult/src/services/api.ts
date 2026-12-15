@@ -8,11 +8,13 @@ import type {
   TimelineEntry,
 } from '../types';
 import type { AgentTaskFilterParams } from '../components/sidebar/sidebarFilters';
+import { setSharedGraphApiBaseUrl } from '@shared/graph/entityGraphApi';
 
 let baseUrl = '';
 
 export function setBaseUrl(port: number) {
   baseUrl = `http://localhost:${port}`;
+  setSharedGraphApiBaseUrl(baseUrl);
 }
 
 export function isApiReady(): boolean {
@@ -158,6 +160,37 @@ export interface ActiveAgentWaitsResponse {
 /** The waits a running task is in the middle of, for a window that opened or reconnected after the start event went by. */
 export async function getActiveAgentWaits(): Promise<ActiveAgentWaitsResponse> {
   return request('GET', '/api/v1/agent-tasks/waits/active');
+}
+
+export interface ActiveConnectionStateRecord {
+  agent_task_id: string;
+  state: 'waiting_for_model' | 'reconnecting';
+  model_label: string;
+  started_at_epoch_ms: number;
+  attempt: number;
+  next_retry_at_epoch_ms: number | null;
+  deadline_at_epoch_ms: number | null;
+  fallback_model_label: string | null;
+  reason: string;
+}
+
+export interface ActiveConnectionStatesResponse {
+  states: ActiveConnectionStateRecord[];
+}
+
+/** Live model-silence and reconnection states for running tasks, so a freshly opened window renders accurate countdowns. */
+export async function getActiveConnectionStates(): Promise<ActiveConnectionStatesResponse> {
+  return request('GET', '/api/v1/agent-tasks/connection-states/active');
+}
+
+export type ConnectionActionKind = 'retry_now' | 'pause_now' | 'switch_fallback_now' | 'dont_switch_pause';
+
+/** Immediately retry, pause, switch to local fallback, or stay paused while a running task is stalled or reconnecting. */
+export async function sendConnectionAction(
+  agentTaskId: string,
+  action: ConnectionActionKind,
+): Promise<{ success: boolean; status: string }> {
+  return request('POST', `/api/v1/agent-tasks/sessions/${encodeURIComponent(agentTaskId)}/connection-action`, { action });
 }
 
 /** The user's default for where approvals and questions from Basil appear, as Settings under Permissions stores it. Reading is open to this window; changing it happens in Settings. */

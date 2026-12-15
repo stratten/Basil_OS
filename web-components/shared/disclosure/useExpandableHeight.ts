@@ -11,6 +11,18 @@ export interface ExpandableHeightOptions {
   detectOverflow?: (content: HTMLElement) => boolean;
   /** Changes whenever the content changes in a way that can move the collapsed height. */
   contentKey?: string | number;
+  /** For a region whose content is replaced outright by a differently sized layout instead of being clamped (see `AnimatedContentHeight`). Whenever this changes, the frame eases from the height the content was last observed at to its new height. Use it instead of `expanded`, not with it. */
+  swapKey?: string | number | boolean;
+}
+
+/** The one height animation every region shares: start where the frame is, commit that, then move to the target. Returns the cleanup that cancels the settle fallback. */
+function animateFrameHeight(frame: HTMLElement, startHeight: number, targetHeight: number, onSettled: () => void): () => void {
+  frame.style.height = `${startHeight}px`;
+  // Reading layout commits the starting height so the next assignment transitions instead of jumping.
+  void frame.offsetHeight;
+  frame.style.height = `${targetHeight}px`;
+  // transitionend never fires when there is no transition (reduced motion, or no height change), so settle those cases directly.
+  return settleWhenUntransitioned(frame, onSettled);
 }
 
 export interface ExpandableHeight {
@@ -36,6 +48,7 @@ export function useExpandableHeight({
   trackCollapsedHeight = false,
   detectOverflow,
   contentKey,
+  swapKey,
 }: ExpandableHeightOptions): ExpandableHeight {
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -84,13 +97,7 @@ export function useExpandableHeight({
     releaseHeightOnCollapseRef.current = false;
 
     if (expanded) setCollapsed(false);
-    frame.style.height = `${startHeight}px`;
-    // Reading layout commits the starting height so the next assignment transitions instead of jumping.
-    void frame.offsetHeight;
-    frame.style.height = `${targetHeight}px`;
-
-    // transitionend never fires when there is no transition (reduced motion, or no height change), so settle those cases directly.
-    const cancelSettle = settleWhenUntransitioned(frame, () => finishRef.current?.());
+    const cancelSettle = animateFrameHeight(frame, startHeight, targetHeight, () => finishRef.current?.());
     return () => {
       cancelSettle();
       finishRef.current = null;
@@ -121,6 +128,52 @@ export function useExpandableHeight({
     observer.observe(content);
     return () => observer.disconnect();
   }, [trackCollapsedHeight, contentKey]);
+
+  // A swapped layout is already in the DOM by the time a layout effect runs, so the old height is the last one the content was observed at.
+  const swapEnabled = swapKey !== undefined;
+  const previousSwapKey = useRef(swapKey);
+  const lastContentHeightRef = useRef<number | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    if (!swapEnabled) return undefined;
+    const content = contentRef.current;
+    if (!content) return undefined;
+    lastContentHeightRef.current = content.offsetHeight;
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      lastContentHeightRef.current = content.offsetHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [swapEnabled]);
+
+  useLayoutEffect(() => {
+    if (previousSwapKey.current === swapKey) return undefined;
+    previousSwapKey.current = swapKey;
+    const frame = frameRef.current;
+    const content = contentRef.current;
+    if (!frame || !content) return undefined;
+
+    // A swap during a running animation continues from where the frame currently is.
+    const startHeight = frame.style.height !== '' ? frame.offsetHeight : lastContentHeightRef.current;
+    const targetHeight = content.offsetHeight;
+    lastContentHeightRef.current = targetHeight;
+    if (startHeight === undefined || startHeight === targetHeight) {
+      frame.style.height = '';
+      return undefined;
+    }
+
+    const finish = () => {
+      finishRef.current = null;
+      frame.style.height = '';
+    };
+    finishRef.current = finish;
+    const cancelSettle = animateFrameHeight(frame, startHeight, targetHeight, finish);
+    return () => {
+      cancelSettle();
+      finishRef.current = null;
+    };
+  }, [swapKey]);
 
   const handleTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || event.propertyName !== 'height') return;

@@ -8,6 +8,7 @@ import json
 import random
 import re
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
@@ -21,6 +22,7 @@ from .agent_execution_core import ModelUnavailableBeforeFirstResponse
 from .agent_executor_factory import _llm_output_log_fields
 from .agent_conversation_thread import ensure_unique_tool_call_ids
 from .agent_loop_connection import ConnectionLostPause, ConnectionWait, is_connectivity_error
+from .provider_stream_watchdog import ProviderStreamIdleTimeout
 from .context_window_budget import context_window_exceeded_message, estimate_prompt_tokens
 from .conversation_summary import (
     MAX_SUMMARIES_PER_RUN,
@@ -308,6 +310,11 @@ class ModelRecoveryMiddleware(AgentMiddleware):
         pause_when_connection_lost: bool = False,
         summarize_history: bool = False,
         empty_reply_is_failure: bool = True,
+        stream_activity: Optional[Callable[[], float]] = None,
+        stream_silence_notice_seconds: float = 30.0,
+        stream_idle_timeout_seconds: Optional[float] = None,
+        first_call_connection_wait_seconds: Optional[float] = None,
+        fallback_model_label: Optional[str] = None,
     ) -> None:
         super().__init__()
         self.flags = flags
@@ -320,6 +327,11 @@ class ModelRecoveryMiddleware(AgentMiddleware):
         self.prompt_budget_tokens = prompt_budget_tokens
         self.context_window_tokens = context_window_tokens
         self.model_label = model_label
+        self.stream_activity = stream_activity
+        self.stream_silence_notice_seconds = float(stream_silence_notice_seconds)
+        self.stream_idle_timeout_seconds = stream_idle_timeout_seconds
+        self.first_call_connection_wait_seconds = first_call_connection_wait_seconds
+        self.fallback_model_label = (fallback_model_label or "").strip() or None
         self.compaction_level = 0
         self.backoff_base_seconds = 1.0
         self._overflow_tokens: tuple[Optional[int], Optional[int]] = (None, None)
@@ -583,6 +595,97 @@ class ModelRecoveryMiddleware(AgentMiddleware):
             and is_connectivity_error(error)
         )
 
+    def _should_wait_on_first_call(self, error: BaseException) -> bool:
+        return (
+            self.connection is not None
+            and self.completed_model_calls == 0
+            and self.first_call_connection_wait_seconds is not None
+            and self.first_call_connection_wait_seconds > 0
+            and is_connectivity_error(error)
+        )
+
+    async def _call_with_watchdog(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> Any:
+        if self.stream_idle_timeout_seconds is None:
+            return await handler(request)
+        call_started = time.monotonic()
+        call_task = asyncio.create_task(handler(request))
+        control = self.connection.control if self.connection is not None else None
+        notified_waiting = False
+        try:
+            while not call_task.done():
+                last_seen = call_started
+                if self.stream_activity is not None:
+                    try:
+                        last_seen = max(call_started, float(self.stream_activity()))
+                    except Exception:
+                        pass
+                silence = max(0.0, time.monotonic() - last_seen)
+                if silence >= self.stream_idle_timeout_seconds:
+                    logger.warning(
+                        "📡 Model call produced no response for %.1fs (limit %.1fs); aborting stalled stream",
+                        silence,
+                        self.stream_idle_timeout_seconds,
+                    )
+                    call_task.cancel()
+                    with suppress(asyncio.CancelledError, Exception):
+                        await call_task
+                    raise ProviderStreamIdleTimeout(silence)
+                if not notified_waiting and silence >= self.stream_silence_notice_seconds:
+                    notified_waiting = True
+                    if self.connection is not None and not self.connection.waiting:
+                        await self.connection.publish_waiting_for_model(int(round((time.time() - silence) * 1000)))
+                    if control is not None:
+                        control.set_interruptible(True)
+                if control is not None and control.is_interruptible():
+                    action = control.consume_action()
+                    if action == "retry_now":
+                        logger.info("📡 User requested retry during stalled model call (silent %.1fs)", silence)
+                        call_task.cancel()
+                        with suppress(asyncio.CancelledError, Exception):
+                            await call_task
+                        raise ProviderStreamIdleTimeout(silence)
+                    if action in ("pause_now", "dont_switch_pause"):
+                        logger.info("⏸️ User paused during stalled model call (silent %.1fs)", silence)
+                        call_task.cancel()
+                        with suppress(asyncio.CancelledError, Exception):
+                            await call_task
+                        idle_error = ProviderStreamIdleTimeout(silence)
+                        waited = self.connection.waited_seconds() if self.connection is not None else silence
+                        if self.connection is not None:
+                            await self.connection.gave_up()
+                        raise ConnectionLostPause(
+                            idle_error, model_label=self.model_label, waited_seconds=waited
+                        ) from idle_error
+                    if action == "switch_fallback_now" and self.completed_model_calls == 0:
+                        logger.info("🔀 User requested immediate fallback switch during stalled call")
+                        call_task.cancel()
+                        with suppress(asyncio.CancelledError, Exception):
+                            await call_task
+                        idle_error = ProviderStreamIdleTimeout(silence)
+                        if self.connection is not None:
+                            await self.connection.gave_up(
+                                title=f"Switching to {self.fallback_model_label or 'local fallback model'}"
+                            )
+                        raise ModelUnavailableBeforeFirstResponse(idle_error) from idle_error
+                poll = 0.25 if (control is not None and control.is_interruptible()) else 1.0
+                next_boundary = self.stream_idle_timeout_seconds - silence
+                if not notified_waiting and silence < self.stream_silence_notice_seconds:
+                    next_boundary = min(next_boundary, self.stream_silence_notice_seconds - silence)
+                timeout_slice = min(poll, max(0.02, next_boundary))
+                await asyncio.wait({call_task}, timeout=timeout_slice)
+            return call_task.result()
+        finally:
+            if not call_task.done():
+                call_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await call_task
+            if notified_waiting and self.connection is not None and not self.connection.waiting:
+                await self.connection.clear_live_state()
+
     async def awrap_model_call(
         self,
         request: ModelRequest,
@@ -593,6 +696,7 @@ class ModelRecoveryMiddleware(AgentMiddleware):
         finally:
             if self.connection is not None:
                 self.connection.close()
+                await self.connection.clear_live_state()
 
     async def _recovering_model_call(
         self,
@@ -613,7 +717,9 @@ class ModelRecoveryMiddleware(AgentMiddleware):
             attempts += 1
             attempt_started = time.monotonic()
             try:
-                response = await handler(self._compacted(request))
+                response = await self._call_with_watchdog(self._compacted(request), handler)
+            except (ConnectionLostPause, ModelUnavailableBeforeFirstResponse):
+                raise
             except Exception as error:
                 failed_attempt_seconds += time.monotonic() - attempt_started
                 classification = classify_model_error(error)
@@ -646,13 +752,42 @@ class ModelRecoveryMiddleware(AgentMiddleware):
                     return self._context_exceeded_message(request)
                 is_transient = classification.kind in (TRANSIENT, TRANSIENT_EXHAUSTED)
                 if is_transient and self._should_wait_for_connection(error):
-                    if await self.connection.wait_before_retry(error):
+                    decision = await self.connection.wait_before_retry_decision(error)
+                    if decision == "retry":
                         continue
                     waited_seconds = self.connection.waited_seconds()
                     await self.connection.gave_up()
                     raise ConnectionLostPause(
                         error, model_label=self.model_label, waited_seconds=waited_seconds
                     ) from error
+                if is_transient and self._should_wait_on_first_call(error):
+                    decision = await self.connection.wait_before_retry_decision(
+                        error,
+                        budget_override=self.first_call_connection_wait_seconds,
+                        fallback_model_label=self.fallback_model_label,
+                    )
+                    if decision == "retry":
+                        continue
+                    waited_seconds = self.connection.waited_seconds()
+                    if decision == "pause":
+                        await self.connection.gave_up()
+                        raise ConnectionLostPause(
+                            error, model_label=self.model_label, waited_seconds=waited_seconds
+                        ) from error
+                    if decision == "switch_fallback" or self.fallback_model_label:
+                        await self.connection.gave_up(
+                            title=f"Switching to {self.fallback_model_label or 'local fallback model'}"
+                        )
+                        raise ModelUnavailableBeforeFirstResponse(error) from error
+                    if self.pause_when_connection_lost:
+                        await self.connection.gave_up()
+                        raise ConnectionLostPause(
+                            error, model_label=self.model_label, waited_seconds=waited_seconds
+                        ) from error
+                    await self.connection.gave_up()
+                    if _is_model_unreachable(error):
+                        raise ModelUnavailableBeforeFirstResponse(error) from error
+                    raise
                 if is_transient and transient_attempts < TRANSIENT_RETRIES:
                     backoff_seconds = self._backoff_seconds(classification.kind, transient_attempts)
                     transient_attempts += 1

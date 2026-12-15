@@ -124,3 +124,19 @@ class NumpyVectorSidecar:
                 path.unlink()
             except OSError:
                 continue
+
+    def prune_superseded_generations(self, keep_generation_id: str) -> int:
+        """Best-effort removal of superseded .npy generation files after atomic publish."""
+        if not self.root.exists():
+            return 0
+        keep_name = f"{keep_generation_id}.npy"
+        removed = 0
+        for path in self.root.glob("*.npy"):
+            if path.name == keep_name:
+                continue
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                continue
+        return removed

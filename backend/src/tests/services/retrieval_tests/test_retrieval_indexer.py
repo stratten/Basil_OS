@@ -396,3 +396,181 @@ def test_embedding_manager_use_is_balanced(db_path, monkeypatch):
     indexer.rebuild_if_stale()
 
     assert manager.begin_use.call_count == manager.end_use.call_count
+
+
+def _deterministic_manager(monkeypatch, dimension: int = 4):
+    """Deterministic text-hashed encoder that records every encoded batch and kwargs."""
+    manager = MagicMock()
+    model = MagicMock()
+    calls: list[tuple[list[str], dict]] = []
+
+    def _encode(texts, **kwargs):
+        calls.append((list(texts), dict(kwargs)))
+        rows = []
+        for text in texts:
+            seed = sum((idx + 1) * ord(ch) for idx, ch in enumerate(text)) % 997
+            vec = np.asarray(
+                [(seed + i * 31) % 101 + 1.0 for i in range(dimension)],
+                dtype=np.float32,
+            )
+            vec /= np.linalg.norm(vec)
+            rows.append(vec)
+        return np.asarray(rows, dtype=np.float32)
+
+    model.encode.side_effect = _encode
+    manager.get.return_value = model
+    monkeypatch.setattr(
+        "api.services.retrieval.indexer.get_global_embedding_manager",
+        lambda: manager,
+    )
+    return manager, calls
+
+
+def test_incremental_add_edit_delete_reuses_unchanged_vectors_and_prunes_old_generations(
+    db_path, monkeypatch
+):
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    _insert_final(conn, "a", "Alpha narrative.")
+    _insert_final(conn, "b", "Beta narrative.")
+    _insert_final(conn, "c", "Gamma narrative.")
+    conn.commit()
+    conn.close()
+
+    manager, calls = _deterministic_manager(monkeypatch, dimension=4)
+    indexer = RetrievalIndexer(db_path, build_default_retrieval_registry())
+    sidecar = NumpyVectorSidecar(db_path, DEFAULT_EMBEDDING_MODEL)
+
+    # 1. Initial build encodes all 3 docs in full mode with progress bar suppressed.
+    first = indexer.rebuild_if_stale()
+    assert first["rebuilt"] is True
+    assert first["mode"] == "full"
+    assert first["reused_count"] == 0
+    assert first["encoded_count"] == 3
+    assert len(calls) == 1
+    assert calls[0][1]["show_progress_bar"] is False
+    assert sorted(p.name for p in sidecar.root.glob("*.npy")) == [f"{first['generation_id']}.npy"]
+
+    # 1b. Even when already current, orphaned .npy files from prior versions are pruned.
+    orphan = sidecar.root / "stale-orphan.npy"
+    orphan.write_bytes(b"orphan")
+    noop = indexer.rebuild_if_stale()
+    assert noop["rebuilt"] is False
+    assert noop["reason"] == "current"
+    assert not orphan.exists()
+    assert sorted(p.name for p in sidecar.root.glob("*.npy")) == [f"{first['generation_id']}.npy"]
+
+    # 2. Add one doc + edit one doc -> encodes only those 2, reuses 2 unchanged docs.
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    _insert_final(conn, "d", "Delta narrative.")
+    store.write_narrative(
+        conn,
+        "transcription:b",
+        narrative="Beta narrative updated.",
+        model="m",
+        is_open=False,
+        open_note=None,
+    )
+    conn.commit()
+    conn.close()
+
+    second = indexer.rebuild_if_stale()
+    assert second["rebuilt"] is True
+    assert second["mode"] == "incremental"
+    assert second["document_count"] == 4
+    assert second["reused_count"] == 2
+    assert second["encoded_count"] == 2
+    assert len(calls) == 2
+    assert len(calls[1][0]) == 2
+    assert sorted(p.name for p in sidecar.root.glob("*.npy")) == [f"{second['generation_id']}.npy"]
+
+    inc_vectors = sidecar.load(second["generation_id"], second["dimension"], second["document_count"])
+    assert inc_vectors is not None
+
+    # 3. Pure delete -> zero model encode calls, reuses all 3 surviving vectors.
+    conn = sqlite3.connect(db_path)
+    conn.execute("DELETE FROM zettel_entries WHERE id = ?", ("transcription:c",))
+    conn.commit()
+    conn.close()
+
+    third = indexer.rebuild_if_stale()
+    assert third["rebuilt"] is True
+    assert third["mode"] == "incremental"
+    assert third["document_count"] == 3
+    assert third["reused_count"] == 3
+    assert third["encoded_count"] == 0
+    assert len(calls) == 2  # No encode call made for pure deletion.
+    assert sorted(p.name for p in sidecar.root.glob("*.npy")) == [f"{third['generation_id']}.npy"]
+
+    after_delete_vectors = sidecar.load(
+        third["generation_id"], third["dimension"], third["document_count"]
+    )
+    assert after_delete_vectors is not None
+
+    # 4. Explicit rebuild() forces a full re-encode and matches incremental vectors bit-for-bit.
+    forced = indexer.rebuild()
+    assert forced["rebuilt"] is True
+    assert forced["mode"] == "full"
+    assert forced["reused_count"] == 0
+    assert forced["encoded_count"] == 3
+    assert len(calls) == 3
+    assert len(calls[2][0]) == 3
+    full_vectors = sidecar.load(
+        forced["generation_id"], forced["dimension"], forced["document_count"]
+    )
+    assert full_vectors is not None
+    assert np.array_equal(after_delete_vectors, full_vectors)
+    assert manager.begin_use.call_count == manager.end_use.call_count
+
+
+def test_incremental_falls_back_to_full_on_corrupt_sidecar_and_dimension_change(
+    db_path, monkeypatch
+):
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    _insert_final(conn, "a", "Alpha narrative.")
+    _insert_final(conn, "b", "Beta narrative.")
+    conn.commit()
+    conn.close()
+
+    _deterministic_manager(monkeypatch, dimension=4)
+    indexer = RetrievalIndexer(db_path, build_default_retrieval_registry())
+    sidecar = NumpyVectorSidecar(db_path, DEFAULT_EMBEDDING_MODEL)
+    first = indexer.rebuild_if_stale()
+    assert first["mode"] == "full"
+
+    # Corrupt the .npy file and add a doc -> must fall back cleanly to full rebuild.
+    (sidecar.root / f"{first['generation_id']}.npy").write_bytes(b"corrupt")
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    _insert_final(conn, "c", "Gamma narrative.")
+    conn.commit()
+    conn.close()
+
+    recovered = indexer.rebuild_if_stale()
+    assert recovered["rebuilt"] is True
+    assert recovered["mode"] == "full"
+    assert recovered["encoded_count"] == 3
+    assert recovered["reused_count"] == 0
+    assert sidecar.load(
+        recovered["generation_id"], recovered["dimension"], recovered["document_count"]
+    ) is not None
+
+    # Swap model to output 8-dim vectors under the same model name -> must fall back to full rebuild.
+    _deterministic_manager(monkeypatch, dimension=8)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    _insert_final(conn, "d", "Delta narrative.")
+    conn.commit()
+    conn.close()
+
+    dim_changed = indexer.rebuild_if_stale()
+    assert dim_changed["rebuilt"] is True
+    assert dim_changed["mode"] == "full"
+    assert dim_changed["dimension"] == 8
+    assert dim_changed["document_count"] == 4
+    assert dim_changed["encoded_count"] == 4
+    assert dim_changed["reused_count"] == 0
+    assert sidecar.load(dim_changed["generation_id"], 8, 4) is not None
+

@@ -10,12 +10,14 @@ from .scheduled_chain_config import parse_chain_config
 logger = logging.getLogger(__name__)
 
 
-def _describe(copied: int, notes_carried: bool) -> Optional[str]:
+def _describe(copied: int, notes_carried: bool, rules_copied: int = 0) -> Optional[str]:
     parts = []
     if copied:
         parts.append(f"{copied} open checklist item{'s' if copied != 1 else ''}")
     if notes_carried:
         parts.append("the checklist notes")
+    if rules_copied:
+        parts.append(f"{rules_copied} standing rule{'s' if rules_copied != 1 else ''}")
     return f"Carried {' and '.join(parts)} over from the previous run." if parts else None
 
 
@@ -36,17 +38,25 @@ async def carry_checklist_into_run(
         return None
     try:
         from api.services.agent_processing.lifecycle.runtime.agent_checklist_service import AgentChecklistService
+        from api.services.agent_processing.lifecycle.runtime.agent_standing_rules_service import AgentStandingRulesService
 
         anchor = await repo.latest_chain_anchor(scheduled_agent_task["id"], run_id)
         if anchor is None:
             return None
+        goal = str(scheduled_agent_task.get("agent_task_text") or "")[:200] or None
         result = await AgentChecklistService(knowledge_service).carry_over(
             from_root_task_id=anchor["root_task_id"],
             to_root_task_id=new_root_task_id,
-            goal=str(scheduled_agent_task.get("agent_task_text") or "")[:200] or None,
+            goal=goal,
             agent_task_id=new_root_task_id,
         )
-        return _describe(result["copied"], result["notes_carried"])
+        rules_copied = await AgentStandingRulesService(knowledge_service).carry_over(
+            from_root_task_id=anchor["root_task_id"],
+            to_root_task_id=new_root_task_id,
+            goal=goal,
+            agent_task_id=new_root_task_id,
+        )
+        return _describe(result["copied"], result["notes_carried"], rules_copied)
     except Exception:
         logger.warning(
             "Could not carry the checklist into run %s of schedule %s", run_id, scheduled_agent_task.get("id"), exc_info=True

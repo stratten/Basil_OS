@@ -204,6 +204,8 @@ def build_user_interaction_entry(
     """Return one complete contract entry describing a single ask/response exchange.
 
     ``presentation`` carries an approval's explanation fields (see ``normalize_interaction_presentation``). ``automatic`` marks an approval Basil's own settings granted without asking, so the interface does not present it as the user's decision.
+
+    The entry's ``timestamp`` is where it sits in the run's chronology. A note waits in a queue until the agent's next model call, so it sits where Basil read it (``responded_at``), not where the user sent it: ``asked_at`` keeps the send time for display, and work that happened while the note was waiting stays above it.
     """
     if kind not in USER_INTERACTION_KINDS:
         raise ValueError(f"Unknown user interaction kind: {kind!r}")
@@ -245,7 +247,7 @@ def build_user_interaction_entry(
     return normalize_timeline_entry({
         "id": user_interaction_entry_id(interaction_id),
         "type": "step",
-        "timestamp": asked_at,
+        "timestamp": responded_at if kind == "guidance" and responded_at else asked_at,
         "title": title,
         "content": prompt or title,
         "body": prompt or title,

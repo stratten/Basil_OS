@@ -46,6 +46,7 @@ export default function HomeView() {
 
   useEffect(() => {
     return basilBoardWebSocket.subscribe((event) => {
+      if ((event as { session_type?: string }).session_type === 'surface_steering') return;
       if (isTerminalAgentTaskEvent(event)) void refresh();
     });
   }, [refresh]);

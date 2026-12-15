@@ -37,10 +37,12 @@ export default function MonitoringRow({ checks, children }: { checks: UserIntera
         aria-controls={regionId}
         onClick={() => setExpanded(current => !current)}
       >
-        <span className="monitoring-row__title">Monitoring</span>
-        <span className="monitoring-row__count">{`${checks.length} read-only checks`}</span>
-        {latestTime && <span className="monitoring-row__time">{`latest ${latestTime}`}</span>}
-        {summary && <span className="monitoring-row__summary">{summary}</span>}
+        <span className="monitoring-row__meta">
+          <span className="monitoring-row__title">Monitoring</span>
+          <span className="monitoring-row__count">{`${checks.length} read-only checks`}</span>
+          {latestTime && <span className="monitoring-row__time">{`latest ${latestTime}`}</span>}
+          {summary && <span className="monitoring-row__summary">{summary}</span>}
+        </span>
         <ExecutionDisclosureChevron expanded={expanded} color="var(--secondary)" />
       </button>
       <CollapsiblePresence visible={expanded} id={regionId}>

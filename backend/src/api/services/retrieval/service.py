@@ -36,6 +36,7 @@ from .numpy_vector_sidecar import NumpyVectorSidecar
 RRF_K = 60
 EXACT_RRF_WEIGHT = 1.0
 SEMANTIC_RRF_WEIGHT = 1.0
+GRAPH_RRF_WEIGHT = 0.85
 CANDIDATE_MULTIPLIER = 3
 
 
@@ -60,6 +61,7 @@ def _fuse_ranked_candidates(
     exact_ids: list[str],
     semantic_ids: list[str],
     limit: int,
+    graph_ids: list[str] | None = None,
 ) -> list[tuple[str, float, str]]:
     scores: dict[str, float] = {}
     reasons: dict[str, set[str]] = {}
@@ -72,15 +74,15 @@ def _fuse_ranked_candidates(
         scores[document_id] = scores.get(document_id, 0.0) + SEMANTIC_RRF_WEIGHT / (RRF_K + rank)
         reasons.setdefault(document_id, set()).add("semantic")
 
+    for rank, document_id in enumerate(graph_ids or [], start=1):
+        scores[document_id] = scores.get(document_id, 0.0) + GRAPH_RRF_WEIGHT / (RRF_K + rank)
+        reasons.setdefault(document_id, set()).add("graph")
+
     fused: list[tuple[str, float, str]] = []
     for document_id, score in sorted(scores.items(), key=lambda item: (-item[1], item[0])):
         source_reasons = reasons.get(document_id, set())
-        if source_reasons == {"exact", "semantic"}:
-            score_kind = "hybrid_rrf:exact+semantic"
-        elif "exact" in source_reasons:
-            score_kind = "hybrid_rrf:exact"
-        else:
-            score_kind = "hybrid_rrf:semantic"
+        ordered = "+".join(part for part in ("exact", "semantic", "graph") if part in source_reasons)
+        score_kind = f"hybrid_rrf:{ordered}" if ordered else "hybrid_rrf:exact"
         fused.append((document_id, score, score_kind))
     return fused[:limit]
 
@@ -173,14 +175,37 @@ class UnifiedRetrievalService:
                 request.query, source_kinds, start, end, candidate_limit
             )
 
+        graph_ranked: list[str] = []
+        graph_provenance: dict[str, list[str]] = {}
+        graph_matches: list[dict[str, Any]] = []
+
         hits: list[RetrievalHit] = []
         truncated = False
         with get_sync_connection(self.db_path) as conn:
+            if request.expand_graph:
+                from .graph_expansion import expand_query_via_entity_graph
+
+                expansion = expand_query_via_entity_graph(
+                    conn,
+                    query=request.query,
+                    source_kinds=source_kinds,
+                    limit=candidate_limit,
+                )
+                graph_ranked = expansion.ranked_document_ids
+                graph_provenance = expansion.provenance_by_doc
+                graph_matches = expansion.graph_matches
+
             if request.mode == "exact":
                 truncated = len(exact_ranked) > limit
                 for document_id in exact_ranked[:limit]:
                     score, score_kind = exact_scores.get(document_id, (0.0, "exact_fts"))
-                    hit = self._hydrate_hit(conn, document_id, score=score, score_kind=score_kind)
+                    hit = self._hydrate_hit(
+                        conn,
+                        document_id,
+                        score=score,
+                        score_kind=score_kind,
+                        graph_expanded_from=graph_provenance.get(document_id),
+                    )
                     if hit:
                         hits.append(hit)
             elif request.mode == "semantic":
@@ -191,15 +216,35 @@ class UnifiedRetrievalService:
                         document_id,
                         score=semantic_scores.get(document_id, 0.0),
                         score_kind="semantic_cosine",
+                        graph_expanded_from=graph_provenance.get(document_id),
                     )
                     if hit:
                         hits.append(hit)
             else:
-                truncated = len(exact_ranked) > limit or len(semantic_ranked) > limit
-                fused = _fuse_ranked_candidates(exact_ranked, semantic_ranked, limit)
+                truncated = (
+                    len(exact_ranked) > limit
+                    or len(semantic_ranked) > limit
+                    or len(graph_ranked) > limit
+                )
+                fused = _fuse_ranked_candidates(
+                    exact_ranked,
+                    semantic_ranked,
+                    limit,
+                    graph_ids=graph_ranked,
+                )
                 for document_id, score, score_kind in fused:
-                    hit = self._hydrate_hit(conn, document_id, score=score, score_kind=score_kind)
+                    hit = self._hydrate_hit(
+                        conn,
+                        document_id,
+                        score=score,
+                        score_kind=score_kind,
+                        graph_expanded_from=graph_provenance.get(document_id),
+                    )
                     if hit:
+                        if start and hit.occurred_at and hit.occurred_at < start and document_id in graph_provenance and document_id not in exact_ranked and document_id not in semantic_ranked:
+                            continue
+                        if end and hit.occurred_at and hit.occurred_at > end and document_id in graph_provenance and document_id not in exact_ranked and document_id not in semantic_ranked:
+                            continue
                         hits.append(hit)
 
         return {
@@ -211,7 +256,9 @@ class UnifiedRetrievalService:
             "coverage": {
                 "exact_raw_fallback": request.mode in {"exact", "hybrid"},
                 "semantic_corpus": "finalized_zettels_only",
+                "graph_expanded": bool(request.expand_graph and (graph_ranked or graph_matches)),
             },
+            "graph_matches": graph_matches,
             "count": len(hits),
             "truncated": truncated,
             "results": [hit.__dict__ for hit in hits],
@@ -346,12 +393,21 @@ class UnifiedRetrievalService:
                 "source_id": request.source_id, "detail": detail}
 
     def _hydrate_hit(
-        self, conn, document_id: str, *, score: float, score_kind: str
+        self,
+        conn,
+        document_id: str,
+        *,
+        score: float,
+        score_kind: str,
+        graph_expanded_from: list[str] | None = None,
     ) -> RetrievalHit | None:
         kind, source_id = document_id.split(":", 1)
         document = self.registry.require(kind).hydrate(conn, source_id)
         if not document:
             return None
+        meta = dict(document.metadata)
+        if graph_expanded_from:
+            meta["graph_expanded_from"] = list(graph_expanded_from)
         return RetrievalHit(
             document_id=document.document_id,
             source_kind=kind,
@@ -361,7 +417,7 @@ class UnifiedRetrievalService:
             excerpt=document.search_text[:800],
             score=score,
             score_kind=score_kind,
-            metadata=document.metadata,
+            metadata=meta,
         )
 
     def _semantic_candidate_ids(
@@ -433,7 +489,10 @@ class UnifiedRetrievalService:
             manager.begin_use(self.embedding_model)
             try:
                 vector = manager.get(self.embedding_model).encode(
-                    [query], convert_to_numpy=True, normalize_embeddings=True
+                    [query],
+                    convert_to_numpy=True,
+                    normalize_embeddings=True,
+                    show_progress_bar=False,
                 )
             finally:
                 manager.end_use(self.embedding_model)

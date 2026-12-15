@@ -33,6 +33,8 @@ final class OutboundAudioRetention: @unchecked Sendable {
     static let maxBytesWithoutConfirmation = 10 * bytesPerSecond
     /// A live socket whose oldest sent audio has gone this long without confirmation is treated as stalled.
     static let stalledAfterSeconds: TimeInterval = 30
+    /// A socket that exists while captured audio has been held back, not sent, for this long is treated as starved: nothing is stalled on the backend, the audio simply is not being sent.
+    static let starvedAfterSeconds: TimeInterval = 10
 
     private let lock = NSLock()
     private let maxBytes: Int
@@ -48,6 +50,8 @@ final class OutboundAudioRetention: @unchecked Sendable {
     private var hasHadConnection = false
     private var confirmationSeen = false
     private var awaitingSince: TimeInterval?
+    /// When the oldest chunk that was captured but held back, not sent, arrived. Cleared by `replay`, which sends everything held back.
+    private var heldBackSince: TimeInterval?
     private var discardedBytes: UInt64 = 0
 
     init(
@@ -90,6 +94,7 @@ final class OutboundAudioRetention: @unchecked Sendable {
         } else {
             isLive = false
             awaitingSince = nil
+            if heldBackSince == nil { heldBackSince = uptime() }
         }
     }
 
@@ -132,6 +137,7 @@ final class OutboundAudioRetention: @unchecked Sendable {
             replayedBytes += chunk.data.count
         }
         isLive = true
+        heldBackSince = nil
         awaitingSince = chunks.isEmpty ? nil : uptime()
         goLive()
         return ReplayResult(
@@ -173,6 +179,21 @@ final class OutboundAudioRetention: @unchecked Sendable {
         return (now ?? uptime()) - since > Self.stalledAfterSeconds
     }
 
+    /// True when audio has been captured and held back for too long while live sending is off. This is the state a deferred chunk leaves behind: nothing is sent until a replay turns live sending back on, and neither `isStalled` (which needs live sending) nor a missing socket would ever notice. The caller recovers the socket, and the replay sends everything held back.
+    func isStarved(now: TimeInterval? = nil) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isLive, let since = heldBackSince else { return false }
+        return (now ?? uptime()) - since > Self.starvedAfterSeconds
+    }
+
+    /// Restarts the clock `isStalled` judges, so time spent paused is not counted as time the backend went without confirming audio. Audio sent before a pause is confirmed, or not, while paused; on resume the backend gets a fresh `stalledAfterSeconds` to confirm what is still outstanding.
+    func restartStallClock() {
+        lock.lock()
+        defer { lock.unlock() }
+        if awaitingSince != nil { awaitingSince = uptime() }
+    }
+
     /// Forgets everything, for the start or end of a recording.
     func reset() {
         lock.lock()
@@ -185,6 +206,7 @@ final class OutboundAudioRetention: @unchecked Sendable {
         hasHadConnection = false
         confirmationSeen = false
         awaitingSince = nil
+        heldBackSince = nil
         discardedBytes = 0
         lock.unlock()
     }

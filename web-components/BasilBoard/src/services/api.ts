@@ -13,6 +13,7 @@ import type {
 import type { AgentTaskDetail } from '@agent-task/types';
 import type { ConversationFilterParams } from '../capabilities/conversation/conversationFilters';
 import { setBaseUrl as setAgentTaskApiBaseUrl } from '@agent-task/services/api';
+import { setSharedGraphApiBaseUrl } from '@shared/graph/entityGraphApi';
 import type { ActiveAgentTaskSummary } from '../activity/types';
 
 let apiBaseUrl = 'http://127.0.0.1:8000';
@@ -39,6 +40,7 @@ export type TodoItemsSortBy = 'created_at' | 'updated_at';
 export function configureApiBaseUrl(baseUrl: string): void {
   apiBaseUrl = baseUrl.replace(/\/$/, '');
   setAgentTaskApiBaseUrl(new URL(apiBaseUrl).port ? Number(new URL(apiBaseUrl).port) : 80);
+  setSharedGraphApiBaseUrl(apiBaseUrl);
 }
 
 export function getApiBaseUrl(): string {
@@ -103,9 +105,27 @@ export function getTodoBadgeCounts(today: string): Promise<TodoBadgeCounts> {
   return requestJson<TodoBadgeCounts>(`/api/v1/todos/badge-counts?today=${encodeURIComponent(today)}`);
 }
 
-/** The agent tasks that are running or waiting on the person, with the thread and origin each belongs to, so the Home board can color its bubble. */
-export function getActiveAgentTasks(): Promise<{ agents: ActiveAgentTaskSummary[] }> {
-  return requestJson('/api/v1/agent-tasks/active');
+interface AgentTaskHistorySummaryItem {
+  id: string;
+  status: string;
+  origin_type?: string | null;
+  verification_status?: string | null;
+}
+
+/** The active agent task chains from the same `/api/v1/agent-tasks/history` route Agent Tasks uses, so the Home board evaluates the exact same unarchived root-chain state. */
+export async function getActiveAgentTasks(): Promise<{ agents: ActiveAgentTaskSummary[] }> {
+  const response = await requestJson<{ agentTasks?: AgentTaskHistorySummaryItem[] }>(
+    '/api/v1/agent-tasks/history?status=active&limit=300',
+  );
+  const items = Array.isArray(response?.agentTasks) ? response.agentTasks : [];
+  return {
+    agents: items.map((item) => ({
+      id: item.id,
+      status: item.verification_status === 'pending' ? 'processing' : item.status,
+      root_task_id: item.id,
+      origin_type: item.origin_type ?? null,
+    })),
+  };
 }
 
 export function getTodoAgentStatuses(todoIds: string[]): Promise<Record<string, unknown | null>> {

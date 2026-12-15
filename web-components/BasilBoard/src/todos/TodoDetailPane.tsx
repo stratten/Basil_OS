@@ -3,11 +3,17 @@ import type { TodoItemDetail, TodoStatus } from '../contracts';
 import RichTextComposer from '../../../shared/text/RichTextComposer';
 import TokenizedSelect from '../../../shared/inputs/TokenizedSelect';
 import {
+  enqueueAgentTaskOriginNavigation,
+  openConversationThreadWindow,
+  openDetachedAgentTaskWindow,
+  openExternalUrl,
   openMeetingWorkspace,
   pickTodoReferenceFiles,
   registerTodoReferenceFilesPickedHandler,
   setBoardFileDropTarget,
 } from '../services/bridge';
+import { basilBoardWebSocket } from '../services/websocket';
+import EntityGraphPanel from '@shared/graph/EntityGraphPanel';
 import AttachmentArea from '../../../shared/attachments/AttachmentArea';
 import { pastedImageFiles } from '../../../shared/attachments/pastedImages';
 import { useBoardPastedImages } from '../services/useBoardPastedImages';
@@ -120,6 +126,16 @@ export default function TodoDetailPane({
   const [launchingWorker, setLaunchingWorker] = useState(false);
   const [confirmingDeletion, setConfirmingDeletion] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [graphRefreshToken, setGraphRefreshToken] = useState(0);
+
+  useEffect(() => {
+    if (typeof basilBoardWebSocket?.subscribe !== 'function') return;
+    return basilBoardWebSocket.subscribe((event) => {
+      if (event.event_type === 'entity_graph_updated') {
+        setGraphRefreshToken((n) => n + 1);
+      }
+    });
+  }, []);
 
   const itemId = item?.id ?? '';
   const title = useAutosaveField({
@@ -409,6 +425,20 @@ export default function TodoDetailPane({
           </ul>
         )}
       </section>
+      <EntityGraphPanel
+        entityType="todo"
+        sourceRecordId={item.id}
+        compact
+        quietWhenEmpty
+        refreshToken={graphRefreshToken}
+        navigation={{
+          openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+              openTodo: (todoId) => enqueueAgentTaskOriginNavigation({ originType: 'todo', originId: todoId }),
+          openMeeting: (meetingId) => openMeetingWorkspace(meetingId),
+          openConversation: (conversationId) => openConversationThreadWindow(conversationId),
+          openExternalUrl: (url) => openExternalUrl(url),
+        }}
+      />
       <section className="todo-detail-work-history">
         <h3>Work history</h3>
         {item.worker_attempts.length === 0 ? (

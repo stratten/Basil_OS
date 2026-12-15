@@ -103,7 +103,7 @@
   font-family: var(--font-family-mono);
   font-size: var(--font-size-status-tiny);
   color: var(--text-secondary);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border-top: var(--border-thin) solid var(--separator-color);
   border-bottom: var(--border-thin) solid var(--separator-color);
   overflow: hidden;
@@ -127,7 +127,7 @@
   gap: var(--padding-s);
   padding: var(--padding-xs) var(--padding-l);
   color: var(--recording-base);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border-bottom: var(--border-thin) solid var(--separator-color);
   font-family: var(--font-family-light);
   font-size: var(--font-size-status-tiny);
@@ -171,7 +171,7 @@
 .file-preview-window-pdf-placeholder {
   width: 100%;
   height: 100%;
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 4%, var(--background-primary));
 }
 
 .file-preview-window-image {
@@ -220,7 +220,7 @@
   margin: var(--padding-xl) auto;
   padding: var(--padding-l);
   color: var(--text-secondary);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border: var(--border-thin) solid color-mix(in srgb, var(--secondary) 14%, transparent);
   border-radius: var(--corner-radius-medium);
   font-family: var(--font-family-light);

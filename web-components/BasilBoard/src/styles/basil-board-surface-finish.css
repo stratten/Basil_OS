@@ -1,9 +1,10 @@
-/* Metallic (background only): the Home and Todos layout containers become transparent so the sheen shows on the window background. The composer box, todo items, the todo detail pane, and the workspace pane keep their solid fills, so longer text stays on solid color. */
+/* Metallic (background only): the Home, Todos, and Work Map layout containers become transparent so the sheen shows on the window background. The composer box, todo items, the todo detail pane, the workspace pane, and Work Map cards/tables keep their solid fills, so longer text stays on solid color. */
 html[data-surface-finish="metal_backdrop"] :is(
   .home-view,
   .home-composer,
   .todo-view,
-  .todo-list-pane
+  .todo-list-pane,
+  .graph-lens-root
 ) {
   background: transparent;
 }

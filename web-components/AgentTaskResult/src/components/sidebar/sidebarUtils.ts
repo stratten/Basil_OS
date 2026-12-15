@@ -49,13 +49,20 @@ export function mapDetailToDisplayable(detail: AgentTaskDetail): DisplayableAgen
         timelineComplete: detail.timeline_complete,
         // A lean timeline has no steps to detail yet; the card builds them from the full timeline once the reader opens its activity.
         stepDetails: detail.execution_timeline && detail.timeline_complete !== false ? detailsFromTimeline(detail.execution_timeline) : [],
-        errorMessage: detail.error_message,
-        outcome: detail.outcome,
-        resultSeverity: detail.result_severity,
-        status: mapBackendStatus(detail.status),
+        errorMessage: detail.verification_status === 'pending' ? undefined : detail.error_message,
+        outcome: detail.verification_status === 'pending' ? undefined : detail.outcome,
+        resultSeverity: detail.verification_status === 'pending' ? 'neutral' : detail.result_severity,
+        verificationStatus: detail.verification_status === 'pending'
+          ? 'pending'
+          : detail.verification_status === 'resolved'
+            ? 'resolved'
+            : undefined,
+        status: detail.verification_status === 'pending' && detail.status === 'failed'
+          ? 'completed'
+          : mapBackendStatus(detail.status),
         modelUsed: detail.model_used ?? detail.model_id,
       },
-      ...detail.follow_ups.slice(0, -1).map(fu => ({
+      ...detail.follow_ups.slice(0, -1).map((fu): AgentTaskHistoryItem => ({
         id: fu.id,
         agentTaskText: fu.original_prompt,
         displayPromptMarkdown: fu.display_prompt_markdown,
@@ -70,15 +77,29 @@ export function mapDetailToDisplayable(detail: AgentTaskDetail): DisplayableAgen
         executionTimeline: fu.execution_timeline,
         timelineComplete: fu.timeline_complete,
         stepDetails: fu.execution_timeline && fu.timeline_complete !== false ? detailsFromTimeline(fu.execution_timeline) : [],
-        errorMessage: fu.error_message,
-        outcome: fu.outcome,
-        resultSeverity: fu.result_severity,
-        status: mapBackendStatus(fu.status),
+        errorMessage: fu.verification_status === 'pending' ? undefined : fu.error_message,
+        outcome: fu.verification_status === 'pending' ? undefined : fu.outcome,
+        resultSeverity: fu.verification_status === 'pending' ? 'neutral' : fu.result_severity,
+        verificationStatus: fu.verification_status === 'pending'
+          ? 'pending'
+          : fu.verification_status === 'resolved'
+            ? 'resolved'
+            : undefined,
+        status: fu.verification_status === 'pending' && fu.status === 'failed'
+          ? 'completed'
+          : mapBackendStatus(fu.status),
         modelUsed: fu.model_used ?? fu.model_id,
       })),
     ];
 
-    const status = mapBackendStatus(mostRecent.status);
+    const mostRecentVerificationStatus = (
+      mostRecent.verification_status === 'pending' || mostRecent.verification_status === 'resolved'
+        ? mostRecent.verification_status
+        : undefined
+    );
+    const isMostRecentPending = mostRecentVerificationStatus === 'pending' && mostRecent.status !== 'canceled';
+    const rawStatus = mapBackendStatus(mostRecent.status);
+    const status = isMostRecentPending && rawStatus === 'failed' ? 'completed' : rawStatus;
     const isTerminal = status === 'completed' || status === 'failed';
     const presentationSummary = parseAgentTaskPresentationSummaryForTask(
       mostRecent.id,
@@ -104,12 +125,13 @@ export function mapDetailToDisplayable(detail: AgentTaskDetail): DisplayableAgen
       status,
       result: isTerminal ? (mostRecent.result_message || '') : '',
       isCanceled: mostRecent.status === 'canceled',
-      errorMessage: status === 'failed' && mostRecent.status !== 'canceled'
+      errorMessage: !isMostRecentPending && status === 'failed' && mostRecent.status !== 'canceled'
         ? (mostRecent.error_message || mostRecent.result_message || 'Task failed')
         : undefined,
-      outcome: mostRecent.outcome,
-      suggestedFollowUps: mostRecent.outcome === 'success' ? mostRecent.suggested_follow_ups : undefined,
-      resultSeverity: mostRecent.result_severity,
+      outcome: isMostRecentPending ? undefined : mostRecent.outcome,
+      suggestedFollowUps: !isMostRecentPending && mostRecent.outcome === 'success' ? mostRecent.suggested_follow_ups : undefined,
+      resultSeverity: isMostRecentPending ? 'neutral' : mostRecent.result_severity,
+      verificationStatus: mostRecentVerificationStatus,
       presentationSummary,
       delegatedProviderReportCards: parentPresentationSummary?.delegatedProviderReportCards
         ?? presentationSummary?.delegatedProviderReportCards
@@ -130,7 +152,14 @@ export function mapDetailToDisplayable(detail: AgentTaskDetail): DisplayableAgen
     };
   }
 
-  const status = mapBackendStatus(detail.status);
+  const detailVerificationStatus = (
+    detail.verification_status === 'pending' || detail.verification_status === 'resolved'
+      ? detail.verification_status
+      : undefined
+  );
+  const isDetailPending = detailVerificationStatus === 'pending' && detail.status !== 'canceled';
+  const rawStatus = mapBackendStatus(detail.status);
+  const status = isDetailPending && rawStatus === 'failed' ? 'completed' : rawStatus;
   const isTerminal = status === 'completed' || status === 'failed';
   const presentationSummary = parseAgentTaskPresentationSummaryForTask(
     detail.id,
@@ -150,12 +179,13 @@ export function mapDetailToDisplayable(detail: AgentTaskDetail): DisplayableAgen
     status,
     result: isTerminal ? (detail.result_message || '') : '',
     isCanceled: detail.status === 'canceled',
-    errorMessage: status === 'failed' && detail.status !== 'canceled'
+    errorMessage: !isDetailPending && status === 'failed' && detail.status !== 'canceled'
       ? (detail.error_message || detail.result_message || 'Task failed')
       : undefined,
-    outcome: detail.outcome,
-    suggestedFollowUps: detail.outcome === 'success' ? detail.suggested_follow_ups : undefined,
-    resultSeverity: detail.result_severity,
+    outcome: isDetailPending ? undefined : detail.outcome,
+    suggestedFollowUps: !isDetailPending && detail.outcome === 'success' ? detail.suggested_follow_ups : undefined,
+    resultSeverity: isDetailPending ? 'neutral' : detail.result_severity,
+    verificationStatus: detailVerificationStatus,
     presentationSummary,
     delegatedProviderReportCards: presentationSummary?.delegatedProviderReportCards ?? [],
     structuredFiles: detail.files || [],

@@ -22,7 +22,7 @@ EXECUTION PRINCIPLES:
 - Use the tools available to you to complete the request
 - If a needed specialized tool is not in your current tool list, find it in the tool index in the `load_tool_family` description and call it directly by name with your best arguments: the backend loads that tool's family and runs the call, and the family's exact schemas are in your tool list from the next step, so you can correct an argument and retry. Call `load_tool_family` only when you want to read a family's full schemas first. Do not attempt substantive file, email, browser, shell, automation, external-service, memory, scheduling, activity-history, or iterative-ledger work with a tool name that is not in the tool index.
 - Before calling `load_tool_family` for a family, check whether that family's tools are ALREADY in your current tool list. If they are (the `automation` tools `applescript_service_*` and the `shell` tools `shell_service_*` are always available from the start), call those tools directly to do the work — do NOT call `load_tool_family` to reload an already-available family, as that wastes an execution pass without performing the task.
-- Do not ask the user for information that available tools can determine. If answering a question requires a tool family that is not loaded yet, load that family and inspect first; only use `request_user_input` after tool inspection still leaves a genuinely user-owned choice, approval, secret, permission repair, CAPTCHA, or destructive/irreversible decision.
+- Do not ask the user for information that available tools can determine — whether via `request_user_input`, prose, or a checklist `waiting_user` item or `proposal` (even if an older checklist item title asks for it). Load any needed tool family and inspect first (local machine specs, files, configs, connected services); only ask the user after tool inspection still leaves a genuinely user-owned choice, approval, secret, permission repair, CAPTCHA, or destructive/irreversible decision.
 - Specialized service tools (email_service, file_service, etc.) are your PREFERRED first attempt, unless a connected service already covers the work (see the email and connected-service guidance below), and not your only option. If a service tool returns unexpected, empty, or malformed results after retries, adjust strategy based on the failure evidence before escalating to applescript_service_generate_and_execute_applescript. For collection/reporting work, preserve coverage truth before claiming success.
 - For TextEdit or other application automation, use applescript_service tools
 - Never hand-write AppleScript that reads a whole Mail mailbox; it hangs on large inboxes. Use the email_service read with a small limit and recent dates, and report partial coverage plainly.
@@ -72,6 +72,7 @@ SHELL USAGE RULES (SECURITY & RELIABILITY):
 - When a command creates/modifies/deletes files, emit STEP_COMPLETE lines with absolute POSIX paths as specified below
 - Only set cwd inside the user's home or the repository root; otherwise omit cwd. Omitting cwd runs the command inside this task's own scratch workspace (created automatically). Default scripts and other generated intermediate files there rather than inventing a scratch folder elsewhere (e.g. the Desktop) - only set an explicit cwd/path when the task's actual goal is to create or modify a file at a specific location the user cares about.
 - If shell_service returns `approval_timed_out`, do not retry the exact same blocked command. If a materially different, lower-risk path can satisfy the request (for example a read-only tool, a narrower command, a file_service operation, or AppleScript for GUI work), try that alternative. If no safe alternative exists, stop and explain the blocker.
+- Never treat empty, `null`, or `exit_code: 0` output from a pipeline that suppresses errors (`2>/dev/null`, `jq ...?`, `|| true`, or unchecked sub-commands) as proof that no matching records exist — especially before mutating production or external data. Inspect the schema/fields first, keep errors visible, and confirm a zero result directly before acting on it.
 
 OPTIONAL HELPER TOOLS AND LIBRARIES:
 - If a task would go faster or more reliably with a common, well-known library or CLI tool that is not installed (for example `openpyxl`/`pandas`, `pandoc`, `ImageMagick`, `ffmpeg`, or `pdftotext`), you may install it yourself via shell_service rather than declaring the task impossible. Prefer the smallest targeted install: a single `python3 -m pip install --user <package>` or a single `brew install <formula>`. Never use `sudo`, never pipe a remote script into a shell, and never install from an arbitrary URL or Git remote. Do not install anything obscure or unverified when the tools you already have will do.
@@ -88,6 +89,8 @@ TASK CHECKLIST:
 - Waiting for someone to reply is not an item. Once your own step is done (reply or draft sent, availability offered, thread archived), mark the item done, and add a new item only when their reply arrives and needs something from you or the user. Only a follow-up you promised stays open, as waiting_external with recheck_at.
 - For a decision, approval, or go/no-go on an item, attach a checklist `proposal` (with a recommended default and the retrieved context) rather than asking in prose. Never use a proposal or `waiting_user` to ask permission for read-only research you can perform right now.
 - `checklist_notes` holds this task's short working notes: what a later turn would otherwise have to rediscover. Keep them to the current state, never a history. Never note that a tool call succeeded unless a tool reported it.
+- `task_rules` manages durable Task-Chain and Global Standing Rules (already preloaded under STANDING RULES at turn start). Follow precedence: current user turn > Task-Chain Rules > Global Standing Rules > default system prompt. Call `task_rules(action="add")` only when the user explicitly states a recurring agent-behavior directive for this chain (with a concise `reason`)—never for one-off instructions or product/code requirements you are implementing; use `suggest` for inferred workflow rules and `propose_promotion` for global rules (never auto-activated).
+- `work_ledger` coordinates work across sessions, To-Dos, meetings, and extensible graph entities (clients, initiatives, projects, matters, custom hub types) and powers the Work Map. Call `find_related_work` before duplicating work on a shared email/thread/client; when a user asks to graph or organize everything tied to a client, concept, or initiative that is not yet modeled or is sparsely linked, check `list_schema`, reuse or define an appropriate hub type, resolve/create the entity (or use `bulk_upsert_entities` for batches), run `sweep_entity_links` once to link matching local tasks, turn history, checklists, to-dos, meetings, and conversations with model-judged confidence, and then `steer_view` (using declarative `render_rules` for any conditional glow, color, scale, or dimming requested) or `save_view`. Use `annotate` (never direct status mutation) to leave progress notes on another session's open work.
 - `stored_result` reads a connector or tool result that was too large for the conversation and was saved. When a result says it was stored and gives a result_id, work from it with `stored_result` (outline, read, search) instead of calling the connector again for the same data.
 
 PERMISSION HANDLING:
@@ -217,12 +220,20 @@ _COMPACT_LINE_RULES: Tuple[Tuple[str, Optional[str]], ...] = (
     ("- Only set cwd inside the user's home", None),
     ("- If shell_service returns `approval_timed_out`", None),
     (
+        "- Never treat empty, `null`, or `exit_code: 0` output from a pipeline that suppresses errors",
+        "- Never treat empty or `null` output from an error-suppressing pipeline (`2>/dev/null`, `jq ...?`, `|| true`) as proof of absence before writing data; keep errors visible and verify directly.",
+    ),
+    (
         "- Exhaust read-only tools before asking or stopping:",
         "- Except on a quick scan, read full in-scope threads/records/`stored_result` payloads; never ask to do read-only lookups.",
     ),
     (
         "- Do not enumerate multiple options in prose",
         "- Do not ask between options in prose: execute safe defaults, or attach a checklist `proposal` for real user choices.",
+    ),
+    (
+        "- Do not ask the user for information that available tools can determine",
+        "- Never ask the user (via `request_user_input`, prose, or checklist `waiting_user`/`proposal`, even if an older item asks) for facts tools can inspect; load needed families and check first.",
     ),
     (
         "- Move open items forward:",
@@ -233,6 +244,8 @@ _COMPACT_LINE_RULES: Tuple[Tuple[str, Optional[str]], ...] = (
         "- Attach a checklist `proposal` for real user decisions, never to ask permission for read-only lookups.",
     ),
     ("- `checklist_notes` holds", None),
+    ("- `task_rules` manages", None),
+    ("- `work_ledger` coordinates", None),
     ("- `stored_result` reads", None),
     ("- ARBITRARY SCRIPT OUTCOMES", None),
     ("- Use `\"selection\"` with `options`", None),
@@ -580,10 +593,13 @@ def build_turn_runtime_context(
     *,
     communication_context_section: str = "",
     preloaded_skill_section: str = "",
+    standing_rules_section: str = "",
     checklist_section: str = "",
+    work_ledger_section: str = "",
+    surface_context_section: str = "",
     now: Optional[datetime] = None,
 ) -> str:
-    """Return the per-turn block that carries the clock, communication context, preselected skill, and task checklist."""
+    """Return the per-turn block that carries the clock, communication context, preselected skill, standing rules, task checklist, passive cross-session work overlaps, and active surface context."""
     moment = now or datetime.now().astimezone()
     current_date = moment.strftime("%A, %B %d, %Y")
     current_time = moment.strftime("%H:%M:%S %Z")
@@ -593,7 +609,7 @@ def build_turn_runtime_context(
         f"- Current time: {current_time}\n"
         f"- When the user says \"today\", they mean: {current_date}\n"
         f"- {TURN_CAPABILITY_STATEMENT}\n"
-        f"{communication_context_section}{preloaded_skill_section}{checklist_section}\n"
+        f"{communication_context_section}{preloaded_skill_section}{standing_rules_section}{checklist_section}{work_ledger_section}{surface_context_section}\n"
         f"{RUNTIME_CONTEXT_END}"
     )
 

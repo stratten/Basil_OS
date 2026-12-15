@@ -96,6 +96,36 @@ def test_larger_local_reasoning_models_are_downloadable() -> None:
             "size": "5.15GB",
             "features": ["gpu_acceleration", "quantization"],
         },
+        "Qwen-qwen38-27b-ud-q4km": {
+            "download_url": (
+                "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/main/"
+                "Qwen3.8-27B-UD-Q4_K_M.gguf"
+            ),
+            "on_disk_name": "qwen38-27b-ud-q4km",
+            "context_window": 262144,
+            "size": "16.56GB",
+            "features": ["gpu_acceleration", "quantization", "function_calling"],
+        },
+        "Google-gemma4-26b-a4b-it-qat-q4_0": {
+            "download_url": (
+                "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/main/"
+                "gemma-4-26B_q4_0-it.gguf"
+            ),
+            "on_disk_name": "gemma4-26b-a4b-it-qat-q4_0",
+            "context_window": 262144,
+            "size": "14.44GB",
+            "features": ["gpu_acceleration", "quantization"],
+        },
+        "Google-gemma4-31b-it-qat-q4_0": {
+            "download_url": (
+                "https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-gguf/resolve/main/"
+                "gemma-4-31B_q4_0-it.gguf"
+            ),
+            "on_disk_name": "gemma4-31b-it-qat-q4_0",
+            "context_window": 262144,
+            "size": "17.65GB",
+            "features": ["gpu_acceleration", "quantization"],
+        },
         "Microsoft-phi4-mini-q4km": {
             "download_url": (
                 "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF/resolve/main/"
@@ -217,6 +247,9 @@ def test_latest_cloud_model_entries_resolve_with_openrouter_ids() -> None:
         "gpt-6-sol": (PROVIDER_OPENAI, "openai/gpt-6-sol", 1050000, 128000),
         "gpt-6-luna": (PROVIDER_OPENAI, "openai/gpt-6-luna", 1050000, 128000),
         "gpt-6.1-sol": (PROVIDER_OPENAI, "openai/gpt-6.1-sol", 1050000, 128000),
+        "gpt-6.3-astra": (PROVIDER_OPENAI, "openai/gpt-6.3-astra", 1050000, 128000),
+        "gpt-6.2-sol": (PROVIDER_OPENAI, "openai/gpt-6.2-sol", 1050000, 128000),
+        "gpt-6.1-terra": (PROVIDER_OPENAI, "openai/gpt-6.1-terra", 1050000, 128000),
         "claude-sonnet-5-5": (
             PROVIDER_ANTHROPIC,
             "anthropic/claude-sonnet-5.5",
@@ -229,11 +262,23 @@ def test_latest_cloud_model_entries_resolve_with_openrouter_ids() -> None:
             1000000,
             128000,
         ),
-        "gemini-4-argon": (
+        "gemini-4-neon": (
             PROVIDER_GOOGLE,
-            "google/gemini-4-argon",
+            "google/gemini-4-neon",
+            1048576,
+            65536,
+        ),
+        "gemini-4-carbon": (
+            PROVIDER_GOOGLE,
+            "google/gemini-4-carbon",
             1048576,
             32768,
+        ),
+        "gemini-4-hydrogen": (
+            PROVIDER_GOOGLE,
+            "google/gemini-4-hydrogen",
+            1048576,
+            65536,
         ),
         "gemini-3.1-pro-preview": (
             PROVIDER_GOOGLE,
@@ -250,6 +295,12 @@ def test_latest_cloud_model_entries_resolve_with_openrouter_ids() -> None:
         "claude-fable-5-1": (
             PROVIDER_ANTHROPIC,
             "anthropic/claude-fable-5.1",
+            1000000,
+            128000,
+        ),
+        "claude-fable-5-2": (
+            PROVIDER_ANTHROPIC,
+            "anthropic/claude-fable-5.2",
             1000000,
             128000,
         ),
@@ -285,13 +336,18 @@ def test_latest_cloud_model_entries_resolve_with_openrouter_ids() -> None:
 
 def test_cloud_preference_defaults_absorb_new_model_ids() -> None:
     assert get_default_enabled_for_provider(PROVIDER_OPENAI)["gpt-5.6-sol"] is False
-    assert get_default_enabled_for_provider(PROVIDER_OPENAI)["gpt-5.6-terra"] is True
+    assert get_default_enabled_for_provider(PROVIDER_OPENAI)["gpt-5.6-terra"] is False
+    assert get_default_enabled_for_provider(PROVIDER_OPENAI)["gpt-6.2-sol"] is True
     assert get_default_enabled_for_provider(PROVIDER_OPENAI)["gpt-5.6-luna"] is False
     assert get_default_enabled_for_provider(PROVIDER_ANTHROPIC)["claude-haiku-5-5"] is False
-    assert get_default_enabled_for_provider(PROVIDER_GOOGLE)["gemini-4-argon"] is False
-    for model_id in ("gpt-6-astra", "gpt-6-sol", "gpt-6-luna"):
+    assert get_default_enabled_for_provider(PROVIDER_GOOGLE)["gemini-4-neon"] is True
+    assert "gemini-4-argon" not in get_default_enabled_for_provider(PROVIDER_GOOGLE)
+    assert get_default_enabled_for_provider(PROVIDER_GOOGLE)["gemini-3.1-pro-preview"] is False
+    for model_id in ("gemini-4-carbon", "gemini-4-hydrogen"):
+        assert get_default_enabled_for_provider(PROVIDER_GOOGLE)[model_id] is False
+    for model_id in ("gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna"):
         assert get_default_enabled_for_provider(PROVIDER_OPENAI)[model_id] is False
-    for model_id in ("claude-opus-5-5", "claude-fable-5-1"):
+    for model_id in ("claude-opus-5-5", "claude-fable-5-1", "claude-fable-5-2"):
         assert get_default_enabled_for_provider(PROVIDER_ANTHROPIC)[model_id] is False
     for model_id in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"):
         assert get_default_enabled_for_provider(PROVIDER_GOOGLE)[model_id] is False
@@ -318,7 +374,10 @@ def test_latest_anthropic_registry_entries_drive_request_parameter_omissions() -
         "claude-sonnet-5-5",
         "claude-opus-5-5",
         "claude-fable-5-1",
-        "gemini-4-argon",
+        "claude-fable-5-2",
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
         "gemini-3.8-flash",
         "gemini-3.6-flash",
         "gemini-3.5-flash-lite",
@@ -328,7 +387,7 @@ def test_latest_anthropic_registry_entries_drive_request_parameter_omissions() -
             "top_p",
             "top_k",
         ]
-    for model_id in ("gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"):
+    for model_id in ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"):
         assert get_omitted_request_parameters(model_id) == ["temperature", "top_p"]
 
 
@@ -337,6 +396,7 @@ def test_always_thinking_anthropic_models_request_adaptive_thinking_only() -> No
         "claude-sonnet-5-5": "medium",
         "claude-opus-5-5": "medium",
         "claude-fable-5-1": "high",
+        "claude-fable-5-2": "high",
     }
     for model_id, default_effort in expected_default_effort.items():
         thinking_cfg = get_thinking_request_config(model_id)
@@ -351,19 +411,21 @@ def test_always_thinking_anthropic_models_request_adaptive_thinking_only() -> No
 
 
 def test_gpt_6_reasoning_levels_match_provider_contract() -> None:
-    for model_id in ("gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"):
+    for model_id in ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"):
         assert get_api_endpoint(model_id) == "responses"
         assert requires_responses_api(model_id) is True
         assert get_reasoning_effort_default(model_id) == "medium"
-    for model_id in ("gpt-6-astra", "gpt-6.1-sol"):
+    for model_id in ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol"):
         assert "none" not in get_model(model_id)["feature_config"]["reasoning_effort"]["levels"]
-    for model_id in ("gpt-6-sol", "gpt-6-luna"):
+    for model_id in ("gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"):
         assert "none" in get_model(model_id)["feature_config"]["reasoning_effort"]["levels"]
 
 
 def test_new_gemini_thinking_levels_match_provider_contract() -> None:
-    for model_id in ("gemini-4-argon", "gemini-3.8-flash"):
+    for model_id in ("gemini-4-carbon", "gemini-3.8-flash"):
         assert get_model(model_id)["feature_config"]["thinking"]["levels"] == ["low", "medium", "high"]
+    for model_id in ("gemini-4-neon", "gemini-4-hydrogen"):
+        assert get_model(model_id)["feature_config"]["thinking"]["levels"] == ["low", "medium", "high", "xhigh"]
     for model_id in ("gemini-3.6-flash", "gemini-3.5-flash-lite"):
         assert get_model(model_id)["feature_config"]["thinking"]["levels"] == ["minimal", "low", "medium", "high"]
 

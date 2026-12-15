@@ -82,6 +82,7 @@ AGENT_TASK_CONFIG = TableSourceConfig(
     ),
     occurred_column="timestamp",
     status_column="status",
+    where_clause="COALESCE(session_type, '') != 'surface_steering'",
     title_of=_agent_task_title,
     summary_of=_agent_task_summary,
     payload_of=_agent_task_payload,

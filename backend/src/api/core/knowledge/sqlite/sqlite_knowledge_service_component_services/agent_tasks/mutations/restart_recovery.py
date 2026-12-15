@@ -137,12 +137,37 @@ async def mark_interrupted_active_agent_tasks(db_path: str) -> int:
         placeholders = ",".join("?" * len(interrupted_statuses))
         cursor = conn.execute(
             f"""
-            SELECT id, status, result_data
-            FROM agent_tasks
-            WHERE status IN ({placeholders})
+            SELECT
+                t.id,
+                t.status,
+                t.result_data,
+                CASE
+                    WHEN t.status IN ('awaiting_user_input', 'paused')
+                     AND EXISTS (
+                         SELECT 1
+                         FROM agent_tasks root
+                         WHERE root.id = COALESCE(t.root_task_id, t.id)
+                           AND root.latest_agent_task_id IS NOT NULL
+                           AND root.latest_agent_task_id != t.id
+                     )
+                    THEN 1
+                    ELSE 0
+                END AS is_superseded
+            FROM agent_tasks t
+            WHERE t.status IN ({placeholders})
                OR (
-                   status IN ('awaiting_user_input', 'paused')
-                   AND (updated_at IS NULL OR julianday(updated_at) < julianday('now', ?))
+                   t.status IN ('awaiting_user_input', 'paused')
+                   AND (
+                       t.updated_at IS NULL
+                       OR julianday(t.updated_at) < julianday('now', ?)
+                       OR EXISTS (
+                           SELECT 1
+                           FROM agent_tasks root
+                           WHERE root.id = COALESCE(t.root_task_id, t.id)
+                             AND root.latest_agent_task_id IS NOT NULL
+                             AND root.latest_agent_task_id != t.id
+                       )
+                   )
                )
             """,
             (*interrupted_statuses, f"-{AWAITING_USER_INPUT_RESTART_RETENTION_DAYS} days"),
@@ -162,7 +187,9 @@ async def mark_interrupted_active_agent_tasks(db_path: str) -> int:
             result_data["failure_info"] = {
                 "success": False,
                 "error": (
-                    EXPIRED_AWAITING_USER_INPUT_ERROR
+                    "Task superseded by a newer turn in the chain"
+                    if row["is_superseded"]
+                    else EXPIRED_AWAITING_USER_INPUT_ERROR
                     if row["status"] == "awaiting_user_input"
                     else EXPIRED_PAUSED_ERROR
                     if row["status"] == "paused"
@@ -231,3 +258,99 @@ async def mark_interrupted_active_agent_tasks(db_path: str) -> int:
         "mark_interrupted_active_agent_tasks",
         _body,
     )
+
+
+def _settle_pending_verification_in_result_data(result_data: dict) -> bool:
+    """Resolve any orphaned verification_status='pending' flags inside result_data. Returns True if anything changed."""
+    changed = False
+
+    def _settle_payload(payload: object) -> None:
+        nonlocal changed
+        if isinstance(payload, dict) and str(payload.get("verification_status") or "").strip().lower() == "pending":
+            payload["verification_status"] = "resolved"
+            changed = True
+
+    def _settle_envelope(envelope: object) -> None:
+        if not isinstance(envelope, dict):
+            return
+        _settle_payload(envelope.get("result_payload"))
+
+    for key in ("finalizer_result", "final_envelope"):
+        _settle_envelope(result_data.get(key))
+    _settle_payload(result_data.get("result_payload"))
+
+    nested = result_data.get("data")
+    if isinstance(nested, dict):
+        for key in ("finalizer_result", "final_envelope"):
+            _settle_envelope(nested.get(key))
+        _settle_payload(nested.get("result_payload"))
+
+    return changed
+
+
+def find_orphaned_pending_verifications(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """Find finished tasks whose stored result_data still carries verification_status='pending' with no in-flight verifier."""
+    from api.services.agent_processing.lifecycle.execution_graph.async_finalizer import (
+        is_verification_in_flight,
+    )
+
+    rows = conn.execute(
+        """
+        SELECT id, result_data
+        FROM agent_tasks
+        WHERE status IN ('completed', 'failed', 'canceled')
+          AND result_data LIKE '%verification_status%'
+          AND result_data LIKE '%pending%'
+        """
+    ).fetchall()
+    changes: list[tuple[str, str, str]] = []
+    for row in rows:
+        task_id = row["id"]
+        if is_verification_in_flight(task_id):
+            continue
+        original = row["result_data"] or ""
+        try:
+            parsed = json.loads(original)
+        except Exception:
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        if _settle_pending_verification_in_result_data(parsed):
+            changes.append((task_id, original, json.dumps(parsed)))
+    return changes
+
+
+def apply_orphaned_pending_verification_changes(
+    conn: sqlite3.Connection,
+    changes: list[tuple[str, str, str]],
+) -> int:
+    """Write settled result_data rows, skipping any row modified since it was scanned."""
+    settled_total = 0
+    for task_id, original, updated in changes:
+        cursor = conn.execute(
+            """
+            UPDATE agent_tasks
+            SET result_data = ?
+            WHERE id = ?
+              AND result_data = ?
+              AND status IN ('completed', 'failed', 'canceled')
+            """,
+            (updated, task_id, original),
+        )
+        if cursor.rowcount:
+            settled_total += 1
+    return settled_total
+
+
+async def settle_orphaned_pending_verifications(db_path: str) -> int:
+    """Settle orphaned verification_status='pending' flags left behind by prior server runs without holding the write lock during the scan."""
+    changes = await asyncio.to_thread(run_read_transaction, db_path, find_orphaned_pending_verifications)
+    settled_total = 0
+    for start in range(0, len(changes), STALE_INTERACTION_WRITE_BATCH_SIZE):
+        batch = changes[start : start + STALE_INTERACTION_WRITE_BATCH_SIZE]
+        settled_total += await run_write_transaction_async(
+            db_path,
+            "settle_orphaned_pending_verifications",
+            lambda conn, batch=batch: apply_orphaned_pending_verification_changes(conn, batch),
+        )
+    return settled_total

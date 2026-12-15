@@ -175,6 +175,7 @@ class AgentTaskSubmissionService:
         todo_worker_context: Optional[Dict[str, Any]] = None,
         local_preview_feedback: Optional[Dict[str, Any]] = None,
         connection_ids: Optional[List[str]] = None,
+        execution_options: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Process an agent task directly without wake-word detection."""
         logger.info("Processing agent_task directly: %r", agent_task)
@@ -250,6 +251,7 @@ class AgentTaskSubmissionService:
                 todo_workspace_context=todo_workspace_context,
                 todo_worker_context=todo_worker_context,
                 connection_ids=connection_ids,
+                execution_options=execution_options,
             )
             logger.info("Orchestrator processing completed: status=%s", result.get("status", "unknown"))
             return result
@@ -317,10 +319,18 @@ class AgentTaskSubmissionService:
             from api.services.agent_processing.lifecycle.execution_graph.async_finalizer import (
                 cancel_pending_verifications,
             )
+            from api.services.entity_graph.zettel_graph_linker import (
+                cancel_pending_live_enrichments,
+            )
 
             canceled = cancel_pending_verifications()
-            if canceled:
-                logger.info("Canceled %d in-flight outcome verification(s) for a new local run", canceled)
+            canceled_links = cancel_pending_live_enrichments()
+            if canceled or canceled_links:
+                logger.info(
+                    "Canceled %d in-flight outcome verification(s) and %d live Zettel/graph enrichment(s) for a new local run",
+                    canceled,
+                    canceled_links,
+                )
         except Exception as exc:
             logger.debug("Could not release the local model from verification: %s", exc)
 
@@ -342,6 +352,7 @@ class AgentTaskSubmissionService:
         todo_worker_context: Optional[Dict[str, Any]] = None,
         local_preview_feedback: Optional[Dict[str, Any]] = None,
         connection_ids: Optional[List[str]] = None,
+        execution_options: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Capability-named wrapper for delegated task processing."""
         if agent_task is None:
@@ -364,6 +375,7 @@ class AgentTaskSubmissionService:
             todo_workspace_context=todo_workspace_context,
             todo_worker_context=todo_worker_context,
             connection_ids=connection_ids,
+            execution_options=execution_options,
         )
 
     async def determine_operation_type(

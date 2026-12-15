@@ -128,7 +128,7 @@
   text-align: center;
   border: 1px dashed var(--field-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--background-secondary) 58%, var(--background-primary));
+  background: var(--background-primary);
 }
 
 .custom-models-empty > p {
@@ -403,7 +403,7 @@
 .custom-models-wizard-header {
   padding: 16px 20px;
   border-bottom: 1px solid var(--field-border);
-  background: color-mix(in srgb, var(--background-secondary) 88%, var(--primary));
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
 }
 
 .custom-models-wizard-header-content {
@@ -507,7 +507,7 @@
   gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--field-border);
-  background: var(--background-secondary);
+  background: var(--background-primary);
 }
 
 .custom-models-wizard-footer-actions {
@@ -632,7 +632,7 @@
   padding: 12px;
   border: 1px solid var(--field-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--background-secondary) 68%, var(--background-primary));
+  background: var(--background-primary);
 }
 
 .custom-models-handler-selector legend {
@@ -688,15 +688,13 @@
   padding: 14px;
   border: 1px solid color-mix(in srgb, var(--field-border) 78%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--background-secondary) 72%, var(--background-primary));
+  background: var(--background-primary);
 }
 
 .custom-models-form-section-title {
   margin: 0;
   font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-family: var(--font-family-medium);
   color: var(--primary);
 }
 
@@ -767,7 +765,7 @@
   padding: 12px;
   border: 1px solid var(--field-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--background-secondary) 68%, var(--background-primary));
+  background: var(--background-primary);
 }
 
 .custom-models-hf-file-list-header {
@@ -845,7 +843,8 @@
   gap: 14px;
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-secondary);
-  background: var(--background-secondary);
+  background: var(--background-primary);
+  border: 1px solid var(--field-border);
   border-radius: 6px;
   padding: 8px 10px;
 }
@@ -857,7 +856,7 @@
   padding: 12px;
   border: 1px solid var(--field-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--background-secondary) 68%, var(--background-primary));
+  background: var(--background-primary);
 }
 
 .custom-models-local-file-picker-header {

@@ -148,7 +148,95 @@ async def test_prompt_block_shows_the_proposal_state_but_not_the_staged_answer(w
     assert listed["items"][0]["proposal_state"] == "staged" and "decision" not in listed["items"][0]
 
     await wired.agent_checklist_repository.submit_decisions(session_id=session["id"], item_ids=[stored["id"]])
-    assert "decision was sent to you" in await block()
+    submitted_block = await block()
+    assert "decision was sent to you" in submitted_block
+    assert "UNACTED USER DECISIONS (1):" in submitted_block
+
+
+@pytest.mark.asyncio
+async def test_submitted_decision_is_readable_via_get_and_list_and_marked_acted_on_agent_update(wired):
+    tool = create_checklist_tool()
+    checklist = AgentChecklistService(wired)
+    added = await _call(tool, action="add", title="Reply to Dana", proposal=PROPOSAL)
+    item_id = added["item"]["id"]
+    session = await checklist.session_for_context(CONTEXT, create=False)
+    stored = await _stored(wired, item_id)
+
+    # Staged decision must remain hidden from both brief list and full get.
+    await wired.agent_checklist_repository.stage_decision(
+        session_id=session["id"],
+        item_id=stored["id"],
+        answer={"selected": ["No"], "text": "Hold off until Friday"},
+        proposal_revision=stored["proposal"]["revision"],
+    )
+    staged_get = await _call(tool, action="get", item=item_id)
+    staged_brief = await _call(tool, action="list")
+    assert "decision" not in staged_get["item"]
+    assert "unacted_decision" not in staged_brief["items"][0]
+
+    # Once submitted, the decision is durably readable via get, list full, and brief list summary.
+    await wired.agent_checklist_repository.submit_decisions(session_id=session["id"], item_ids=[stored["id"]])
+    submitted_get = await _call(tool, action="get", item=item_id)
+    submitted_full = await _call(tool, action="list", view="full")
+    submitted_brief = await _call(tool, action="list")
+
+    decision = submitted_get["item"]["decision"]
+    assert decision["state"] == "submitted"
+    assert decision["selected"] == ["No"]
+    assert decision["text"] == "Hold off until Friday"
+    assert decision["acted"] is False
+    assert submitted_full["items"][0]["decision"]["text"] == "Hold off until Friday"
+    assert submitted_brief["items"][0]["unacted_decision"] is True
+    assert "Hold off until Friday" in submitted_brief["items"][0]["decision_summary"]
+
+    # Acting on the item via agent update stamps acted_at and clears the unacted flag.
+    await _call(tool, action="update", item=item_id, status="in_progress", note="Deferred per user instruction")
+    acted_get = await _call(tool, action="get", item=item_id)
+    acted_brief = await _call(tool, action="list")
+    assert acted_get["item"]["decision"]["acted"] is True
+    assert acted_get["item"]["decision"]["acted_at"]
+    assert "unacted_decision" not in acted_brief["items"][0]
+
+    items = await wired.agent_checklist_repository.list_items(session["id"], statuses=None, limit=50)
+    state = await wired.agent_checklist_repository.get_state(session["id"])
+    after_block = build_checklist_prompt_section(items, state["counts"], EMPTY_NOTES, prompt_budget_tokens=20000)
+    assert "UNACTED USER DECISIONS" not in after_block
+
+
+def test_legacy_unacted_decision_detection_handles_interrupted_and_already_moved_rows():
+    from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import (
+        has_unacted_submitted_decision,
+    )
+
+    proposal = {"prompt": "Approve?", "revision": 1}
+    submitted = {
+        "state": "submitted",
+        "proposal_revision": 1,
+        "answer": {"selected": ["Yes"], "text": ""},
+        "submitted_at": "2026-12-13T16:17:04Z",
+    }
+    stranded_waiting = {
+        "status": "waiting_user",
+        "updated_at": "2026-12-13 16:17:04",
+        "proposal": proposal,
+        "decision": submitted,
+    }
+    moved_earlier = {
+        "status": "in_progress",
+        "updated_at": "2026-12-13 16:25:00",
+        "proposal": proposal,
+        "decision": submitted,
+    }
+    closed_item = {
+        "status": "done",
+        "updated_at": "2026-12-13 16:17:04",
+        "proposal": proposal,
+        "decision": submitted,
+    }
+
+    assert has_unacted_submitted_decision(stranded_waiting) is True
+    assert has_unacted_submitted_decision(moved_earlier) is False
+    assert has_unacted_submitted_decision(closed_item) is False
 
 
 def test_tool_descriptions_teach_proposals_in_both_variants():

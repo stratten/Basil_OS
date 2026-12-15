@@ -215,6 +215,66 @@ final class OutboundAudioRetentionTests: XCTestCase {
         XCTAssertFalse(harness.retention.isStalled())
     }
 
+    func testRestartingTheStallClockGivesTheBackendAFreshWindowAfterAPause() {
+        let harness = Harness()
+        harness.connect()
+        harness.chunk(1, at: 0)
+        harness.retention.acknowledge(connectionBytes: 100)
+        harness.chunk(2, at: 0.1)
+        harness.now = 200
+        XCTAssertTrue(harness.retention.isStalled(), "Without a restart, three minutes of pause look like a stalled backend")
+
+        harness.retention.restartStallClock()
+        XCTAssertFalse(harness.retention.isStalled(), "The backend gets a fresh window when the pause ends")
+        harness.now = 200 + OutboundAudioRetention.stalledAfterSeconds + 1
+        XCTAssertTrue(harness.retention.isStalled(), "A backend that stays quiet after the pause is still caught")
+    }
+
+    func testRestartingTheStallClockDoesNothingWhenNothingIsAwaitingConfirmation() {
+        let harness = Harness()
+        harness.connect()
+        harness.chunk(1, at: 0)
+        harness.retention.acknowledge(connectionBytes: 100)
+        harness.retention.restartStallClock()
+        harness.now = 1_000
+        XCTAssertFalse(harness.retention.isStalled())
+    }
+
+    func testAChunkHeldBackWhileLiveLeavesTheStreamStarvedUntilAReplayAndStarvationIsReportedAfterTheGracePeriod() {
+        let harness = Harness()
+        harness.connect()
+        harness.chunk(1, at: 0)
+        harness.retention.acknowledge(connectionBytes: 100)
+        XCTAssertFalse(harness.retention.isStarved(now: 1_000), "A live stream that sent everything is not starved")
+
+        harness.allowSending = false
+        harness.chunk(2, at: 0.1)
+        XCTAssertFalse(harness.retention.isSendingLive, "A held-back chunk turns live sending off")
+        harness.allowSending = true
+        harness.chunk(3, at: 0.2)
+        XCTAssertEqual(harness.sent.map(\.marker), [1], "Live sending stays off after the gate reopens, which keeps the sent audio contiguous")
+
+        harness.now = OutboundAudioRetention.starvedAfterSeconds - 1
+        XCTAssertFalse(harness.retention.isStarved())
+        harness.now = OutboundAudioRetention.starvedAfterSeconds + 1
+        XCTAssertTrue(harness.retention.isStarved())
+
+        harness.connect()
+        XCTAssertEqual(harness.sent.map(\.marker), [2, 3], "The replay sends everything held back, in order, and not the chunk the backend already confirmed")
+        XCTAssertFalse(harness.retention.isStarved(), "The replay ends the starvation")
+        harness.chunk(4, at: 0.3)
+        XCTAssertEqual(harness.sent.map(\.marker), [2, 3, 4])
+    }
+
+    func testAStreamThatHasNotConnectedYetIsNotStarvedBeforeTheGracePeriodAndResetClearsIt() {
+        let harness = Harness()
+        harness.chunk(1, at: 0)
+        XCTAssertFalse(harness.retention.isStarved(now: 5))
+        XCTAssertTrue(harness.retention.isStarved(now: OutboundAudioRetention.starvedAfterSeconds + 1))
+        harness.retention.reset()
+        XCTAssertFalse(harness.retention.isStarved(now: 1_000))
+    }
+
     func testResetForgetsEverything() {
         let harness = Harness()
         harness.connect()

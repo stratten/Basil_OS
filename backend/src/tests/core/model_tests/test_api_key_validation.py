@@ -13,10 +13,11 @@ def test_google_key_validation_disables_automatic_function_calling(monkeypatch):
             captured.update(model=model, contents=contents, config=config)
 
     class Client:
-        def __init__(self, *, api_key):
+        def __init__(self, *, api_key, http_options=None):
             self.models = Models()
             self.closed = False
             captured["api_key"] = api_key
+            captured["http_options"] = http_options
             captured["client"] = self
 
         def close(self):
@@ -33,3 +34,4 @@ def test_google_key_validation_disables_automatic_function_calling(monkeypatch):
         "automatic_function_calling": {"disable": True},
     }
     assert captured["client"].closed is True
+    assert captured["http_options"].api_version == "v1beta"

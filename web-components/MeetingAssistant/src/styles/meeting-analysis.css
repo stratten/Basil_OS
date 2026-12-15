@@ -59,19 +59,21 @@
 .meeting-analysis-tab {
   flex: 0 0 auto;
   background: transparent;
-  border: none;
-  padding: 8px 12px;
+  border: var(--border-thin, 1px) solid transparent;
+  border-radius: var(--corner-radius-small, 6px);
+  padding: 6px 12px;
   font-family: var(--font-family-light);
   font-weight: 400;
   color: var(--meeting-analysis-muted-text);
   cursor: pointer;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
 }
 
 .meeting-analysis-tab--active {
-  color: var(--secondary);
-  border-bottom-color: var(--secondary);
+  color: var(--text-primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  font-family: var(--font-family-medium);
 }
 
 .meeting-analysis-failure-banner {
@@ -298,14 +300,19 @@
 
 .meeting-proposals-bulk-button {
   padding: 7px var(--padding-m);
-  border: 0;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 55%, transparent);
   border-radius: var(--corner-radius-small);
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
-  font-family: var(--font-family-light);
+  background: var(--background-primary);
+  color: var(--primary);
+  font-family: var(--font-family-medium);
   font-size: var(--font-size-caption);
   font-weight: 400;
   cursor: pointer;
+}
+
+.meeting-proposals-bulk-button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .meeting-proposals-bulk-button:disabled {
@@ -382,28 +389,49 @@
 
 .meeting-proposal-actions button {
   margin-right: 8px;
-  border: none;
-  border-radius: 6px;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 30%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
   padding: 6px 12px;
-  font-family: var(--font-family-light);
+  font-family: var(--font-family-medium);
   font-size: var(--font-size-caption);
   font-weight: 400;
   cursor: pointer;
+  background: var(--background-primary);
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .meeting-proposal-actions .meeting-proposal-action-primary {
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  background: var(--background-primary);
+  color: var(--primary);
+}
+
+.meeting-proposal-actions .meeting-proposal-action-primary:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .meeting-proposal-actions .meeting-proposal-action-secondary {
-  background: color-mix(in srgb, var(--secondary) 8%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--secondary) 40%, transparent);
+  background: var(--background-primary);
   color: var(--secondary);
 }
 
+.meeting-proposal-actions .meeting-proposal-action-secondary:hover:not(:disabled) {
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 10%, var(--background-primary));
+}
+
 .meeting-proposal-actions .meeting-proposal-action-dismiss {
-  background: color-mix(in srgb, var(--text-primary) 4%, var(--background-primary));
+  border-color: var(--field-border, color-mix(in srgb, var(--secondary) 24%, transparent));
+  background: var(--background-primary);
   color: var(--meeting-analysis-muted-text);
+}
+
+.meeting-proposal-actions .meeting-proposal-action-dismiss:hover:not(:disabled) {
+  border-color: var(--secondary);
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--secondary) 6%, var(--background-primary));
 }
 
 .meeting-proposal-actions button:disabled {
@@ -442,8 +470,8 @@
 }
 
 .meeting-proposal-linked-work-link:focus-visible {
-  outline: 2px solid var(--secondary);
-  outline-offset: 2px;
+  outline: var(--border-thin, 1px) solid var(--secondary);
+  outline-offset: 1px;
 }
 
 .meeting-loading-state {
@@ -527,9 +555,9 @@
 .meeting-proposal-context blockquote {
   margin: 6px 0 0;
   padding: 8px 10px;
-  border-left: 2px solid color-mix(in srgb, var(--secondary) 22%, transparent);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 24%, transparent);
   border-radius: var(--corner-radius-small);
-  background: color-mix(in srgb, var(--secondary) 3%, var(--background-primary));
+  background: var(--background-primary);
   color: var(--text-primary);
   line-height: 1.45;
   white-space: pre-wrap;
@@ -538,9 +566,16 @@
 .meeting-proposal-agent-task {
   margin-top: var(--padding-m);
   padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--secondary) 14%, var(--background-primary));
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 26%, transparent);
   border-radius: var(--corner-radius-medium);
-  background: color-mix(in srgb, var(--secondary) 3%, var(--background-primary));
+  background: var(--background-primary);
+}
+
+.meeting-proposal-draft-input:focus,
+.meeting-proposal-draft-input:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
 }
 
 .meeting-proposal-agent-task-label {

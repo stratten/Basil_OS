@@ -303,16 +303,16 @@
 }
 
 .chats-conversation-row.is-active:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--primary) 85%, transparent);
-  background: color-mix(in srgb, var(--primary) 88%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
+  border-color: var(--sidebar-row-selected-border);
+  background: var(--sidebar-row-selected-bg-hover);
+  color: var(--text-primary);
 }
 
 .chats-conversation-row.is-active {
-  border-color: color-mix(in srgb, var(--primary) 85%, transparent);
-  background: color-mix(in srgb, var(--primary) 88%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
-  box-shadow: 0 3px 9px rgba(0, 32, 77, 0.2);
+  border-color: var(--sidebar-row-selected-border);
+  background: var(--sidebar-row-selected-bg);
+  color: var(--text-primary);
+  box-shadow: var(--sidebar-row-selected-border-shadow);
 }
 
 .chats-conversation-title {
@@ -368,7 +368,7 @@
 
 .chats-conversation-row.is-active .chats-conversation-preview,
 .chats-conversation-row.is-active .chats-conversation-meta {
-  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 82%, transparent);
+  color: var(--text-secondary);
 }
 
 .chats-conversation-row-actions {

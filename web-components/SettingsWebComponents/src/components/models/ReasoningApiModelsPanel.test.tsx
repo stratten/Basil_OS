@@ -131,6 +131,32 @@ describe('ReasoningApiModelsPanel', () => {
     expect(rowSwitch.disabled).toBe(true)
   })
 
+  it('locks the model switches and says why when the provider uses your own key and none is saved', () => {
+    sendInit({ providers: [{ ...PROVIDERS[0], usingOwnApiKey: true, hasKey: false }] })
+    const rowSwitch = container.querySelector<HTMLInputElement>('#reasoning-api-models-toggle-anthropic-claude-sonnet')!
+    expect(rowSwitch.disabled).toBe(true)
+    const note = container.querySelector('.reasoning-api-models-list')!.previousElementSibling!
+    expect(note.getAttribute('role')).toBe('status')
+    expect(note.textContent).toContain('Add your Anthropic API key above before turning on any Anthropic model')
+    postMessage.mockClear()
+    act(() => { rowSwitch.click() })
+    expect(lastMessageOfType('requestToggleModel')).toBeUndefined()
+  })
+
+  it('keeps a model that is already on switchable while the key is missing, so it can be turned off', () => {
+    sendInit({ providers: [{ ...PROVIDERS[0], usingOwnApiKey: true, hasKey: false, models: [{ ...PROVIDERS[0].models[0], enabled: true }] }] })
+    const rowSwitch = container.querySelector<HTMLInputElement>('#reasoning-api-models-toggle-anthropic-claude-sonnet')!
+    expect(rowSwitch.disabled).toBe(false)
+    act(() => { rowSwitch.click() })
+    expect(lastMessageOfType('requestToggleModel')).toEqual(expect.objectContaining({ enabled: false }))
+  })
+
+  it('shows no lock and no note once a key is saved', () => {
+    sendInit()
+    expect(container.querySelector<HTMLInputElement>('#reasoning-api-models-toggle-anthropic-claude-sonnet')!.disabled).toBe(false)
+    expect(container.textContent).not.toContain('before turning on any')
+  })
+
   it('uses provider-scoped model switch IDs when providers share a model ID', () => {
     sendInit({
       providers: [

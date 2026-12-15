@@ -34,6 +34,8 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
         switch detachedTabId {
         case "todos":
             return NSSize(width: 1120, height: 720)
+        case "work_map":
+            return NSSize(width: 1180, height: 760)
         case .some:
             return NSSize(width: 480, height: 680)
         case .none:
@@ -45,6 +47,8 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
         switch detachedTabId {
         case "todos":
             return NSSize(width: 970, height: 520)
+        case "work_map":
+            return NSSize(width: 840, height: 540)
         case .some:
             return NSSize(width: 360, height: 420)
         case .none:
@@ -56,6 +60,7 @@ final class BasilBoardWindowController: NSObject, NSWindowDelegate, AppearanceRe
         switch detachedTabId {
         case "chats": return "Basil — Chats"
         case "todos": return "Basil — To-Dos"
+        case "work_map": return "Basil — Work Map"
         default: return "Basil"
         }
     }

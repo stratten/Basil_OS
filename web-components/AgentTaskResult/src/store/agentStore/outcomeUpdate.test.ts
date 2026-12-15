@@ -212,7 +212,7 @@ describe('AgentStore outcome verification updates', () => {
     expect(agent?.verificationStatus).toBe('resolved');
   });
 
-  it('still shows a resolved failure as failed at once, and a pending failure with no answer text as an error', () => {
+  it('shows a resolved failure as failed at once, while keeping any pending result neutral until the verifier settles', () => {
     const resolved = makeStoreWithAgent();
     dispatch(resolved, {
       event_type: 'agent_task_result',
@@ -234,7 +234,29 @@ describe('AgentStore outcome verification updates', () => {
       result: '',
       result_payload: { outcome: 'failure', verification_status: 'pending', files: [] },
     });
-    expect(noAnswer.getAgent('task-1')?.status).toBe('failed');
+    expect(noAnswer.getAgent('task-1')).toMatchObject({
+      status: 'completed',
+      verificationStatus: 'pending',
+      resultSeverity: 'neutral',
+      outcome: undefined,
+      errorMessage: undefined,
+    });
+
+    const pendingPartial = makeStoreWithAgent();
+    dispatch(pendingPartial, {
+      event_type: 'agent_task_result',
+      agent_task_id: 'task-1',
+      success: true,
+      result: 'Provisional text',
+      result_payload: { outcome: 'partial', verification_status: 'pending', files: [] },
+    });
+    expect(pendingPartial.getAgent('task-1')).toMatchObject({
+      status: 'completed',
+      verificationStatus: 'pending',
+      resultSeverity: 'neutral',
+      outcome: undefined,
+      errorMessage: undefined,
+    });
   });
 
   it('applies agent_task_outcome_update after terminal agent_task_result', () => {

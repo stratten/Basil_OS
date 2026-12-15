@@ -12,6 +12,7 @@ from api.routes.ambient_suggestions import router as ambient_suggestions_router
 from api.routes.app_control_routes import router as app_control_router
 from api.routes.agent_tasks import (
     execution_control_router,
+    global_rules_router,
     router as agent_task_router,
     run_router as agent_task_run_router,
     schedule_router as agent_task_schedule_router,
@@ -25,6 +26,7 @@ from api.routes.capture import (
 from api.routes.connections import router as connections_router
 from api.routes.todos import router as todo_router
 from api.routes.basil_board import router as basil_board_router
+from api.routes.entity_graph import router as entity_graph_router
 from api.routes.model_routes import (
     custom_models_router,
     model_management_router,
@@ -91,6 +93,7 @@ def build_ordered_application_routers() -> list[APIRouter]:
         voice_listener_router,
         voice_mode_router,
         agent_task_router,
+        global_rules_router,
         agent_task_schedule_router,
         agent_task_run_router,
         execution_control_router,
@@ -104,6 +107,7 @@ def build_ordered_application_routers() -> list[APIRouter]:
         app_control_router,
         todo_router,
         basil_board_router,
+        entity_graph_router,
         custom_models_router,
         connections_router,
         provider_profiles_router,

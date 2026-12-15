@@ -91,6 +91,13 @@ export default function AnalysisCard({ ui, analysisHistory }: { ui: MeetingUISta
         value={ui.analysisCustomInstructions}
         disabled={ui.isAnalyzing}
         onChange={(event) => setAnalysisConfiguration({ customInstructions: event.target.value })}
+        onKeyDown={(event) => {
+          const canAnalyze = !ui.isAnalyzing && ui.selectedAnalysisModes.length > 0 && ui.hasTranscription && Boolean(ui.selectedAnalysisModelId);
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canAnalyze) {
+            event.preventDefault();
+            startAnalysis();
+          }
+        }}
       />
       {isViewingActiveAnalysis ? (
         <div className="meeting-analysis-progress">

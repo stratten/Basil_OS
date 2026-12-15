@@ -66,7 +66,7 @@
   overflow-wrap: anywhere;
   border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
   border-radius: var(--corner-radius-medium, 8px);
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--background-primary));
   color: var(--text-primary);
   font-size: calc(13px * var(--text-scale, 1));
   line-height: 1.45;

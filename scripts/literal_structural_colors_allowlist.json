@@ -48,32 +48,6 @@
         "value": "color-mix(in srgb, var(--background-primary, #ffffff) 92%, transparent)"
       }
     ],
-    "web-components/AssistantSession/src/styles/assistant-output-history/detail.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".assistant-output-history-detail code",
-        "value": "color-mix(in srgb, var(--secondary, #4c7bf0) 8%, var(--background-primary, #ffffff))"
-      },
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".assistant-output-history-detail__error",
-        "value": "color-mix(in srgb, var(--error-base, #b42318) 10%, var(--background-primary, #ffffff))"
-      },
-      {
-        "property": "border",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".assistant-output-history-detail__error",
-        "value": "1px solid color-mix(in srgb, var(--error-base, #b42318) 35%, var(--background-primary, #ffffff))"
-      },
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".assistant-output-history-detail__output-card",
-        "value": "var(--background-primary, #ffffff)"
-      }
-    ],
     "web-components/AssistantSession/src/styles/assistant-output-history/shell.css": [
       {
         "property": "background",
@@ -116,33 +90,11 @@
         "value": "var(--background-primary, #ffffff)"
       }
     ],
-    "web-components/AssistantSession/src/styles/assistant-session/result.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".assistant-session-result__output code",
-        "value": "color-mix(in srgb, var(--secondary, #4c7bf0) 8%, var(--background-primary, #ffffff))"
-      },
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".assistant-session-result__output, .assistant-session-result__edit-textarea",
-        "value": "var(--background-primary, #ffffff)"
-      }
-    ],
     "web-components/AssistantSession/src/styles/assistant-session/shell.css": [
       {
         "property": "background",
         "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
         "selector": ".assistant-session-shell",
-        "value": "var(--background-primary, #ffffff)"
-      }
-    ],
-    "web-components/AssistantSession/src/styles/assistant-session/typed-input.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".assistant-session-typed-input__textarea",
         "value": "var(--background-primary, #ffffff)"
       }
     ],
@@ -244,22 +196,6 @@
         "reason": "White text on the fixed blue MLX tag background (#1d4ed8). The background does not change with the theme, so the text must stay white in light and dark modes and no theme token applies.",
         "selector": ".models-settings-format-tag-mlx",
         "value": "#ffffff"
-      }
-    ],
-    "web-components/TranscriptionWidget/src/styles/audio-file-upload.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".audio-upload-root",
-        "value": "var(--background-primary, #ffffff)"
-      }
-    ],
-    "web-components/TranscriptionWidget/src/styles/transcription-widget.css": [
-      {
-        "property": "background",
-        "reason": "Accepted in the original literal-color audit (Packages 4B/5/6).",
-        "selector": ".transcription-body",
-        "value": "var(--background-primary, #fff)"
       }
     ],
     "web-components/shared/contextImport/context-import-panel.css": [

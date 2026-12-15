@@ -48,6 +48,13 @@ export function HistorySidebar({
       element="div"
       expanded={!collapsed}
       className="assistant-output-history-sidebar"
+      resizable={{
+        defaultWidth: 220,
+        minWidth: 170,
+        maxWidth: 420,
+        storageKey: 'basil.sidebar.assistant-history.width',
+        ariaLabel: 'Resize output history sidebar',
+      }}
       collapsedContent={(
         <div className="assistant-output-history-sidebar__rail">
           <button type="button" title="Show history" aria-label="Show history" onClick={onToggleCollapsed}>

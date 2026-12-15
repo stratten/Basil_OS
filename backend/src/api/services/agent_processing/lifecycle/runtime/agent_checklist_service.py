@@ -7,8 +7,11 @@ from typing import Any, Dict, List, Optional
 
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import (
     CLOSED_ITEM_STATUSES,
+    answer_summary,
+    has_unacted_submitted_decision,
     normalize_proposal,
     proposal_state,
+    submitted_decision,
 )
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_records import (
     MAX_NOTES_CHARS,
@@ -36,6 +39,8 @@ MODEL_ADD_BATCH_LIMIT = 25
 MODEL_UPDATE_BATCH_LIMIT = 25
 BRIEF_TITLE_CLIP_CHARS = 160
 BRIEF_WAITING_CLIP_CHARS = 80
+BRIEF_DECISION_CLIP_CHARS = 160
+_RECENT_TURNS_WINDOW = 2
 _BATCH_ENTRY_FIELDS = frozenset({"title", "detail", "status", "required", "note", "waiting_on", "recheck_at", "refs", "proposal"})
 _UPDATE_CHANGE_FIELDS = ("title", "detail", "status", "required", "note", "waiting_on", "recheck_at")
 _UPDATE_ENTRY_FIELDS = frozenset({"item", "event_text", "ref", "proposal", *_UPDATE_CHANGE_FIELDS})
@@ -65,6 +70,19 @@ def item_for_model(item: Dict[str, Any]) -> Dict[str, Any]:
     if state:
         view["proposal_state"] = state
         view["proposal_prompt"] = item["proposal"].get("prompt", "")
+    decision = submitted_decision(item)
+    if decision is not None:
+        answer = decision.get("answer") or {}
+        decision_view: Dict[str, Any] = {
+            "state": "submitted",
+            "selected": list(answer.get("selected") or []),
+            "text": str(answer.get("text") or ""),
+            "submitted_at": str(decision.get("submitted_at") or ""),
+            "acted": not has_unacted_submitted_decision(item),
+        }
+        if decision.get("acted_at"):
+            decision_view["acted_at"] = str(decision["acted_at"])
+        view["decision"] = decision_view
     if item.get("refs"):
         view["refs"] = [
             {key: ref[key] for key in ("role", "ref_kind", "source_system", "external_id", "label") if ref.get(key)}
@@ -93,6 +111,12 @@ def brief_item_for_model(item: Dict[str, Any]) -> Dict[str, Any]:
     state = proposal_state(item)
     if state:
         view["proposal_state"] = state
+    if has_unacted_submitted_decision(item):
+        decision = submitted_decision(item)
+        view["unacted_decision"] = True
+        summary = answer_summary((decision or {}).get("answer") or {})
+        if summary:
+            view["decision_summary"] = _clip_line(summary, BRIEF_DECISION_CLIP_CHARS)
     if item.get("detail") or item.get("note"):
         view["has_detail"] = True
     return view
@@ -144,9 +168,11 @@ class AgentChecklistService:
             if session is None:
                 return ""
             snapshot = await self.snapshot(session["id"])
+            recent_task_ids, prior_turn_count = await self._recent_chain_window(context)
             section = build_checklist_prompt_section(
                 snapshot["items"], snapshot["counts"], snapshot["notes"],
                 prompt_budget_tokens=prompt_budget_tokens, closed=bool(snapshot["closed_at"]),
+                recent_task_ids=recent_task_ids, prior_turn_count=prior_turn_count,
             )
             if not section and not snapshot["counts"]["total"]:
                 section = await self._ledger_hint(session["id"])
@@ -154,6 +180,22 @@ class AgentChecklistService:
         except Exception:
             logger.warning("Could not build the checklist prompt block", exc_info=True)
             return ""
+
+    async def _recent_chain_window(self, context: Optional[Dict[str, Any]]) -> tuple[List[str], int]:
+        """Return (recent_task_ids, prior_turn_count) for detecting quiet open items across multi-turn chains."""
+        root_task_id = AgentWorkLedgerService.root_task_id(context)
+        if not root_task_id or not callable(getattr(self._items, "chain_task_ids", None)):
+            return [], 0
+        try:
+            chain_ids = await self._items.chain_task_ids(str(root_task_id))
+        except Exception:
+            return [], 0
+        current_task_id = str((context or {}).get("agent_task_id") or "").strip()
+        prior_ids = [task_id for task_id in chain_ids if task_id != current_task_id]
+        recent = list(prior_ids[-_RECENT_TURNS_WINDOW:])
+        if current_task_id:
+            recent.append(current_task_id)
+        return recent, len(prior_ids)
 
     async def _ledger_hint(self, session_id: str) -> str:
         """A nudge when the chain's coverage ledger holds records but the checklist is empty. It is read at turn start, so it covers the second and later turns of a chain."""
@@ -473,6 +515,18 @@ class AgentChecklistService:
             session["id"], statuses=["pending", "in_progress", "waiting_external", "waiting_user"], limit=MAX_REQUIRED_SCAN,
         )
         return [item for item in open_items if item["required"]]
+
+    async def waiting_user_without_proposal(self, context: Optional[Dict[str, Any]], *, limit: int = 10) -> List[Dict[str, Any]]:
+        """Open waiting_user items that currently have no proposal attached. Reads never create a session and never raise."""
+        try:
+            session = await self.session_for_context(context, create=False)
+            if session is None:
+                return []
+            waiting = await self._items.list_items(session["id"], statuses=["waiting_user"], limit=MAX_REQUIRED_SCAN)
+            return [item for item in waiting if not proposal_state(item)][:limit]
+        except Exception:
+            logger.warning("Could not read waiting_user items for handoff review", exc_info=True)
+            return []
 
     async def model_notes(
         self,

@@ -143,7 +143,17 @@ async def complete_windowed_retranscription(meeting_id: str) -> Dict[str, str]:
     from being reported as complete.
     """
     # Reading and rewriting the meeting files and rebuilding its search index are synchronous disk and SQLite work, so they run in a worker thread instead of on the event loop.
-    return await asyncio.to_thread(_complete_windowed_retranscription_blocking, meeting_id)
+    result = await asyncio.to_thread(_complete_windowed_retranscription_blocking, meeting_id)
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+        from api.services.entity_graph.service import EntityGraphService
+        from api.services.entity_graph.zettel_graph_linker import schedule_meeting_live_enrichment
+
+        await EntityGraphService(get_sqlite_knowledge_service()).broadcast_update(kind="meeting_synced")
+        schedule_meeting_live_enrichment(meeting_id, allow_relink_final=True)
+    except Exception:
+        logger.debug("Could not schedule Entity Graph refresh after windowed retranscription for %s", meeting_id, exc_info=True)
+    return result
 
 
 def _complete_windowed_retranscription_blocking(meeting_id: str) -> Dict[str, str]:
@@ -367,6 +377,15 @@ async def post_processing_status(websocket: WebSocket, meeting_id: str):
             # re-transcribed text. Best-effort; indexer swallows its own errors.
             from api.services.meetings import meeting_search_indexer
             meeting_search_indexer.reindex(meeting_id)
+            try:
+                from api.dependencies import get_sqlite_knowledge_service
+                from api.services.entity_graph.service import EntityGraphService
+                from api.services.entity_graph.zettel_graph_linker import schedule_meeting_live_enrichment
+
+                await EntityGraphService(get_sqlite_knowledge_service()).broadcast_update(kind="meeting_synced")
+                schedule_meeting_live_enrichment(meeting_id, allow_relink_final=True)
+            except Exception:
+                logger.debug("Could not schedule Entity Graph refresh after post-processing for %s", meeting_id, exc_info=True)
             
             logger.info(f"Post-processing completed for meeting {meeting_id}")
             

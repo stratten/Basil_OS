@@ -135,3 +135,52 @@ def group_meetings(raw_meetings: List[Dict[str, Any]]) -> List[MeetingResponse]:
     # Sort by start time (newest first).
     meetings.sort(key=lambda m: m.start_time, reverse=True)
     return meetings
+
+
+def resolve_representative_meeting_id(meeting_id: str) -> str:
+    """Resolve any member directory id in a multi-source or resumed meeting session to its single canonical representative id."""
+    if not meeting_id:
+        return meeting_id
+    meetings_dir = meetings_directory()
+    metadata_path = meetings_dir / meeting_id / "metadata.json"
+    if not metadata_path.exists():
+        return meeting_id
+    try:
+        with open(metadata_path, "r", encoding="utf-8") as handle:
+            own_meta = json.load(handle)
+    except Exception:
+        return meeting_id
+    if not isinstance(own_meta, dict):
+        return meeting_id
+    session_id = own_meta.get("session_id")
+    if not session_id:
+        return str(own_meta.get("id") or meeting_id)
+
+    siblings: List[Dict[str, Any]] = []
+    try:
+        for entry in meetings_dir.iterdir():
+            if not entry.is_dir():
+                continue
+            cand_path = entry / "metadata.json"
+            if not cand_path.exists():
+                continue
+            try:
+                cand = own_meta if entry.name == meeting_id else json.loads(cand_path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if isinstance(cand, dict) and cand.get("session_id") == session_id:
+                siblings.append(cand)
+    except OSError:
+        return str(own_meta.get("id") or meeting_id)
+
+    if not siblings:
+        return str(own_meta.get("id") or meeting_id)
+    ordered = sorted(
+        siblings,
+        key=lambda m: (int(m.get("recording_part_index") or 0), str(m.get("start_time") or "")),
+    )
+    representative = next(
+        (m for m in ordered if str(m.get("audio_source") or "").lower() == "microphone"),
+        ordered[0],
+    )
+    return str(representative.get("id") or meeting_id)

@@ -168,6 +168,32 @@ def register_optional_tools(
         optional_warnings.append(err)
         factory.logger.warning(f"   ⚠️ {err}")
 
+    # Add the standing rules tool. Core tool: active rules are preloaded at turn start, and the model uses task_rules to record explicit chain directives or suggest rules/promotions.
+    try:
+        from ....tools.internal_basil_tools.standing_rules_tool import create_standing_rules_tool
+
+        standing_rules_tool = create_standing_rules_tool(profile=profile)
+        tools.append(standing_rules_tool)
+        tool_map["standing_rules.manage"] = standing_rules_tool
+        factory.logger.info("   ✅ Added task_rules standing rules tool")
+    except Exception as e:
+        err = f"Failed to add task_rules standing rules tool: {e}"
+        optional_warnings.append(err)
+        factory.logger.warning(f"   ⚠️ {err}")
+
+    # Add the shared work ledger and entity graph tool. Core tool: lets agents check overlapping cross-session work, attach conceptual links/attributes, and annotate foreign items immediately.
+    try:
+        from ....tools.internal_basil_tools.work_ledger_tool import create_work_ledger_tool
+
+        work_ledger_tool = create_work_ledger_tool(profile=profile)
+        tools.append(work_ledger_tool)
+        tool_map["work_ledger.manage"] = work_ledger_tool
+        factory.logger.info("   ✅ Added work_ledger shared work ledger tool")
+    except Exception as e:
+        err = f"Failed to add work_ledger shared work ledger tool: {e}"
+        optional_warnings.append(err)
+        factory.logger.warning(f"   ⚠️ {err}")
+
     # Add the stored-result reader. It is a core tool: it must already be on the surface at the moment a connector result turns out to be too large for the conversation, when there is no time to load a family.
     try:
         from ....tools.internal_basil_tools.stored_result_tool import create_stored_result_tool

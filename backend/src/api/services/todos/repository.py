@@ -190,6 +190,19 @@ class TodoRepository:
                 (str(uuid.uuid4()), todo_id, created_by_kind, created_by_id, json.dumps({"status": status}), now),
             )
             detail = self._get_todo_item_detail_sync_locked(conn, todo_id)
+            from api.services.entity_graph.sync import sync_todo_item_in_tx, sync_todo_source_in_tx
+            todo_row = conn.execute("SELECT * FROM todo_items WHERE id = ?", (todo_id,)).fetchone()
+            if todo_row is not None:
+                ent = sync_todo_item_in_tx(conn, todo_row=dict(todo_row))
+                if ent is not None and source_kind and source_id:
+                    sync_todo_source_in_tx(
+                        conn,
+                        todo_entity_id=ent["id"],
+                        source_kind=source_kind,
+                        source_id=source_id,
+                        label=(source_excerpt or "")[:120],
+                        source_locator=source_locator,
+                    )
             conn.commit()
             return detail, True
         except Exception:
@@ -520,6 +533,10 @@ class TodoRepository:
                 ),
             )
             detail = self._get_todo_item_detail_sync_locked(conn, todo_id)
+            from api.services.entity_graph.sync import sync_todo_item_in_tx
+            todo_row = conn.execute("SELECT * FROM todo_items WHERE id = ?", (todo_id,)).fetchone()
+            if todo_row is not None:
+                sync_todo_item_in_tx(conn, todo_row=dict(todo_row))
             conn.commit()
             return detail
         except TodoRevisionConflict:
@@ -598,6 +615,12 @@ class TodoRepository:
                 actor_id=actor_id,
                 payload={"path": path},
             )
+            from api.services.entity_graph.sync import sync_todo_item_in_tx, sync_todo_reference_in_tx
+            todo_row = conn.execute("SELECT * FROM todo_items WHERE id = ?", (todo_id,)).fetchone()
+            if todo_row is not None:
+                ent = sync_todo_item_in_tx(conn, todo_row=dict(todo_row))
+                if ent is not None:
+                    sync_todo_reference_in_tx(conn, todo_entity_id=ent["id"], path=path)
             detail = self._get_todo_item_detail_sync_locked(conn, todo_id)
             conn.commit()
             return detail
@@ -661,6 +684,8 @@ class TodoRepository:
                 actor_id=actor_id,
                 payload={"reference_id": reference_id, "path": reference["path"]},
             )
+            from api.services.entity_graph.sync import unlink_todo_reference_in_tx
+            unlink_todo_reference_in_tx(conn, todo_id=todo_id, path=str(reference["path"]))
             detail = self._get_todo_item_detail_sync_locked(conn, todo_id)
             conn.commit()
             return detail

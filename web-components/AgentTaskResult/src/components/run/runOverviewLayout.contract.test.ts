@@ -43,7 +43,10 @@ describe('Run overview layout contract', () => {
   it('keeps the sticky task map header flush with the top of the scroller and runs the overview column to the window edge', () => {
     expect(rule(mapCss, '.agent-run-map-header')).toMatch(/position:\s*sticky/);
     expect(rule(mapCss, '.agent-run-map-header')).toMatch(/top:\s*0;/);
-    const edge = rule(panelCss, '.run-overview-body > .checklist-overview,\n.run-overview-body > .agent-run-map');
+    const edge = rule(
+      panelCss,
+      '.run-overview-body > .checklist-overview,\n.run-overview-checklist-anchor > .checklist-overview,\n.run-overview-body > .entity-links-overview,\n.run-overview-body > .standing-rules-overview,\n.run-overview-body > .agent-run-map',
+    );
     expect(edge).toMatch(/margin-right:\s*0;/);
     expect(edge).toMatch(/border-right:\s*0;/);
     expect(edge).toMatch(/border-top-right-radius:\s*0;/);

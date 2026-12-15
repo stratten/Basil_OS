@@ -49,11 +49,18 @@ extension AgentTaskResultWidgetController {
             let originY = screenFrame.maxY - margin - size.height
             return NSRect(x: originX, y: originY, width: size.width, height: size.height)
         case .topRightCurrentScreen, .topRightLeavingCaptureSpace:
-            let currentScreen = NSScreen.screens.first { screen in
-                NSMouseInRect(NSPoint(x: fallbackFrame.midX, y: fallbackFrame.midY), screen.frame, false)
-            } ?? NSScreen.screens.first { screen in
-                NSMouseInRect(NSEvent.mouseLocation, screen.frame, false)
-            } ?? NSScreen.main ?? NSScreen.screens.first!
+            // A freshly created panel starts with frame origin (0, 0), which always falls on the primary monitor even when the user clicked from a secondary monitor. Prefer the mouse pointer's screen whenever fallbackFrame has not been positioned yet.
+            let hasPositionedFallback = fallbackFrame.origin != .zero
+            let currentScreen: NSScreen = (hasPositionedFallback
+                ? NSScreen.screens.first { screen in
+                    NSMouseInRect(NSPoint(x: fallbackFrame.midX, y: fallbackFrame.midY), screen.frame, false)
+                }
+                : nil)
+                ?? NSScreen.screens.first { screen in
+                    NSMouseInRect(NSEvent.mouseLocation, screen.frame, false)
+                }
+                ?? NSScreen.main
+                ?? NSScreen.screens.first!
             let screenFrame = currentScreen.visibleFrame
             let margin: CGFloat = 20
             let captureWidgetWidthReserve: CGFloat = {

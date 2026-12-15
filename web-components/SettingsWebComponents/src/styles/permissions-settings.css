@@ -71,7 +71,7 @@
 
 .permissions-application-action-secondary:hover,
 .permissions-whitelist-add-button:hover {
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
 }
 
 .permissions-application-action-primary:hover {

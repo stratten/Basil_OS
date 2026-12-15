@@ -17,9 +17,10 @@ _SHORTENED = "\n[The rest of this proposal is not repeated here.]"
 
 _INTRO = (
     "These are my decisions on the proposals you attached to checklist items. "
-    "Before you act on each one, check that the thread or record is still in the state the proposal assumed. "
-    "If it changed, tell me and replace the proposal with a new one instead of acting. "
-    "When an outcome has happened, update that checklist item."
+    "Read ALL decisions together before acting: a later decision or note may add a precondition or stop-gate that supersedes earlier items. "
+    "Verify any requested precondition cleanly (never from a suppressed or failed query) and stop if unmet or asked to confirm first. "
+    "Check that each record still matches the proposal before acting; if it changed, replace the proposal instead. "
+    "Update each item when its outcome happens."
 )
 
 

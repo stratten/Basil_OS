@@ -7,6 +7,12 @@ enum AgentTaskOriginNavigator {
         guard !originId.isEmpty else { return false }
 
         switch originType {
+        case "agent_task":
+            AgentTaskResultPresentationRouter.showExistingAgentTask(
+                agentTaskId: originId,
+                originatingWindowFrame: originatingWindow?.frame
+            )
+            return true
         case "conversation":
             return ConversationPresentationRouter.showConversation(
                 conversationId: originId,
@@ -15,7 +21,9 @@ enum AgentTaskOriginNavigator {
         case "todo", "todo_workspace":
             return openBasilBoardTab("todos", originType: originType, originId: originId)
         case "scheduled_task":
-            let controller = AgentTaskResultWidgetController.showStandaloneHistory()
+            let controller = AgentTaskResultWidgetController.showStandaloneHistory(
+                originatingWindowFrame: originatingWindow?.frame
+            )
             controller.dispatchOrQueueWebCommand(.showScheduled(scheduledAgentTaskId: originId))
             return true
         case "meeting":

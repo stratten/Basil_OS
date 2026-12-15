@@ -75,4 +75,53 @@ describe('CollapsibleSidebar', () => {
     const sidebar = container.querySelector<HTMLElement>('aside.basil-collapsible-sidebar')!;
     expect(sidebar.className).toBe('basil-collapsible-sidebar basil-collapsible-sidebar--end is-collapsed test-sidebar');
   });
+
+  it('supports keyboard and double-click resizing for start and end sidebars when resizable is configured', () => {
+    window.localStorage.removeItem('test.sidebar.start');
+    act(() => {
+      root.render(
+        <CollapsibleSidebar
+          expanded
+          side="start"
+          ariaLabel="History"
+          resizable={{ defaultWidth: 220, minWidth: 170, maxWidth: 400, storageKey: 'test.sidebar.start' }}
+          collapsedContent={<button type="button">Show</button>}
+        >
+          <button type="button">Hide</button>
+        </CollapsibleSidebar>,
+      );
+    });
+    const sidebar = container.querySelector<HTMLElement>('aside.basil-collapsible-sidebar')!;
+    const handle = container.querySelector<HTMLDivElement>('[role="separator"]')!;
+    expect(sidebar.style.getPropertyValue('--basil-sidebar-expanded-width')).toBe('220px');
+    expect(handle.getAttribute('aria-valuenow')).toBe('220');
+
+    act(() => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(sidebar.style.getPropertyValue('--basil-sidebar-expanded-width')).toBe('244px');
+    expect(window.localStorage.getItem('test.sidebar.start')).toBe('244');
+
+    act(() => {
+      handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(sidebar.style.getPropertyValue('--basil-sidebar-expanded-width')).toBe('220px');
+    expect(window.localStorage.getItem('test.sidebar.start')).toBeNull();
+
+    // Collapsing hides the resize handle.
+    act(() => {
+      root.render(
+        <CollapsibleSidebar
+          expanded={false}
+          side="start"
+          ariaLabel="History"
+          resizable={{ defaultWidth: 220, minWidth: 170, maxWidth: 400, storageKey: 'test.sidebar.start' }}
+          collapsedContent={<button type="button">Show</button>}
+        >
+          <button type="button">Hide</button>
+        </CollapsibleSidebar>,
+      );
+    });
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+  });
 });

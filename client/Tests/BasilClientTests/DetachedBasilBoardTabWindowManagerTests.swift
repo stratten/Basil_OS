@@ -34,9 +34,10 @@ final class DetachedBasilBoardTabWindowManagerTests: XCTestCase {
         manager.onDetachedTabsChanged = { ids in lastChangedIds = ids }
 
         manager.openOrFocus(tabId: "todos")
+        manager.openOrFocus(tabId: "work_map")
 
-        XCTAssertEqual(manager.detachedTabIds, ["todos"])
-        XCTAssertEqual(lastChangedIds, ["todos"])
+        XCTAssertEqual(manager.detachedTabIds, ["todos", "work_map"])
+        XCTAssertEqual(lastChangedIds, ["todos", "work_map"])
 
         manager.closeAll()
         XCTAssertTrue(manager.detachedTabIds.isEmpty)

@@ -206,6 +206,10 @@ export function openExistingAgentTaskWidget(agentTaskId: string): void {
   postBridgeMessage('openExistingAgentTaskWidget', { agentTaskId });
 }
 
+export function openDetachedAgentTaskWindow(rootTaskId: string): void {
+  postBridgeMessage('openDetachedAgentTaskWindow', { rootTaskId });
+}
+
 export function showAgentTaskFromHome(agentTaskId: string): void {
   postBridgeMessage('showAgentTaskFromHome', { agentTaskId });
 }

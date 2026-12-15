@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import List
 
 from .checklist_schema import get_agent_checklist_schema_statements
+from .standing_rules_schema import get_agent_standing_rules_schema_statements
 
 
 def get_agent_work_schema_statements() -> List[str]:
@@ -151,4 +152,5 @@ def get_agent_work_schema_statements() -> List[str]:
         )
         """,
         *get_agent_checklist_schema_statements(),
+        *get_agent_standing_rules_schema_statements(),
     ]

@@ -15,6 +15,7 @@ from ..model_types import ModelCapability
 from config.api_keys import await_provider_keys_ready, get_api_key
 from api.core.logging.api_logger import api_logger
 from .base_reasoning import BaseReasoningModel
+from .web_search_sources import format_sources_section
 from .streaming_contract import (
     GenerationBudget,
     StreamEvent,
@@ -37,7 +38,7 @@ class ClaudeModel(BaseReasoningModel):
     """Anthropic Claude model implementation."""
     SHOULD_CHECK_API_KEY = True
     # stream_chat_completion emits keepalive events for every provider event, so complete silence this long means the connection stalled rather than that the model is thinking.
-    stream_idle_timeout_seconds = 180.0
+    stream_idle_timeout_seconds = 60.0
     
     def __init__(self, model_path: Path, required_capabilities: Set[ModelCapability]):
         super().__init__(model_path, required_capabilities)
@@ -482,11 +483,7 @@ class ClaudeModel(BaseReasoningModel):
         
         formatted_response += main_content
         
-        # Add sources section if we have any
-        if sources:
-            formatted_response += "\n\n**📚 Sources:**\n"
-            for source in sources[:5]:  # Limit to 5 sources to avoid clutter
-                formatted_response += f"• {source}\n"
+        formatted_response += format_sources_section(sources)
         
         # Add search queries as metadata (for debugging/transparency)
         if search_queries and len(search_queries) > 0:

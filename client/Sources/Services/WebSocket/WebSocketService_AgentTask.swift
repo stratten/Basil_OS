@@ -117,8 +117,13 @@ final class WebSocketService_AgentTask {
         parent.eventSubject.send(.agentTaskStarted)
     }
     
+    private func isHiddenSurfaceSteeringEvent(_ json: [String: Any]) -> Bool {
+        (json["session_type"] as? String) == "surface_steering"
+    }
+
     @MainActor
     func handleAgentTaskProgress(json: [String: Any]) {
+        if isHiddenSurfaceSteeringEvent(json) { return }
         #if DEBUG
         DevLogger.shared.info("Received agentTask progress event", context: "websocket")
         #endif
@@ -129,6 +134,7 @@ final class WebSocketService_AgentTask {
     
     @MainActor
     func handleAgentTaskResult(json: [String: Any]) {
+        if isHiddenSurfaceSteeringEvent(json) { return }
         // Apply agentTask specific deduplication
         let messageString = String(describing: json)
         let messageHash = String(messageString.hashValue)
@@ -363,6 +369,7 @@ final class WebSocketService_AgentTask {
 
     @MainActor
     func handleWebSocketMessage(_ json: [String: Any]) {
+        if isHiddenSurfaceSteeringEvent(json) { return }
         #if DEBUG
         let incomingEventType = (json["event_type"] as? String) ?? (json["type"] as? String) ?? "unknown"
         DevLogger.shared.info("[WS VOICE] received event_type=\(incomingEventType)", context: "websocket")
@@ -401,6 +408,7 @@ final class WebSocketService_AgentTask {
     
     @MainActor
     func handleAgentTaskStreaming(json: [String: Any]) {
+        if isHiddenSurfaceSteeringEvent(json) { return }
         #if DEBUG
         DevLogger.shared.info("🔄 Received agentTask streaming event: \(json)", context: "websocket")
         #endif
@@ -430,6 +438,7 @@ final class WebSocketService_AgentTask {
     
     @MainActor
     func handleAgentTaskStreamingComplete(json: [String: Any]) {
+        if isHiddenSurfaceSteeringEvent(json) { return }
         #if DEBUG
         DevLogger.shared.info("✅ Received agentTask streaming complete event: \(json)", context: "websocket")
         #endif

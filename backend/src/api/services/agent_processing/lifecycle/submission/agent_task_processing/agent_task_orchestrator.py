@@ -355,6 +355,7 @@ class AgentTaskOrchestrator:
         todo_workspace_context: Optional[Dict[str, Any]] = None,
         todo_worker_context: Optional[Dict[str, Any]] = None,
         connection_ids: Optional[List[str]] = None,
+        execution_options: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Process a new AgentTask using the submission service."""
         return await self.submission_service.process_agent_task(
@@ -373,6 +374,7 @@ class AgentTaskOrchestrator:
             todo_workspace_context=todo_workspace_context,
             todo_worker_context=todo_worker_context,
             connection_ids=connection_ids,
+            execution_options=execution_options,
         )
 
     async def add_clarification(self, agent_task_id: str, clarification_text: str) -> Dict[str, Any]:
@@ -538,9 +540,16 @@ class AgentTaskOrchestrator:
                 agent_task_id,
             )
             return False
+        from api.services.agent_processing.lifecycle.execution_graph.execution_options import (
+            prepare_surface_steering_broadcast,
+        )
+
+        outbound = prepare_surface_steering_broadcast(message)
+        if outbound is None:
+            return False
         if not self.websocket_manager:
             return False
-        await self.websocket_manager.broadcast(message)
+        await self.websocket_manager.broadcast(outbound)
         return True
 
     async def _capture_screen_context(self, pre_captured_screenshot: Dict[str, Any] = None) -> Dict[str, Any]:

@@ -128,7 +128,7 @@
 }
 
 .conversation-observation-card {
-  background: color-mix(in srgb, var(--primary) 4%, var(--background-tertiary));
+  background: color-mix(in srgb, var(--primary) 4%, var(--background-primary));
   border-color: color-mix(in srgb, var(--primary) 18%, var(--separator-color));
   padding: 14px;
 }

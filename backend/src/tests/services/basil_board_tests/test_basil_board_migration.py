@@ -118,6 +118,7 @@ def test_migration_upgrades_tab_kind_and_imports_legacy_inquiry(tmp_path: Path) 
         ("chats", "capability"),
         ("meetings", "capability"),
         ("agent_tasks", "capability"),
+        ("work_map", "capability"),
     ]
 
     inquiries = conn.execute("SELECT prompt_text, legacy_imported FROM basil_board_inquiries").fetchall()
@@ -140,7 +141,7 @@ def test_migration_is_idempotent_on_second_run(tmp_path: Path) -> None:
     inquiries = conn.execute("SELECT COUNT(*) AS count FROM basil_board_inquiries").fetchone()
     assert inquiries["count"] == 1
     tabs = conn.execute("SELECT COUNT(*) AS count FROM basil_board_tabs").fetchone()
-    assert tabs["count"] == 5
+    assert tabs["count"] == 6
 
 
 def _build_legacy_db_with_custom_tab(db_path: Path) -> None:
@@ -170,7 +171,7 @@ def test_migration_preserves_a_non_canonical_custom_tab(tmp_path: Path) -> None:
     assert tuple(custom_tab) == ("Custom Embed", "custom", 9, "system_embed", "active", "{}", "user")
 
     tab_ids = {row["id"] for row in conn.execute("SELECT id FROM basil_board_tabs").fetchall()}
-    assert tab_ids == {"home", "todos", "chats", "meetings", "agent_tasks", "custom-embed"}
+    assert tab_ids == {"home", "todos", "chats", "meetings", "agent_tasks", "work_map", "custom-embed"}
 
 
 def test_migration_seeds_the_todos_tab_with_the_workspace_renderer(tmp_path: Path) -> None:

@@ -1,0 +1,485 @@
+/* Task-Chain & Global Standing Rules surfaces (composer pill, anchored popover, right-rail overview, and inline turn callouts). Every container uses one even 1px hairline border on all four sides — no accent-edge borders. */
+
+.standing-rules-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary, #003087) 26%, transparent));
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.standing-rules-pill:hover:not(:disabled) {
+  border-color: var(--primary, #33559b);
+  background: color-mix(in srgb, var(--secondary, #003087) 8%, var(--background-primary));
+}
+
+.standing-rules-pill--active {
+  border-color: var(--primary, #33559b);
+  color: var(--primary, #33559b);
+}
+
+.standing-rules-pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.standing-rules-pill__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--primary, #33559b);
+  color: var(--text-on-primary);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+}
+
+.standing-rules-popover__precedence {
+  margin: 0 0 var(--padding-s, 8px);
+  color: var(--text-secondary, #475569);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+  line-height: 1.4;
+}
+
+.standing-rules-popover__error,
+.standing-rules-overview__error,
+.standing-rule-turn-callout__error {
+  margin: 0 0 var(--padding-s, 8px);
+  padding: 6px 8px;
+  border: var(--border-thin, 1px) solid var(--error-base, #b91c1c);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--error-base, #b91c1c);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.standing-rules-section {
+  margin-bottom: var(--padding-m, 12px);
+}
+
+.standing-rules-section__heading {
+  margin: 0 0 6px;
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  font-weight: normal;
+  line-height: 1.3;
+}
+
+.standing-rules-empty {
+  margin: 0;
+  color: var(--text-secondary, #475569);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.45;
+}
+
+.standing-rules-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.standing-rule-card {
+  padding: 10px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 26%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  box-shadow: 0 1px 2px rgba(0, 32, 77, 0.06);
+}
+
+.standing-rule-card--suggested {
+  border-color: var(--primary, #33559b);
+}
+
+.standing-rule-card--paused {
+  opacity: 0.72;
+}
+
+.standing-rule-card--focused {
+  border-color: var(--primary, #33559b);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #33559b) 18%, transparent);
+}
+
+.standing-rule-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.standing-rule-card__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.standing-rule-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 28%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--secondary, #003087) 10%, var(--background-primary));
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-medium, inherit);
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.2;
+}
+
+.standing-rule-badge--suggested {
+  border-color: var(--primary, #33559b);
+  background: var(--primary, #33559b);
+  color: var(--text-on-primary);
+}
+
+.standing-rule-paused-tag {
+  font-size: calc(10px * var(--text-scale, 1));
+  font-family: var(--font-family-medium, inherit);
+  color: var(--text-secondary, #475569);
+}
+
+.standing-rule-card__title {
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  font-weight: normal;
+}
+
+.standing-rule-card__body-clamp {
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.45;
+}
+
+.standing-rule-card__body {
+  margin: 0;
+  color: var(--text-primary, #111111);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.standing-rule-expand-btn {
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary, #33559b);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+  cursor: pointer;
+}
+
+.standing-rule-card__reason {
+  margin: 6px 0 0;
+  color: var(--text-secondary, #475569);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+  line-height: 1.35;
+}
+
+.standing-rule-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.standing-rule-btn {
+  padding: 4px 9px;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary, #003087) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+  cursor: pointer;
+}
+
+.standing-rule-btn:hover:not(:disabled) {
+  border-color: var(--primary, #33559b);
+}
+
+.standing-rule-btn--primary {
+  border-color: var(--primary, #33559b);
+  background: var(--primary, #33559b);
+  color: var(--text-on-primary);
+}
+
+.standing-rule-btn--danger {
+  color: var(--error-base, #b91c1c);
+}
+
+.standing-rule-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.standing-rule-editor,
+.standing-rules-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.standing-rules-add-form {
+  padding: 10px;
+  margin-bottom: var(--padding-m, 12px);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 26%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: color-mix(in srgb, var(--secondary, #003087) 6%, var(--background-primary));
+}
+
+.standing-rule-input,
+.standing-rule-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary, #003087) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.4;
+}
+
+/* A text field shows focus by turning its own one-pixel border solid, matching checklist.css and approval-details.css. */
+.standing-rule-input:focus,
+.standing-rule-input:focus-visible,
+.standing-rule-textarea:focus,
+.standing-rule-textarea:focus-visible {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: none;
+}
+
+.standing-rule-textarea {
+  resize: vertical;
+  min-height: 54px;
+}
+
+.standing-rules-add-form__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.standing-rules-char-count {
+  color: var(--text-secondary, #475569);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+}
+
+.standing-rules-global-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 26%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: color-mix(in srgb, var(--secondary, #003087) 6%, var(--background-primary));
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  cursor: pointer;
+}
+
+.standing-rules-global-toggle:hover {
+  border-color: var(--primary, #33559b);
+  background: color-mix(in srgb, var(--secondary, #003087) 10%, var(--background-primary));
+}
+
+.standing-rules-global-body {
+  padding-top: 8px;
+}
+
+/* ExecutionDetailTray overview card */
+/* Same box as the shared work, checklist, and task map cards: left margin from the divider, the same inset, and a full-strength border. The right edge runs to the window edge through the shared rule in run-overview-panel.css. */
+.standing-rules-overview {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  margin: var(--padding-s, 8px) var(--padding-m, 12px) var(--padding-s, 8px);
+  padding: var(--padding-s, 8px);
+  border: var(--border-thin, 1px) solid var(--secondary, #003087);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  color: var(--text-primary, #111111);
+}
+
+.standing-rules-overview__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.standing-rules-overview__title {
+  margin: 0;
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
+  font-weight: normal;
+}
+
+.standing-rules-overview__count {
+  color: var(--text-secondary, #475569);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+}
+
+.standing-rules-overview__flag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--primary, #33559b);
+  color: var(--text-on-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+.standing-rules-overview__rows {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.standing-rules-overview__row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 22%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary, #111111);
+  text-align: left;
+  cursor: pointer;
+}
+
+.standing-rules-overview__row:hover {
+  border-color: var(--primary, #33559b);
+}
+
+.standing-rules-overview__row--suggested {
+  border-color: var(--primary, #33559b);
+}
+
+.standing-rules-overview__row--paused {
+  opacity: 0.7;
+}
+
+.standing-rules-overview__row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.standing-rules-overview__row-tag {
+  flex: 0 0 auto;
+  font-size: calc(10px * var(--text-scale, 1));
+  color: var(--primary, #33559b);
+  font-family: var(--font-family-medium, inherit);
+}
+
+.standing-rules-overview__open {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary, #33559b);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  cursor: pointer;
+}
+
+/* Inline turn callouts */
+.standing-rule-turn-callouts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--padding-s, 8px);
+}
+
+.standing-rule-turn-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary, #003087) 26%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  box-shadow: 0 1px 3px rgba(0, 32, 77, 0.08);
+}
+
+.standing-rule-turn-callout--undone {
+  opacity: 0.78;
+}
+
+.standing-rule-turn-callout__content {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.standing-rule-turn-callout__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.standing-rule-turn-callout__title {
+  color: var(--text-primary, #111111);
+  font-family: var(--font-family-bold, var(--font-family-medium, inherit));
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  font-weight: normal;
+}
+
+.standing-rule-turn-callout__body {
+  margin: 0;
+  color: var(--text-primary, #111111);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.standing-rule-turn-callout__reason {
+  margin: 4px 0 0;
+  color: var(--text-secondary, #475569);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+}
+
+.standing-rule-turn-callout__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}

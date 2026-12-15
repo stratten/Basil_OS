@@ -55,7 +55,17 @@ export function MemoryProposalEditor({ apiBaseUrl, proposalId }: Props) {
           {confidence && <p><strong>Confidence:</strong> {confidence}</p>}
         </div>
       )}
-      <textarea className="editor-textarea" value={entry} onChange={(event) => setEntry(event.target.value)} />
+      <textarea
+        className="editor-textarea"
+        value={entry}
+        onChange={(event) => setEntry(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void approve();
+          }
+        }}
+      />
       <div className="editor-footer">
         <button className="editor-danger-button" onClick={decline}>Decline</button>
         <button className="editor-primary-button" onClick={approve}>Approve</button>

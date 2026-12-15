@@ -237,6 +237,90 @@ async def test_verifier_attaches_valid_proposal_on_new_waiting_user_item_and_ign
     assert by_title["Broken proposal item"]["proposal"] is None
 
 
+@pytest.mark.asyncio
+async def test_verifier_can_attach_proposal_to_existing_waiting_user_item_without_status_change(checklist):
+    service, session, items, published = checklist
+    await service.agent_checklist_repository.update_item(
+        session_id=session["id"],
+        item_id=items["alpha"]["id"],
+        changes={"status": "waiting_user", "waiting_on": "Approve REQ-1152"},
+        actor="agent",
+    )
+    review = parse_checklist_review({
+        "checklist_review": {
+            "items": [
+                {
+                    "item": _short(items["alpha"]),
+                    "status": "waiting_user",
+                    "waiting_on": "Approve REQ-1152",
+                    "reason": "Concrete approval in the delivered response.",
+                    "proposal": {
+                        "prompt": "Approve REQ-1152?",
+                        "input_type": "yes_no",
+                        "suggested": "Yes",
+                    },
+                }
+            ]
+        }
+    })
+
+    summary = await apply_checklist_review(service, IDS, review)
+    updated = [item for item in await service.agent_checklist_repository.list_items(session["id"]) if item["id"] == items["alpha"]["id"]][0]
+
+    assert summary["updated"] == 1
+    assert updated["proposal"] is not None
+    assert updated["proposal"]["prompt"] == "Approve REQ-1152?"
+    assert len(published) == 1
+
+
+def test_evidence_shows_proposal_state_on_waiting_user_items():
+    from api.services.agent_processing.lifecycle.runtime.agent_checklist_evidence import build_checklist_evidence
+
+    items = [
+        {"id": "11111111-0000", "title": "Call Mariam", "status": "waiting_user", "required": False, "waiting_on": "Make the call", "last_actor": "agent"},
+        {
+            "id": "22222222-0000",
+            "title": "Approve REQ-1152",
+            "status": "waiting_user",
+            "required": False,
+            "waiting_on": "Approve",
+            "last_actor": "agent",
+            "proposal": {"prompt": "Approve?", "input_type": "yes_no", "status": "pending"},
+        },
+    ]
+    counts = {"total": 2, "done": 0, "waiting_user": 2, "waiting_external": 0, "required_open": 0}
+    evidence = build_checklist_evidence(items, counts)
+
+    assert "- [11111111] [waiting_user] Call Mariam, waiting on: Make the call (no proposal)" in evidence
+    assert "- [22222222] [waiting_user] Approve REQ-1152, waiting on: Approve (proposal pending)" in evidence
+
+
+def test_evidence_flags_unacted_submitted_decision_on_waiting_user_item():
+    from api.services.agent_processing.lifecycle.runtime.agent_checklist_evidence import build_checklist_evidence
+
+    items = [
+        {
+            "id": "33333333-0000",
+            "title": "Approve REQ-1070",
+            "status": "waiting_user",
+            "required": False,
+            "waiting_on": "Approve",
+            "last_actor": "agent",
+            "proposal": {"prompt": "Approve?", "input_type": "yes_no", "revision": 1},
+            "decision": {
+                "state": "submitted",
+                "proposal_revision": 1,
+                "answer": {"selected": ["Yes"], "text": "Deploy after cleanup"},
+                "submitted_at": "2026-12-13T16:17:04Z",
+            },
+        },
+    ]
+    counts = {"total": 1, "done": 0, "waiting_user": 1, "waiting_external": 0, "required_open": 0}
+    evidence = build_checklist_evidence(items, counts)
+
+    assert "(proposal submitted, unacted: Yes; Deploy after cleanup)" in evidence
+
+
 def _evaluation_json(**extra):
     import json
 

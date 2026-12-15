@@ -16,6 +16,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional
 
+from .provider_stream_watchdog import record_stream_activity
+
 logger = logging.getLogger(__name__)
 
 SSE_DATA_PREFIX = "data: "
@@ -109,6 +111,9 @@ async def consume_auth_proxy_stream(
         line = (raw_line or "").strip()
         if not line:
             continue
+
+        # Every non-empty SSE frame — including OpenRouter `: OPENROUTER PROCESSING` keepalive comments and tool-call / reasoning deltas — proves the stream is alive.
+        record_stream_activity()
 
         if not line.startswith(SSE_DATA_PREFIX):
             continue

@@ -200,12 +200,12 @@ describe('Sidebar search of the other list', () => {
     await vi.waitFor(() => expect(container.querySelectorAll('.sidebar-row').length).toBe(1));
 
     await searchFor('lisbon');
-    expect(offerButton()?.textContent).toBe('Search tasks too');
+    expect(offerButton()?.textContent).toBe('Search active too');
     await act(async () => { offerButton()!.click(); });
 
     await vi.waitFor(() => expect(sectionRows().length).toBe(2));
     expect(apiMocks.searchAgentTasks).toHaveBeenLastCalledWith('lisbon', 300, 0, { archived: false });
-    expect(section()?.querySelector('.sidebar-other-side__heading-text')?.textContent).toBe('Task matches');
+    expect(section()?.querySelector('.sidebar-other-side__heading-text')?.textContent).toBe('Active matches');
   });
 
   it('keeps the offer when the shown list has no matches, with an honest empty message', async () => {

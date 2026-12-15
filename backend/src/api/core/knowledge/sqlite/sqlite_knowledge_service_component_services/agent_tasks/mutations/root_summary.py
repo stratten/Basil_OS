@@ -97,7 +97,7 @@ def extract_result_preview(result_data: Any) -> Tuple[Optional[str], int]:
 
 
 # Bump this whenever build_search_document changes what it indexes. Startup housekeeping rebuilds every chain whose recorded version is lower, a few per launch.
-SEARCH_BUILDER_VERSION = 2
+SEARCH_BUILDER_VERSION = 3
 
 
 def root_task_id_for_agent_task(conn: sqlite3.Connection, agent_task_id: str) -> Optional[str]:
@@ -177,6 +177,25 @@ def recompute_root_summary(conn: sqlite3.Connection, root_task_id: str) -> None:
         )
     )
 
+    try:
+        from api.services.entity_graph.sync import sync_agent_task_in_tx
+
+        root_meta = conn.execute(
+            "SELECT COALESCE(NULLIF(title, ''), NULLIF(original_prompt, ''), id) AS label, archived_at FROM agent_tasks WHERE id = ?",
+            (root_task_id,),
+        ).fetchone()
+        if root_meta is not None:
+            eff_status = "archived" if root_meta["archived_at"] else str(latest["status"] or "in_progress")
+            sync_agent_task_in_tx(
+                conn,
+                root_task_id=root_task_id,
+                title=str(root_meta["label"])[:200],
+                status=eff_status,
+                summary=(preview or "")[:500],
+            )
+    except Exception:
+        pass
+
     if latest["status"] in IN_FLIGHT_TURN_STATUSES and has_search_entry(conn, root_task_id):
         return
 
@@ -218,9 +237,43 @@ def rebuild_search_entry(conn: sqlite3.Connection, root_task_id: str) -> None:
         "DELETE FROM agent_task_search_fts WHERE root_task_id = ?",
         (root_task_id,)
     )
+    search_doc = build_search_document(full_rows)
+    has_graph = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'graph_entities'"
+    ).fetchone()
+    if has_graph:
+        extra_terms = []
+        linked_rows = conn.execute(
+            """
+            SELECT DISTINCT n.display_name
+            FROM graph_entities root
+            JOIN graph_edges e ON (e.from_entity_id = root.id OR e.to_entity_id = root.id)
+            JOIN graph_entities n ON n.id = CASE WHEN e.from_entity_id = root.id THEN e.to_entity_id ELSE e.from_entity_id END
+            WHERE root.source_table = 'agent_tasks' AND root.source_record_id = ?
+              AND e.state = 'active' AND n.status = 'active'
+            """,
+            (root_task_id,),
+        ).fetchall()
+        for r in linked_rows:
+            if r["display_name"]:
+                extra_terms.append(str(r["display_name"]))
+        attr_rows = conn.execute(
+            """
+            SELECT a.attr_key, a.text_value
+            FROM graph_entities root
+            JOIN entity_attributes a ON a.entity_id = root.id
+            WHERE root.source_table = 'agent_tasks' AND root.source_record_id = ?
+              AND a.state = 'active' AND a.text_value IS NOT NULL
+            """,
+            (root_task_id,),
+        ).fetchall()
+        for r in attr_rows:
+            extra_terms.append(f"{r['attr_key']} {r['text_value']}")
+        if extra_terms:
+            search_doc = f"{search_doc}\n{' '.join(extra_terms)}".strip()
     conn.execute(
         "INSERT INTO agent_task_search_fts(root_task_id, content) VALUES (?, ?)",
-        (root_task_id, build_search_document(full_rows))
+        (root_task_id, search_doc)
     )
     conn.execute(
         "INSERT OR REPLACE INTO agent_task_search_index_state(root_task_id, builder_version) VALUES (?, ?)",

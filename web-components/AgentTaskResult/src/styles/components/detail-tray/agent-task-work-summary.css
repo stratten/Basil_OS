@@ -73,7 +73,7 @@
   margin: var(--padding-m);
   border: var(--border-thin) solid var(--separator-color);
   border-radius: 999px;
-  background: var(--background-secondary);
+  background: var(--background-primary);
   overflow: hidden;
   color: var(--text-secondary);
   font-family: var(--font-family-medium);

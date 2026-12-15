@@ -740,38 +740,6 @@ def get_schema_statements() -> List[str]:
         )
         """,
 
-        # Contact relationships table
-        """
-        CREATE TABLE IF NOT EXISTS contact_relationships (
-            id TEXT PRIMARY KEY,
-            user_id TEXT DEFAULT 'default',
-            
-            -- Contact identity
-            contact_name TEXT,
-            contact_email TEXT NOT NULL,
-            contact_company TEXT,
-            
-            -- Relationship metadata
-            relationship_type TEXT DEFAULT 'unknown',
-            formality_level TEXT DEFAULT 'professional',
-            
-            -- Communication patterns
-            message_count INTEGER DEFAULT 0,
-            last_contact_date TIMESTAMP,
-            typical_response_time_hours REAL,
-            
-            -- Context (JSON)
-            common_topics TEXT,
-            notes TEXT,
-            
-            -- Timestamps
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            
-            FOREIGN KEY (user_id) REFERENCES user_profile(id)
-        )
-        """,
-
         # User signatures table
         """
         CREATE TABLE IF NOT EXISTS user_signatures (
@@ -850,16 +818,6 @@ def get_schema_statements() -> List[str]:
         """
         CREATE INDEX IF NOT EXISTS idx_writing_samples_assistant_output
         ON writing_samples(assistant_output_id)
-        """,
-
-        """
-        CREATE INDEX IF NOT EXISTS idx_contacts_email 
-        ON contact_relationships(user_id, contact_email)
-        """,
-
-        """
-        CREATE INDEX IF NOT EXISTS idx_contacts_relationship 
-        ON contact_relationships(relationship_type)
         """,
 
         """

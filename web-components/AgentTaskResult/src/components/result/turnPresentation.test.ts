@@ -24,4 +24,22 @@ describe('resolveTurnStatus', () => {
     expect(resolveTurnStatus({ status: 'completed' })).toBe('success');
     expect(resolveTurnStatus({})).toBe('success');
   });
+
+  it('keeps pending verification turns active instead of failed or partial', () => {
+    expect(resolveTurnStatus({
+      status: 'failed',
+      outcome: 'failure',
+      errorMessage: 'Provisional error',
+      verificationStatus: 'pending',
+    })).toBe('active');
+    expect(resolveTurnStatus({
+      status: 'completed',
+      outcome: 'partial',
+      verificationStatus: 'pending',
+    })).toBe('active');
+    expect(resolveTurnStatus({
+      status: 'canceled',
+      verificationStatus: 'pending',
+    })).toBe('failed');
+  });
 });

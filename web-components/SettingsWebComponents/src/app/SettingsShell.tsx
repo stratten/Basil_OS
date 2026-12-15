@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { BasilWindowChrome } from '@shared/windowChrome/BasilWindowChrome'
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron'
+import SidebarResizeHandle from '@shared/disclosure/SidebarResizeHandle'
+import { useSidebarResize } from '@shared/disclosure/useSidebarResize'
+import { useTextScale } from '@shared/theme/useTextScale'
 import { closeSettingsShell, collapseSettingsShell, expandSettingsShell, minimizeSettingsShell } from '../services/shellBridge'
 import { AccountSettingsApp } from './AccountSettingsApp'
 import { AppearanceSettingsApp } from './AppearanceSettingsApp'
@@ -13,6 +16,7 @@ import { MemoryIntelligenceSettingsApp } from './context/MemoryIntelligenceSetti
 import { ModelsSettingsApp, MODELS_SUB_TABS, type ModelsSubTab } from './ModelsSettingsApp'
 import { PermissionsSettingsApp, PERMISSIONS_SUB_TABS, type PermissionsSubTab } from './PermissionsSettingsApp'
 import { ProfileSettingsApp } from './context/ProfileSettingsApp'
+import { EntityTypesSettingsApp } from './context/EntityTypesSettingsApp'
 import { ReasoningAutomationApp, REASONING_AUTOMATION_SUB_TABS, type ReasoningAutomationSubTab } from './ReasoningAutomationApp'
 import { TranscriptionSettingsApp, TRANSCRIPTION_SUB_TABS, type TranscriptionSubTab } from './TranscriptionSettingsApp'
 import { WritingExamplesSettingsApp } from './context/WritingExamplesSettingsApp'
@@ -25,6 +29,7 @@ export type SettingsTabId =
   | 'profile'
   | 'memory-intelligence'
   | 'writing-examples'
+  | 'entity-types'
   | 'models'
   | 'reasoning'
   | 'meetings'
@@ -92,6 +97,7 @@ const SETTINGS_NAVIGATION: readonly SettingsNavigationGroup[] = [
       { id: 'profile', label: 'Profile', migrated: true },
       { id: 'memory-intelligence', label: 'Personal Context', migrated: true },
       { id: 'writing-examples', label: 'Writing Examples', migrated: true },
+      { id: 'entity-types', label: 'Entity Types', migrated: true },
     ],
   },
   {
@@ -119,6 +125,16 @@ const SETTINGS_NAVIGATION: readonly SettingsNavigationGroup[] = [
 
 export function SettingsShell() {
   useHostThemeSync()
+  const textScale = useTextScale()
+  const sidebarResize = useSidebarResize({
+    side: 'start',
+    defaultWidth: 204,
+    minWidth: 184,
+    maxWidth: 360,
+    maxViewportFraction: 0.38,
+    textScale,
+    storageKey: 'basil.sidebar.settings.width',
+  })
   const [selectedTab, setSelectedTab] = useState<SettingsTabId>('home')
   const [expandedTabs, setExpandedTabs] = useState<ReadonlySet<SettingsTabId>>(new Set())
   const [subTabRequests, setSubTabRequests] = useState<Partial<Record<SettingsTabId, string>>>({})
@@ -180,7 +196,11 @@ export function SettingsShell() {
       onCollapse={collapseSettingsShell}
       onExpand={expandSettingsShell}
     >
-      <div className="settings-shell">
+      <div
+        className={`settings-shell${sidebarResize.isResizing ? ' basil-sidebar--resizing' : ''}`}
+        style={{ '--settings-sidebar-width': `${sidebarResize.width}px` } as CSSProperties}
+      >
+        <div className="settings-shell-navigation-shell">
         <nav className="settings-shell-navigation" aria-label="Settings">
           {SETTINGS_NAVIGATION.map((group) => (
             <section key={group.id} className="settings-shell-navigation-group" aria-labelledby={`settings-group-${group.id}`}>
@@ -238,6 +258,15 @@ export function SettingsShell() {
             </section>
           ))}
         </nav>
+        <SidebarResizeHandle
+          side="start"
+          ariaLabel="Resize settings navigation"
+          width={sidebarResize.width}
+          minWidth={sidebarResize.minWidth}
+          maxWidth={sidebarResize.maxWidth}
+          {...sidebarResize.resizeHandleProps}
+        />
+        </div>
 
         <main className="settings-shell-content" aria-labelledby={`settings-nav-${selectedTab}`}>
           {selectedTab === 'home' && <HomeSettingsApp onNavigate={handleHomeNavigate} />}
@@ -245,6 +274,7 @@ export function SettingsShell() {
           {selectedTab === 'profile' && <ProfileSettingsApp />}
           {selectedTab === 'memory-intelligence' && <MemoryIntelligenceSettingsApp />}
           {selectedTab === 'writing-examples' && <WritingExamplesSettingsApp />}
+          {selectedTab === 'entity-types' && <EntityTypesSettingsApp />}
           {selectedTab === 'models' && (
             <ModelsSettingsApp
               requestedSubTab={subTabRequests.models as ModelsSubTab | undefined}
@@ -284,7 +314,7 @@ export function SettingsShell() {
               onSubTabChange={(subTabId) => recordSubTab('connections', subTabId)}
             />
           )}
-          {selectedTab !== 'home' && selectedTab !== 'hotkeys' && selectedTab !== 'profile' && selectedTab !== 'memory-intelligence' && selectedTab !== 'writing-examples' && selectedTab !== 'models' && selectedTab !== 'reasoning' && selectedTab !== 'capture' && selectedTab !== 'appearance' && selectedTab !== 'meetings' && selectedTab !== 'account' && selectedTab !== 'transcription' && selectedTab !== 'permissions' && selectedTab !== 'connections' && (
+          {selectedTab !== 'home' && selectedTab !== 'hotkeys' && selectedTab !== 'profile' && selectedTab !== 'memory-intelligence' && selectedTab !== 'writing-examples' && selectedTab !== 'entity-types' && selectedTab !== 'models' && selectedTab !== 'reasoning' && selectedTab !== 'capture' && selectedTab !== 'appearance' && selectedTab !== 'meetings' && selectedTab !== 'account' && selectedTab !== 'transcription' && selectedTab !== 'permissions' && selectedTab !== 'connections' && (
             <div className="settings-shell-placeholder">{activeTab.label} settings have not been migrated to React yet.</div>
           )}
         </main>

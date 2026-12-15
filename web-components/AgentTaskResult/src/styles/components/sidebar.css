@@ -1,3 +1,6 @@
+@import '../../../../shared/disclosure/sidebar-resize.css';
+@import '../../../../shared/disclosure/sidebar-selection.css';
+
 /* The open and folded task list of the agent task window (components/sidebar/): the strip, its header and search, the rows, and the right-click menu. Split from shell-and-sidebar.css, which keeps the window shell and header; loaded straight after it so the cascade order is unchanged. */
 /* Sidebar */
 .sidebar {
@@ -108,7 +111,7 @@
 .sidebar-search-input {
   width: 100%;
   padding: calc(var(--padding-xs) + 2px) var(--padding-s);
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   border: 0.5px solid var(--separator-color);
   border-radius: var(--corner-radius-small);
   font-family: var(--font-family-light);
@@ -206,22 +209,26 @@ select.sidebar-search-input {
 }
 
 .sidebar-row.selected {
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
+  background: var(--sidebar-row-selected-bg);
+  box-shadow: var(--sidebar-row-selected-shadow);
+  color: var(--text-primary);
+  border-bottom-color: transparent;
 }
 
-.sidebar-row.selected .row-title,
-.sidebar-row.selected .row-preview,
-.sidebar-row.selected .row-meta {
-  color: var(--text-on-primary, var(--background-primary));
+.sidebar-row.selected:hover {
+  background: var(--sidebar-row-selected-bg-hover);
+}
+
+.sidebar-row.selected .row-title {
+  color: var(--text-primary);
 }
 
 .sidebar-row.selected .row-preview {
-  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 80%, transparent);
+  color: var(--text-secondary);
 }
 
 .sidebar-row.selected .row-meta {
-  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 70%, transparent);
+  color: var(--text-tertiary);
 }
 
 .agent-detach-btn {
@@ -248,13 +255,13 @@ select.sidebar-search-input {
 }
 
 .sidebar-row.selected .agent-detach-btn {
-  color: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 85%, transparent);
+  color: color-mix(in srgb, var(--primary) 78%, var(--text-primary));
 }
 
 .sidebar-row.selected .agent-detach-btn:hover,
 .sidebar-row.selected .agent-detach-btn:focus-visible {
-  background: color-mix(in srgb, var(--text-on-primary, var(--background-primary)) 12%, transparent);
-  color: var(--text-on-primary, var(--background-primary));
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
 }
 
 /* Swipe-to-delete button */

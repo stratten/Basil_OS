@@ -182,6 +182,55 @@ def proposal_state(item: Dict[str, Any]) -> Optional[str]:
     return "pending"
 
 
+def submitted_decision(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Return the active submitted user decision for an item, or None when no submitted decision applies."""
+    if proposal_state(item) != "submitted":
+        return None
+    decision = item.get("decision")
+    return decision if isinstance(decision, dict) else None
+
+
+def _timestamp_key(value: Any) -> str:
+    """Normalize ISO (YYYY-MM-DDTHH:MM:SSZ) and SQLite (YYYY-MM-DD HH:MM:SS) UTC timestamps for ordering."""
+    text = str(value or "").strip()
+    if len(text) < 19:
+        return ""
+    return text[:19].replace("T", " ")
+
+
+def has_unacted_submitted_decision(item: Dict[str, Any]) -> bool:
+    """True when an open item carries a submitted user decision that the agent has not yet updated the item for."""
+    if item.get("status") in CLOSED_ITEM_STATUSES or item.get("archived_at"):
+        return False
+    decision = submitted_decision(item)
+    if decision is None:
+        return False
+    if decision.get("acted_at"):
+        return False
+    if item.get("status") == "waiting_user":
+        return True
+    updated_key = _timestamp_key(item.get("updated_at"))
+    submitted_key = _timestamp_key(decision.get("submitted_at"))
+    if updated_key and submitted_key and updated_key > submitted_key:
+        return False
+    return True
+
+
+def mark_decision_acted(
+    decision: Optional[Dict[str, Any]],
+    *,
+    agent_task_id: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Return a copy of a submitted decision stamped as acted on, or None when no stamp is needed."""
+    if not isinstance(decision, dict) or decision.get("state") != "submitted" or decision.get("acted_at"):
+        return None
+    return {
+        **decision,
+        "acted_at": _now(),
+        "acted_by_task_id": agent_task_id or "",
+    }
+
+
 def answer_summary(answer: Dict[str, Any]) -> str:
     parts = [*answer.get("selected", [])]
     if answer.get("text"):
@@ -377,6 +426,8 @@ def revert_decisions(
             continue
         decision["state"] = "staged"
         decision.pop("submitted_at", None)
+        decision.pop("acted_at", None)
+        decision.pop("acted_by_task_id", None)
         _bump(conn, item_id, "decision_json = ?", [json.dumps(decision, ensure_ascii=False)])
         ops.add_event(
             conn, item_id=item_id, session_id=session_id, agent_task_id=agent_task_id,

@@ -350,6 +350,8 @@ function ProviderCard({
   onToggleModel: (modelId: string, next: boolean) => void
 }) {
   const keyControlsBusy = keyPending || keySourcePending || keyRemovalPending
+  // The app refuses to turn a model on for a provider that uses your own key before a key is saved, so the switches say so up front. A model that is already on stays switchable, so it can still be turned off.
+  const modelsLockedForMissingKey = provider.usingOwnApiKey && !provider.hasKey
   const availableCount = provider.models.length
   const enabledCount = provider.models.filter((model) => model.enabled).length
   const bodyId = `reasoning-api-models-provider-body-${provider.id}`
@@ -435,6 +437,9 @@ function ProviderCard({
               <p className={keyMessage.isError ? 'reasoning-api-models-status-error' : 'reasoning-api-models-status-success'} role={keyMessage.isError ? 'alert' : 'status'}>{keyMessage.text}</p>
             )}
           </div>
+          {modelsLockedForMissingKey && (
+            <p className="reasoning-api-models-status-error" role="status">Add your {provider.name} API key above before turning on any {provider.name} model. The switches below stay off until a key is saved.</p>
+          )}
           <ul className="reasoning-api-models-list">
             {provider.models.map((model) => (
               <li key={model.id} className="reasoning-api-models-row">
@@ -450,7 +455,7 @@ function ProviderCard({
                     ))}
                   </div>
                 </div>
-                <Switch id={`reasoning-api-models-toggle-${provider.id}-${model.id}`} checked={model.enabled} disabled={pendingModels[`${provider.id}:${model.id}`] !== undefined} onChange={(next) => onToggleModel(model.id, next)} label="" ariaLabel={`Enable ${model.name}`} />
+                <Switch id={`reasoning-api-models-toggle-${provider.id}-${model.id}`} checked={model.enabled} disabled={pendingModels[`${provider.id}:${model.id}`] !== undefined || (modelsLockedForMissingKey && !model.enabled)} onChange={(next) => onToggleModel(model.id, next)} label="" ariaLabel={`Enable ${model.name}`} />
               </li>
             ))}
           </ul>

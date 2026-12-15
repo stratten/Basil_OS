@@ -3,6 +3,7 @@ import * as api from '../../services/api';
 import ReasoningModelPicker from '../../../../shared/inputs/ReasoningModelPicker';
 import TaskAutoApproveToggle from '../../../../shared/inputs/TaskAutoApproveToggle';
 import { useTaskAutoApprove } from '../../store/taskAutoApproveStore';
+import StandingRulesPill from '../rules/StandingRulesPill';
 import { pickFiles } from '../../services/bridge';
 import type { CheckpointData } from '../../types';
 import { answerQuestionWithNote } from '../interaction/answerWithNote';
@@ -494,13 +495,20 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
                       </button>
                     )}
                     {autoApproveToggle}
+                    <StandingRulesPill rootTaskId={draftKey} disabled={resumeRequested} />
                   </>
                 ) : isAwaiting ? (
                   <>
                     <span className="run-control-status" role="status">Waiting for your answer</span>
                     {autoApproveToggle}
+                    <StandingRulesPill rootTaskId={draftKey} disabled={resumeRequested} />
                   </>
-                ) : autoApproveToggle}
+                ) : (
+                  <>
+                    {autoApproveToggle}
+                    <StandingRulesPill rootTaskId={draftKey} disabled={resumeRequested} />
+                  </>
+                )}
                 bottomEnd={isPaused ? (connectionLost && switching ? (
                   <ReasoningModelPicker
                     models={models}

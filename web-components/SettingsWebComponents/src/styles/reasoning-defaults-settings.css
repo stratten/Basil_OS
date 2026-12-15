@@ -115,9 +115,7 @@
   color: var(--primary);
   font-family: var(--font-family-medium);
   font-size: calc(12px * var(--text-scale, 1));
-  letter-spacing: 0.06em;
   margin: 0;
-  text-transform: uppercase;
 }
 
 @media (max-width: 640px) {

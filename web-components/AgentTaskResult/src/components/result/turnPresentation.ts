@@ -7,6 +7,7 @@ export interface TurnStatusInput {
   outcome?: string;
   errorMessage?: string;
   resultSeverity?: ResultSeverity;
+  verificationStatus?: 'pending' | 'resolved';
 }
 
 const ACTIVE_STATUSES = new Set(['capturing', 'routing', 'processing', 'awaitingInput', 'paused']);
@@ -19,10 +20,11 @@ export const TURN_STATUS_LABELS: Record<TurnStatus, string> = {
 };
 
 // Precedence matches deriveAgentRunPresentation's terminalState so a turn label and its rail agree.
-export function resolveTurnStatus({ status, outcome, errorMessage, resultSeverity }: TurnStatusInput): TurnStatus {
+export function resolveTurnStatus({ status, outcome, errorMessage, resultSeverity, verificationStatus }: TurnStatusInput): TurnStatus {
   const normalizedStatus = status?.trim() ?? '';
   const normalizedOutcome = outcome?.trim().toLowerCase() ?? '';
   if (ACTIVE_STATUSES.has(normalizedStatus)) return 'active';
+  if (verificationStatus === 'pending' && normalizedStatus !== 'canceled') return 'active';
   if (normalizedOutcome === 'partial' || normalizedOutcome === 'completed_with_warnings' || normalizedStatus === 'partial') {
     return 'partial';
   }

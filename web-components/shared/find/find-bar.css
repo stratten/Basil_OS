@@ -15,7 +15,7 @@
   padding: 6px 8px;
   border: 1px solid var(--field-border);
   border-radius: 6px;
-  background: var(--background-tertiary);
+  background: var(--background-primary);
   color: var(--text-primary);
   box-shadow: var(--shadow-medium);
 }

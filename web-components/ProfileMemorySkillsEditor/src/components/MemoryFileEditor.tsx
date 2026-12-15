@@ -34,7 +34,17 @@ export function MemoryFileEditor({ apiBaseUrl, fileName }: Props) {
   return (
     <section className="editor-panel">
       {error && <div className="editor-error">{error}</div>}
-      <textarea className="editor-textarea editor-textarea--mono" value={content} onChange={(event) => setContent(event.target.value)} />
+      <textarea
+        className="editor-textarea editor-textarea--mono"
+        value={content}
+        onChange={(event) => setContent(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void save();
+          }
+        }}
+      />
       <div className="editor-footer">
         <span>{sizeBytes} / {capBytes ?? 'unknown'} bytes</span>
         {capBytes && <progress max={capBytes} value={Math.min(sizeBytes, capBytes)} />}

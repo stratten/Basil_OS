@@ -11,11 +11,14 @@ except ImportError:
     GENAI_AVAILABLE = False
     genai = None
 
+from api.core.models.reasoning.gemini_client_options import build_gemini_http_options
+
 from ..base_model import ModelMetadata, ModelState
 from ..model_types import ModelCapability
 from config.api_keys import await_provider_keys_ready, get_api_key
 from api.core.logging.api_logger import api_logger
 from .base_reasoning import BaseReasoningModel
+from .web_search_sources import format_sources_section, web_source_link
 
 
 from ..models_registry import (
@@ -103,8 +106,20 @@ class GeminiModel(BaseReasoningModel):
             return default
         return None
 
-    def _build_generation_config(self, max_output_tokens: int, **overrides: Any) -> Dict[str, Any]:
-        """Build a google-genai GenerateContentConfig dict while honoring registry omissions."""
+    def _supports_web_search(self) -> bool:
+        """Check if the current model can ground its answers with Google Search."""
+        return has_feature(self.model_name, ModelFeature.WEB_SEARCH)
+
+    def _build_generation_config(
+        self,
+        max_output_tokens: int,
+        enable_web_search: bool = False,
+        **overrides: Any,
+    ) -> Dict[str, Any]:
+        """Build a google-genai GenerateContentConfig dict while honoring registry omissions.
+
+        Google Search grounding is opt-in per request, so structured-output calls (which cannot combine it with a JSON response type) never receive it by accident.
+        """
         generation_config: Dict[str, Any] = {
             'temperature': self.temperature,
             'top_p': self.top_p,
@@ -120,6 +135,8 @@ class GeminiModel(BaseReasoningModel):
             generation_config['thinking_config'] = {'thinking_level': thinking_level}
         # Basil never passes Python callables as tools, so automatic function calling only adds SDK log noise.
         generation_config['automatic_function_calling'] = {'disable': True}
+        if enable_web_search and self._supports_web_search():
+            generation_config['tools'] = [{'google_search': {}}]
         generation_config.update(overrides)
         return generation_config
 
@@ -144,7 +161,7 @@ class GeminiModel(BaseReasoningModel):
                         api_logger.error("No Google/Gemini API key available")
                         raise ValueError("No Google/Gemini API key available. Please set an API key in the application settings.")
                 
-                self._client = genai.Client(api_key=self.api_key)
+                self._client = genai.Client(api_key=self.api_key, http_options=build_gemini_http_options())
             else:
                 api_logger.info("API key check is disabled for GeminiModel. Skipping API key loading.")
 
@@ -215,7 +232,7 @@ class GeminiModel(BaseReasoningModel):
             description=description,
             parameters=parameters,
             requirements={
-                "google-genai": ">=2.25.0"
+                "google-genai": ">=3.9.0"
             },
             memory_requirements="API-based (minimal local memory)",
             supports_gpu=False,  # API-based, no GPU required locally
@@ -289,16 +306,21 @@ class GeminiModel(BaseReasoningModel):
         system_instruction = "\n\n".join(system_texts) if system_texts else None
         return system_instruction, contents
 
-    def _prepare_request(self, input_data: Any, max_output_tokens: int) -> Tuple[Any, Dict[str, Any]]:
+    def _prepare_request(
+        self,
+        input_data: Any,
+        max_output_tokens: int,
+        enable_web_search: bool = False,
+    ) -> Tuple[Any, Dict[str, Any]]:
         """Return (contents, config) for a string prompt or an OpenAI-style message list."""
         if isinstance(input_data, str):
-            return input_data, self._build_generation_config(max_output_tokens)
+            return input_data, self._build_generation_config(max_output_tokens, enable_web_search)
         if isinstance(input_data, list):
             system_instruction, contents = self._convert_messages_to_gemini(input_data)
             if not contents:
                 raise ValueError("No user or assistant content to send to Gemini")
             overrides = {'system_instruction': system_instruction} if system_instruction else {}
-            return contents, self._build_generation_config(max_output_tokens, **overrides)
+            return contents, self._build_generation_config(max_output_tokens, enable_web_search, **overrides)
         raise ValueError(f"Unsupported input_data type: {type(input_data)}")
 
     @staticmethod
@@ -318,6 +340,26 @@ class GeminiModel(BaseReasoningModel):
             for part in parts
             if getattr(part, 'text', None) and not getattr(part, 'thought', False)
         )
+
+    @staticmethod
+    def _grounding_sources(candidate: Any) -> List[Tuple[str, str]]:
+        """Return (title, uri) pairs for the web pages Google Search grounded this candidate on."""
+        metadata = getattr(candidate, 'grounding_metadata', None)
+        sources: List[Tuple[str, str]] = []
+        for chunk in getattr(metadata, 'grounding_chunks', None) or []:
+            web = getattr(chunk, 'web', None)
+            uri = getattr(web, 'uri', None)
+            if uri:
+                sources.append((getattr(web, 'title', None) or uri, uri))
+        return sources
+
+    @staticmethod
+    def _format_sources(sources: List[Tuple[str, str]]) -> str:
+        """Render grounding sources with the shared sources block, one link per page."""
+        title_by_uri: Dict[str, str] = {}
+        for title, uri in sources:
+            title_by_uri.setdefault(uri, title)
+        return format_sources_section(web_source_link(title, uri) for uri, title in title_by_uri.items())
 
     def _extract_response_text(self, response: Any, max_tokens: int) -> str:
         """Return the response text or raise a descriptive RuntimeError for blocked/empty output."""
@@ -360,7 +402,7 @@ class GeminiModel(BaseReasoningModel):
             api_logger.error(f"No content parts in response. Finish reason: {finish_reason}")
             raise RuntimeError(f"No valid content returned. Finish reason: {finish_reason}")
         
-        return text
+        return text + self._format_sources(self._grounding_sources(candidate))
 
     async def predict(self, input_data: Any) -> Any:
         """Run inference on the Gemini model.
@@ -396,27 +438,69 @@ class GeminiModel(BaseReasoningModel):
         Yields:
             Chunks of the model's response
         """
+        async for text in self._stream_text(input_data, self.max_output_tokens):
+            yield text
+
+    async def _generate_from_messages_streaming(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        max_tokens: Optional[int] = None,
+    ) -> AsyncGenerator[str, None]:
+        """Stream a conversation reply as Google produces it.
+
+        The base class would flatten the messages into one text prompt and release the finished reply a character at a time. This sends the real message list (system instruction and images included) and forwards each chunk as it arrives, with Google Search grounding on when the model supports it, as Claude and OpenAI conversations do.
+        """
+        budget = max_tokens if max_tokens is not None else self.max_output_tokens
+        async for text in self._stream_text(messages, budget, enable_web_search=True):
+            yield text
+
+    async def _stream_text(
+        self,
+        input_data: Any,
+        max_output_tokens: int,
+        enable_web_search: bool = False,
+    ) -> AsyncGenerator[str, None]:
+        """Yield the visible text of a streamed Gemini reply, then any grounding sources.
+
+        A reply that produced no text raises the same descriptive error a blocked non-streaming reply does, so a safety block never looks like an empty answer.
+        """
         if not self.is_loaded:
             raise RuntimeError("Model must be loaded before prediction")
         
         try:
-            contents, config = self._prepare_request(input_data, self.max_output_tokens)
+            contents, config = self._prepare_request(input_data, max_output_tokens, enable_web_search)
             stream = await asyncio.to_thread(
                 self._client.models.generate_content_stream,
                 model=self.model_name,
                 contents=contents,
                 config=config,
             )
+            sources: List[Tuple[str, str]] = []
+            final_chunk = None
+            yielded_text = False
             while True:
                 chunk = await asyncio.to_thread(next, stream, _STREAM_END)
                 if chunk is _STREAM_END:
                     break
                 candidates = getattr(chunk, 'candidates', None) or []
                 if not candidates:
+                    final_chunk = final_chunk or chunk
                     continue
+                final_chunk = chunk
+                sources.extend(self._grounding_sources(candidates[0]))
                 text = self._text_from_candidate(candidates[0])
                 if text:
+                    yielded_text = True
                     yield text
+            if not yielded_text:
+                if final_chunk is None:
+                    raise RuntimeError("Gemini returned an empty response stream")
+                self._extract_response_text(final_chunk, max_output_tokens)
+            else:
+                suffix = self._format_sources(sources)
+                if suffix:
+                    yield suffix
         except Exception as e:
             api_logger.error(f"Error during Gemini streaming: {str(e)}")
             raise
@@ -448,7 +532,8 @@ class GeminiModel(BaseReasoningModel):
         prompt: str,
         context: Dict[str, Any] = None,
         max_tokens: Optional[int] = None,
-        preserve_thinking: bool = False
+        preserve_thinking: bool = False,
+        enable_web_search: bool = True,
     ) -> str:
         """Generate a response using the Gemini API.
         
@@ -457,6 +542,7 @@ class GeminiModel(BaseReasoningModel):
             context: Optional context dictionary
             max_tokens: Maximum number of tokens to generate
             preserve_thinking: Unused for Gemini (API models don't use <think> tags)
+            enable_web_search: Ground the answer with Google Search when the model supports it, matching the Claude and OpenAI default
         """
         if not self.is_loaded:
             raise RuntimeError("Model is not loaded")
@@ -467,12 +553,38 @@ class GeminiModel(BaseReasoningModel):
         
         system_prompt = (context or {}).get("system_prompt")
         overrides = {'system_instruction': system_prompt} if system_prompt else {}
+        return await self._generate_text(
+            prompt,
+            self._build_generation_config(max_tokens, enable_web_search, **overrides),
+            max_tokens,
+        )
+
+    async def generate_from_messages(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        max_tokens: Optional[int] = None,
+        preserve_thinking: bool = False,
+        enable_web_search: bool = True,
+    ) -> str:
+        """Generate from role-tagged messages without flattening them into one text prompt.
+
+        The base class renders the conversation as a "User:/Assistant:" string, which loses the system instruction, the turn roles, and any attached images. This sends the real message list, as the streaming path does.
+        """
+        if not self.is_loaded:
+            raise RuntimeError("Model is not loaded")
+        budget = max_tokens if max_tokens is not None else self.max_output_tokens
+        contents, config = self._prepare_request(messages, budget, enable_web_search)
+        return await self._generate_text(contents, config, budget)
+
+    async def _generate_text(self, contents: Any, config: Dict[str, Any], max_tokens: int) -> str:
+        """Send one non-streaming request and return its text, wrapping SDK failures in a RuntimeError."""
         try:
             response = await asyncio.to_thread(
                 self._client.models.generate_content,
                 model=self.model_name,
-                contents=prompt,
-                config=self._build_generation_config(max_tokens, **overrides),
+                contents=contents,
+                config=config,
             )
             return self._extract_response_text(response, max_tokens)
             

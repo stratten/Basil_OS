@@ -480,4 +480,6 @@ export type MeetingBridgeIntent =
   | { type: 'openCompanionAssistantSession'; instruction: string; contextText: string }
   | { type: 'openAppSettings' }
   | { type: 'openExternalUrl'; url: string }
+  | { type: 'openDetachedAgentTaskWindow'; rootTaskId: string }
+  | { type: 'openGraphTarget'; originType: 'todo' | 'conversation' | 'meeting'; originId: string }
   | { type: 'setCompanionPaneExtent'; width: number };

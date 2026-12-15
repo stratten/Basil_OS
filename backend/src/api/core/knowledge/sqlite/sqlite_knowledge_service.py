@@ -30,6 +30,8 @@ from .sqlite_knowledge_service_component_services.agent_work.entity_repository i
 from .sqlite_knowledge_service_component_services.agent_work.event_repository import AgentWorkEventRepository
 from .sqlite_knowledge_service_component_services.agent_work.checklist_notes_repository import AgentChecklistNotesRepository
 from .sqlite_knowledge_service_component_services.agent_work.checklist_repository import AgentChecklistRepository
+from .sqlite_knowledge_service_component_services.agent_work.standing_rules_repository import AgentStandingRulesRepository
+from .sqlite_knowledge_service_component_services.entity_graph import EntityGraphRepository
 from .sqlite_knowledge_service_component_services.agent_work.item_repository import AgentWorkItemRepository
 from .sqlite_knowledge_service_component_services.agent_work.receipt_repository import AgentWorkReceiptRepository
 from .sqlite_knowledge_service_component_services.agent_work.session_repository import AgentWorkSessionRepository
@@ -139,6 +141,8 @@ class SQLiteKnowledgeService:
         self.agent_work_event_repository = AgentWorkEventRepository(self.db_path)
         self.agent_checklist_repository = AgentChecklistRepository(self.db_path)
         self.agent_checklist_notes_repository = AgentChecklistNotesRepository(self.db_path)
+        self.agent_standing_rules_repository = AgentStandingRulesRepository(self.db_path)
+        self.entity_graph_repository = EntityGraphRepository(self.db_path)
         self.agent_work_receipt_repository = AgentWorkReceiptRepository(self.db_path)
         self.provider_profile_repository = ProviderProfileRepository(self.db_path)
         self.provider_run_repository = ProviderRunRepository(self.db_path)

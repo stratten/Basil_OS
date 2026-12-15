@@ -36,6 +36,42 @@ const SCHEDULED_RUN_ENVELOPE_EVENTS: ReadonlySet<string> = new Set([
   'scheduled_agent_task_missed',
 ]);
 
+// Sidecar metadata updates owned by dedicated stores (standing rules, checklist, entity graph, background jobs). They carry agent_task_id/root_task_id for scoping but do not represent agent execution; routing them here would register a phantom processing agent on historical tasks and collapse the follow-up box.
+const SIDECAR_METADATA_EVENTS: ReadonlySet<string> = new Set([
+  'agent_rules_updated',
+  'agent_checklist_updated',
+  'entity_graph_updated',
+  'background_jobs_updated',
+]);
+
+// Every event type the switch in handleWSEvent acts on. An event of any other type has no handler, so for a task this window does not hold it could only open an entry that nothing fills in: a bare "Processing..." row, stamped with the moment the event arrived and marked unread. New backend event types start out in that group, so a type has to be added here deliberately before it can open a task.
+const RUN_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'agent_task_progress',
+  'agent_task_result',
+  'agent_task_outcome_update',
+  'agent_task_streaming',
+  'agent_task_streaming_complete',
+  'agent_task_canceled',
+  'agent_task_paused',
+  'step_progress_update',
+  'dynamic_step_added',
+  'dynamic_step_updated',
+  'agent_task_step_detail',
+  'agent_progress_update',
+  'collaborative_checkpoint_request',
+  'checkpoint_waiting',
+  'checkpoint_resumed',
+  'session_context_info',
+  'agent_task_blocker_waiting',
+  'agent_task_blocker_resolved',
+  'execution_approval_request',
+  'connection_secret_request',
+  'connection_secret_cancel',
+  'agent_task_origin',
+  'delegated_provider_report_cards',
+  'agent_task_artifact',
+]);
+
 // A question is accepted while paused: a paused run cannot ask one, so receiving it proves the run was resumed and this window missed that. Dropping it would leave the timeline saying "waiting for your answer" with nothing to answer.
 const PAUSED_ACCEPTED_EVENTS = new Set([
   'agent_task_paused',
@@ -175,6 +211,12 @@ export class AgentStore extends BlockerEventAgentStore {
     // These announce a schedule's run to the Scheduled Runs panel and the missed-run toast, which read the socket themselves. They carry the run's task id and arrive before agent_task_origin, so treating one as a task event would register the run and select it ahead of the event that marks it as Basil's own, pulling the reader away from whatever they have open.
     if (SCHEDULED_RUN_ENVELOPE_EVENTS.has(eventType)) return;
 
+    // Dedicated sidecar stores handle these updates directly; do not register a phantom live agent run when a historical task receives one.
+    if (SIDECAR_METADATA_EVENTS.has(eventType)) return;
+
+    // Ephemeral surface-steering tasks (e.g. Work Map view steering) are excluded from the AgentTaskResult widget regardless of event type.
+    if (event.session_type === 'surface_steering') return;
+
     // A generated title only renames a task this window already holds, so it is handled before the routing below, which would register an unknown task and select it.
     if (eventType === 'agent_task_title') {
       this.handleTaskTitleEvent(event);
@@ -188,6 +230,16 @@ export class AgentStore extends BlockerEventAgentStore {
 
     const rootTaskId = event.root_task_id as string | undefined;
     const previousTaskId = event.previous_task_id as string | undefined;
+
+    // An event with no handler never opens a task: it is dropped unless the window already holds the task or its chain.
+    if (
+      !RUN_EVENT_TYPES.has(eventType)
+      && this.findOpenEntryForTask(sourceAgentTaskId) === undefined
+      && !(typeof rootTaskId === 'string' && this.findOpenEntryForTask(rootTaskId) !== undefined)
+    ) {
+      return;
+    }
+
     const explicitRootId = rootTaskId;
     const backgroundStart = isBackgroundStartEvent(eventType, event);
 
@@ -512,8 +564,14 @@ export class AgentStore extends BlockerEventAgentStore {
       return;
     }
 
-    if (error && result && resultPayload?.verification_status === 'pending') {
-      // The provisional verdict is the finalizer's mechanical check, made before any model has read the result, and it calls a run failed when any step went unrecovered even if the answer is complete. The verifier's outcome update follows within seconds and settles it (five of five such runs in one session's log settled as completed, after a median of 6 seconds), so showing "failed" here made a finished task flash red. Show the answer as a neutral, still-being-verified result instead; the outcome update is what turns it red.
+    const verificationStatus = (
+      resultPayload?.verification_status === 'pending' || resultPayload?.verification_status === 'resolved'
+        ? resultPayload.verification_status
+        : undefined
+    );
+
+    if (verificationStatus === 'pending') {
+      // Never show a failed or partial verdict while async verification is still pending; the verifier's outcome update is what settles the final status.
       this.setResult(agentTaskId, result, files);
       this.updateAgent(agentTaskId, a => {
         a.errorMessage = undefined;
@@ -531,7 +589,7 @@ export class AgentStore extends BlockerEventAgentStore {
         a.status = 'failed';
         a.outcome = outcome;
         a.resultSeverity = resultSeverity;
-        a.verificationStatus = resultPayload?.verification_status as 'pending' | 'resolved' | undefined;
+        a.verificationStatus = verificationStatus;
         a.suggestedFollowUps = undefined;
         a.isStreaming = false;
         a.timestamp = now;
@@ -541,6 +599,7 @@ export class AgentStore extends BlockerEventAgentStore {
       this.updateAgent(agentTaskId, a => {
         a.outcome = outcome;
         a.resultSeverity = resultSeverity;
+        a.verificationStatus = verificationStatus;
         a.timestamp = now;
       });
     } else {
@@ -548,7 +607,7 @@ export class AgentStore extends BlockerEventAgentStore {
       this.updateAgent(agentTaskId, a => {
         a.outcome = outcome || a.outcome;
         a.resultSeverity = resultSeverity;
-        a.verificationStatus = resultPayload?.verification_status as 'pending' | 'resolved' | undefined;
+        a.verificationStatus = verificationStatus;
         a.suggestedFollowUps = readSuggestedFollowUps(resultPayload);
         a.timestamp = now;
       });

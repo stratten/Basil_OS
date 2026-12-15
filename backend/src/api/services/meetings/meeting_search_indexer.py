@@ -13,7 +13,11 @@ import logging
 from typing import Optional
 
 from api.services.meetings.meeting_recorder import MeetingRecorder
-from api.routes.meetings.meeting_grouping import clean_meeting_name, meetings_directory
+from api.routes.meetings.meeting_grouping import (
+    clean_meeting_name,
+    meetings_directory,
+    resolve_representative_meeting_id,
+)
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.meetings.transcript_search_repository import (
     MeetingSearchDocument,
 )
@@ -59,13 +63,33 @@ def build_document(meeting_id: str) -> Optional[MeetingSearchDocument]:
     return document
 
 
+def _graph_sync_kwargs(meeting_id: str, document: MeetingSearchDocument) -> dict:
+    """Resolve the canonical representative meeting node metadata so multi-source siblings project to one graph entity."""
+    rep_id = resolve_representative_meeting_id(meeting_id)
+    if rep_id != meeting_id:
+        rep_meta = MeetingRecorder.load_metadata(rep_id)
+        if rep_meta is not None:
+            return {
+                "graph_meeting_id": rep_id,
+                "graph_name": clean_meeting_name(rep_meta.to_dict()),
+                "graph_purpose": rep_meta.purpose or document.purpose,
+                "graph_participants": " ".join(p for p in (rep_meta.participants or []) if p) or document.participants,
+            }
+    return {
+        "graph_meeting_id": rep_id,
+        "graph_name": document.name,
+        "graph_purpose": document.purpose,
+        "graph_participants": document.participants,
+    }
+
+
 def reindex(meeting_id: str) -> None:
     """Rebuild (or drop) the indexed document for one meeting id."""
     try:
         document = build_document(meeting_id)
         repository = _repository()
         if document:
-            repository.reindex_meeting(meeting_id, document)
+            repository.reindex_meeting(meeting_id, document, **_graph_sync_kwargs(meeting_id, document))
         else:
             # Nothing indexable (e.g. empty/missing transcript) -> ensure no stale row.
             repository.remove_meeting(meeting_id)
@@ -95,7 +119,7 @@ def backfill_all() -> None:
                 continue
             document = build_document(meeting_dir.name)
             if document:
-                repository.reindex_meeting(meeting_dir.name, document)
+                repository.reindex_meeting(meeting_dir.name, document, **_graph_sync_kwargs(meeting_dir.name, document))
                 count += 1
         logger.info(f"Backfilled meeting transcript search index: {count} meetings")
     except Exception as e:

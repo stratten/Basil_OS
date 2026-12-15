@@ -47,6 +47,12 @@ export default function CompanionFocusField({ value, onSave }: CompanionFocusFie
           editingRef.current = true;
         }}
         onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void commit();
+          }
+        }}
         onBlur={() => void commit()}
       />
       {error && <p className="meeting-history-load-more-error" role="alert">{error}</p>}

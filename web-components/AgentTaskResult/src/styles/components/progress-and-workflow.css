@@ -508,6 +508,55 @@
   background: color-mix(in srgb, var(--secondary) 14%, var(--background-primary));
 }
 
+/* Compact labeled escape hatches shown only while a cloud model stream is silent or reconnecting. */
+.run-status-connection-actions {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--padding-xs);
+  margin-right: var(--padding-s);
+}
+
+.execution-activity-dock-header-row--chevron .run-status-connection-actions {
+  margin-right: 34px;
+}
+
+.run-status-connection-btn {
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--primary);
+  border-radius: var(--corner-radius-small);
+  color: var(--primary);
+  cursor: pointer;
+  flex: 0 0 auto;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  line-height: 1.2;
+  padding: 3px var(--padding-s);
+  white-space: nowrap;
+}
+
+.run-status-connection-btn:hover:not(:disabled),
+.run-status-connection-btn:focus-visible {
+  background: var(--primary);
+  color: var(--background-primary);
+}
+
+.run-status-connection-btn--primary {
+  background: var(--primary);
+  color: var(--background-primary);
+}
+
+.run-status-connection-btn--primary:hover:not(:disabled),
+.run-status-connection-btn--primary:focus-visible {
+  background: var(--background-primary);
+  color: var(--primary);
+}
+
+.run-status-connection-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
 /* The shared picker is 130px wide at minimum and 22px tall. In the bar it shrinks to its label (truncated with an ellipsis) so the summary keeps room, and it is 24px tall to line up with the icon buttons. */
 .run-status-picker {
   flex: 0 1 auto;
@@ -564,7 +613,7 @@
   min-height: 28px;
   border: var(--border-thin) solid var(--separator-color);
   border-radius: var(--corner-radius-small);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   color: var(--secondary);
   cursor: pointer;
   font-family: var(--font-family-medium);
@@ -636,7 +685,7 @@
 
 /* Workflow plan section */
 .workflow-plan {
-  background: var(--background-secondary);
+  background: var(--background-primary);
   border-radius: var(--corner-radius-medium);
   border: var(--border-thin) solid var(--separator-color);
   margin-bottom: var(--padding-m);

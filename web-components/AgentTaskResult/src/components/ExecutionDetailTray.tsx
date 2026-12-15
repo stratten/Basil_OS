@@ -16,7 +16,9 @@ import type { AgentRunOverviewPresentation, AgentRunPresentation } from './run/a
 import { deriveAgentRunOverviewPresentation, deriveAgentRunPresentation } from './run/agentRunPresentation';
 import { AgentRunMap } from './run/AgentRunMap';
 import { RunCard } from './run/RunCard';
-import ChecklistOverviewSection from './checklist/ChecklistOverviewSection';
+import ChecklistOverviewSection, { ChecklistOverviewPinnedBar } from './checklist/ChecklistOverviewSection';
+import StandingRulesOverviewSection from './rules/StandingRulesOverviewSection';
+import EntityLinksSection from './graph/EntityLinksSection';
 import { navigationTargetForStage, type RunNavigationTarget } from './run/runNavigation';
 import type { AgentTaskRunFocusSummary } from './run/agentTaskRunFocus';
 import { agentTaskArtifactPreviewTransport } from '../services/bridge';
@@ -356,7 +358,32 @@ export default function ExecutionDetailTray({
     isActive: boolean;
   } | undefined>(undefined);
   const [isResizing, setIsResizing] = useState(false);
+  const overviewScrollRef = useRef<HTMLDivElement>(null);
+  const inlineChecklistRef = useRef<HTMLDivElement>(null);
+  const [isChecklistPinned, setIsChecklistPinned] = useState(false);
   const trayStyle = { '--detail-tray-width': `${trayWidth}px` } as CSSProperties;
+
+  useEffect(() => {
+    setIsChecklistPinned(false);
+  }, [rootTaskId, detail, previewArtifact]);
+
+  const handleOverviewScroll = () => {
+    const scroller = overviewScrollRef.current;
+    const inlineNode = inlineChecklistRef.current;
+    if (!scroller || !inlineNode) return;
+    const inlineHeight = inlineNode.offsetHeight;
+    if (inlineHeight === 0) {
+      setIsChecklistPinned(false);
+      return;
+    }
+    const pinThreshold = Math.max(24, inlineHeight - 12);
+    const unpinThreshold = Math.min(20, Math.floor(pinThreshold / 2));
+    setIsChecklistPinned(prev => {
+      if (!prev && scroller.scrollTop >= pinThreshold) return true;
+      if (prev && scroller.scrollTop <= unpinThreshold) return false;
+      return prev;
+    });
+  };
 
   // Defensive cleanup: if the tray is closed/unmounted while a resize drag
   // is still active (its own pointerup never reaches `finishResize`), make
@@ -636,10 +663,17 @@ export default function ExecutionDetailTray({
           )}
         </div>
       ) : (
-        <div className="run-overview-body">
-          <ChecklistOverviewSection rootTaskId={rootTaskId} />
-          {overviewBody}
-        </div>
+        <>
+          <ChecklistOverviewPinnedBar rootTaskId={rootTaskId} visible={isChecklistPinned} />
+          <div className="run-overview-body" ref={overviewScrollRef} onScroll={handleOverviewScroll}>
+            <div ref={inlineChecklistRef} className="run-overview-checklist-anchor">
+              <ChecklistOverviewSection rootTaskId={rootTaskId} />
+            </div>
+            {overviewBody}
+            <EntityLinksSection rootTaskId={rootTaskId} />
+            <StandingRulesOverviewSection rootTaskId={rootTaskId} />
+          </div>
+        </>
       )}
     </aside>
   );

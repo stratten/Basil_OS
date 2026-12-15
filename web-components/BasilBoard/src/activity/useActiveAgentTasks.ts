@@ -39,6 +39,7 @@ export function useActiveAgentTasks(enabled = true): ActiveAgentTaskSummary[] {
 
     refresh();
     const unsubscribeEvents = basilBoardWebSocket.subscribe((event) => {
+      if ((event as { session_type?: string }).session_type === 'surface_steering') return;
       if (typeof event.agent_task_id === 'string' || event.event_type === 'agent_tasks_changed') scheduleRefresh();
     });
     const unsubscribeConnect = basilBoardWebSocket.onConnect(refresh);
