@@ -37,7 +37,7 @@ export class HotkeyConsentNotice {
     const list = names.length > 0 ? ` (${names.join(', ')})` : '';
     this.current = this.surface.show(
       'Basil is waiting for your approval',
-      `Your desktop is asking whether Basil may use its keyboard shortcuts${list}. Look for the system dialog, which can be behind Basil's windows, and choose Allow. Basil's shortcuts, including Escape to cancel a recording, only work once you have.`,
+      `Your desktop is asking whether Basil may use its keyboard shortcuts${list}. Look for the system dialog, which can be behind Basil's windows, and approve it (on GNOME the button is Add). Basil's shortcuts, including Escape to cancel a recording, only work once you have.`,
     );
   }
 

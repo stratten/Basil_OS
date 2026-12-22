@@ -16,10 +16,10 @@
     "test": "vitest run",
     "package:mac": "electron-builder --mac --config electron-builder.yml",
     "package:mac:local": "electron-builder --mac --dir --config electron-builder.yml -c.mac.identity=null -c.npmRebuild=false -c.electronDist=node_modules/electron/dist -c.directories.output=release/local",
-    "package:win": "electron-builder --win --config electron-builder.yml",
+    "package:win": "electron-builder --win --publish never --config electron-builder.yml",
     "package:linux": "npm run package:linux:deb && npm run package:linux:appimage",
-    "package:linux:deb": "electron-builder --linux deb --config electron-builder.yml",
-    "package:linux:appimage": "BASIL_LINUX_APPIMAGE_LAUNCHER=1 electron-builder --linux AppImage --config electron-builder.yml"
+    "package:linux:deb": "electron-builder --linux deb --publish never --config electron-builder.yml",
+    "package:linux:appimage": "BASIL_LINUX_APPIMAGE_LAUNCHER=1 electron-builder --linux AppImage --publish never --config electron-builder.yml"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
