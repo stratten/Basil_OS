@@ -55,6 +55,7 @@ function InterpretingStatus() {
       <AnimatedBubble
         size={INTERPRETING_BUBBLE_SIZE}
         mode="processing"
+        title=""
         baseColor="var(--processing-base)"
         accentColor="var(--processing-accent)"
         accentDeepen={0.55}

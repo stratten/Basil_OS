@@ -21,7 +21,7 @@ import { openDecisionCount } from './decisionPresentation';
 interface Props {
   rootTaskId: string;
   /** Hands one message of decisions to Basil and rejects when it could not be handed over. Without it decisions can be staged but not sent. */
-  deliverDecisions?: (text: string) => Promise<unknown>;
+  deliverDecisions?: (text: string, itemIds: string[]) => Promise<unknown>;
 }
 
 /**

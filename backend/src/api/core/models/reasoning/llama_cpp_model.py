@@ -571,7 +571,15 @@ class LlamaCppModel(BaseReasoningModel):
             cached = _MODEL_CACHE.get(cache_key)
             if cached is not None:
                 return cached
-            loaded = Llama(**llama_kwargs)
+            try:
+                loaded = Llama(**llama_kwargs)
+            except Exception as gpu_error:
+                # A graphics driver can refuse a model the memory arithmetic said would fit, so a Vulkan load that raises is retried once on the CPU. Metal is left alone because it has not needed this.
+                if self.hardware_profile.gpu_backend != "vulkan" or not llama_kwargs.get("n_gpu_layers"):
+                    raise
+                logger.warning("[LlamaCpp] Loading %s on the graphics processor failed (%s); retrying on the CPU", self.model_path.name, gpu_error)
+                llama_kwargs = {**llama_kwargs, "n_gpu_layers": 0}
+                loaded = Llama(**llama_kwargs)
             if load_plan.prompt_cache_bytes > 0:
                 from llama_cpp.llama_cache import LlamaRAMCache
 

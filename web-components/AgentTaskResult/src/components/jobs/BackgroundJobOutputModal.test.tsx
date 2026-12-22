@@ -52,7 +52,8 @@ describe('BackgroundJobOutputModal', () => {
   };
   const dialog = () => document.body.querySelector('.job-output');
   const text = () => dialog()?.textContent ?? '';
-  const button = (name: string) => [...document.body.querySelectorAll('button')].find(candidate => candidate.textContent === name) as HTMLButtonElement | undefined;
+  const button = (name: string) => [...document.body.querySelectorAll('button')].find(candidate => candidate.textContent === name || candidate.getAttribute('aria-label') === name) as HTMLButtonElement | undefined;
+  const lines = () => [...document.body.querySelectorAll('.job-output__line-text')].map(line => line.textContent);
   const click = async (element: HTMLElement | undefined) => { await act(async () => { element!.click(); }); };
 
   it('shows the loaded output with the job, its command, and its status', async () => {
@@ -61,7 +62,7 @@ describe('BackgroundJobOutputModal', () => {
     await render();
 
     expect(getBackgroundJobOutput).toHaveBeenCalledWith('root-1', 'job-1');
-    expect(document.body.querySelector('.job-output__text')?.textContent).toBe('compiling module 1\ncompiling module 2\n');
+    expect(lines()).toEqual(['compiling module 1', 'compiling module 2']);
     expect(text()).toContain('Run the test suite');
     expect(text()).toContain('pytest -q');
     expect(text()).toContain('Running');
@@ -100,7 +101,7 @@ describe('BackgroundJobOutputModal', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(OUTPUT_REFRESH_MS); });
 
     expect(getBackgroundJobOutput).toHaveBeenCalledTimes(2);
-    expect(document.body.querySelector('.job-output__text')?.textContent).toBe('one\ntwo');
+    expect(lines()).toEqual(['one', 'two']);
   });
 
   it('stops refreshing once the job has ended, after one last read for the final lines', async () => {
@@ -119,7 +120,7 @@ describe('BackgroundJobOutputModal', () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(OUTPUT_REFRESH_MS); });
 
-    expect(document.body.querySelector('.job-output__text')?.textContent).toBe('kept');
+    expect(lines()).toEqual(['kept']);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('offline');
   });
 
@@ -211,12 +212,44 @@ describe('BackgroundJobOutputModal', () => {
     expect(button('Stop')?.disabled).toBe(false);
   });
 
+  it('draws every line as its own numbered row, blank lines included, with the text starting in the same column', async () => {
+    getBackgroundJobOutput.mockResolvedValue(outputOf('first\n\n  indented\n10%\r100%\n'));
+
+    await render();
+
+    const rows = [...document.body.querySelectorAll('.job-output__line')];
+    expect(rows.map(row => row.querySelector('.job-output__line-number')?.textContent)).toEqual(['1', '2', '3', '4']);
+    expect(lines()).toEqual(['first', '', '  indented', '100%']);
+    expect(rows.every(row => row.children.length === 2 && row.lastElementChild?.classList.contains('job-output__line-text'))).toBe(true);
+  });
+
+  it('drops the cut first line and the line numbers when only the end of the log is shown', async () => {
+    getBackgroundJobOutput.mockResolvedValue(outputOf('rt of a cut line\nwhole line\nlast line\n', true));
+
+    await render();
+
+    expect(lines()).toEqual(['whole line', 'last line']);
+    expect(document.body.querySelector('.job-output__line-number')).toBeNull();
+  });
+
+  it('offers Stop as the shared icon button, not a filled text button', async () => {
+    getBackgroundJobOutput.mockResolvedValue(outputOf('x'));
+
+    await render();
+
+    const stop = button('Stop')!;
+    expect(stop.classList.contains('basil-stop-action--icon')).toBe(true);
+    expect(stop.querySelector('svg')).not.toBeNull();
+    expect(stop.textContent).toBe('');
+    expect(stop.title).toBe('Stop this job');
+  });
+
   it('renders output with markup characters as plain text', async () => {
     getBackgroundJobOutput.mockResolvedValue(outputOf('<script>alert(1)</script> & done'));
 
     await render();
 
-    expect(document.body.querySelector('.job-output__text')?.textContent).toBe('<script>alert(1)</script> & done');
+    expect(lines()).toEqual(['<script>alert(1)</script> & done']);
     expect(document.body.querySelector('.job-output__text script')).toBeNull();
   });
 });

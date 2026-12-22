@@ -193,6 +193,20 @@ class InteractiveApprovalManager:
                     )
                 return (False, False, "approval_unavailable")
 
+            # If an ephemeral surface_steering task ever reaches an interactive approval gate, promote it immediately so the approval prompt is visible to the user rather than stalling silently.
+            try:
+                from api.services.agent_processing.lifecycle.execution_graph.execution_options import (
+                    is_surface_steering_task,
+                    promote_ephemeral_task_sync,
+                )
+                if is_surface_steering_task(agent_task_id):
+                    promote_ephemeral_task_sync(
+                        self.knowledge_service.db_path,
+                        agent_task_id=agent_task_id,
+                    )
+            except Exception:
+                logger.debug("Surface steering auto-promotion before approval skipped", exc_info=True)
+
             await record_user_interaction_asked(
                 agent_task_id,
                 interaction_id=approval_id,

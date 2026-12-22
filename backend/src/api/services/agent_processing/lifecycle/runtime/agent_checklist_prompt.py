@@ -21,7 +21,7 @@ CHECKLIST_MIN_CHARS = 600
 CHECKLIST_MAX_CHARS = 12000
 CHECKLIST_DEFAULT_CHARS = 1500
 NOTES_INLINE_MAX_CHARS = 1500
-COMPACT_MAX_CHARS = 500
+COMPACT_MAX_CHARS = 560
 COMPACT_ITEM_COUNT = 3
 TITLE_CLIP_CHARS = 80
 COMPACT_TITLE_CLIP_CHARS = 60
@@ -229,7 +229,8 @@ def build_checklist_prompt_section(
     status = "closed by the user" if closed else _counts_line(counts)
     header = (
         f"CHECKLIST (this task's durable list: {status}). Work open in_progress/pending items and any unacted user decisions, "
-        "positively verify quiet items rather than assuming they are done, refocus stale titles when scope shifts, and keep it current with the checklist tool (use checklist list for the rest)."
+        "positively verify quiet items rather than assuming they are done, refocus stale titles when scope shifts, and keep it current with the checklist tool (use checklist list for the rest). "
+        "Ids are for tool calls only; name items by title for the user and never write an id."
     )
     ranked = _ranked_open_items(items)
     unacted_items = [item for item in ranked if has_unacted_submitted_decision(item)]
@@ -261,7 +262,7 @@ def _compact_section(items: List[Dict[str, Any]], counts: Dict[str, int], notes:
     ranked = _ranked_open_items(items)
     unacted_count = sum(1 for item in ranked if has_unacted_submitted_decision(item))
     decision_note = f", {unacted_count} unacted user decisions" if unacted_count else ""
-    lines = [f"CHECKLIST ({status}{decision_note}). Use checklist list for details."]
+    lines = [f"CHECKLIST ({status}{decision_note}). Use checklist list for details. Ids are for tool calls; tell the user items by title."]
     for item in ranked[:COMPACT_ITEM_COUNT]:
         lines.append(f"- [{item['status']}] {_clip(item['title'], COMPACT_TITLE_CLIP_CHARS)} (id {short_id(item['id'])})")
     if len(ranked) > COMPACT_ITEM_COUNT:

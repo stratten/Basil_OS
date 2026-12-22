@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useMemo, useState, type CSSProperties, type HTMLAttributes, type ReactElement } from 'react';
+import { cloneElement, useEffect, useMemo, useState, type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import {
   openCompanionWindow,
   openDetachedAgentTaskWindow,
@@ -8,7 +8,8 @@ import {
   setSidebarCollapsed,
   toggleWindowCollapse,
 } from './bridge/meetingBridge';
-import EntityGraphPanel from '@shared/graph/EntityGraphPanel';
+import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
+import { PaneModalHost } from '@shared/dialogs/PaneModalHost';
 import { initialMeetingState } from './state/meetingReducer';
 import { useMeetingBridgeState } from './state/useMeetingBridgeState';
 import WindowChrome from './components/WindowChrome';
@@ -66,6 +67,21 @@ export default function MeetingAssistantApp() {
 
   useCollapseShortcut(handleToggleCollapse, !embedded);
 
+  const linkedWorkMeetingId = ui ? (ui.displayedMeetingWorkOwnerId || ui.selectedMeetingId) : null;
+  const linkedWorkChip = useMemo(() => (linkedWorkMeetingId ? (
+    <EntityGraphTriggerChip
+      entityType="meeting"
+      sourceRecordId={linkedWorkMeetingId}
+      navigation={{
+        openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+        openTodo: (todoId) => openGraphTarget('todo', todoId),
+        openConversation: (convId) => openGraphTarget('conversation', convId),
+        openMeeting: (meetingId) => openGraphTarget('meeting', meetingId),
+        openExternalUrl: (url) => openExternalUrl(url),
+      }}
+    />
+  ) : null), [linkedWorkMeetingId]);
+
   const content = useMemo<ReactElement<HTMLAttributes<HTMLDivElement>>>(() => {
     if (!state.connected || !ui) {
       return <div className="meeting-loading-state">Connecting to Notetaker…</div>;
@@ -101,7 +117,7 @@ export default function MeetingAssistantApp() {
             activeAnalysisMeetingId={ui.isAnalyzing ? ui.activeAnalysisMeetingId : null}
           />
         </CollapsibleSidebar>
-        <div className="meeting-main-column">
+        <MeetingMainPane>
           {state.lastValidationError && (
             <p className="meeting-audio-recovery-notice" role="alert">
               {state.lastValidationError.message}
@@ -117,6 +133,7 @@ export default function MeetingAssistantApp() {
             purpose={ui.meetingPurpose}
             participants={ui.meetingParticipants}
             isViewingPastMeeting={ui.isViewingPastMeeting}
+            headingAccessory={linkedWorkChip}
           />
           <AudioSourceControls ui={ui} companion={embeddedCompanion.switchProps} />
           <TranscriptPanel transcript={state.transcript} ui={ui} />
@@ -129,24 +146,9 @@ export default function MeetingAssistantApp() {
                   <AnalysisCard ui={ui} analysisHistory={state.analysisHistory} />
                 </div>
               )}
-              {(ui.displayedMeetingWorkOwnerId || ui.selectedMeetingId) && (
-                <EntityGraphPanel
-                  entityType="meeting"
-                  sourceRecordId={ui.displayedMeetingWorkOwnerId || ui.selectedMeetingId}
-                  compact
-                  quietWhenEmpty
-                  navigation={{
-                    openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
-                    openTodo: (todoId) => openGraphTarget('todo', todoId),
-                    openConversation: (convId) => openGraphTarget('conversation', convId),
-                    openMeeting: (meetingId) => openGraphTarget('meeting', meetingId),
-                    openExternalUrl: (url) => openExternalUrl(url),
-                  }}
-                />
-              )}
             </div>
           )}
-        </div>
+        </MeetingMainPane>
         <CollapsibleSidebar
           element="div"
           side="end"
@@ -185,7 +187,7 @@ export default function MeetingAssistantApp() {
         </CollapsibleSidebar>
       </div>
     );
-  }, [state, ui, embeddedCompanion]);
+  }, [state, ui, embeddedCompanion, linkedWorkChip]);
 
   return (
     <div className={`basil-webkit-window-frame${embedded ? ' basil-webkit-window-frame--embedded' : ''}`}>
@@ -217,10 +219,19 @@ export default function MeetingAssistantApp() {
   );
 }
 
+/** The meeting pane, between the history sidebar and the Companion column, is where this window's modals are drawn: a dialog dims and blurs the meeting and leaves both sidebars usable, as the agent task window does. */
+function MeetingMainPane({ children }: { children: ReactNode }) {
+  return (
+    <PaneModalHost className="meeting-main-pane">
+      <div className="meeting-main-column">{children}</div>
+    </PaneModalHost>
+  );
+}
+
 function MeetingAudioBubble({ ui }: { ui: typeof initialMeetingState.ui }) {
   const meter = useMeetingMeter();
   const bubble = meetingBubblePresentation(ui, meter.microphoneAudioLevel);
-  return <AnimatedBubble size={44} mode={bubble.mode} baseColor={bubble.baseColor} accentColor={bubble.accentColor} audioLevel={bubble.audioLevel} />;
+  return <AnimatedBubble size={44} mode={bubble.mode} title={bubble.title} baseColor={bubble.baseColor} accentColor={bubble.accentColor} audioLevel={bubble.audioLevel} />;
 }
 
 function meetingBubblePresentation(ui: typeof initialMeetingState.ui, audioLevel: number) {
@@ -232,6 +243,7 @@ function meetingBubblePresentation(ui: typeof initialMeetingState.ui, audioLevel
   if (ui?.isRecording && ui.isCapturePaused) {
     return {
       mode: 'ambient' as const,
+      title: 'Paused: not listening',
       baseColor: 'var(--text-tertiary)',
       accentColor: 'color-mix(in srgb, var(--text-tertiary) 45%, var(--background-primary))',
       audioLevel: 0,
@@ -240,6 +252,7 @@ function meetingBubblePresentation(ui: typeof initialMeetingState.ui, audioLevel
   if (ui?.isRecording) {
     return {
       mode: 'audioResponsive' as const,
+      title: 'Recording: your microphone is open',
       baseColor: 'var(--recording-base)',
       accentColor: 'var(--recording-accent)',
       audioLevel,
@@ -248,6 +261,11 @@ function meetingBubblePresentation(ui: typeof initialMeetingState.ui, audioLevel
   if (ui?.connectionState === 'connecting' || ui?.transcriptionState === 'loadingModels' || isViewingActivePostProcessingMeeting || isViewingActiveAnalysisMeeting) {
     return {
       mode: 'processing' as const,
+      title: isViewingActivePostProcessingMeeting
+        ? 'Processing the meeting'
+        : isViewingActiveAnalysisMeeting
+          ? 'Analyzing the meeting'
+          : 'Getting ready to record',
       baseColor: 'var(--processing-base)',
       accentColor: 'var(--processing-accent)',
       audioLevel: 0,
@@ -255,6 +273,7 @@ function meetingBubblePresentation(ui: typeof initialMeetingState.ui, audioLevel
   }
   return {
     mode: 'ambient' as const,
+    title: 'Ready to record',
     baseColor: 'var(--ready-base)',
     accentColor: 'var(--ready-accent)',
     audioLevel: 0,

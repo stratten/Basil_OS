@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React renderer for Basil Settings surfaces, starting with Appearance",
   "private": true,
+  "basilWebBundle": { "assetsDir": "SettingsWebAssets", "dedicatedBuilder": "scripts/build-settings-appearance-assets.sh" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

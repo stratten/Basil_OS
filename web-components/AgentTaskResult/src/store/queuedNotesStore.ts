@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import * as api from '../services/api';
+import { revertChecklistDecisions } from '../services/checklistApi';
 import { cancelHeldNote, forgetSentNote, getHeldNotes, subscribeHeldNotes, type HeldNote } from './lateNoteStore';
 
 /** A note the run has not read yet, as the queued list shows it. */
@@ -118,7 +119,16 @@ function failureMessage(error: unknown): string {
 export async function cancelWaitingNote(taskId: string, rootId: string, note: WaitingNote): Promise<CancelNoteOutcome> {
   if (note.kind === 'held') {
     const held = cancelHeldNote(rootId, note.id);
-    return held ? { status: 'canceled', text: held.text } : { status: 'already_read' };
+    if (!held) return { status: 'already_read' };
+    if (held.decisionItemIds && held.decisionItemIds.length > 0) {
+      // The decisions in this note were never received by a run, so they go back to staged instead of staying marked as sent.
+      try {
+        await revertChecklistDecisions(rootId, held.decisionItemIds);
+      } catch {
+        return { status: 'failed', message: 'The note is taken back, but its decisions could not be returned to staged. Use Return to staged on each one.' };
+      }
+    }
+    return { status: 'canceled', text: held.text };
   }
   try {
     await api.cancelQueuedNote(taskId, note.id);

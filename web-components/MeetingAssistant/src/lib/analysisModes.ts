@@ -18,7 +18,7 @@ export interface AnalysisModeDefinition {
 
 export const ANALYSIS_MODE_ORDER: AnalysisModeDefinition[] = [
   { id: 'action_items', displayName: 'Action Items', description: 'Extract tasks and action items' },
-  { id: 'suggested_actions', displayName: 'To-Do Candidates', description: 'Review durable follow-ups Basil identified' },
+  { id: 'suggested_actions', displayName: 'To-Do Suggestions', description: 'Review durable follow-ups Basil identified' },
   { id: 'summary', displayName: 'Summary', description: 'Generate meeting summary' },
   { id: 'decisions', displayName: 'Key Decisions', description: 'Identify key decisions' },
   { id: 'questions', displayName: 'Questions & Answers', description: 'Extract Q&A pairs' },
@@ -68,7 +68,8 @@ export function formatModeResult(
       });
       break;
     case 'suggested_actions':
-      proposals.forEach((proposal, index) => {
+      // An original that was combined is written once, as part of its combination.
+      proposals.filter((proposal) => !proposal.combinedIntoId).forEach((proposal, index) => {
         text += `${index + 1}. **${proposal.sourceTask}**\n`;
         text += `   - Basil can help: ${proposal.whyBasilCanHelp}\n`;
         text += `   - Suggested task: ${proposal.suggestedAgentTask}\n`;

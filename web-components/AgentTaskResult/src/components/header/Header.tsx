@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import AnimatedBubble from '../../../../shared/bubble/AnimatedBubble';
 import CaptureProgressRing from '../../../../shared/bubble/CaptureProgressRing';
 import EndOfSpeechRing from '../../../../shared/bubble/EndOfSpeechRing';
@@ -11,9 +11,25 @@ import type { BubbleMode } from '../../types';
 import { normalizeProgressStepText } from '../result/progressStepText';
 import { PauseAction } from '../../../../shared/windowChrome/PauseAction';
 import { StopAction } from '../../../../shared/windowChrome/StopAction';
+import { InlineDeleteConfirm } from '@shared/dialogs/InlineDeleteConfirm';
+import { TaskRemovalActions } from './TaskRemovalActions';
+import { useNativeHeaderPointer } from './useNativeHeaderPointer';
 import { plainMarkdownText } from '../../../../shared/text/plainMarkdownText';
 import { useCaptureMeter } from '../../store/captureMeterStore';
 import { useHeaderDragGeometry } from '../../app/sizing/headerDragGeometry';
+
+/** Archive and Delete for the open task. Pass it only for a task that is not running; a running task has Pause and Stop in this place. */
+export interface TaskRemovalControls {
+  /** The open task, so a half-answered delete question never carries over to another task. */
+  taskId: string;
+  onArchive: () => void;
+  onDelete: () => void;
+  /** An archive or a delete is in flight. */
+  busy: boolean;
+  /** Why the last archive or delete did not happen, or null. */
+  error: string | null;
+  onDismissError: () => void;
+}
 
 interface Props {
   isProcessing: boolean;
@@ -33,6 +49,7 @@ interface Props {
   isPausing?: boolean;
   onPauseRunning?: () => void;
   onResumeRunning?: () => void;
+  removal?: TaskRemovalControls;
   canCollapse?: boolean;
   /** Whether the window is pinned to the desktop it is on. An unpinned window follows the person across every desktop. Pass it together with `onToggleWindowPinned` from a window that can be pinned; the pin button is drawn only then, and never in an embedded copy. */
   isWindowPinned?: boolean;
@@ -91,6 +108,7 @@ export default function Header({
   isPausing = false,
   onPauseRunning,
   onResumeRunning,
+  removal,
   canCollapse = false,
   isWindowPinned,
   onToggleWindowPinned,
@@ -109,13 +127,46 @@ export default function Header({
   const showsProcessing = isProcessing || (handingOff && !isCapturing);
   const showEndOfSpeechRing = isCapturing && endOfSpeechSecondsRemaining > 0;
   const headerRef = useRef<HTMLDivElement>(null);
+  const pointerOverHeader = useNativeHeaderPointer(headerRef);
   const hasStopAction = showCancelStop && Boolean(onCancelRunning);
   const showPauseAction = hasStopAction && runPauseState !== undefined && Boolean(onPauseRunning) && Boolean(onResumeRunning);
+  const hasRemovalActions = !hasStopAction && Boolean(removal);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const removalTaskId = removal?.taskId;
+  useEffect(() => setConfirmingDelete(false), [removalTaskId]);
   useHeaderDragGeometry(headerRef, {
     enabled: !embedded,
     isCollapsed,
-    layoutKey: `${hasStopAction}:${showPauseAction}`,
+    layoutKey: `${hasStopAction}:${showPauseAction}:${hasRemovalActions}`,
   });
+  const removalActions = hasRemovalActions && removal ? (
+    <TaskRemovalActions
+      busy={removal.busy}
+      onArchive={removal.onArchive}
+      onDelete={() => setConfirmingDelete(true)}
+    />
+  ) : null;
+  // The delete question and a failure to archive or delete take the title's place, so they sit where the person is already looking.
+  const removalNotice = hasRemovalActions && removal ? (
+    confirmingDelete ? (
+      <InlineDeleteConfirm
+        className="header-removal-confirm"
+        label="Delete this task and its follow-ups?"
+        ariaLabel="Delete task"
+        busy={removal.busy}
+        onCancel={() => setConfirmingDelete(false)}
+        onConfirm={() => {
+          setConfirmingDelete(false);
+          removal.onDelete();
+        }}
+      />
+    ) : removal.error ? (
+      <span className="header-removal-error" role="alert">
+        {removal.error}
+        <button type="button" className="header-removal-error__close" aria-label="Dismiss message" onClick={removal.onDismissError}>×</button>
+      </span>
+    ) : null
+  ) : null;
   const effectiveMode: BubbleMode = isCapturing
     ? 'audioResponsive'
     : isAwaitingInput || showsProcessing
@@ -156,6 +207,15 @@ export default function Header({
       : isPaused
       ? '#FFFFFF'
       : 'var(--ready-accent)';
+  const effectiveTitle = isCapturing
+    ? 'Recording: your microphone is open'
+    : isAwaitingInput
+      ? 'Needs your input'
+      : showsProcessing
+        ? 'Working on it'
+        : isPaused
+          ? 'Paused'
+          : 'Ready';
   // Deepen every processing-mode accent toward its semantic base color so purple and amber retain their hue; this stays in JS because WebKit does not resolve color-mix through the getComputedStyle probe.
   const accentDeepenTowardBase = effectiveMode === 'processing' ? 0.55 : 0;
   const normalizedCollapsedStatus = isCollapsed && collapsedStatusText?.trim()
@@ -171,7 +231,8 @@ export default function Header({
   if (embedded) {
     return (
       <div className="embedded-task-toolbar">
-        <span className="embedded-task-toolbar-title">{embeddedTaskTitle || BASIL_TEAM.agentTask.displayName}</span>
+        {removalNotice ?? <span className="embedded-task-toolbar-title">{embeddedTaskTitle || BASIL_TEAM.agentTask.displayName}</span>}
+        {removalActions && !removalNotice ? <div className="header-run-actions header-run-actions--embedded">{removalActions}</div> : null}
         {showCancelStop && onCancelRunning ? (
           <StopAction
             className="agent-task-stop-action"
@@ -185,7 +246,7 @@ export default function Header({
   }
 
   return (
-    <div className="widget-header window-move-host" ref={headerRef}>
+    <div className={`widget-header window-move-host${pointerOverHeader ? ' is-pointer-over' : ''}`} ref={headerRef}>
       <WindowMoveHandle />
       <div className="header-left">
         <div className="header-controls" data-agent-task-header-controls>
@@ -216,20 +277,24 @@ export default function Header({
           <img className="header-team-icon" src={paprikaIcon} alt="" aria-hidden="true" />
         </div>
         <div className="header-identity" data-agent-task-header-identity>
-          <span className="header-title">{BASIL_TEAM.agentTask.displayName}</span>
-          {normalizedCollapsedTaskTitle && (
-            <span className="header-collapsed-task-title">{normalizedCollapsedTaskTitle}</span>
-          )}
-          {normalizedExpandedTaskTitle && (
-            <span className="header-task-title" title={normalizedExpandedTaskTitle}>{normalizedExpandedTaskTitle}</span>
-          )}
-          {normalizedCollapsedStatus && (
-            <span className="header-collapsed-status">{normalizedCollapsedStatus}</span>
+          {removalNotice ?? (
+            <>
+              <span className="header-title">{BASIL_TEAM.agentTask.displayName}</span>
+              {normalizedCollapsedTaskTitle && (
+                <span className="header-collapsed-task-title">{normalizedCollapsedTaskTitle}</span>
+              )}
+              {normalizedExpandedTaskTitle && (
+                <span className="header-task-title" title={normalizedExpandedTaskTitle}>{normalizedExpandedTaskTitle}</span>
+              )}
+              {normalizedCollapsedStatus && (
+                <span className="header-collapsed-status">{normalizedCollapsedStatus}</span>
+              )}
+            </>
           )}
         </div>
       </div>
       <div
-        className={`header-right${hasStopAction ? ' has-stop-action' : ''}${showPauseAction ? ' has-pause-action' : ''}${isCanceling ? ' is-stopping' : ''}`}
+        className={`header-right${hasStopAction ? ' has-stop-action' : ''}${showPauseAction ? ' has-pause-action' : ''}${hasRemovalActions ? ' has-removal-actions' : ''}${isCanceling ? ' is-stopping' : ''}`}
         data-agent-task-header-bubble
       >
         {hasStopAction && onCancelRunning && (
@@ -251,10 +316,14 @@ export default function Header({
             />
           </div>
         )}
+        {removalActions && (
+          <div className="header-run-actions">{removalActions}</div>
+        )}
         <div className="header-bubble">
           <AnimatedBubble
             size={44}
             mode={effectiveMode}
+            title={effectiveTitle}
             baseColor={effectiveBase}
             accentColor={effectiveAccent}
             accentDeepen={accentDeepenTowardBase}

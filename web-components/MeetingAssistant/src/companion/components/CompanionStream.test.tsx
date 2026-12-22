@@ -2,9 +2,9 @@ import { act, createRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const stick = vi.hoisted(() => ({ isPinned: true }));
+const stick = vi.hoisted(() => ({ isPinned: true, scrollToBottom: vi.fn() }));
 vi.mock('../../../../shared/motion/useStickToBottom', () => ({
-  useStickToBottom: () => ({ isPinned: stick.isPinned, scrollToBottom: vi.fn() }),
+  useStickToBottom: () => ({ isPinned: stick.isPinned, scrollToBottom: stick.scrollToBottom }),
 }));
 
 import CompanionStream, { HIGHLIGHT_MS, LEAVE_MS, type CompanionStreamHandle } from './CompanionStream';
@@ -90,6 +90,23 @@ describe('CompanionStream', () => {
     fireEvent.click(pill);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView.mock.instances[0]).toBe(document.querySelector('[data-stream-key="item:b"]'));
+  });
+
+  it('offers a jump-to-latest arrow only while scrolled away with nothing new to count, and scrolls to the end', () => {
+    const entries = [itemEntry('a', 1), itemEntry('b', 2)];
+    stick.scrollToBottom.mockClear();
+    stick.isPinned = true;
+    renderStream(entries).view.unmount();
+    expect(screen.queryByRole('button', { name: 'Jump to the latest note' })).toBeNull();
+
+    stick.isPinned = false;
+    const away = renderStream(entries, { unseen: entries.slice(1) });
+    expect(screen.queryByRole('button', { name: 'Jump to the latest note' })).toBeNull();
+    away.view.unmount();
+
+    renderStream(entries);
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to the latest note' }));
+    expect(stick.scrollToBottom).toHaveBeenCalledTimes(1);
   });
 
   it('never animates the backlog and opens rows that arrive afterward', () => {

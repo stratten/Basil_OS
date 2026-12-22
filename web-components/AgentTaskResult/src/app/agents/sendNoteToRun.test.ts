@@ -95,6 +95,19 @@ describe('deliverDecisionMessage', () => {
     expect(mocks.holdNoteForFollowUp).toHaveBeenCalledWith('root-1', 'turn-3', expect.objectContaining({ text: 'decisions', explicit: true }));
   });
 
+  it('carries the decision item ids to the backend and onto the watched note, so taking the note back returns them to staged', async () => {
+    mocks.getAgent.mockReturnValue({});
+    mocks.getCurrentTurnTaskId.mockReturnValue('turn-3');
+    mocks.sendRunMessage.mockResolvedValueOnce({ status: 'ok', message_id: 'msg-9' });
+    await deliverDecisionMessage({ text: 'decisions', rootId: 'root-1', agentTaskId: 'turn-1', itemIds: ['item-1', 'item-2'] });
+    expect(mocks.sendRunMessage).toHaveBeenCalledWith('turn-3', 'decisions', [], ['item-1', 'item-2']);
+    expect(mocks.trackSentNote).toHaveBeenCalledWith('msg-9', 'root-1', 'turn-3', expect.objectContaining({ explicit: true, decisionItemIds: ['item-1', 'item-2'] }));
+
+    mocks.sendRunMessage.mockResolvedValueOnce({ status: 'run_not_working' });
+    await deliverDecisionMessage({ text: 'decisions', rootId: 'root-1', agentTaskId: 'turn-1', itemIds: ['item-1'] });
+    expect(mocks.holdNoteForFollowUp).toHaveBeenCalledWith('root-1', 'turn-3', expect.objectContaining({ decisionItemIds: ['item-1'] }));
+  });
+
   it('starts a follow-up turn on the chain when the conversation was reopened from history', async () => {
     mocks.getAgent.mockReturnValue(undefined);
     const displaySource = { agentTaskId: 'turn-1' };

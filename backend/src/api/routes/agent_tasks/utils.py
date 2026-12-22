@@ -103,6 +103,10 @@ def extract_result_outcome(result_data: Optional[Dict[str, Any]]) -> Optional[st
     if not isinstance(result_data, dict):
         return None
 
+    # A turn the user replaced with a newer follow-up before it finished has no finalizer outcome. It is shown as superseded, which is neither a failure nor a success.
+    if result_data.get("superseded") is True:
+        return "superseded"
+
     finalizer = get_finalizer_envelope(result_data)
     if isinstance(finalizer, dict):
         payload = finalizer.get("result_payload")

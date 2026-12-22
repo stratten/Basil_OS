@@ -75,14 +75,20 @@ jobs:
             exit 1
           fi
           dmg_name="$(value BASIL_DMG_NAME)"
+          zip_name="$(value BASIL_UPDATE_ZIP_NAME)"
+          if [ -z "$zip_name" ] || [ ! -f "$build_dir/$zip_name" ]; then
+            echo "::error::The artifact has no update archive (BASIL_UPDATE_ZIP_NAME). It was built before the Electron update feed existed; build the commit again."
+            exit 1
+          fi
           (cd "$build_dir" && shasum -a 256 -c SHA256SUMS.txt)
           {
             echo "run_id=$run_id"
             echo "build_dir=$build_dir"
             echo "dmg_name=$dmg_name"
+            echo "zip_name=$zip_name"
             echo "version=$(value BASIL_APP_VERSION)"
             echo "build_number=$(value BASIL_BUILD_NUMBER)"
-            echo "dmg_sha256=$(awk '{print $1}' "$build_dir/SHA256SUMS.txt")"
+            echo "dmg_sha256=$(awk -v name="$dmg_name" '$2 == name {print $1}' "$build_dir/SHA256SUMS.txt")"
           } >> "$GITHUB_OUTPUT"
 
       - name: Check the signed build
@@ -90,13 +96,17 @@ jobs:
           BASIL_EXPECTED_PUBLIC_ED_KEY: ${{ vars.BASIL_SPARKLE_REPO_PUBLIC_ED_KEY }}
           BUILD_DIR: ${{ steps.build.outputs.build_dir }}
           DMG_NAME: ${{ steps.build.outputs.dmg_name }}
-        run: build/scripts/verify_release_artifact.sh "$BUILD_DIR/$DMG_NAME" "$COMMIT"
+          ZIP_NAME: ${{ steps.build.outputs.zip_name }}
+        run: |
+          build/scripts/verify_release_artifact.sh "$BUILD_DIR/$DMG_NAME" "$COMMIT"
+          build/scripts/verify_update_zip.sh "$BUILD_DIR/$ZIP_NAME" "$BUILD_DIR/$DMG_NAME" "$COMMIT"
 
       - name: Publish the rolling main-latest pre-release
         if: inputs.channel == 'rolling'
         env:
           BUILD_DIR: ${{ steps.build.outputs.build_dir }}
           DMG_NAME: ${{ steps.build.outputs.dmg_name }}
+          ZIP_NAME: ${{ steps.build.outputs.zip_name }}
           DMG_SHA256: ${{ steps.build.outputs.dmg_sha256 }}
           BUILD_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ steps.build.outputs.run_id }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ inputs.commit }}
@@ -109,6 +119,7 @@ jobs:
 
           - File: \`${DMG_NAME}\`
           - SHA-256: \`${DMG_SHA256}\`
+          - Update archive: \`${ZIP_NAME}\` (the same signed app, listed in \`SHA256SUMS.txt\`; installed copies never fetch it from this pre-release)
 
           Verify that this file was built by this repository's workflow from that commit:
 
@@ -129,7 +140,7 @@ jobs:
           fi
           printf '\nFull history: [CHANGELOG.md](%s/%s/blob/%s/CHANGELOG.md)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$COMMIT" >> "$notes_path"
           gh release delete main-latest --cleanup-tag --yes || true
-          gh release create main-latest "$BUILD_DIR/$DMG_NAME" "$BUILD_DIR/SHA256SUMS.txt" \
+          gh release create main-latest "$BUILD_DIR/$DMG_NAME" "$BUILD_DIR/$ZIP_NAME" "$BUILD_DIR/SHA256SUMS.txt" \
             --target "$COMMIT" \
             --prerelease \
             --latest=false \
@@ -163,6 +174,7 @@ jobs:
           BASIL_RELEASE_NOTES_FILE: ${{ runner.temp }}/stable-notes.txt
           BUILD_DIR: ${{ steps.build.outputs.build_dir }}
           DMG_NAME: ${{ steps.build.outputs.dmg_name }}
+          ZIP_NAME: ${{ steps.build.outputs.zip_name }}
           VERSION: ${{ steps.build.outputs.version }}
           BUILD_NUMBER: ${{ steps.build.outputs.build_number }}
           TAG: ${{ steps.stable.outputs.tag }}
@@ -171,7 +183,7 @@ jobs:
             echo "::error::The release-build environment needs the BASIL_SPARKLE_REPO_PRIVATE_KEY secret."
             exit 1
           fi
-          swift package resolve --package-path client
+          swift package resolve --package-path build/sparkle-tools
           appcast_path="$RUNNER_TEMP/appcast.xml"
           rm -f "$appcast_path"
           build/scripts/update_appcast.sh \
@@ -181,13 +193,23 @@ jobs:
             --download-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}/Basil.dmg" \
             --appcast "$appcast_path" \
             --sign-feed
-          echo "appcast_path=$appcast_path" >> "$GITHUB_OUTPUT"
+          manifest_path="$RUNNER_TEMP/latest-mac.yml"
+          build/scripts/generate_electron_update_manifest.sh \
+            --version "$VERSION" \
+            --zip "$BUILD_DIR/$ZIP_NAME" \
+            --download-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}/Basil-${VERSION}-arm64-mac.zip" \
+            --output "$manifest_path"
+          {
+            echo "appcast_path=$appcast_path"
+            echo "manifest_path=$manifest_path"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Publish the stable release
         if: inputs.channel == 'stable'
         env:
           BUILD_DIR: ${{ steps.build.outputs.build_dir }}
           DMG_NAME: ${{ steps.build.outputs.dmg_name }}
+          ZIP_NAME: ${{ steps.build.outputs.zip_name }}
           DMG_SHA256: ${{ steps.build.outputs.dmg_sha256 }}
           VERSION: ${{ steps.build.outputs.version }}
           BUILD_NUMBER: ${{ steps.build.outputs.build_number }}
@@ -200,14 +222,17 @@ jobs:
         run: |
           stable_dir="$RUNNER_TEMP/stable"
           mkdir -p "$stable_dir"
+          zip_asset="Basil-${VERSION}-arm64-mac.zip"
           cp "$BUILD_DIR/$DMG_NAME" "$stable_dir/Basil.dmg"
-          (cd "$stable_dir" && shasum -a 256 Basil.dmg > SHA256SUMS.txt)
+          cp "$BUILD_DIR/$ZIP_NAME" "$stable_dir/$zip_asset"
+          (cd "$stable_dir" && shasum -a 256 Basil.dmg "$zip_asset" > SHA256SUMS.txt)
           notes_path="$RUNNER_TEMP/stable-release-notes.md"
           cat > "$notes_path" <<NOTES
           Basil ${VERSION} (build ${BUILD_NUMBER}), built from [\`${COMMIT}\`](${COMMIT_URL}) by [this workflow run](${BUILD_RUN_URL}) and promoted to the stable channel by [this manual run](${PROMOTE_RUN_URL}). Basil installed from this release updates itself through Sparkle from this repository's \`update-feed\` release, which lists stable releases only; each update is verified with the EdDSA public key \`${SPARKLE_PUBLIC_ED_KEY}\`.
 
           - File: \`Basil.dmg\`
           - SHA-256: \`${DMG_SHA256}\`
+          - Update archive: \`Basil-${VERSION}-arm64-mac.zip\`, the same signed app that installed copies download when they update (listed in \`SHA256SUMS.txt\`; its SHA-512 is recorded in the \`latest-mac.yml\` feed)
 
           Verify that this file was built by this repository's workflow from that commit:
 
@@ -222,7 +247,7 @@ jobs:
           NOTES
           cat "$RUNNER_TEMP/stable-notes.txt" >> "$notes_path"
           printf '\nFull history: [CHANGELOG.md](%s/%s/blob/%s/CHANGELOG.md)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$COMMIT" >> "$notes_path"
-          gh release create "$TAG" "$stable_dir/Basil.dmg" "$stable_dir/SHA256SUMS.txt" \
+          gh release create "$TAG" "$stable_dir/Basil.dmg" "$stable_dir/$zip_asset" "$stable_dir/SHA256SUMS.txt" \
             --target "$COMMIT" \
             --latest \
             --title "Basil ${VERSION}" \
@@ -232,6 +257,7 @@ jobs:
         if: inputs.channel == 'stable'
         env:
           APPCAST_PATH: ${{ steps.feed.outputs.appcast_path }}
+          MANIFEST_PATH: ${{ steps.feed.outputs.manifest_path }}
         run: |
           if ! gh release view update-feed > /dev/null 2>&1; then
             gh release create update-feed \
@@ -239,6 +265,6 @@ jobs:
               --prerelease \
               --latest=false \
               --title "Update feed" \
-              --notes "Sparkle update feed for stable releases of this repository. This release holds only appcast.xml, which each stable promotion replaces in place. Download Basil from the latest release instead."
+              --notes "Sparkle update feed for stable releases of this repository. This release holds only appcast.xml (read by Basil copies installed from the Swift app) and latest-mac.yml (read by the Electron app), which each stable promotion replaces in place. Download Basil from the latest release instead."
           fi
-          gh release upload update-feed "$APPCAST_PATH" --clobber
+          gh release upload update-feed "$APPCAST_PATH" "$MANIFEST_PATH" --clobber

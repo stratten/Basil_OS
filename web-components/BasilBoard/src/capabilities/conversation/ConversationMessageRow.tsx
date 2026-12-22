@@ -60,6 +60,7 @@ function ConversationMessageRowComponent({
         <AnimatedBubble
           size={THINKING_BUBBLE_SIZE}
           mode="processing"
+          title=""
           baseColor="var(--processing-base)"
           accentColor="var(--processing-accent)"
           accentDeepen={0.55}

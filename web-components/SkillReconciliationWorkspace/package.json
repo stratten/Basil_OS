@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React UI for Basil's Skill Reconciliation Workspace (embedded via WKWebView)",
   "private": true,
+  "basilWebBundle": { "assetsDir": "SkillReconciliationWorkspaceWebAssets", "dedicatedBuilder": "scripts/build-skill-reconciliation-workspace-assets.sh" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

@@ -11,7 +11,7 @@ import { deleteAnalysis, setAnalysisConfiguration, startAnalysis, viewAnalysis }
 
 const ANALYSIS_MODES: Array<{ id: string; label: string; description: string; icon: NativeSymbolName }> = [
   { id: 'action_items', label: 'Action Items', description: 'Extract tasks and action items', icon: 'analysisActionItems' },
-  { id: 'suggested_actions', label: 'To-Do Candidates', description: 'Review durable follow-ups Basil identified', icon: 'analysisSuggestedActions' },
+  { id: 'suggested_actions', label: 'To-Do Suggestions', description: 'Review durable follow-ups Basil identified', icon: 'analysisSuggestedActions' },
   { id: 'summary', label: 'Summary', description: 'Generate meeting summary', icon: 'analysisSummary' },
   { id: 'decisions', label: 'Key Decisions', description: 'Identify key decisions', icon: 'analysisDecisions' },
   { id: 'questions', label: 'Questions & Answers', description: 'Extract Q&A pairs', icon: 'analysisQuestions' },
@@ -46,7 +46,15 @@ export default function AnalysisCard({ ui, analysisHistory }: { ui: MeetingUISta
         <ChevronIcon expanded={ui.isAnalysisSectionExpanded} />
         Analysis
         {!ui.isAnalysisSectionExpanded && analysisHistory.length > 0 && <span className="meeting-analysis-count">{analysisHistory.length}</span>}
-        {!ui.isAnalysisSectionExpanded && isViewingActiveAnalysis && ui.analysisStartedAutomatically && <span className="meeting-analysis-running">Automatic analysis running</span>}
+        {!ui.isAnalysisSectionExpanded && isViewingActiveAnalysis && (
+          <span className="meeting-analysis-collapsed-progress" role="status">
+            <span className="meeting-analysis-running">{ui.analysisStartedAutomatically ? 'Automatic analysis running' : 'Analyzing'}</span>
+            <span className="meeting-progress-bar meeting-analysis-collapsed-progress-bar" aria-hidden="true">
+              <span className="meeting-progress-bar-fill" style={{ width: `${Math.round(ui.analysisProgress * 100)}%` }} />
+            </span>
+            <span className="meeting-analysis-progress-percent">{Math.round(ui.analysisProgress * 100)}%</span>
+          </span>
+        )}
       </button>
       <PresenceRegion visible={ui.isAnalysisSectionExpanded} className="basil-presence" settleWithoutTransition>
         <>

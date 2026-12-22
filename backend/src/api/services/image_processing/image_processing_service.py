@@ -10,6 +10,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 from api.core.runtime import safe_spawn
 from pathlib import Path
 from typing import Optional, Dict, Any, Set, Tuple, List
@@ -159,7 +160,8 @@ class ImageProcessor:
                 self.logger.info(f"🔍 DEBUG (ImageProcessor): Current file path: {current_file}")
                 self.logger.info(f"🔍 DEBUG (ImageProcessor): Calculated backend_root: {backend_root}")
 
-                tesseract_bin_path = backend_root / "bin" / "tesseract"
+                tesseract_exe_name = "tesseract.exe" if sys.platform == "win32" else "tesseract"
+                tesseract_bin_path = backend_root / "bin" / tesseract_exe_name
                 self.logger.info(f"🔍 Attempting tesseract binary path (ImageProcessor): {tesseract_bin_path}")
 
                 if tesseract_bin_path.exists():

@@ -1,3 +1,13 @@
+/* The meeting pane is the modal host (ModalHostContext): positioned and clipped so a modal's backdrop fills it and takes its edges, and it does not scroll, so the backdrop stays put while the column inside scrolls. */
+.meeting-main-pane {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .meeting-main-column {
   box-sizing: border-box;
   overflow-x: hidden;
@@ -10,6 +20,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.meeting-section-heading-accessory {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 6px auto;
 }
 
 .meeting-section-heading {
@@ -172,6 +188,7 @@
   width: 260px;
   align-items: center;
   gap: 6px;
+  font-size: var(--font-size-caption);
   text-align: left;
   cursor: pointer;
 }

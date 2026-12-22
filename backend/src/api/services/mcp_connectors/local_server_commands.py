@@ -63,10 +63,9 @@ def _tail(text: str) -> str:
 
 
 def _kill_group(pid: int) -> None:
-    try:
-        os.killpg(pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
+    from api.core.runtime.process_control import kill_process_group
+
+    kill_process_group(pid)
 
 
 async def _collect(process: "asyncio.subprocess.Process") -> bytes:

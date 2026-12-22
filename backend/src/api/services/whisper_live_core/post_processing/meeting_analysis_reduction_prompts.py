@@ -71,7 +71,10 @@ def _output_instruction(mode: AnalysisMode) -> str:
             "resolved, informational, or non-actionable findings. For every retained "
             "candidate, union source_action_item_indexes without duplicates in chronological "
             "order and set source_action_item_index to the first retained index or null. "
-            'Preserve execution_mode as "todo_only" or "agent_assisted". Use "agent_assisted" '
+            'Preserve execution_mode as "todo_only" or "agent_assisted". Preserve related_group_label '
+            "when the retained candidates it names still belong together, giving every candidate in "
+            "one set the identical label, and use null otherwise. "
+            'Use "agent_assisted" '
             "when Basil can safely make useful initial progress after approval, including "
             "research, drafting, planning, organizing information, inspecting available files, "
             "or working through a listed connection; missing follow-up details belong in "

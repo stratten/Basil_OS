@@ -25,6 +25,7 @@ from .models import (
     RetranscribeWindowConfig,
 )
 from .state import active_post_processing
+from .status_socket import close_status_socket
 from api.core.utc_time import utc_now_naive_iso_z
 
 
@@ -412,6 +413,8 @@ async def post_processing_status(websocket: WebSocket, meeting_id: str):
             # subsequent diagnostics can see the last known progress.
             if active_post_processing.get(meeting_id, {}).get("status") == "complete":
                 del active_post_processing[meeting_id]
+
+        await close_status_socket(websocket)
         
     except WebSocketDisconnect:
         logger.info(f"Client disconnected from post-processing status for meeting {meeting_id}")

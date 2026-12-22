@@ -159,9 +159,9 @@ describe('AudioFileUploadApp', () => {
       });
     });
     const style = document.documentElement.style;
-    expect(style.getPropertyValue('--font-family-light')).toBe('Upload-Light');
-    expect(style.getPropertyValue('--font-family-medium')).toBe('Upload-Medium');
-    expect(style.getPropertyValue('--font-family-bold')).toBe('Upload-Bold');
+    expect(style.getPropertyValue('--font-family-light')).toBe("'Upload-Light', 'Inter Variable', 'Inter', sans-serif");
+    expect(style.getPropertyValue('--font-family-medium')).toBe("'Upload-Medium', 'Inter Variable', 'Inter', sans-serif");
+    expect(style.getPropertyValue('--font-family-bold')).toBe("'Upload-Bold', 'Inter Variable', 'Inter', sans-serif");
   });
 
   it('renders the shared BasilWindowChrome controls and wires them to the bridge', async () => {

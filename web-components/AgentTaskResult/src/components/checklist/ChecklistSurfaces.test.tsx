@@ -288,6 +288,31 @@ describe('checklist surfaces', () => {
       expect(q('.checklist-window')).toBeNull();
     });
 
+    it('rings the item it was opened on, brings it into view, drops the ring after a moment, and shows an item hidden by the default filter', async () => {
+      vi.useFakeTimers();
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      try {
+        api.getChecklist.mockResolvedValue(makeChecklistSnapshot([
+          makeChecklistItem({ id: 'a', title: 'Open one', status: 'pending' }),
+          makeChecklistItem({ id: 'b', title: 'Finished one', status: 'done' }),
+        ]));
+        await render(<ChecklistWindow rootTaskId="root-1" />);
+        await act(async () => { openChecklistWindow('root-1', 'b'); });
+
+        const targeted = container.querySelector('.checklist-window__item.is-targeted');
+        expect(targeted?.getAttribute('data-flip-key')).toBe('b');
+        expect(targeted?.classList.contains('is-expanded')).toBe(true);
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+        await act(async () => { vi.advanceTimersByTime(2500); });
+        expect(container.querySelector('.is-targeted')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    });
+
     it('saves an edited title against the revision it was loaded at, and a blank title is restored instead of sent', async () => {
       await mountWindow(three());
       await act(async () => { openChecklistWindow('root-1', 'b'); });

@@ -7,7 +7,7 @@ interface AppearanceColorFieldProps {
   red: number
   green: number
   blue: number
-  onRequestPicker: (request: AppearanceColorPickerRequest) => void
+  onRequestPicker: (request: AppearanceColorPickerRequest, anchorEl: HTMLButtonElement) => void
 }
 
 function toHex(red: number, green: number, blue: number): string {
@@ -28,7 +28,7 @@ export function AppearanceColorField({ id, label, fieldId, red, green, blue, onR
         aria-labelledby={`${id}-label`}
         aria-label={`${label} ${hex.toUpperCase()}`}
         style={{ backgroundColor: hex }}
-        onClick={() => onRequestPicker({ fieldId, red, green, blue })}
+        onClick={(event) => onRequestPicker({ fieldId, red, green, blue }, event.currentTarget)}
       />
       <span className="appearance-color-field-hex">{hex.toUpperCase()}</span>
     </div>

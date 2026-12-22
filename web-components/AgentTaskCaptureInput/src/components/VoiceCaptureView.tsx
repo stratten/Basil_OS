@@ -17,10 +17,18 @@ interface Props {
 const BUBBLE_SIZE = 50;
 const RING_SIZE = 56;
 
+/** What the bubble's color means right now. It is shown only as a tooltip on hover, never as standing text in the window. */
+const BUBBLE_STATE_TOOLTIP: Record<ReturnType<typeof deriveBubbleMode>, string> = {
+  audioResponsive: 'Recording: your microphone is open.',
+  processing: 'Not recording: your microphone is off.',
+  ambient: 'Ready: not recording yet.',
+};
+
 export default function VoiceCaptureView({ snapshot, selectedModelId, onModelChange }: Props) {
   const audioLevel = useCaptureAudioLevel();
   const mode = deriveBubbleMode(snapshot);
   const { baseColor, accentColor } = deriveBubbleColors(snapshot);
+  const stateTooltip = BUBBLE_STATE_TOOLTIP[mode];
   const words = snapshot.wordsDetected.slice(-3).join(' ');
 
   return (
@@ -35,11 +43,12 @@ export default function VoiceCaptureView({ snapshot, selectedModelId, onModelCha
       <div
         className="voice-capture-body__bubble-wrap"
         style={{ width: RING_SIZE, height: RING_SIZE }}
-        title={snapshot.isCapturing ? 'Red means your microphone is recording.' : undefined}
+        title={stateTooltip}
       >
         <AnimatedBubble
           size={BUBBLE_SIZE}
           mode={mode}
+          title={stateTooltip}
           baseColor={baseColor}
           accentColor={accentColor}
           audioLevel={audioLevel}
@@ -61,9 +70,6 @@ export default function VoiceCaptureView({ snapshot, selectedModelId, onModelCha
       </div>
       <div className="voice-capture-body__status-block">
         <span className="voice-capture-body__status">{snapshot.statusMessage}</span>
-        {snapshot.isCapturing ? (
-          <span className="voice-capture-body__recording-note">Red means recording.</span>
-        ) : null}
         {snapshot.isCapturing && snapshot.agentTaskHotkeyDisplay ? (
           <span className="voice-capture-body__hotkey">Press {snapshot.agentTaskHotkeyDisplay} when done</span>
         ) : null}

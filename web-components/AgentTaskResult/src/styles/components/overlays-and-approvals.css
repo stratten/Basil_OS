@@ -31,8 +31,17 @@
   padding: var(--padding-s) var(--padding-l);
   background: transparent;
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   pointer-events: none;
+}
+
+/* Chromium's backdrop blur leaves some of the thread sharp (turn labels, the request and activity cards, the run footer), so while a modal covers the pane the pane's own content is blurred instead, and the modal's scrim only dims. Every modal over the pane mounts as a direct child of the content area, which is the modal host, and `useModalCoverMarker` marks the host while one shows. A `:has()` rule here would restyle the whole thread on every animation frame. */
+.content-area[data-modal-cover] > :not(.checklist-window-region, .approval-presence-region, .checkpoint-presence-region, .basil-modal-backdrop) {
+  filter: var(--modal-scrim-blur);
+}
+
+.content-area > :is(.checklist-window-region, .approval-presence-region, .checkpoint-presence-region--overlay) :is(.overlay-backdrop, .basil-modal-backdrop),
+.content-area > .basil-modal-backdrop {
+  backdrop-filter: none;
 }
 
 .approval-dock {
@@ -217,8 +226,8 @@
   position: absolute;
   inset: 0;
   background: var(--modal-scrim-background);
+  /* Only the standard property: the CSS minifier adds the -webkit- copy for WebKit, and a hand-written -webkit- line after this one makes it drop this line, which Chromium needs. */
   backdrop-filter: var(--modal-scrim-blur);
-  -webkit-backdrop-filter: var(--modal-scrim-blur);
   display: flex;
   align-items: center;
   justify-content: center;

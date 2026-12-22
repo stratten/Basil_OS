@@ -142,4 +142,50 @@ describe('SurfaceStack', () => {
 
     act(() => root.unmount());
   });
+
+  it('removes the outgoing layer when its exit animation ends', () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => {
+      root.render(<SurfaceStack surfaceKey="empty"><span>No active tasks</span></SurfaceStack>);
+    });
+    act(() => {
+      root.render(<SurfaceStack surfaceKey="agent:1">task</SurfaceStack>);
+    });
+    const outgoing = container.querySelector('[data-presence-phase="exiting"]') as HTMLElement;
+    Object.assign(outgoing, { getAnimations: () => [{}] });
+    act(() => {
+      outgoing.querySelector('span')?.dispatchEvent(new Event('animationend', { bubbles: true }));
+    });
+    expect(container.querySelector('[data-presence-phase="exiting"]')).not.toBeNull();
+
+    act(() => {
+      outgoing.dispatchEvent(new Event('animationend', { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-presence-phase="exiting"]')).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('removes the outgoing layer on the next frame when no exit animation runs, so no invisible copy stays mounted', () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => {
+      root.render(<SurfaceStack surfaceKey="empty">No active tasks</SurfaceStack>);
+    });
+    act(() => {
+      root.render(<SurfaceStack surfaceKey="agent:1">task</SurfaceStack>);
+    });
+    const outgoing = container.querySelector('[data-presence-phase="exiting"]') as HTMLElement;
+    Object.assign(outgoing, { getAnimations: () => [] });
+
+    act(() => {
+      flushFrames();
+    });
+
+    expect(container.querySelector('[data-presence-phase="exiting"]')).toBeNull();
+    expect(container.querySelectorAll('.agent-task-surface-layer')).toHaveLength(1);
+    expect(container.textContent).toBe('task');
+    act(() => root.unmount());
+  });
 });

@@ -11,18 +11,23 @@ function rule(selector: string): string {
 }
 
 describe('Companion card header layout', () => {
-  it('wraps instead of overflowing and reserves room for the pinned dismiss button', () => {
+  it('is one row of fixed slots that never wraps', () => {
     const header = rule('.companion-item-header');
-    expect(header).toContain('flex-wrap: wrap');
-    expect(header).toContain('padding-right: 28px');
-    const dismiss = rule('.companion-item-header .companion-item-dismiss');
-    expect(dismiss).toContain('position: absolute');
-    expect(dismiss).toContain('right: 0');
+    expect(header).toContain('display: grid');
+    expect(header).toContain('grid-template-columns: 22px minmax(0, 1fr) auto 22px 22px');
+    expect(header).not.toContain('wrap');
+    const title = rule('.companion-item-header .companion-item-kind');
+    expect(title).toContain('text-overflow: ellipsis');
+    expect(title).toContain('overflow: hidden');
+  });
+
+  it('has no absolutely pinned dismiss button and no text link chip', () => {
+    expect(css).not.toContain('.companion-link-chip');
+    expect(css).not.toContain('position: absolute;\n  top: 0;\n  right: 0;');
   });
 
   it('no longer lays the Researched badge out inside the header', () => {
     expect(css).not.toContain('.companion-item-header > .companion-badge');
-    expect(css).not.toContain('.companion-item-header:has(> .companion-link-chip)::after');
   });
 
   it('puts the Researched badge at the right end of the sources row', () => {

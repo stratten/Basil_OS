@@ -8,20 +8,28 @@ if [[ $# -ne 1 ]]; then
     exit 2
 fi
 
-readonly BUNDLE_PATH="${1%/}"
-if [[ ! -d "$BUNDLE_PATH" ]]; then
-    echo "Bundle not found: $BUNDLE_PATH" >&2
+if [[ ! -d "${1%/}" ]]; then
+    echo "Bundle not found: ${1%/}" >&2
     exit 1
 fi
+BUNDLE_PATH="$(cd "${1%/}" && pwd -P)"
+readonly BUNDLE_PATH
 
 offenders="$(mktemp)"
-trap 'rm -f "$offenders"' EXIT
+scratch="$(mktemp -d)"
+trap 'rm -rf "$offenders" "$scratch"' EXIT
 checked=0
 
 while IFS= read -r -d '' file; do
     [[ "$(file -b --mime-type "$file")" == "application/x-mach-binary" ]] || continue
     checked=$((checked + 1))
-    otool -l "$file" | awk '
+    # otool reads a name that ends in ")" as "archive(member)" and cannot open the file, which is how Electron names its helper executables, for example "Basil Helper (Plugin)". Such a file is read through a plainly named link instead.
+    scan_target="$file"
+    if [[ "$file" == *")" ]]; then
+        scan_target="$scratch/scan-target"
+        ln -sf "$file" "$scan_target"
+    fi
+    otool -l "$scan_target" | awk '
         /^ *cmd LC_(LOAD|LOAD_WEAK|REEXPORT|LAZY_LOAD|LOAD_UPWARD)_DYLIB$/ { want = 1; next }
         /^ *cmd / { want = 0 }
         want == 1 && $1 == "name" { print $2; want = 0 }

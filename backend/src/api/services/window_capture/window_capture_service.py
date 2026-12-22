@@ -6,8 +6,8 @@ from datetime import datetime
 import asyncio
 from api.core.runtime import safe_spawn
 from pathlib import Path
-import pwd
 import logging
+import sys
 import time
 
 from .models import NoWindowError, CaptureFailedError, TextInsertError

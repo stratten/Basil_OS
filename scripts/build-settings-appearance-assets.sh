@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WEB_DIR="$ROOT_DIR/web-components/SettingsWebComponents"
-RESOURCES_DIR="$ROOT_DIR/client/Sources/Resources/SettingsWebAssets"
+RESOURCES_DIR="$ROOT_DIR/shared-assets/SettingsWebAssets"
 
 cd "$WEB_DIR"
 

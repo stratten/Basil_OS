@@ -84,7 +84,7 @@ Gmail is served by Basil itself, which calls Google's Gmail API directly from yo
 
 ## Update checks
 
-Basil checks for updates through Sparkle. A website build requests Basil's website feed, and a build downloaded from this repository requests the `update-feed` release on GitHub. Each check is an ordinary HTTPS request, so the server sees your IP address and the user agent Sparkle sends, which names Basil and its version. Basil does not enable Sparkle's system-profile reporting. If you accept an update, Basil downloads the new app from the same host and checks its signature before installing it. Choose Check for Updates in the Basil menu to check on demand.
+Basil checks for updates through Sparkle (a website build, and copies installed from the earlier Swift app) or electron-updater (the Electron app). A website build requests Basil's website feed, and a build downloaded from this repository requests the `update-feed` release on GitHub. Each check is an ordinary HTTPS request, so the server sees your IP address and the user agent the updater sends, which names Basil and its version. Basil does not enable Sparkle's system-profile reporting, and electron-updater sends none. The Electron app checks about a minute after launch and then daily, and only when the build contains an update feed. If you accept an update, Basil downloads the new app from the repository's GitHub release and checks its signature before installing it. Choose Check for Updates in the Basil menu to check on demand.
 
 ## Local storage
 

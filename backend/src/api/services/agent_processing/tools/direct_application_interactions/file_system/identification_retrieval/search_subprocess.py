@@ -33,15 +33,15 @@ class SearchProcessOutcome:
 async def _terminate_process_group(process: Any) -> None:
     if process.returncode is not None:
         return
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGTERM)
+    from api.core.runtime.process_control import kill_process_group, terminate_process_group
+
+    terminate_process_group(process.pid)
     try:
         await asyncio.wait_for(process.wait(), timeout=_TERMINATE_GRACE_SECONDS)
         return
     except asyncio.TimeoutError:
         pass
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGKILL)
+    kill_process_group(process.pid)
     with contextlib.suppress(asyncio.TimeoutError):
         await asyncio.wait_for(process.wait(), timeout=_TERMINATE_GRACE_SECONDS)
 

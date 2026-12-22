@@ -68,7 +68,7 @@ export function ThinkingRow() {
       label="Basil, thinking"
       bubble={(
         <span className="conversation-message__placeholder">
-          <AnimatedBubble size={THINKING_BUBBLE_SIZE} mode="processing" baseColor="var(--processing-base)" accentColor="var(--processing-accent)" accentDeepen={0.55} />
+          <AnimatedBubble size={THINKING_BUBBLE_SIZE} mode="processing" title="" baseColor="var(--processing-base)" accentColor="var(--processing-accent)" accentDeepen={0.55} />
           {THINKING_LABEL}
         </span>
       )}

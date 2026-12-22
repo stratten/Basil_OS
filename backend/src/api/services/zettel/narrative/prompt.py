@@ -125,7 +125,7 @@ def build_prompt(
             "}\n\n"
         )
         graph_guidelines = (
-            "9. For conceptual_links, prefer reusing an existing_entity_id and display_name from EXISTING WORK GRAPH CATALOG rather than creating near-duplicates; never invent generic labels like 'Client', 'Project', or 'Task', and NEVER create conceptual hub entities for raw external ticket/request/issue IDs (such as REQ-2026-1061, INC-1234, JIRA-456, PR numbers, or email message IDs)\n"
+            "9. For conceptual_links, prefer reusing an existing_entity_id and display_name from EXISTING WORK GRAPH CATALOG rather than creating near-duplicates; never invent generic labels like 'Client', 'Project', or 'Task', and NEVER create conceptual hub entities for raw external ticket/request/issue IDs (such as REQ-2026-1061, INC-1234, JIRA-456, PR numbers, or email message IDs); a conceptual hub must be durable and shared, meaning something many separate pieces of work could link to over time (a client, a project, an initiative, a recurring subject), so NEVER create one for a single step, redo, fix, or one-off deliverable inside a project (such as 'shot 9 redo' or 'fix the footer typo'): that belongs on the work item, not in the graph as a hub\n"
             "10. For work_links, ONLY use target_entity_id values that appear verbatim in active_work_items; never guess IDs\n"
             "11. Calibrate confidence honestly: >= 0.80 only for explicit, unmistakable evidence; 0.55-0.79 for plausible inferences; omit weak guesses\n"
         )

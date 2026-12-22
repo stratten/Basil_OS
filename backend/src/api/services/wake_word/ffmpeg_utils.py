@@ -9,10 +9,12 @@ This module handles finding the FFmpeg executable in various deployment scenario
 """
 
 import os
+import shutil
 import sys
 import logging
 import subprocess
 from api.core.runtime import safe_spawn
+from api.core.runtime.ffmpeg_locator import ffmpeg_executable_name, find_bundled_ffmpeg
 
 # Use the exact same logger setup as other audio modules
 from ...core.logging.api_logger import setup_api_logger
@@ -44,7 +46,7 @@ def find_ffmpeg_executable():
     
     # Fall back to system FFmpeg
     logger.info("🔍 No bundled FFmpeg found, using system FFmpeg")
-    return "ffmpeg"  # Let ffmpeg-python find it in PATH
+    return shutil.which(ffmpeg_executable_name()) or "ffmpeg"  # A bare name lets the caller's spawn report "not found" if PATH has none
 
 
 def _verify_ffmpeg_bundle_structure():
@@ -136,43 +138,9 @@ def _verify_ffmpeg_bundle_structure():
 
 def _find_bundled_ffmpeg():
     """
-    Find the bundled FFmpeg executable.
-    
+    Find the bundled or configured FFmpeg executable (see `api.core.runtime.ffmpeg_locator` for the places it looks).
+
     Returns:
         str: Path to bundled FFmpeg, or None if not found
     """
-    # Possible bundled FFmpeg locations
-    possible_locations = []
-    
-    # Check if we're in a bundled app (app bundle structure)
-    if hasattr(sys, '_MEIPASS'):
-        # PyInstaller bundle
-        possible_locations.append(os.path.join(sys._MEIPASS, 'bin', 'ffmpeg'))
-    
-    # Check for macOS app bundle structure
-    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
-    
-    # If we're in a .app bundle (Contents/MacOS/), go up to Resources/backend/bin/ffmpeg
-    if 'Contents/MacOS' in exe_dir:
-        app_bundle_contents = os.path.dirname(exe_dir)  # Contents/
-        app_bundle_resources = os.path.join(app_bundle_contents, 'Resources')
-        possible_locations.append(os.path.join(app_bundle_resources, 'backend', 'bin', 'ffmpeg'))
-    
-    # Check relative to current working directory (for development)
-    cwd = os.getcwd()
-    possible_locations.extend([
-        os.path.join(cwd, 'bin', 'ffmpeg'),
-        os.path.join(cwd, 'backend', 'bin', 'ffmpeg'),
-        os.path.join(cwd, '..', 'bin', 'ffmpeg'),
-        './bin/ffmpeg',  # Relative to current directory
-    ])
-    
-    # Check each possible location
-    for location in possible_locations:
-        if os.path.isfile(location) and os.access(location, os.X_OK):
-            logger.info(f"🎯 Found bundled FFmpeg: {location}")
-            return location
-    
-    logger.info("🔍 No bundled FFmpeg executable found")
-    return None
-
+    return find_bundled_ffmpeg()

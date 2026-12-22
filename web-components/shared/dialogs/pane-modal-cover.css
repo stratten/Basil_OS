@@ -1,0 +1,16 @@
+/* While a Basil modal covers a pane (a modal host, see ModalHostContext), the pane's own content is blurred and the modal's scrim only dims. Chromium's backdrop blur leaves some text sharp, so blurring the content itself is what makes every label equally soft. `usePaneModalCover` sets the attribute on the host. The blur and dim come from modal-surface-tokens.css, as in every other Basil modal. */
+/* A modal host is positioned, so the modal's absolutely positioned backdrop fills it, and it clips to its own edges and does not scroll, so the backdrop stays put while a pane inside it scrolls. */
+.basil-pane-modal-host {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+[data-pane-modal-cover] > :not(.basil-modal-backdrop) {
+  filter: var(--modal-scrim-blur);
+}
+
+[data-pane-modal-cover] > .basil-modal-backdrop {
+  backdrop-filter: none;
+}

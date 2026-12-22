@@ -1,0 +1,12 @@
+[package]
+name = "basil-helper-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Platform-neutral half of the Windows and Linux native helpers: JSON-RPC routing, hotkey matching, BSLA audio streaming, resampling, PNG and dHash."
+
+[dependencies]
+basil-hotkey-fsm = { path = "../shared-hotkey-fsm" }
+serde_json = "1"
+png = "0.17"
+base64 = "0.22"

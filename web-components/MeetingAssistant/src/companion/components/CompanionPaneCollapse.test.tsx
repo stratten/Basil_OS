@@ -120,7 +120,7 @@ beforeEach(() => {
 describe('Companion note collapse', () => {
   const long = '**Renewal risk.** The vendor may raise the price next year, see [the contract](https://example.test/c) for the clause that allows it.';
 
-  it('folds a note to its header and a one-line preview without dismissing it', () => {
+  it('folds a note to its header, a one-line preview and its control row without dismissing it', () => {
     const controller = makeController([item('i1', long, 10, { rationale: 'Because of the clause.', citations: [{ path: '/a/b.md', line_start: 1, line_end: 1, excerpt: 'x' }] })]);
     renderPane(controller);
     const open = card('Insight at [00:08]');
@@ -132,7 +132,8 @@ describe('Companion note collapse', () => {
     const folded = card('Insight at [00:08]');
     expect(within(folded).getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
     expect(folded.querySelector('.companion-item-preview')?.textContent).toBe('Renewal risk. The vendor may raise the price next year, see the contract for the clause that allows it.');
-    expect(within(folded).queryByRole('button', { name: 'Pin' })).toBeNull();
+    expect(within(folded).getByRole('button', { name: 'Pin' })).toBeInTheDocument();
+    expect(within(folded).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
     expect(within(folded).queryByText('Why this?')).toBeNull();
     expect(within(folded).queryByText('1 source')).toBeNull();
     expect(within(folded).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
@@ -181,7 +182,7 @@ describe('Companion note collapse', () => {
     expect(getCompanionView(null).collapsedItemIds).toEqual(['i2']);
   });
 
-  it('does not offer a fold on a proposal card', () => {
+  it('folds a proposal card to its title and keeps its Approve and Dismiss buttons', () => {
     const proposal = item('p1', 'Add a renewal reminder', 12, {
       kind: 'proposal',
       investigation_id: 'inv-1',
@@ -199,7 +200,26 @@ describe('Companion note collapse', () => {
       },
     });
     renderPane(makeController([proposal]));
-    expect(screen.queryByRole('button', { name: 'Collapse' })).toBeNull();
+    const open = card('Proposed To-Do at [00:10]');
+    expect(within(open).getByText('Remind me to renew the contract.')).toBeInTheDocument();
+    fireEvent.click(within(open).getByRole('button', { name: 'Collapse' }));
+    const folded = card('Proposed To-Do at [00:10]');
+    expect(within(folded).getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(folded).queryByText('Remind me to renew the contract.')).toBeNull();
+    expect(within(folded).getByText('Add a renewal reminder', { selector: '.companion-proposal-title' })).toBeInTheDocument();
+    expect(within(folded).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(within(folded).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  });
+
+  it('keeps every card header in the same order: caret, title, time, then the icon slots', () => {
+    renderPane(makeController([item('i1', 'A note.', 10)]));
+    const header = card('Insight at [00:08]').querySelector('.companion-item-header')!;
+    const children = Array.from(header.children);
+    expect(children).toHaveLength(5);
+    expect(children[0]).toHaveAttribute('aria-label', 'Collapse');
+    expect(children[1]).toHaveClass('companion-item-kind');
+    expect(children[2]).toHaveClass('meeting-transcription-state');
+    expect(children[4]).toHaveAttribute('aria-label', 'Dismiss');
   });
 });
 

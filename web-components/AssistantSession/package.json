@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React components for the Basil AssistantSession widget and history window (embedded via WKWebView)",
   "private": true,
+  "basilWebBundle": { "assetsDir": "AssistantSessionWebAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

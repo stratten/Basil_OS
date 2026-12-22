@@ -10,8 +10,8 @@ import pytest
 from api.services.app_control import native_command_bridge as bridge
 from api.services.app_control.native_commands import SETTINGS_TABS, VERBS, NativeCommandError, validate_native_command
 
-SWIFT_HANDLER = Path(__file__).resolve().parents[5] / "client/Sources/Services/WebSocket/WebSocketService+NativeCommand.swift"
-SWIFT_SETTINGS_SHELL = Path(__file__).resolve().parents[5] / "web-components/SettingsWebComponents/src/app/SettingsShell.tsx"
+DESKTOP_NATIVE_COMMAND_VERBS = Path(__file__).resolve().parents[5] / "desktop/src/main/backend/nativeCommandVerbs.ts"
+SETTINGS_SHELL = Path(__file__).resolve().parents[5] / "web-components/SettingsWebComponents/src/app/SettingsShell.tsx"
 
 
 def test_only_listed_verbs_with_listed_parameters_are_accepted():
@@ -30,21 +30,27 @@ def test_open_task_accepts_only_one_safe_task_id():
             validate_native_command("open_task", params)
 
 
-def test_the_python_and_swift_task_id_rules_use_the_same_pattern():
+def test_the_python_and_desktop_task_id_rules_use_the_same_pattern():
     from api.services.app_control.native_commands import TASK_ID_PATTERN
 
-    swift = SWIFT_HANDLER.read_text()
+    desktop = DESKTOP_NATIVE_COMMAND_VERBS.read_text()
+    desktop_pattern = re.search(r"export const TASK_ID_PATTERN = /(.+)/;", desktop)
+    assert desktop_pattern is not None, "TASK_ID_PATTERN was not found in nativeCommandVerbs.ts."
     assert TASK_ID_PATTERN.pattern == "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$"
-    assert "(1...80).contains(value.count)" in swift and 'CharacterSet(charactersIn: "_-")' in swift
+    assert desktop_pattern.group(1) == TASK_ID_PATTERN.pattern
 
 
-def test_the_python_and_swift_verb_lists_and_tab_lists_agree():
-    swift = SWIFT_HANDLER.read_text()
-    assert set(VERBS) == set(re.findall(r'case "([a-z_]+)":', swift.split("// verbs:begin", 1)[1].split("// verbs:end", 1)[0]))
-    swift_tabs = set(re.findall(r'"([a-z-]+)"', swift.split("// tabs:begin", 1)[1].split("// tabs:end", 1)[0]))
-    assert swift_tabs == set(SETTINGS_TABS)
-    shell_tabs = set(re.findall(r"\{ id: '([a-z-]+)', label: '[^']+', migrated: true", SWIFT_SETTINGS_SHELL.read_text()))
-    assert shell_tabs == set(SETTINGS_TABS), "The Settings screen's tabs changed; update SETTINGS_TABS and the Mac app's list."
+def test_the_python_and_desktop_verb_lists_and_tab_lists_agree():
+    desktop = DESKTOP_NATIVE_COMMAND_VERBS.read_text()
+    verbs_source = re.search(r"export const NATIVE_COMMAND_VERBS = \[([^\]]*)\] as const;", desktop)
+    assert verbs_source is not None, "NATIVE_COMMAND_VERBS was not found in nativeCommandVerbs.ts."
+    assert set(VERBS) == set(re.findall(r"'([a-z_]+)'", verbs_source.group(1)))
+    tabs_source = re.search(r"export const SETTINGS_TABS[^=]*= Object\.freeze\(\{(.*?)\}\);", desktop, re.DOTALL)
+    assert tabs_source is not None, "SETTINGS_TABS was not found in nativeCommandVerbs.ts."
+    desktop_tabs = set(re.findall(r"^\s*'?([a-z-]+)'?:", tabs_source.group(1), re.MULTILINE))
+    assert desktop_tabs == set(SETTINGS_TABS)
+    shell_tabs = set(re.findall(r"\{ id: '([a-z-]+)', label: '[^']+', migrated: true", SETTINGS_SHELL.read_text()))
+    assert shell_tabs == set(SETTINGS_TABS), "The Settings screen's tabs changed; update SETTINGS_TABS here and in desktop/src/main/backend/nativeCommandVerbs.ts."
 
 
 class _Connection:

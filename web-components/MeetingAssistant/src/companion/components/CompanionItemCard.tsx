@@ -2,13 +2,13 @@ import { memo, useState } from 'react';
 import { useCopiedFlag } from '@shared/useCopyFeedback';
 import DisclosureSection from '@shared/disclosure/DisclosureSection';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
-import ExecutionDisclosureChevron from '../../../../shared/disclosure/ExecutionDisclosureChevron';
 import { plainMarkdownText } from '../../../../shared/text/plainMarkdownText';
 import { copyText } from '../../bridge/meetingBridge';
-import { CheckIcon, CloseIcon, CopyIcon, PinIcon, ThumbDownIcon, ThumbUpIcon } from '../../components/MeetingIcons';
+import { CheckIcon, CopyIcon, PinIcon, ThumbDownIcon, ThumbUpIcon } from '../../components/MeetingIcons';
 import { MeetingMarkdown } from '../../lib/markdown';
 import { useCompanionLinks } from '../companionLinks';
 import CompanionActionButtons from './CompanionActionButtons';
+import CompanionCardHeader from './CompanionCardHeader';
 import type { CompanionFeedbackAction, CompanionItem, CompanionItemAction, CompanionItemActionResult, CompanionProposalInfo, FileCitation } from '../types';
 
 export const KIND_LABELS: Record<CompanionItem['kind'], string> = {
@@ -62,7 +62,7 @@ interface CompanionItemCardProps {
   /** Which of Make to-do and Hand to agent are on in the Companion settings; none hides the buttons. */
   allowedActions?: readonly CompanionItemAction[];
   onAction?: (itemId: string, action: CompanionItemAction) => Promise<CompanionItemActionResult | null>;
-  /** True when the reader has folded this note to its header and a one-line preview. The note stays in the stream; only dismissing removes it. */
+  /** True when the reader has folded this note to its header, a one-line preview and its control row. The note stays in the stream; only dismissing removes it. */
   collapsed?: boolean;
   /** Folds or unfolds the note. Without it the card shows no chevron and is always open. */
   onToggleCollapsed?: (itemId: string) => void;
@@ -99,31 +99,15 @@ function CompanionItemCard({ item, watchTopic, onFeedback, canInvestigate, onInv
       onMouseEnter={links ? () => links.hover(item.id) : undefined}
       onMouseLeave={links ? () => links.hover(null) : undefined}
     >
-      <header className="companion-item-header">
-        {onToggleCollapsed && (
-          <button
-            type="button"
-            className="meeting-transcript-icon-button companion-item-collapse"
-            aria-label={isCollapsed ? 'Expand' : 'Collapse'}
-            title={isCollapsed ? 'Expand this note' : 'Collapse this note'}
-            aria-expanded={!isCollapsed}
-            onClick={() => onToggleCollapsed(item.id)}
-          >
-            <ExecutionDisclosureChevron expanded={!isCollapsed} color="currentColor" />
-          </button>
-        )}
-        <span className="companion-item-kind">{KIND_LABELS[item.kind]}</span>
-        {watchTopic !== null && <span className="meeting-status-message">Watch: {watchTopic}</span>}
-        <span className="meeting-transcription-state" title="Where this happened in the meeting">{formatItemTime(item)}</span>
-        {canShowInTranscript && links && (
-          <button type="button" className="companion-link-chip" title="Scroll the transcript to where this came up" onClick={() => links.showInTranscript(item)}>
-            Show in transcript
-          </button>
-        )}
-        <button type="button" className="meeting-transcript-icon-button companion-item-dismiss" aria-label="Dismiss" title="Dismiss" onClick={() => void onFeedback(item.id, 'dismissed')}>
-          <CloseIcon />
-        </button>
-      </header>
+      <CompanionCardHeader
+        title={watchTopic !== null ? <>{KIND_LABELS[item.kind]} · <span>Watch: {watchTopic}</span></> : KIND_LABELS[item.kind]}
+        titleHint={watchTopic !== null ? `${KIND_LABELS[item.kind]}, from your watch for "${watchTopic}"` : undefined}
+        time={formatItemTime(item)}
+        collapsed={isCollapsed}
+        onToggleCollapsed={onToggleCollapsed ? () => onToggleCollapsed(item.id) : undefined}
+        onShowInTranscript={canShowInTranscript && links ? () => links.showInTranscript(item) : undefined}
+        onDismiss={() => void onFeedback(item.id, 'dismissed')}
+      />
       {isCollapsed ? (
         <p className="companion-item-preview">{plainMarkdownText(item.text)}</p>
       ) : (
@@ -157,27 +141,27 @@ function CompanionItemCard({ item, watchTopic, onFeedback, canInvestigate, onInv
               {item.researched === true && <span className="companion-badge" title={item.evidence_count ? `Based on ${item.evidence_count} pieces of evidence` : 'Based on research'}>Researched</span>}
             </div>
           )}
-          <footer className="companion-item-actions">
-            <button type="button" className="meeting-transcript-icon-button" aria-label={item.pinned ? 'Unpin' : 'Pin'} title={item.pinned ? 'Unpin' : 'Pin'} aria-pressed={item.pinned} onClick={() => void onFeedback(item.id, item.pinned ? 'unpinned' : 'pinned')}>
-              <PinIcon filled={item.pinned} />
-            </button>
-            <button type="button" className="meeting-transcript-icon-button" aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'} onClick={copy}>
-              {copied ? <CheckIcon /> : <CopyIcon />}
-            </button>
-            <button type="button" className="meeting-transcript-icon-button" aria-label="Helpful" title="Helpful" aria-pressed={rating === 'useful'} onClick={() => rate('useful')}>
-              <ThumbUpIcon filled={rating === 'useful'} />
-            </button>
-            <button type="button" className="meeting-transcript-icon-button" aria-label="Not helpful" title="Not helpful" aria-pressed={rating === 'not_useful'} onClick={() => rate('not_useful')}>
-              <ThumbDownIcon filled={rating === 'not_useful'} />
-            </button>
-            <CompanionActionButtons
-              allowedActions={canAct ? allowedActions : []}
-              onAction={(action) => (onAction ? onAction(item.id, action) : Promise.resolve(null))}
-              onInvestigate={canInvestigate ? () => onInvestigate(item) : undefined}
-            />
-          </footer>
         </>
       )}
+      <footer className="companion-item-actions">
+        <button type="button" className="meeting-transcript-icon-button" aria-label={item.pinned ? 'Unpin' : 'Pin'} title={item.pinned ? 'Unpin' : 'Pin'} aria-pressed={item.pinned} onClick={() => void onFeedback(item.id, item.pinned ? 'unpinned' : 'pinned')}>
+          <PinIcon filled={item.pinned} />
+        </button>
+        <button type="button" className="meeting-transcript-icon-button" aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'} onClick={copy}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </button>
+        <button type="button" className="meeting-transcript-icon-button" aria-label="Helpful" title="Helpful" aria-pressed={rating === 'useful'} onClick={() => rate('useful')}>
+          <ThumbUpIcon filled={rating === 'useful'} />
+        </button>
+        <button type="button" className="meeting-transcript-icon-button" aria-label="Not helpful" title="Not helpful" aria-pressed={rating === 'not_useful'} onClick={() => rate('not_useful')}>
+          <ThumbDownIcon filled={rating === 'not_useful'} />
+        </button>
+        <CompanionActionButtons
+          allowedActions={canAct ? allowedActions : []}
+          onAction={(action) => (onAction ? onAction(item.id, action) : Promise.resolve(null))}
+          onInvestigate={canInvestigate ? () => onInvestigate(item) : undefined}
+        />
+      </footer>
     </article>
   );
 }

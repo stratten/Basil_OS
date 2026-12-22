@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React renderer for Basil Voice Mode.",
   "private": true,
+  "basilWebBundle": { "assetsDir": "VoiceModePanelAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

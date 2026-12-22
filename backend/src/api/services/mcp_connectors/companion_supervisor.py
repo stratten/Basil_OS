@@ -637,14 +637,20 @@ class CompanionSupervisor:
 
     async def _terminate_group(self, pid: int, process: Any) -> None:
         """SIGTERM the whole process group, wait for it to empty, then SIGKILL what is left."""
-        _signal_group(pid, signal.SIGTERM)
+        from api.core.runtime.process_control import (
+            is_process_group_alive,
+            kill_process_group,
+            terminate_process_group,
+        )
+
+        terminate_process_group(pid)
         deadline = time.monotonic() + self._stop_grace
-        while _group_alive(pid) and time.monotonic() < deadline:
+        while is_process_group_alive(pid) and time.monotonic() < deadline:
             await self._sleep(0.05)
-        if _group_alive(pid):
-            _signal_group(pid, signal.SIGKILL)
+        if is_process_group_alive(pid):
+            kill_process_group(pid)
             for _ in range(60):
-                if not _group_alive(pid):
+                if not is_process_group_alive(pid):
                     break
                 await self._sleep(0.05)
         if process is not None:
@@ -655,20 +661,18 @@ class CompanionSupervisor:
 
 
 def _signal_group(pid: int, sig: int) -> None:
-    try:
-        os.killpg(pid, sig)
-    except (ProcessLookupError, PermissionError):
-        pass
+    from api.core.runtime.process_control import kill_process_group, terminate_process_group
+
+    if sig == getattr(signal, "SIGKILL", -1):
+        kill_process_group(pid)
+    else:
+        terminate_process_group(pid)
 
 
 def _group_alive(pid: int) -> bool:
-    try:
-        os.killpg(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    from api.core.runtime.process_control import is_process_group_alive
+
+    return is_process_group_alive(pid)
 
 
 def _pid_runs(pid: int, executable: str) -> bool:

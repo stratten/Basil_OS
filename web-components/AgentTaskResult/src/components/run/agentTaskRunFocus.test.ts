@@ -353,4 +353,20 @@ describe('agent task run focus', () => {
     expect(resolveFocusedRun(runs, 'deleted-run').id).toBe('follow-up-2');
     expect(resolveFocusedRun(runs, 'root-task').id).toBe('root-task');
   });
+
+  it('recounts the current turn as its arrays grow in place, and an earlier turn when it gets new arrays', () => {
+    const source = displaySource({ structuredFiles: [] });
+    expect(deriveAgentTaskRunFocusSummaries(source, true).map(run => run.documentCount)).toEqual([1, 0, 0]);
+
+    source.structuredFiles.push({ name: 'streamed.md', path: '/tmp/streamed.md', operation: 'write' });
+    expect(deriveAgentTaskRunFocusSummaries(source, true).map(run => run.documentCount)).toEqual([1, 0, 1]);
+
+    const refreshed = {
+      ...source,
+      agentTaskHistory: source.agentTaskHistory.map((item, index) => (index === 1
+        ? { ...item, files: [{ name: 'compare.md', path: '/tmp/compare.md', operation: 'write' as const }] }
+        : item)),
+    };
+    expect(deriveAgentTaskRunFocusSummaries(refreshed, true).map(run => run.documentCount)).toEqual([1, 1, 1]);
+  });
 });

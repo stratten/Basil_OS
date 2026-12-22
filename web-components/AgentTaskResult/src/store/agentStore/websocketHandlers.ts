@@ -214,7 +214,7 @@ export class AgentStore extends BlockerEventAgentStore {
     // Dedicated sidecar stores handle these updates directly; do not register a phantom live agent run when a historical task receives one.
     if (SIDECAR_METADATA_EVENTS.has(eventType)) return;
 
-    // Ephemeral surface-steering tasks (e.g. Work Map view steering) are excluded from the AgentTaskResult widget regardless of event type.
+    // Ephemeral surface-steering tasks (e.g. Pensieve view steering) are excluded from the AgentTaskResult widget regardless of event type.
     if (event.session_type === 'surface_steering') return;
 
     // A generated title only renames a task this window already holds, so it is handled before the routing below, which would register an unknown task and select it.
@@ -222,6 +222,9 @@ export class AgentStore extends BlockerEventAgentStore {
       this.handleTaskTitleEvent(event);
       return;
     }
+
+    // A turn replaced by a newer follow-up ends that turn only. Applying it to the chain would mark the whole conversation canceled, and the newer turn's own events would then be ignored by any window that did not send the follow-up. The replaced turn is shown as superseded from its stored record.
+    if (eventType === 'agent_task_canceled' && typeof event.superseded_by === 'string' && event.superseded_by.trim()) return;
 
     const sourceAgentTaskId = event.agent_task_id;
     if (typeof sourceAgentTaskId !== 'string' || !sourceAgentTaskId.trim()) return;

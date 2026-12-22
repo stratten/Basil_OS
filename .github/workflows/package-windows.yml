@@ -1,0 +1,106 @@
+name: Package Basil for Windows
+
+# Builds the Windows x64 installer and uploads it as a workflow artifact. It never publishes a release, an update feed, or a package repository, and it is started by hand because the backend bundle compiles llama.cpp twice (CPU and Vulkan) and installs every Python dependency. The installer is not signed: Windows signing (Azure Trusted Signing) is not configured yet.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: web-components/.nvmrc
+
+      # pip unpacks llama.cpp's source into deep temporary folders that exceed the 260-character path limit.
+      - name: Enable long paths
+        shell: pwsh
+        run: |
+          Set-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem -Name LongPathsEnabled -Value 1
+          git config --system core.longpaths true
+
+      # The Vulkan SDK supplies the headers and glslc for the GPU build of llama.cpp, Tesseract is the OCR engine that is copied into the bundle, and the FFmpeg LGPL shared build supplies ffmpeg.exe and its DLLs (BASIL_FFMPEG_PREFIX).
+      - name: Install build tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tools = "C:\basil-tools"
+          New-Item -ItemType Directory -Force $tools, "$tools\dl" | Out-Null
+
+          curl.exe -L --fail --retry 3 -o "$tools\dl\vulkan-sdk.exe" "https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe"
+          Start-Process "$tools\dl\vulkan-sdk.exe" -ArgumentList "--accept-licenses", "--default-answer", "--confirm-command", "install" -Wait
+          $vulkan = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object Name | Select-Object -Last 1
+          "VULKAN_SDK=$($vulkan.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$($vulkan.FullName)\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+          curl.exe -L --fail --retry 3 -o "$tools\dl\tesseract-setup.exe" "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe"
+          Start-Process "$tools\dl\tesseract-setup.exe" -ArgumentList "/S" -Wait
+          "BASIL_TESSERACT_ROOT=$env:ProgramFiles\Tesseract-OCR" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          curl.exe -L --fail --retry 3 -o "$tools\dl\ffmpeg.zip" "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip"
+          Expand-Archive "$tools\dl\ffmpeg.zip" "$tools\ffmpeg-tmp" -Force
+          Move-Item (Get-ChildItem "$tools\ffmpeg-tmp" -Directory | Select-Object -First 1).FullName "$tools\ffmpeg" -Force
+          "BASIL_FFMPEG_PREFIX=$tools\ffmpeg" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build the web components
+        shell: bash
+        run: |
+          for package_dir in web-components/*; do
+            [ -f "$package_dir/package.json" ] || continue
+            (
+              cd "$package_dir"
+              npm ci
+              npm run build
+            )
+          done
+
+      - name: Build the native helper and stage the desktop resources
+        shell: bash
+        run: scripts/stage-desktop-resources.sh
+
+      # The backend bundle is built straight into the folder electron-builder packages. It runs under the Visual Studio x64 environment so that CMake finds the compiler, and Ninja is the generator because it works with that environment.
+      - name: Build the backend bundle
+        shell: cmd
+        env:
+          CMAKE_GENERATOR: Ninja
+          PYTHONUTF8: "1"
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          python -m pip install packaging
+          python build\scripts\build_backend_portable.py --target win-x64 --output desktop\resources\backend
+
+      - name: Add Tesseract to the backend bundle
+        shell: pwsh
+        run: build/scripts/stage_windows_tesseract.ps1 -Bundle desktop/resources/backend
+
+      # Starts the bundled backend several times the way the desktop app does and sends the requests the app's windows send in their first seconds. One healthy start is not enough: the bundled interpreter has been seen to crash in a thread it started in a small share of launches on an emulated x64 machine, so this step is also the check that settles whether native x64 Windows has the same fault. A failed cycle prints the Python fault handler's dump.
+      - name: Check that the bundled backend starts
+        shell: pwsh
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle desktop/resources/backend --cycles 8
+
+      - name: Package the desktop app
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+          npm run package:win -- --publish never
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: basil-windows-x64-${{ github.sha }}
+          path: desktop/release/*.exe
+          if-no-files-found: error

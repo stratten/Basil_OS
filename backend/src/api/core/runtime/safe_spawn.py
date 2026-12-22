@@ -59,7 +59,7 @@ def posix_spawn_eligible(kwargs: Dict[str, Any]) -> bool:
 def _prepare(program: str, kwargs: Dict[str, Any]) -> tuple[str, Dict[str, Any]]:
     prepared = dict(kwargs)
     resolved = resolve_executable(program)
-    if posix_spawn_eligible(prepared) and os.path.dirname(resolved):
+    if os.name == "posix" and posix_spawn_eligible(prepared) and os.path.dirname(resolved):
         prepared.setdefault("close_fds", False)
     else:
         key = os.path.basename(program)

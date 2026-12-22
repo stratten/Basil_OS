@@ -56,6 +56,9 @@ def test_zettel_prompt_and_parser_support_optional_graph_links_without_breaking_
     assert "EXISTING WORK GRAPH CATALOG" in catalog_prompt
     assert "Acme Corp" in catalog_prompt
     assert '"conceptual_links"' in catalog_prompt
+    # A hub must be durable and shared, so one-off steps such as a single redo stay on the work item.
+    assert "durable and shared" in catalog_prompt
+    assert "shot 9 redo" in catalog_prompt
 
     # Malformed link items must be ignored without breaking narrative parsing.
     raw = json.dumps(

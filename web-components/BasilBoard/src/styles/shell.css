@@ -583,7 +583,6 @@
 .basil-board-tab-activity--recording {
   --orb-base: var(--recording-base);
   --orb-highlight: var(--recording-accent);
-  animation: basil-board-tab-activity-pulse 1s ease-in-out infinite;
 }
 
 .basil-board-tab-activity--attention {
@@ -594,17 +593,11 @@
 .basil-board-tab-activity--processing {
   --orb-base: var(--processing-base);
   --orb-highlight: var(--processing-accent);
-  animation: basil-board-tab-activity-pulse 1.6s ease-in-out infinite;
 }
 
 .basil-board-tab-activity--paused {
   --orb-base: var(--text-tertiary);
   --orb-highlight: color-mix(in srgb, var(--background-primary) 70%, var(--text-tertiary));
-}
-
-@keyframes basil-board-tab-activity-pulse {
-  0%, 100% { transform: scale(0.88); }
-  50% { transform: scale(1.12); }
 }
 
 /* The detach button at the upper-left corner of a rail item. It appears on hover and whenever the slot holds keyboard focus, so a capability opens in its own window with one click without first opening it and reaching for the header. */
@@ -646,10 +639,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .basil-board-tab-activity {
-    animation: none;
-  }
-
   .basil-board-tab-detach {
     transition: none;
   }

@@ -6,11 +6,14 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
-from .kokoro_engine import KokoroEngine, to_pcm16
+from .kokoro_engine import KokoroEngine, KokoroOnnxEngine, create_kokoro_engine, to_pcm16
 
 
 class TextToSpeech:
-    def __init__(self, engine_factory: Callable[[], KokoroEngine] = KokoroEngine) -> None:
+    def __init__(
+        self,
+        engine_factory: Callable[[], KokoroEngine | KokoroOnnxEngine] = create_kokoro_engine,
+    ) -> None:
         self._engine = engine_factory()
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-tts")
         self._lock = asyncio.Lock()

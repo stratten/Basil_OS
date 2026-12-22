@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Generate processing-color default modules for Python and the React bundles
-from the canonical Swift source.
+from the canonical data file.
 
 Hand-edited source of truth:
-    client/Sources/Support/AestheticSystem.swift
+    scripts/data/processing_color_defaults.json
 
-Specifically the two declarations:
-    public static let defaultProcessingBase = Color(red: R, green: G, blue: B)
-    public static let defaultProcessingAccent = Color(red: R, green: G, blue: B)
+It holds two normalized RGB triples, `processing_base` and `processing_accent`,
+each a list of three numbers between 0 and 1. They were taken from the Swift
+host's `defaultProcessingBase` and `defaultProcessingAccent`, which is archived.
 
 Generated outputs (overwritten on every run; loud warning if content changed):
     backend/src/api/core/models/generated_processing_colors.py
@@ -15,27 +15,26 @@ Generated outputs (overwritten on every run; loud warning if content changed):
     web-components/AgentTaskCaptureInput/src/theme/generated-defaults.ts
 
 This script is invoked from scripts/build-agent-task-assets.sh as STEP 0, so dev (dev.sh)
-and release (build/scripts/build_frontend.sh) builds keep all three
+and release (build/scripts/build_electron_app.sh) builds keep all three
 runtimes synchronized without any manual step. Direct invocation also works:
 
     python3 scripts/generate_processing_color_defaults.py
 
-If the Swift declarations cannot be parsed (e.g. someone reformatted them
-into something this regex does not recognize), the script aborts with a
-non-zero exit code so the build fails loudly rather than silently shipping
-stale defaults.
+If the data file is missing or malformed, the script aborts with a non-zero
+exit code so the build fails loudly rather than silently shipping stale
+defaults.
 """
 
 from __future__ import annotations
 
-import re
+import json
 import sys
 from pathlib import Path
 from typing import Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-SWIFT_SOURCE = REPO_ROOT / "client" / "Sources" / "Support" / "AestheticSystem.swift"
+COLOR_SOURCE = REPO_ROOT / "scripts" / "data" / "processing_color_defaults.json"
 
 PYTHON_OUTPUT = (
     REPO_ROOT
@@ -66,40 +65,28 @@ AGENT_TASK_CAPTURE_TS_OUTPUT = (
 )
 
 GENERATOR_REL_PATH = "scripts/generate_processing_color_defaults.py"
-SWIFT_REL_PATH = "client/Sources/Support/AestheticSystem.swift"
+SOURCE_REL_PATH = "scripts/data/processing_color_defaults.json"
 
 RGB = Tuple[float, float, float]
 
 
-def _parse_swift_color_literal(swift_text: str, identifier: str) -> RGB:
-    """Find `... let <identifier> = Color(red: R, green: G, blue: B)` and
-    return (R, G, B) as floats. The match deliberately accepts any access
-    modifier / `static` ordering, but requires the `Color(red:green:blue:)`
-    initializer shape so we do not silently accept a different color
-    constructor."""
+def _load_color(data: dict, key: str) -> RGB:
+    """Return the normalized (R, G, B) triple stored under `key`, or exit
+    with an error when it is missing, is not three numbers, or leaves the
+    0 to 1 range."""
 
-    pattern = re.compile(
-        r"\b" + re.escape(identifier) + r"\s*=\s*Color\s*\(\s*"
-        r"red\s*:\s*(?P<r>[-+]?\d*\.?\d+)\s*,\s*"
-        r"green\s*:\s*(?P<g>[-+]?\d*\.?\d+)\s*,\s*"
-        r"blue\s*:\s*(?P<b>[-+]?\d*\.?\d+)\s*\)"
-    )
-    match = pattern.search(swift_text)
-    if not match:
+    value = data.get(key)
+    if (
+        not isinstance(value, list)
+        or len(value) != 3
+        or not all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in value)
+        or not all(0.0 <= c <= 1.0 for c in value)
+    ):
         raise SystemExit(
-            "ERROR: could not locate "
-            f"`{identifier} = Color(red: ..., green: ..., blue: ...)` in "
-            f"{SWIFT_REL_PATH}.\n"
-            "       The processing-color generator parses that exact shape. If "
-            "you reformatted the line, restore it or update the regex in "
-            f"{GENERATOR_REL_PATH}."
+            f"ERROR: `{key}` in {SOURCE_REL_PATH} must be a list of three "
+            "numbers between 0 and 1."
         )
-
-    return (
-        float(match.group("r")),
-        float(match.group("g")),
-        float(match.group("b")),
-    )
+    return (float(value[0]), float(value[1]), float(value[2]))
 
 
 def _hex_from_rgb(rgb: RGB) -> str:
@@ -120,9 +107,9 @@ def _format_python(base: RGB, accent: RGB) -> str:
     return (
         '"""AUTO-GENERATED. Do not edit by hand.\n'
         "\n"
-        f"Generated from `{SWIFT_REL_PATH}` by `{GENERATOR_REL_PATH}`.\n"
-        "Edit the Swift `defaultProcessingBase` / `defaultProcessingAccent`\n"
-        "constants and re-run the canonical asset builders to regenerate.\n"
+        f"Generated from `{SOURCE_REL_PATH}` by `{GENERATOR_REL_PATH}`.\n"
+        "Edit `processing_base` / `processing_accent` in that file and re-run\n"
+        "the canonical asset builders to regenerate.\n"
         '"""\n'
         "\n"
         "from typing import Tuple\n"
@@ -147,10 +134,10 @@ def _format_typescript(base: RGB, accent: RGB) -> str:
     return (
         "// AUTO-GENERATED. Do not edit by hand.\n"
         "//\n"
-        f"// Generated from `{SWIFT_REL_PATH}` by\n"
+        f"// Generated from `{SOURCE_REL_PATH}` by\n"
         f"// `{GENERATOR_REL_PATH}`.\n"
-        "// Edit the Swift `defaultProcessingBase` / `defaultProcessingAccent`\n"
-        "// constants and re-run the canonical asset builders to regenerate.\n"
+        "// Edit `processing_base` / `processing_accent` in that file and re-run\n"
+        "// the canonical asset builders to regenerate.\n"
         "\n"
         "export const DEFAULT_PROCESSING_BASE_RGB: readonly [number, number, number] = [\n"
         f"  {base[0]:.6f},\n"
@@ -184,7 +171,7 @@ def _write_if_changed(path: Path, content: str) -> bool:
     if existed:
         print(
             f"WARNING: regenerated {rel} (content changed). "
-            "Commit the updated file alongside your Swift edit.",
+            "Commit the updated file alongside your edit to the color data.",
             file=sys.stderr,
         )
     else:
@@ -193,16 +180,20 @@ def _write_if_changed(path: Path, content: str) -> bool:
 
 
 def main() -> int:
-    if not SWIFT_SOURCE.exists():
-        print(
-            f"ERROR: Swift source not found at {SWIFT_SOURCE.relative_to(REPO_ROOT)}.",
-            file=sys.stderr,
-        )
+    if not COLOR_SOURCE.exists():
+        print(f"ERROR: color data not found at {SOURCE_REL_PATH}.", file=sys.stderr)
         return 1
 
-    swift_text = SWIFT_SOURCE.read_text(encoding="utf-8")
-    base = _parse_swift_color_literal(swift_text, "defaultProcessingBase")
-    accent = _parse_swift_color_literal(swift_text, "defaultProcessingAccent")
+    try:
+        data = json.loads(COLOR_SOURCE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        print(f"ERROR: {SOURCE_REL_PATH} is not valid JSON: {error}", file=sys.stderr)
+        return 1
+    if not isinstance(data, dict):
+        print(f"ERROR: {SOURCE_REL_PATH} must hold a JSON object.", file=sys.stderr)
+        return 1
+    base = _load_color(data, "processing_base")
+    accent = _load_color(data, "processing_accent")
 
     python_changed = _write_if_changed(PYTHON_OUTPUT, _format_python(base, accent))
     agent_task_changed = _write_if_changed(

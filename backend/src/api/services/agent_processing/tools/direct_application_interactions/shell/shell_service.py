@@ -770,23 +770,23 @@ class ShellService(BackgroundJobShellMixin):
             return
 
         logger.warning("Terminating command process group for PID %s", proc.pid)
-        try:
-            process_group_id = os.getpgid(proc.pid)
-            os.killpg(process_group_id, signal.SIGTERM)
-        except ProcessLookupError:
-            return
+        from api.core.runtime.process_control import (
+            is_process_group_alive,
+            kill_process_group,
+            terminate_process_group,
+        )
+
+        target_pid = proc.pid
+        terminate_process_group(target_pid)
         wait_task = asyncio.create_task(proc.wait())
         deadline = asyncio.get_running_loop().time() + 0.5
-        while self._process_group_exists(process_group_id):
+        while is_process_group_alive(target_pid):
             if asyncio.get_running_loop().time() >= deadline:
                 break
             await asyncio.sleep(0.01)
-        if self._process_group_exists(process_group_id):
+        if is_process_group_alive(target_pid):
             logger.warning("Command process group for PID %s did not terminate; killing", proc.pid)
-            try:
-                os.killpg(process_group_id, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            kill_process_group(target_pid)
         await wait_task
         try:
             await proc.communicate()
@@ -795,13 +795,9 @@ class ShellService(BackgroundJobShellMixin):
 
     @staticmethod
     def _process_group_exists(process_group_id: int) -> bool:
-        try:
-            os.killpg(process_group_id, 0)
-            return True
-        except ProcessLookupError:
-            return False
-        except PermissionError:
-            return True
+        from api.core.runtime.process_control import is_process_group_alive
+
+        return is_process_group_alive(process_group_id)
 
     @staticmethod
     def _decode_capped_output(output_bytes: Optional[bytes], cap: int) -> tuple[str, bool]:

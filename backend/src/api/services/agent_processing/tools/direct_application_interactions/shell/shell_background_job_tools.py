@@ -33,6 +33,9 @@ from .shell_process_runner import NON_INTERACTIVE_ENV_DEFAULTS
 from .shell_script_inspection import inspect_command_script, script_changed_since_inspection
 from ..shared.agent_task_workspace import resolve_agent_task_workspace
 
+# Applied to every background job before the caller's own overrides. A job's output is read in a log, so Python flushes each write even where the terminal is unavailable (Windows, or BASIL_JOB_TERMINAL=0), and programs that honor NO_COLOR leave out the color codes that would otherwise clutter it.
+BACKGROUND_JOB_ENV_DEFAULTS = {"PYTHONUNBUFFERED": "1", "NO_COLOR": "1"}
+
 logger = logging.getLogger(__name__)
 
 START_BACKGROUND_JOB_TOOL_NAME = "shell_service_start_background_job"
@@ -257,6 +260,7 @@ class BackgroundJobShellMixin:
 
         env = os.environ.copy()
         env.update(NON_INTERACTIVE_ENV_DEFAULTS)
+        env.update(BACKGROUND_JOB_ENV_DEFAULTS)
         for key, value in (env_overrides or {}).items():
             if isinstance(key, str) and isinstance(value, str):
                 env[key] = value

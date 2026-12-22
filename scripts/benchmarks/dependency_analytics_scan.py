@@ -1,7 +1,7 @@
 """Scan the declared and installed dependency trees for analytics, telemetry, crash-reporting, and ad packages (read-only, offline).
 
 Run: PYTHONPATH=scripts .venv/bin/python -m benchmarks.dependency_analytics_scan
-Sources: poetry.lock, pyproject.toml, the active .venv site-packages, client/Package.resolved, web-components/package-lock.json (and package.json files).
+Sources: poetry.lock, pyproject.toml, the active .venv site-packages, native-helpers/macos/Package.resolved, web-components/package-lock.json (and package.json files).
 A name match is a lead, not proof of data collection; a clean result only covers package names, not hand-written network calls.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ def site_packages_names() -> list[str]:
 
 
 def swift_names() -> list[str]:
-    path = REPO_ROOT / "client" / "Package.resolved"
+    path = REPO_ROOT / "native-helpers" / "macos" / "Package.resolved"
     if not path.exists():
         return []
     data = json.loads(path.read_text())

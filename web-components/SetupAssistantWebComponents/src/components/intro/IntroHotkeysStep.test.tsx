@@ -44,10 +44,16 @@ afterEach(() => {
 
 describe('describeHotkeyBinding', () => {
   it('writes modifiers, double presses and Space the way the Hotkeys page does', () => {
-    expect(describeHotkeyBinding(DEFAULTS.agent_task)).toBe('⌥␣')
-    expect(describeHotkeyBinding(DEFAULTS.transcribe_audio)).toBe('⌘⌘ (press twice)')
-    expect(describeHotkeyBinding({ key: 'B', enabled: true, modifiers: ['control', 'option'] })).toBe('⌃⌥B')
-    expect(describeHotkeyBinding(DEFAULTS.conversation_toggle)).toBe('F8')
+    expect(describeHotkeyBinding(DEFAULTS.agent_task, 'MacIntel')).toBe('⌥␣')
+    expect(describeHotkeyBinding(DEFAULTS.transcribe_audio, 'MacIntel')).toBe('⌘⌘ (press twice)')
+    expect(describeHotkeyBinding({ key: 'B', enabled: true, modifiers: ['control', 'option'] }, 'MacIntel')).toBe('⌃⌥B')
+    expect(describeHotkeyBinding(DEFAULTS.conversation_toggle, 'MacIntel')).toBe('F8')
+  })
+
+  it('writes the words the helper binds on Linux and Windows', () => {
+    expect(describeHotkeyBinding({ ...DEFAULTS.agent_task, modifiers: ['option', 'shift'] }, 'Linux x86_64')).toBe('Alt+Shift+Space')
+    expect(describeHotkeyBinding(DEFAULTS.transcribe_audio, 'Linux x86_64')).toBe('Ctrl Ctrl (press twice)')
+    expect(describeHotkeyBinding({ key: 'B', enabled: true, modifiers: ['control', 'option'] }, 'Win32')).toBe('Win+Alt+B')
   })
 
   it('returns null for a hotkey that is off, empty or missing', () => {

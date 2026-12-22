@@ -12,6 +12,7 @@ import soundfile as sf
 import logging
 import subprocess
 from api.core.runtime import safe_spawn
+from api.core.runtime.ffmpeg_locator import resolve_ffmpeg_command
 import tempfile
 
 from ....core.logging.api_logger import setup_api_logger
@@ -79,7 +80,7 @@ async def convert_audio_to_wav(input_path: str) -> str:
         try:
             result = safe_spawn.run(
                 [
-                    "ffmpeg",
+                    resolve_ffmpeg_command(),
                     "-y",  # Overwrite output file if it exists
                     "-i", input_path,  # Input file
                     "-ar", "16000",  # Sample rate: 16kHz
@@ -101,8 +102,8 @@ async def convert_audio_to_wav(input_path: str) -> str:
             logger.error(f"Error converting audio file: {e.stderr}")
             raise ValueError(f"Failed to convert audio file: {e.stderr}")
         except FileNotFoundError:
-            logger.error("ffmpeg not found. Please install ffmpeg.")
-            raise ValueError("ffmpeg not installed. Cannot convert audio file.")
+            logger.error("ffmpeg was not found: no BASIL_FFMPEG_PREFIX build, no bundled copy in the backend's bin folder, and none on PATH.")
+            raise ValueError("ffmpeg was not found. Basil needs it to convert this audio, so install FFmpeg or set BASIL_FFMPEG_PREFIX to a folder whose bin directory holds it.")
 
     except Exception as e:
         logger.error(f"Error in convert_audio_to_wav: {e}")

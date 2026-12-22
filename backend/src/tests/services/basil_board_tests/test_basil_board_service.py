@@ -36,7 +36,7 @@ async def test_schema_seeds_home_and_capability_tabs(
     hydration = await service.hydrate_board()
 
     tabs_by_id = {tab.id: tab for tab in hydration.tabs}
-    assert set(tabs_by_id) == {"home", "todos", "chats", "meetings", "agent_tasks", "work_map"}
+    assert set(tabs_by_id) == {"home", "todos", "chats", "meetings", "agent_tasks", "pensieve"}
     assert tabs_by_id["home"].tab_kind == BasilBoardTabKind.HOME
     assert tabs_by_id["todos"].tab_kind == BasilBoardTabKind.CAPABILITY
     assert tabs_by_id["todos"].configuration["capability_id"] == "todos.workspace"
@@ -55,9 +55,9 @@ async def test_schema_seeds_home_and_capability_tabs(
     assert "conversations.history" in hydration.supported_renderer_kinds
     assert "meetings.history" in hydration.supported_renderer_kinds
     assert "agent_tasks.history" in hydration.supported_renderer_kinds
-    assert tabs_by_id["work_map"].configuration["capability_id"] == "graph.lens"
-    assert tabs_by_id["work_map"].configuration["detach_behavior"] == "useBoardWindow"
-    assert "graph.lens" in hydration.supported_renderer_kinds
+    assert tabs_by_id["pensieve"].configuration["capability_id"] == "pensieve"
+    assert tabs_by_id["pensieve"].configuration["detach_behavior"] == "useBoardWindow"
+    assert "pensieve" in hydration.supported_renderer_kinds
 async def test_home_state_is_idempotent(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -5,7 +5,10 @@ import { plainMarkdownText } from '@shared/text/plainMarkdownText';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
 import type { MeetingActionProposalDTO } from '../bridge/types';
 import { MeetingMarkdown } from '../lib/markdown';
-import { dismissProposal, openProposalAgentTask, openProposalTodo, promoteAllProposalsToTodos, promoteProposalToTodo, restoreProposal, startProposalNow, updateProposal } from '../bridge/meetingBridge';
+import { combineProposals, dismissProposal, openProposalAgentTask, openProposalTodo, promoteAllProposalsToTodos, promoteProposalToTodo, restoreProposal, splitProposal, startProposalNow, updateProposal } from '../bridge/meetingBridge';
+import { isCombinable, isCombinedAway, isCombinedProposal, isSplittable, suggestedCombinations, MAX_COMBINED_PROPOSALS, MIN_COMBINED_PROPOSALS, type SuggestedCombination } from '../lib/combinableProposals';
+import CombineProposalsBar from './CombineProposalsBar';
+import { useCombineSelection, type CombineSelectionState } from '../state/useCombineSelection';
 import { DEPARTURE_CONFIRM_MS, useDepartingProposals } from './useDepartingProposals';
 
 /** How long a card's body takes to open or close. Matches `meeting-proposal-body-open` and `meeting-proposal-body-close` in meeting-proposal-motion.css. */
@@ -31,7 +34,17 @@ const TODO_STATUS_LABELS: Record<string, string> = {
   canceled: 'Canceled',
 };
 
-export default function SuggestedActionWorkspace({ proposals }: { proposals: MeetingActionProposalDTO[] }) {
+interface SuggestedActionWorkspaceProps {
+  proposals: MeetingActionProposalDTO[];
+  /** Combining choices owned by a parent that outlives this tab. When absent, the workspace keeps its own, which are lost when it unmounts. */
+  combineSelection?: CombineSelectionState;
+}
+
+export default function SuggestedActionWorkspace({ proposals: allProposals, combineSelection }: SuggestedActionWorkspaceProps) {
+  // An original that was combined is shown only through its combination, so it is left out of every list and count below.
+  const proposals = allProposals.filter((proposal) => !isCombinedAway(proposal));
+  const ownSelection = useCombineSelection('');
+  const { selectedIds, setSelectedIds, keptSeparate, setKeptSeparate, title: combineTitle, setTitle: setCombineTitle } = combineSelection ?? ownSelection;
   const departing = useDepartingProposals(proposals, isActiveProposal);
   // A card that was just handled stays where it was, confirms, and fades out before it joins its group, so the cards below it slide up instead of snapping.
   const active = proposals.filter((proposal) => isActiveProposal(proposal) || departing.has(proposal.id));
@@ -54,6 +67,24 @@ export default function SuggestedActionWorkspace({ proposals }: { proposals: Mee
       setBulkSawSubmitting(false);
     }
   }, [bulkRequested, bulkSawSubmitting, submittingCount]);
+
+  const combinableIds = new Set(proposals.filter((proposal) => isCombinable(proposal) && !departing.has(proposal.id)).map((proposal) => proposal.id));
+  const selectionEnabled = combinableIds.size >= MIN_COMBINED_PROPOSALS;
+  const liveSelection = selectedIds.filter((id) => combinableIds.has(id));
+  const suggestions = suggestedCombinations(proposals.filter((proposal) => !departing.has(proposal.id)))
+    .filter((suggestion) => !keptSeparate.has(suggestion.label.toLowerCase()));
+  const originalsByCombination = new Map(
+    proposals.filter(isCombinedProposal).map((proposal) => [
+      proposal.id,
+      (proposal.combinedFromIds ?? []).map((id) => allProposals.find((candidate) => candidate.id === id)?.sourceTask).filter((task): task is string => typeof task === 'string'),
+    ]),
+  );
+  const combine = (ids: string[], title: string) => {
+    setSelectedIds([]);
+    setCombineTitle('');
+    combineProposals(ids.slice(0, MAX_COMBINED_PROPOSALS), title || undefined);
+  };
+  const toggleSelected = (id: string) => setSelectedIds((current) => (current.includes(id) ? current.filter((existing) => existing !== id) : [...current, id]));
 
   const showBulk = bulkEligible.length > 0 || bulkRequested !== null;
   const bulkCount = bulkRequested ?? bulkEligible.length;
@@ -78,8 +109,24 @@ export default function SuggestedActionWorkspace({ proposals }: { proposals: Mee
           </button>
         </div>
       )}
+      <CombineProposalsBar
+        selectedCount={liveSelection.length}
+        title={combineTitle}
+        onTitleChange={setCombineTitle}
+        suggestions={suggestions}
+        onCombineSelected={(title) => combine(liveSelection, title)}
+        onClearSelection={() => setSelectedIds([])}
+        onAcceptSuggestion={(suggestion: SuggestedCombination) => combine(suggestion.proposalIds, suggestion.label)}
+        onDismissSuggestion={(suggestion: SuggestedCombination) => setKeptSeparate((current) => new Set(current).add(suggestion.label.toLowerCase()))}
+      />
       {active.map((proposal) => (
-        <ProposalCard key={proposal.id} proposal={proposal} departing={departing.has(proposal.id)} />
+        <ProposalCard
+          key={proposal.id}
+          proposal={proposal}
+          departing={departing.has(proposal.id)}
+          includedTasks={originalsByCombination.get(proposal.id)}
+          selection={selectionEnabled && combinableIds.has(proposal.id) ? { selected: liveSelection.includes(proposal.id), onToggle: () => toggleSelected(proposal.id) } : undefined}
+        />
       ))}
       {handled.length > 0 && (
         <DisclosureSection className="meeting-handled-proposals" summaryClassName="meeting-proposal-group-summary" summary={`Added to To-Dos (${handled.length})`}>
@@ -99,7 +146,24 @@ export default function SuggestedActionWorkspace({ proposals }: { proposals: Mee
   );
 }
 
-function ProposalCard({ proposal, departing = false }: { proposal: MeetingActionProposalDTO; departing?: boolean }) {
+interface ProposalCardSelection {
+  selected: boolean;
+  onToggle: () => void;
+}
+
+function ProposalCard({
+  proposal,
+  departing = false,
+  includedTasks,
+  selection,
+}: {
+  proposal: MeetingActionProposalDTO;
+  departing?: boolean;
+  /** The titles of the proposals this card combines, when it is a combination. */
+  includedTasks?: string[];
+  /** Present only while this card can be ticked for combining. */
+  selection?: ProposalCardSelection;
+}) {
   const [localDraft, setLocalDraft] = useState(proposal.draftPrompt);
   const [manualCollapsed, setManualCollapsed] = useState<boolean | null>(null);
   const autoCollapsed = proposal.executionStatus === 'failed' ? false : AUTO_COLLAPSE_STATUSES.has(proposal.executionStatus);
@@ -162,29 +226,40 @@ function ProposalCard({ proposal, departing = false }: { proposal: MeetingAction
       className={`meeting-proposal-card${isCollapsed ? ' meeting-proposal-card--collapsed' : ''}${departing ? ' is-departing' : ''}${leaving ? ' is-departing-leave' : ''}`}
       {...(departing ? { inert: '' } : {})}
     >
-      <button
-        type="button"
-        className="meeting-proposal-card-disclosure"
-        aria-expanded={!isCollapsed}
-        onClick={() => setManualCollapsed(!isCollapsed)}
-      >
-        <svg
-          className={`meeting-proposal-card-chevron${isCollapsed ? ' is-collapsed' : ''}`}
-          width="12"
-          height="12"
-          viewBox="0 0 22 22"
-          fill="none"
-          style={{ transformBox: 'view-box', transformOrigin: 'center' }}
-          aria-hidden="true"
+      <div className="meeting-proposal-card-header">
+        {selection && (
+          <input
+            type="checkbox"
+            className="meeting-proposal-select"
+            aria-label={`Select "${plainMarkdownText(proposal.sourceTask)}" to combine`}
+            checked={selection.selected}
+            onChange={selection.onToggle}
+          />
+        )}
+        <button
+          type="button"
+          className="meeting-proposal-card-disclosure"
+          aria-expanded={!isCollapsed}
+          onClick={() => setManualCollapsed(!isCollapsed)}
         >
-          <path d="M7 9l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        <CapabilityIcon capabilityType={proposal.capabilityType} />
-        <span className="meeting-proposal-source-task">{plainMarkdownText(proposal.sourceTask)}</span>
-        {departing
-          ? <span className="meeting-proposal-card-status is-confirmed" role="status">{departureConfirmation(proposal)}</span>
-          : compactStatus(proposal) && <span className="meeting-proposal-card-status">{compactStatus(proposal)}</span>}
-      </button>
+          <svg
+            className={`meeting-proposal-card-chevron${isCollapsed ? ' is-collapsed' : ''}`}
+            width="12"
+            height="12"
+            viewBox="0 0 22 22"
+            fill="none"
+            style={{ transformBox: 'view-box', transformOrigin: 'center' }}
+            aria-hidden="true"
+          >
+            <path d="M7 9l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <CapabilityIcon capabilityType={proposal.capabilityType} />
+          <span className="meeting-proposal-source-task">{plainMarkdownText(proposal.sourceTask)}</span>
+          {departing
+            ? <span className="meeting-proposal-card-status is-confirmed" role="status">{departureConfirmation(proposal)}</span>
+            : compactStatus(proposal) && <span className="meeting-proposal-card-status">{compactStatus(proposal)}</span>}
+        </button>
+      </div>
       {!departing && (hasTodo || proposal.submittedAgentTaskId) && (
         <div className="meeting-proposal-linked-work" aria-label="Linked work">
           {hasTodo && (
@@ -228,6 +303,13 @@ function ProposalCard({ proposal, departing = false }: { proposal: MeetingAction
                 )}
               >
                 <blockquote>{proposal.sourceContext}</blockquote>
+              </DisclosureSection>
+            )}
+            {includedTasks && includedTasks.length > 0 && (
+              <DisclosureSection className="meeting-proposal-includes" summary={`Includes ${includedTasks.length} suggestions`}>
+                <ol className="meeting-proposal-includes-list">
+                  {includedTasks.map((task, index) => <li key={`${index}-${task}`}>{plainMarkdownText(task)}</li>)}
+                </ol>
               </DisclosureSection>
             )}
             <section className="meeting-proposal-agent-task" aria-label="Proposed task">
@@ -276,6 +358,9 @@ function ProposalCard({ proposal, departing = false }: { proposal: MeetingAction
                   <button type="button" className="meeting-proposal-action-secondary" disabled={!isDraftEditable} onClick={() => updateProposal(proposal.id, { isEditingDraft: !isEditingDraft })}>
                     {isEditingDraft ? 'Done editing' : 'Edit'}
                   </button>
+                  {isSplittable(proposal) && (
+                    <button type="button" className="meeting-proposal-action-secondary" onClick={() => splitProposal(proposal.id)}>Split</button>
+                  )}
                   <button type="button" className="meeting-proposal-action-dismiss" onClick={() => dismissProposal(proposal.id)}>Dismiss</button>
                 </>
               ) : null}
@@ -320,6 +405,9 @@ function compactStatus(proposal: MeetingActionProposalDTO): string | null {
 }
 
 function CapabilityIcon({ capabilityType }: { capabilityType: string }) {
+  if (capabilityType === 'combined') {
+    return <svg className="meeting-proposal-capability-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="2" y="5.5" width="9" height="8" rx="1.5" /><path d="M5 3h7.5A1.5 1.5 0 0 1 14 4.5V11" strokeLinecap="round" /></svg>;
+  }
   if (capabilityType.includes('email')) {
     return <svg className="meeting-proposal-capability-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5" /><path d="m2.8 4.5 5.2 4 5.2-4" strokeLinejoin="round" /></svg>;
   }

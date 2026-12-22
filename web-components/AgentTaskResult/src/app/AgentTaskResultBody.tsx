@@ -19,11 +19,13 @@ import { plainMarkdownText } from '../../../shared/text/plainMarkdownText';
 import { useHostResizeFreeze } from '../../../shared/motion/useHostResizeFreeze';
 import { agentStore } from '../store/agentStore';
 import { taskNeedsCollapsedAttention } from './host/useUnfocusedTaskAttention';
+import { isRemovableStatus, useTaskRemoval } from './agents/taskRemoval';
 
 export function SurfaceStack({ surfaceKey, children }: { surfaceKey: string; children: ReactNode }) {
   const previous = useRef({ key: surfaceKey, children });
   const isFirstRender = useRef(true);
   const [outgoing, setOutgoing] = useState<{ key: string; children: ReactNode } | null>(null);
+  const outgoingRef = useRef<HTMLDivElement>(null);
   const [entering, setEntering] = useState(false);
 
   // Keep the settled snapshot's children current for whichever surface is
@@ -57,6 +59,25 @@ export function SurfaceStack({ surfaceKey, children }: { surfaceKey: string; chi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surfaceKey]);
 
+  // The outgoing layer mounts already exiting, so its fade is a keyframe animation (a transition never starts on a new element, which left an invisible copy of the previous surface mounted forever). It is removed when that animation ends or is canceled, or on the next frame if no animation is running at all.
+  useLayoutEffect(() => {
+    if (!outgoing) return;
+    const layer = outgoingRef.current;
+    const removeWhenOwnAnimationStops = (event: Event) => {
+      if (event.target === layer) setOutgoing(null);
+    };
+    layer?.addEventListener('animationend', removeWhenOwnAnimationStops);
+    layer?.addEventListener('animationcancel', removeWhenOwnAnimationStops);
+    const frame = requestAnimationFrame(() => {
+      if (!layer || typeof layer.getAnimations !== 'function' || layer.getAnimations().length === 0) setOutgoing(null);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      layer?.removeEventListener('animationend', removeWhenOwnAnimationStops);
+      layer?.removeEventListener('animationcancel', removeWhenOwnAnimationStops);
+    };
+  }, [outgoing]);
+
   // Authoritative, non-time-based fallback: if the browser actually
   // completes the entering layer's opacity transition, that is proof the
   // surface is visible regardless of whether the rAF above ever fired.
@@ -69,13 +90,11 @@ export function SurfaceStack({ surfaceKey, children }: { surfaceKey: string; chi
     <div className="agent-task-surface-stack">
       {outgoing && (
         <div
+          ref={outgoingRef}
           className="agent-task-surface-layer"
           data-presence-phase="exiting"
           aria-hidden="true"
           inert=""
-          onTransitionEnd={(event: TransitionEvent<HTMLDivElement>) => {
-            if (event.target === event.currentTarget && event.propertyName === 'opacity') setOutgoing(null);
-          }}
         >
           <SurfaceActivityContext.Provider value={false}>
             {outgoing.children}
@@ -297,6 +316,19 @@ export function AgentTaskResultBody({
     : undefined;
   // The scheduled-task surface is not about the focused agent task, so the header must not keep naming that task above it.
   const showsScheduledSurface = !detachedRootTaskId && Boolean(createScheduledMode || selectedScheduledAgentTaskId);
+  // A task that has stopped can be archived or deleted from its own window, which matters most in a detached window that has no sidebar. A running task has Pause and Stop here instead, and a task shown in another window is that window's to manage.
+  const removal = useTaskRemoval({
+    source: displaySource,
+    allowed: Boolean(displaySource)
+      && !displaySourceDetached
+      && !showsScheduledSurface
+      && !showCancelStop
+      && !isVerifying
+      && !pendingAgentTaskSelection
+      && isRemovableStatus(displaySource?.status),
+    detachedWindow: Boolean(detachedRootTaskId),
+    onRemoved: onAgentTaskDeleted,
+  });
   const surfaceKey = showsScheduledSurface
     ? `scheduled:${selectedScheduledAgentTaskId ?? 'create'}`
     : displaySourceDetached && detachedDisplayRootId
@@ -326,6 +358,7 @@ export function AgentTaskResultBody({
           isPausing={isPausing}
           onPauseRunning={onPauseRunningAgent}
           onResumeRunning={onResumeRunningAgent}
+          removal={removal}
           canCollapse={!embedded}
           isWindowPinned={windowPinned ?? undefined}
           onToggleWindowPinned={onToggleWindowPinned}

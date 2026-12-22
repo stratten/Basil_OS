@@ -239,6 +239,14 @@ async def _build_agent_communication_context_section(state: PlanningState) -> st
         return ""
 
 
+def _run_is_delegation_gated(context: Any) -> bool:
+    """True when this run came from a surface where the user asked to approve before agents start and has not approved yet."""
+    from .agent_loop_delegation_gate import is_delegation_gated
+    from .execution_options import extract_execution_options
+
+    return is_delegation_gated(extract_execution_options(context))
+
+
 def _notification_chain_kwargs(context: Dict[str, Any] | None) -> Dict[str, Any]:
     """Build WebSocket routing identity for task-thread notifications."""
     context = context or {}
@@ -275,6 +283,7 @@ async def _node_analyze_request(state: PlanningState) -> Dict[str, Any]:
 
     # For surface-originated fast-path requests, let the reasoning model decide semantically whether to stay in read-only steering mode or escalate to the full pipeline.
     from .execution_options import (
+        SurfaceSteeringDecision,
         decide_surface_steering_escalation,
         extract_execution_options,
         extract_surface_context,
@@ -295,14 +304,25 @@ async def _node_analyze_request(state: PlanningState) -> Dict[str, Any]:
         state.escalated_to_full_pipeline
         or (isinstance(state.context, dict) and state.context.get("escalated_to_full_pipeline"))
     )
-    if wants_fast_steering and not already_escalated:
+    from .agent_loop_delegation_gate import is_delegation_gated
+
+    if wants_fast_steering and not already_escalated and is_delegation_gated(exec_opts):
+        # The user asked to approve before agents start: skip the escalation judge so the run stays a gated, unpromoted steering run that can only propose delegation.
+        if isinstance(state.context, dict):
+            state.context["surface_escalation_evaluated"] = True
+            state.context["surface_delegation_gated"] = True
+    elif wants_fast_steering and not already_escalated:
         cancel_event = state.context.get("cancel_event") if isinstance(state.context, dict) else None
         if cancel_event is None or not (hasattr(cancel_event, "is_set") and cancel_event.is_set()):
-            decision = await decide_surface_steering_escalation(
-                model=coordinator._llm_model,
-                user_request=state.user_agent_task,
-                surface_context=surface_ctx,
-            )
+            if exec_opts.get("delegation_confirmed"):
+                # The user pressed Start on Basil's own proposal, so there is nothing left to judge.
+                decision = SurfaceSteeringDecision(escalate=True, reason="The user approved starting an agent.")
+            else:
+                decision = await decide_surface_steering_escalation(
+                    model=coordinator._llm_model,
+                    user_request=state.user_agent_task,
+                    surface_context=surface_ctx,
+                )
             logger.info(
                 "surface-steering-escalation escalate=%s reason=%r",
                 decision.escalate,
@@ -961,6 +981,7 @@ async def _node_execute_todos_with_tools(state: PlanningState) -> Dict[str, Any]
             model_declined=(result or {}).get("model_declined") if isinstance(result, dict) else None,
             agent_final_answer=agent_output if isinstance(agent_output, str) else None,
             is_local_model=_local,
+            delegation_gated=_run_is_delegation_gated(state.context),
         )
         final_envelope = await build_provisional_envelope(finalize_inputs)
         if final_envelope is not None and coordinator._llm_model is not None:

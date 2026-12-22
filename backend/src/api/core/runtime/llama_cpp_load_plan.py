@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from api.core.runtime.hardware_capability_service import HardwareCapabilityProfile
-from api.core.runtime.llama_cpp_memory_budget import memory_safe_context_window
+from api.core.runtime.llama_cpp_memory_budget import COMPUTE_BYTES_PER_TOKEN, FALLBACK_KV_BYTES_PER_TOKEN, memory_safe_context_window
 
 
 @dataclass(frozen=True)
@@ -134,6 +134,14 @@ def build_llama_cpp_load_plan(
     if hardware_profile.gpu_available:
         if hardware_profile.gpu_backend == "metal":
             n_gpu_layers = -1
+        elif hardware_profile.gpu_backend == "vulkan":
+            n_gpu_layers = _vulkan_offload_layers(
+                hardware_profile=hardware_profile,
+                model_bytes=model_bytes,
+                kv_bytes_per_token=kv_bytes_per_token,
+                n_ctx=n_ctx,
+                fallback_reasons=fallback_reasons,
+            )
         else:
             n_gpu_layers = hardware_profile.recommended_gpu_layers
 
@@ -149,6 +157,40 @@ def build_llama_cpp_load_plan(
         memory_optimizations=dict(hardware_profile.memory_optimizations),
         fallback_reasons=fallback_reasons,
     )
+
+
+VULKAN_USABLE_MEMORY_FRACTION = 0.85
+"""The share of a graphics processor's reported memory a model may use, because the desktop and other programs hold some of it."""
+
+
+def _vulkan_offload_layers(
+    *,
+    hardware_profile: HardwareCapabilityProfile,
+    model_bytes: Optional[int],
+    kv_bytes_per_token: Optional[int],
+    n_ctx: int,
+    fallback_reasons: List[str],
+) -> int:
+    """-1 (every layer on the GPU) when the weights, the KV cache for ``n_ctx`` and the compute buffers fit in the GPU's memory, and 0 (the CPU) otherwise.
+
+    Offloading only some layers would use a small GPU better, but it needs the model's layer count and is left for later; a model that does not fit stays whole on the CPU, where it still runs.
+    """
+
+    gpu_name = hardware_profile.gpu_name or "the graphics processor"
+    gpu_bytes = hardware_profile.gpu_memory_bytes
+    if not gpu_bytes or model_bytes is None:
+        fallback_reasons.append(f"Running on the CPU because the model's size or {gpu_name}'s memory is unknown")
+        return 0
+    kv_cost = kv_bytes_per_token if kv_bytes_per_token and kv_bytes_per_token > 0 else FALLBACK_KV_BYTES_PER_TOKEN
+    needed = model_bytes + (kv_cost + COMPUTE_BYTES_PER_TOKEN) * n_ctx
+    usable = int(gpu_bytes * VULKAN_USABLE_MEMORY_FRACTION)
+    if needed > usable:
+        fallback_reasons.append(
+            f"Running on the CPU because the model needs about {needed / _GIBIBYTE:.1f} GiB with a {n_ctx}-token context, "
+            f"more than the {usable / _GIBIBYTE:.1f} GiB of {gpu_name} it may use"
+        )
+        return 0
+    return -1
 
 
 PROMPT_CACHE_ENVIRONMENT_VARIABLE = "BASIL_LLAMA_CPP_PROMPT_CACHE_GB"

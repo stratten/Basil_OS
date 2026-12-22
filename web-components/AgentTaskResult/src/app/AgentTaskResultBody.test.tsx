@@ -7,12 +7,13 @@ import type { DisplayableAgentTask } from '../types';
 import { AgentTaskResultBody } from './AgentTaskResultBody';
 
 vi.mock('../components/header/Header', () => ({
-  default: ({ expandedTaskTitle, endOfSpeechSecondsRemaining, handingOff }: { expandedTaskTitle?: string; endOfSpeechSecondsRemaining?: number; handingOff?: boolean }) => (
+  default: ({ expandedTaskTitle, endOfSpeechSecondsRemaining, handingOff, removal }: { expandedTaskTitle?: string; endOfSpeechSecondsRemaining?: number; handingOff?: boolean; removal?: { taskId: string } }) => (
     <header
       className="widget-header"
       data-expanded-task-title={expandedTaskTitle ?? ''}
       data-end-of-speech={String(endOfSpeechSecondsRemaining)}
       data-handing-off={String(handingOff)}
+      data-removal-task={removal?.taskId ?? ''}
     >
       Header
     </header>
@@ -199,5 +200,33 @@ describe('AgentTaskResultBody', () => {
       <AgentTaskResultBody {...bodyProps({ isChromeCollapsed: false, detachedRootTaskId: null, displaySource: null })} />,
     );
     expect(markup).toContain('data-expanded-task-title=""');
+  });
+});
+
+describe('AgentTaskResultBody archive and delete', () => {
+  const header = (props: Partial<ComponentProps<typeof AgentTaskResultBody>>) =>
+    renderToStaticMarkup(<AgentTaskResultBody {...bodyProps(props)} />);
+  const stopped = { ...displaySource, status: 'completed' } as DisplayableAgentTask;
+
+  it('offers them for a task that has stopped, in a window of its own or beside the sidebar', () => {
+    expect(header({})).toContain('data-removal-task="task-1"');
+    expect(header({ detachedRootTaskId: 'task-1' })).toContain('data-removal-task="task-1"');
+    expect(header({ displaySource: { ...stopped, status: 'failed' } as DisplayableAgentTask })).toContain('data-removal-task="task-1"');
+  });
+
+  it('withholds them while the task runs, waits, is being checked, or is opening', () => {
+    expect(header({ showCancelStop: true })).toContain('data-removal-task=""');
+    expect(header({ displaySource: { ...stopped, status: 'processing' } as DisplayableAgentTask })).toContain('data-removal-task=""');
+    expect(header({ displaySource: { ...stopped, status: 'paused' } as DisplayableAgentTask })).toContain('data-removal-task=""');
+    expect(header({ displaySource: { ...stopped, status: 'awaitingInput' } as DisplayableAgentTask })).toContain('data-removal-task=""');
+    expect(header({ isVerifying: true })).toContain('data-removal-task=""');
+    expect(header({ pendingAgentTaskSelection: { agentTaskId: 'task-2' } as never })).toContain('data-removal-task=""');
+  });
+
+  it('withholds them when no task is open, when another window shows it, and on the scheduled surface', () => {
+    expect(header({ displaySource: null, viewedDetail: null })).toContain('data-removal-task=""');
+    expect(header({ displaySourceDetached: true, detachedDisplayRootId: 'task-1' })).toContain('data-removal-task=""');
+    expect(header({ createScheduledMode: true })).toContain('data-removal-task=""');
+    expect(header({ selectedScheduledAgentTaskId: 'sched-1' })).toContain('data-removal-task=""');
   });
 });

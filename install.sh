@@ -61,7 +61,7 @@ check_platform() {
     [[ "$(sysctl -in hw.optional.arm64 2>/dev/null || echo 0)" == "1" ]] || fail "Basil needs an Apple Silicon Mac."
     local major
     major="$(sw_vers -productVersion | cut -d. -f1)"
-    [[ "$major" -ge 13 ]] || fail "Basil needs macOS 13 or later. This Mac is running macOS $(sw_vers -productVersion)."
+    [[ "$major" -ge 14 ]] || fail "Basil needs macOS 14 or later. This Mac is running macOS $(sw_vers -productVersion)."
     local tool
     for tool in curl hdiutil ditto shasum codesign spctl; do
         command -v "$tool" >/dev/null 2>&1 || fail "The required tool '$tool' was not found."

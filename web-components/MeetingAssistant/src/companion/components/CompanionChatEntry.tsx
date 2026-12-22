@@ -54,19 +54,18 @@ export default function CompanionChatEntry({ entry, canContinue, busy, onContinu
     );
   }
   return (
-    <div className={`companion-chat-message companion-chat-message--${message.role}${message.status === 'error' ? ' is-error' : ''}`}>
+    <div className={`companion-chat-message companion-chat-message--${message.role}${message.status === 'error' ? ' is-error' : ''}${message.role === 'assistant' && fold !== null ? ' has-fold' : ''}`}>
+      {message.role === 'assistant' && fold !== null && (
+        <button type="button" className="meeting-transcript-icon-button companion-chat-answer-fold" aria-label="Fold" title="Fold this answer and its question" aria-expanded onClick={fold.onToggle}>
+          <ExecutionDisclosureChevron expanded color="currentColor" />
+        </button>
+      )}
       {message.role === 'assistant' ? <MeetingMarkdown content={message.text} /> : <p>{message.text}</p>}
       {message.status === 'error' && <p className="companion-item-note">That answer could not be completed.</p>}
       {message.truncated && message.status !== 'error' && <p className="companion-item-note">This answer was cut short to fit.</p>}
       {onLookIntoThis !== null && (
         <button type="button" className="meeting-history-load-more-button companion-chat-research" disabled={busy} title="Search your attached files and Basil records for the answer" onClick={onLookIntoThis}>
           Look into this
-        </button>
-      )}
-      {message.role === 'assistant' && fold !== null && (
-        <button type="button" className="meeting-history-load-more-button companion-chat-fold" title="Fold this answer and its question" onClick={fold.onToggle}>
-          <ExecutionDisclosureChevron expanded color="currentColor" />
-          Fold
         </button>
       )}
       {canContinue && (

@@ -74,8 +74,7 @@
   padding: 5px 8px 3px;
   color: var(--text-secondary);
   font-family: var(--font-family-medium);
-  font-size: var(--font-size-status-tiny);
-  text-transform: uppercase;
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
 }
 
 .tokenized-select__option {

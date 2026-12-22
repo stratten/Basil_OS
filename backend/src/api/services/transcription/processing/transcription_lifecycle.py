@@ -24,19 +24,28 @@ The public surface is three coroutine entry points:
     flips the row to ``failed`` with a human-readable error (no-op when
     no row was created).
 
-Every DB call is wrapped in its own try/except so a persistence failure
-is logged but never masks the original transcription error that the
-service is responsible for propagating to the websocket layer.
+Persistence never sits on the user's path. ``begin`` / ``complete`` /
+``fail`` only schedule their database writes on a per-transcription
+chain of background tasks and return at once, so the transcript is
+pasted and shown even while the SQLite write lock is saturated by agent
+work. The writes for one transcription run in order (insert, then the
+status flip), and each is retried with a backoff when the write
+coordinator times out. If the pending-row insert never succeeds, the
+final ``complete`` / ``fail`` writes the whole row instead, so the
+transcript is not lost. A persistence failure is logged but never masks
+the original transcription error that the service propagates to the
+websocket layer.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional, Set
 
 from ....core.config.api_settings import settings
 from ....core.knowledge.models import Transcription
@@ -49,6 +58,12 @@ logger = logging.getLogger(__name__)
 STATUS_PENDING = "pending"
 STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
+
+# Waits between attempts of one background write. Each attempt can itself wait up to the write coordinator's 30 s timeout, so the whole chain gives a row about two minutes of retries before it gives up.
+PERSIST_RETRY_DELAYS_SECONDS = (2.0, 5.0, 10.0, 20.0, 30.0)
+
+# Strong references so a scheduled write is not garbage collected before it finishes.
+_background_tasks: Set["asyncio.Task[Any]"] = set()
 
 
 @dataclass
@@ -68,6 +83,10 @@ class TranscriptionStub:
     id: Optional[str] = None
     is_retranscription: bool = False
     extra: Dict[str, Any] = field(default_factory=dict)
+    # The row being built for this transcription, kept so a final write can recreate it when the pending insert never landed. None for retranscriptions and skipped contexts.
+    record: Optional[Transcription] = field(default=None, repr=False)
+    # Tail of this transcription's ordered background writes.
+    persist_tail: Optional["asyncio.Task[Any]"] = field(default=None, repr=False)
 
 
 def should_persist(context_info: Optional[Dict[str, Any]]) -> bool:
@@ -101,6 +120,59 @@ def _uploads_dir() -> Path:
     return path
 
 
+async def _repository() -> TranscriptionRepository:
+    """Build the repository off the event loop, because its constructor opens a synchronous connection."""
+    return await asyncio.to_thread(TranscriptionRepository)
+
+
+async def _write_with_retries(label: str, operation: Callable[[], Awaitable[None]]) -> bool:
+    """Run one database write, retrying with a backoff. Returns whether it landed; never raises."""
+    attempts = len(PERSIST_RETRY_DELAYS_SECONDS) + 1
+    for attempt in range(1, attempts + 1):
+        try:
+            await operation()
+            return True
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            if attempt == attempts:
+                logger.error(f"Giving up on {label} after {attempt} attempts: {exc}")
+                return False
+            delay = PERSIST_RETRY_DELAYS_SECONDS[attempt - 1]
+            logger.warning(f"{label} failed on attempt {attempt}/{attempts}; retrying in {delay:.0f}s: {exc}")
+            await asyncio.sleep(delay)
+    return False
+
+
+def _enqueue_write(stub: TranscriptionStub, label: str, operation: Callable[[], Awaitable[None]]) -> None:
+    """Schedule a write after this transcription's earlier writes, without waiting for it."""
+    previous = stub.persist_tail
+
+    async def _run() -> None:
+        if previous is not None:
+            try:
+                await previous
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+        await _write_with_retries(label, operation)
+
+    task = asyncio.get_running_loop().create_task(_run())
+    stub.persist_tail = task
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
+async def wait_for_pending_writes(timeout: Optional[float] = None) -> bool:
+    """Wait for every scheduled transcription write to finish. Returns False if the timeout elapsed first. Used by shutdown and tests."""
+    pending = [task for task in _background_tasks if not task.done()]
+    if not pending:
+        return True
+    _, still_pending = await asyncio.wait(pending, timeout=timeout)
+    return not still_pending
+
+
 async def begin(
     audio_data: bytes,
     context_info: Optional[Dict[str, Any]],
@@ -130,26 +202,30 @@ async def begin(
         transcription_id = ctx.get("transcription_id")
         if existing_audio_path and transcription_id:
             audio_path = Path(existing_audio_path)
-            try:
-                await TranscriptionRepository().update_status(
-                    transcription_id,
-                    STATUS_PENDING,
-                    transcription_text="",
-                    model_name=model_name,
-                    last_transcribed_at=now,
-                )
-            except Exception as exc:
-                logger.warning(
-                    f"Failed to mark retranscription row {transcription_id} "
-                    f"pending: {exc}"
-                )
-            return TranscriptionStub(
+            retranscription_stub = TranscriptionStub(
                 audio_path=audio_path,
                 started_at=now,
                 model_name=model_name,
                 id=transcription_id,
                 is_retranscription=True,
             )
+
+            async def _mark_pending() -> None:
+                await (await _repository()).update_status(
+                    transcription_id,
+                    STATUS_PENDING,
+                    transcription_text="",
+                    model_name=model_name,
+                    last_transcribed_at=now,
+                    raise_on_error=True,
+                )
+
+            _enqueue_write(
+                retranscription_stub,
+                f"marking retranscription row {transcription_id} pending",
+                _mark_pending,
+            )
+            return retranscription_stub
         logger.warning(
             "Retranscription context missing existing_audio_path or "
             "transcription_id; falling back to fresh persistence"
@@ -199,18 +275,17 @@ async def begin(
         error_message=None,
     )
 
-    try:
-        await TranscriptionRepository().save_transcription(record)
-        stub.id = record.id
+    stub.id = record.id
+    stub.record = record
+
+    async def _insert_pending() -> None:
+        await (await _repository()).save_transcription(record, raise_on_error=True)
         logger.info(
             f"Created pending transcription row id={record.id} "
             f"model={model_name} audio={audio_path}"
         )
-    except Exception as exc:
-        logger.warning(
-            f"Failed to insert pending transcription row for {audio_path}: {exc}"
-        )
 
+    _enqueue_write(stub, f"inserting pending transcription row {record.id}", _insert_pending)
     return stub
 
 
@@ -231,21 +306,40 @@ async def complete(
     resolved_time = processing_time_ms
     if resolved_time is None:
         resolved_time = int((datetime.now() - stub.started_at).total_seconds() * 1000)
-    try:
-        await TranscriptionRepository().update_status(
-            stub.id,
+    finished_at = datetime.now()
+    transcription_id = stub.id
+
+    async def _mark_completed() -> None:
+        repository = await _repository()
+        updated = await repository.update_status(
+            transcription_id,
             STATUS_COMPLETED,
             transcription_text=text,
             processing_time_ms=resolved_time,
             model_name=model_name,
-            last_transcribed_at=datetime.now(),
+            last_transcribed_at=finished_at,
+            raise_on_error=True,
         )
-        logger.info(
-            f"Transcription {stub.id} completed "
-            f"({len(text)} chars, {resolved_time} ms)"
-        )
-    except Exception as exc:
-        logger.warning(f"Failed to mark transcription {stub.id} completed: {exc}")
+        if updated:
+            return
+        if stub.record is None:
+            logger.warning(f"Transcription {transcription_id} has no row to mark completed")
+            return
+        # The pending insert never landed, so write the whole row in its final state.
+        stub.record.status = STATUS_COMPLETED
+        stub.record.transcription_text = text
+        stub.record.processing_time_ms = resolved_time
+        stub.record.error_message = None
+        stub.record.last_transcribed_at = finished_at
+        if model_name:
+            stub.record.model_name = model_name
+        await repository.save_transcription(stub.record, raise_on_error=True)
+
+    logger.info(
+        f"Transcription {transcription_id} completed "
+        f"({len(text)} chars, {resolved_time} ms)"
+    )
+    _enqueue_write(stub, f"marking transcription {transcription_id} completed", _mark_completed)
 
 
 async def fail(
@@ -264,21 +358,39 @@ async def fail(
     resolved_time = processing_time_ms
     if resolved_time is None:
         resolved_time = int((datetime.now() - stub.started_at).total_seconds() * 1000)
-    try:
-        await TranscriptionRepository().update_status(
-            stub.id,
+    failed_at = datetime.now()
+    transcription_id = stub.id
+
+    async def _mark_failed() -> None:
+        repository = await _repository()
+        updated = await repository.update_status(
+            transcription_id,
             STATUS_FAILED,
             error_message=error_message,
             processing_time_ms=resolved_time,
             model_name=model_name,
-            last_transcribed_at=datetime.now(),
+            last_transcribed_at=failed_at,
+            raise_on_error=True,
         )
-        logger.info(
-            f"Transcription {stub.id} marked failed after {resolved_time} ms: "
-            f"{error_message}"
-        )
-    except Exception as exc:
-        logger.warning(f"Failed to mark transcription {stub.id} failed: {exc}")
+        if updated:
+            return
+        if stub.record is None:
+            logger.warning(f"Transcription {transcription_id} has no row to mark failed")
+            return
+        # The pending insert never landed, so write the whole row in its final state so the audio stays retryable from history.
+        stub.record.status = STATUS_FAILED
+        stub.record.error_message = error_message
+        stub.record.processing_time_ms = resolved_time
+        stub.record.last_transcribed_at = failed_at
+        if model_name:
+            stub.record.model_name = model_name
+        await repository.save_transcription(stub.record, raise_on_error=True)
+
+    logger.info(
+        f"Transcription {transcription_id} marked failed after {resolved_time} ms: "
+        f"{error_message}"
+    )
+    _enqueue_write(stub, f"marking transcription {transcription_id} failed", _mark_failed)
 
 
 async def sweep_stale_pending_rows() -> int:

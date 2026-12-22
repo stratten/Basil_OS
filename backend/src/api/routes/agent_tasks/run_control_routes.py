@@ -44,6 +44,7 @@ FINISHED_TASK_STATUSES = frozenset({"completed", "failed", "canceled"})
 MAX_RUN_NOTE_LENGTH = ABSOLUTE_MAX_NOTE_CHARS
 MAX_REFERENCE_PATHS = 20
 MAX_REFERENCE_PATH_LENGTH = 1024
+MAX_DECISION_ITEM_IDS = 200
 RESUME_INSTRUCTION = (
     "The user paused you and has now resumed the run. Continue the task from where you left off."
 )
@@ -90,6 +91,8 @@ class ResumeRunRequest(BaseModel):
 class RunMessageRequest(BaseModel):
     text: str = Field(..., max_length=MAX_RUN_NOTE_LENGTH)
     reference_paths: list[str] = Field(default_factory=list, max_length=MAX_REFERENCE_PATHS)
+    # The checklist items whose decisions this note carries, so taking the note back returns them to staged.
+    decision_item_ids: list[str] = Field(default_factory=list, max_length=MAX_DECISION_ITEM_IDS)
 
     _clean_paths = field_validator("reference_paths")(_clean_reference_paths)
 
@@ -327,6 +330,7 @@ async def send_run_message(agent_task_id: str, request: Request, body: RunMessag
         hold_until_attached=True,
         display_text=text,
         attachment_count=len(body.reference_paths),
+        decision_item_ids=list(dict.fromkeys(body.decision_item_ids)),
     )
     if queued is None:
         raise HTTPException(status_code=409, detail="Basil could not take your note. Try sending it again.")
@@ -361,10 +365,33 @@ async def list_queued_notes(agent_task_id: str, request: Request) -> QueuedNotes
 async def cancel_queued_note(agent_task_id: str, message_id: str, request: Request) -> RunControlResponse:
     """Take back a note the run has not read yet. A note it has already read cannot be taken back."""
     _submission_service_or_raise(request)
-    await _get_agent_task_or_raise(agent_task_id)
+    agent_task_record = await _get_agent_task_or_raise(agent_task_id)
     control = existing_run_control(agent_task_id)
     canceled = control.cancel(message_id) if control is not None else None
     if canceled is None:
         raise HTTPException(status_code=409, detail="Basil has already read that note, so it can no longer be canceled.")
+    if canceled.decision_item_ids:
+        await _return_decisions_to_staged(agent_task_id, agent_task_record, canceled.decision_item_ids)
     logger.info("🗑️ Canceled a queued note for %s", agent_task_id)
     return RunControlResponse(success=True, status="canceled", message_id=message_id)
+
+
+async def _return_decisions_to_staged(agent_task_id: str, agent_task_record: Any, item_ids: Any) -> None:
+    """A note carrying checklist decisions was taken back before the run read it, so those decisions were never received. Leaving them marked as sent would show them as with the agent when nothing will ever act on them."""
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+        from api.services.agent_processing.lifecycle.runtime.agent_checklist_service import AgentChecklistService
+
+        knowledge_service = get_sqlite_knowledge_service()
+        root_task_id = str(getattr(agent_task_record, "root_task_id", None) or agent_task_id)
+        service = AgentChecklistService(knowledge_service)
+        session = await service.session_for_root(root_task_id, create=False)
+        if session is None:
+            return
+        result = await knowledge_service.agent_checklist_repository.revert_decisions(
+            session_id=session["id"], item_ids=list(item_ids), agent_task_id=root_task_id,
+        )
+        if result["reverted"]:
+            await service.publish(session["id"], {"root_task_id": root_task_id, "agent_task_id": root_task_id})
+    except Exception:
+        logger.exception("Could not return the decisions of a canceled note for %s to staged", agent_task_id)

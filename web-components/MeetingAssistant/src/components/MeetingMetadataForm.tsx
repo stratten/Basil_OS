@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import { updateMetadata } from '../bridge/meetingBridge';
 
 interface MeetingMetadataFormProps {
@@ -6,6 +6,8 @@ interface MeetingMetadataFormProps {
   purpose: string;
   participants: string;
   isViewingPastMeeting: boolean;
+  /** Shown at the end of the heading row, such as the linked work chip. Pass a memoized element so the form does not re-render on every snapshot. */
+  headingAccessory?: ReactNode;
 }
 
 /**
@@ -16,7 +18,7 @@ interface MeetingMetadataFormProps {
  * incoming value (this only happens on meeting switch or an out-of-band
  * native edit, never during the user's own typing turn).
  */
-function MeetingMetadataForm({ name, purpose, participants, isViewingPastMeeting }: MeetingMetadataFormProps) {
+function MeetingMetadataForm({ name, purpose, participants, isViewingPastMeeting, headingAccessory }: MeetingMetadataFormProps) {
   const [localName, setLocalName] = useState(name);
   const [localPurpose, setLocalPurpose] = useState(purpose);
   const [localParticipants, setLocalParticipants] = useState(participants);
@@ -73,6 +75,7 @@ function MeetingMetadataForm({ name, purpose, participants, isViewingPastMeeting
       <div className="meeting-section-heading-row">
         <h2 id="meeting-information-heading" className="meeting-section-heading">Meeting Information</h2>
         {isViewingPastMeeting && <span className="meeting-past-meeting-badge">Viewing Past Meeting</span>}
+        {headingAccessory && <span className="meeting-section-heading-accessory">{headingAccessory}</span>}
       </div>
       <div className="meeting-metadata-form">
         <input

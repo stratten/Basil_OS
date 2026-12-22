@@ -87,16 +87,13 @@ def clamp_tail_chars(requested: Optional[int]) -> int:
 
 
 def _signal_group(pid: int, sig: int) -> None:
-    """Signal the job's process group, falling back to the process itself when the group does not exist yet."""
-    try:
-        os.killpg(pid, sig)
-        return
-    except PermissionError:
-        return
-    except ProcessLookupError:
-        pass
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.kill(pid, sig)
+    """Signal the job's process group cross-platform."""
+    from api.core.runtime.process_control import kill_process_group, terminate_process_group
+
+    if sig == getattr(signal, "SIGKILL", -1):
+        kill_process_group(pid)
+    else:
+        terminate_process_group(pid)
 
 
 @dataclass

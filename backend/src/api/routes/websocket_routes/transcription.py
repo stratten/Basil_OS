@@ -1,10 +1,10 @@
 import logging
 import pyperclip
 import os
+import sys
 import asyncio
 from collections import OrderedDict
 from hashlib import sha256
-from pynput.keyboard import Key, Controller as KeyboardController
 from fastapi import WebSocket
 from typing import Any, Awaitable, Callable, Optional
 from api.services.websocket_connection_manager import active_connections
@@ -26,6 +26,14 @@ from ...services.transcription.output_text_replacements import (
 from ...services.transcription.plain_failure_message import plain_transcription_failure_message
 
 logger = logging.getLogger(__name__)
+
+try:
+    from pynput.keyboard import Key, Controller as KeyboardController
+except Exception as pynput_error:  # pynput opens a display connection on import and fails on a host with no X server (a Wayland-only Linux session or a headless host)
+    logger.warning("Keyboard simulation is unavailable, so transcriptions cannot be pasted: %s", pynput_error)
+    Key = None
+    KeyboardController = None
+
 processed_transcription_audio_digests: OrderedDict[str, None] = OrderedDict()
 maximum_processed_transcription_audio_digests = 128
 
@@ -90,25 +98,20 @@ async def paste_transcribed_text(
             print("PRINT_DEBUG_WARN: pyperclip.copy did NOT set the clipboard content as expected when checked with pyperclip.paste().")
 
         print("PRINT_DEBUG: Simulating paste key press...")
+        if Key is None or KeyboardController is None:
+            raise RuntimeError("Keyboard simulation is unavailable because pynput could not connect to a display.")
+
         keyboard = KeyboardController()
-        if os.name == 'posix':  # macOS or Linux
-            print("PRINT_DEBUG: Simulating CMD+V for macOS/Linux.")
-            keyboard.press(Key.cmd)
-            keyboard.press('v')
-            keyboard.release('v')
-            keyboard.release(Key.cmd)
-        elif os.name == 'nt':  # Windows
-            print("PRINT_DEBUG: Simulating CTRL+V for Windows.")
-            keyboard.press(Key.ctrl)
-            keyboard.press('v')
-            keyboard.release('v')
-            keyboard.release(Key.ctrl)
-        else: # Other OS (e.g. Linux X11)
-            print("PRINT_DEBUG: Simulating CTRL+V for other OS (e.g. Linux X11).")
-            keyboard.press(Key.ctrl)
-            keyboard.press('v')
-            keyboard.release('v')
-            keyboard.release(Key.ctrl)
+        if sys.platform == 'darwin':
+            print("PRINT_DEBUG: Simulating CMD+V for macOS.")
+            paste_modifier = Key.cmd
+        else:
+            print("PRINT_DEBUG: Simulating CTRL+V for Windows and Linux.")
+            paste_modifier = Key.ctrl
+        keyboard.press(paste_modifier)
+        keyboard.press('v')
+        keyboard.release('v')
+        keyboard.release(paste_modifier)
         print("PRINT_DEBUG: Paste key press simulated.")
 
         await publish_completion_once()

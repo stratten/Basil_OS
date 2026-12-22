@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import fcntl
 import logging
 import os
 import re
@@ -16,10 +15,16 @@ import shutil
 import signal
 import struct
 import sys
-import termios
 import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Sequence
+
+if os.name == "posix":
+    import fcntl
+    import termios
+else:
+    fcntl = None  # type: ignore[assignment]
+    termios = None  # type: ignore[assignment]
 
 from api.core.runtime import safe_spawn
 
@@ -204,27 +209,23 @@ def _configure_terminal(slave_fd: int) -> None:
 
 
 def _signal_process_group(pid: int, sig: int) -> None:
-    """Signal the command's process group, falling back to the process itself.
+    """Signal the command's process group cross-platform."""
+    from api.core.runtime.process_control import kill_process_group, terminate_process_group
 
-    The helper creates the group a few milliseconds after the spawn, so a stop request that arrives first finds no group yet and must still reach the process.
-    """
-    try:
-        os.killpg(pid, sig)
-        return
-    except PermissionError:
-        return
-    except ProcessLookupError:
-        pass
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.kill(pid, sig)
+    if sig == getattr(signal, "SIGKILL", -1):
+        kill_process_group(pid)
+    else:
+        terminate_process_group(pid)
 
 
 async def _terminate_process_group(process: Any, wait_task: "asyncio.Future[Any]") -> None:
     if process.returncode is not None:
         return
-    _signal_process_group(process.pid, signal.SIGTERM)
+    from api.core.runtime.process_control import kill_process_group, terminate_process_group
+
+    terminate_process_group(process.pid)
     done, _pending = await asyncio.wait({wait_task}, timeout=_TERMINATE_GRACE_SECONDS)
-    _signal_process_group(process.pid, signal.SIGKILL)
+    kill_process_group(process.pid)
     if wait_task not in done:
         await asyncio.wait({wait_task}, timeout=_TERMINATE_GRACE_SECONDS)
 
@@ -233,6 +234,85 @@ _INPUT_REPLY_STOP_STATUS = {
     "canceled": "input_canceled",
     "timeout": "input_timeout",
 }
+
+
+async def _run_non_posix_shell_process(
+    resolved: str,
+    args: Sequence[str],
+    *,
+    cwd: Optional[str],
+    env: Mapping[str, str],
+    timeout_seconds: float,
+    on_started: Optional[Callable[[int], None]] = None,
+    on_output: Optional[Callable[[str], None]] = None,
+) -> ShellRunOutcome:
+    """Cross-platform non-POSIX (Windows) process runner with pipe capture and process-tree cleanup."""
+    from api.core.runtime.process_control import detached_subprocess_kwargs
+
+    process = await safe_spawn.create_subprocess_exec(
+        resolved,
+        *args,
+        cwd=cwd or None,
+        env=dict(env),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        **detached_subprocess_kwargs(),
+    )
+    if on_started is not None:
+        on_started(process.pid)
+
+    stdout_buffer = bytearray()
+    stderr_buffer = bytearray()
+
+    async def _pump(stream: Any, buffer: bytearray) -> None:
+        if stream is None:
+            return
+        while True:
+            chunk = await stream.read(_READ_CHUNK_BYTES)
+            if not chunk:
+                return
+            buffer.extend(chunk)
+            if on_output is not None:
+                with contextlib.suppress(Exception):
+                    on_output(chunk.decode("utf-8", errors="replace"))
+
+    pump_tasks = [
+        asyncio.create_task(_pump(process.stdout, stdout_buffer)),
+        asyncio.create_task(_pump(process.stderr, stderr_buffer)),
+    ]
+    wait_task = asyncio.create_task(process.wait())
+    started_at = _monotonic()
+    timed_out = False
+    try:
+        await asyncio.wait_for(asyncio.shield(wait_task), timeout=timeout_seconds)
+    except asyncio.TimeoutError:
+        timed_out = True
+        await _terminate_process_group(process, wait_task)
+    except asyncio.CancelledError:
+        await _terminate_process_group(process, wait_task)
+        for task in pump_tasks:
+            task.cancel()
+        with contextlib.suppress(Exception):
+            await asyncio.gather(*pump_tasks, return_exceptions=True)
+        raise
+    finally:
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(asyncio.gather(*pump_tasks, return_exceptions=True), timeout=_DRAIN_SECONDS)
+        for task in pump_tasks:
+            if not task.done():
+                task.cancel()
+
+    duration_ms = int(max(0.0, (_monotonic() - started_at) * 1000.0))
+    return ShellRunOutcome(
+        stdout_bytes=bytes(stdout_buffer),
+        stderr_bytes=bytes(stderr_buffer),
+        terminal_output="",
+        exit_code=process.returncode,
+        pid=process.pid,
+        duration_ms=duration_ms,
+        timed_out=timed_out,
+    )
 
 
 async def run_shell_process(
@@ -261,6 +341,17 @@ async def run_shell_process(
             raise FileNotFoundError(cwd)
         if not os.path.isdir(cwd):
             raise NotADirectoryError(cwd)
+
+    if os.name != "posix":
+        return await _run_non_posix_shell_process(
+            resolved,
+            args,
+            cwd=cwd,
+            env=env,
+            timeout_seconds=timeout_seconds,
+            on_started=on_started,
+            on_output=on_output,
+        )
 
     master_fd, slave_fd = os.openpty()
     try:

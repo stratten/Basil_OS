@@ -145,18 +145,26 @@ describe('AppearanceSettingsApp', () => {
     expect(saveButton.disabled).toBe(true)
   })
 
-  it('requests the native picker from the compact color trigger', () => {
+  it('opens the in-window color picker popover without invoking openColorPicker and updates draft on hex entry', async () => {
     emit(initEvent())
     act(() => {
       primaryColorTrigger().click()
     })
-    expect(postMessage).toHaveBeenCalledWith({
-      type: 'openColorPicker',
-      fieldId: 'primary',
-      red: 0,
-      green: 0.188,
-      blue: 0.529,
-    })
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'openColorPicker' }))
+    const hexInput = document.querySelector<HTMLInputElement>('input[aria-label="Hex color"]')
+    expect(hexInput).not.toBeNull()
+    typeInto(hexInput!, '#00FF88')
+    await new Promise((resolve) => window.requestAnimationFrame(resolve))
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'previewDraft',
+        draft: expect.objectContaining({
+          primaryColorRed: 0,
+          primaryColorGreen: 1,
+          primaryColorBlue: 0x88 / 255,
+        }),
+      }),
+    )
   })
 
   it('applies all four preset colors at once and keeps them independently editable afterward', async () => {

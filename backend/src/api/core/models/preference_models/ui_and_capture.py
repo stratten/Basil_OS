@@ -4,10 +4,10 @@ from typing import List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-# Processing-bubble color defaults are sourced from a single Swift literal
-# in client/Sources/Support/AestheticSystem.swift. The canonical asset
+# Processing-bubble color defaults are sourced from a single data file,
+# scripts/data/processing_color_defaults.json. The canonical asset
 # builder (scripts/build-agent-task-assets.sh)
-# regenerates `generated_processing_colors.py` from that Swift source as its
+# regenerates `generated_processing_colors.py` from that file as its
 # STEP 0 so this import always reflects the current Royal Purple values
 # without any manual edit on the Python side.
 from ..generated_processing_colors import (
@@ -17,7 +17,7 @@ from ..generated_processing_colors import (
 from .defaults import _get_default_local_reasoning_model_id
 
 
-# The text-size steps the app offers (90%, 100%, 110%, 125%, 140%); the Swift TextScaleStep helper mirrors this list.
+# The text-size steps the app offers (90%, 100%, 110%, 125%, 140%); TEXT_SCALE_STEPS in desktop/src/main/appearance/textSizeShortcut.ts mirrors this list.
 TEXT_SCALE_STEPS: Tuple[float, ...] = (0.9, 1.0, 1.1, 1.25, 1.4)
 DEFAULT_TEXT_SCALE = 1.0
 
@@ -399,7 +399,7 @@ class UIPreferences(BaseModel):
     # sourced from the generated Royal Purple constants above (currently
     # #7C3AED base / #DDD6FE accent), chosen to remain distinct from Basil's
     # idle blue and from success/active green. To change the color, edit
-    # the Swift literals in AestheticSystem.swift and re-run the canonical
+    # scripts/data/processing_color_defaults.json and re-run the canonical
     # asset builders -- never edit these defaults directly.
     processing_color_red: float = Field(default=DEFAULT_PROCESSING_BASE[0], description="Processing bubble base red component (0.0-1.0)")
     processing_color_green: float = Field(default=DEFAULT_PROCESSING_BASE[1], description="Processing bubble base green component (0.0-1.0)")

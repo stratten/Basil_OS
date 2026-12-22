@@ -55,13 +55,13 @@ export default function BasilBoardShell({ tabs, originNavigation }: BasilBoardSh
 
   useEffect(() => {
     const handleOpenGraphView = () => {
-      const graphTab = activeTabs.find((tab) => tab.configuration?.capability_id === 'graph.lens');
+      const graphTab = activeTabs.find((tab) => tab.configuration?.capability_id === 'pensieve');
       if (graphTab) {
         setActiveTabId(graphTab.id);
       }
     };
-    window.addEventListener('basil:open-graph-lens-view', handleOpenGraphView);
-    return () => window.removeEventListener('basil:open-graph-lens-view', handleOpenGraphView);
+    window.addEventListener('basil:open-pensieve-view', handleOpenGraphView);
+    return () => window.removeEventListener('basil:open-pensieve-view', handleOpenGraphView);
   }, [activeTabs]);
 
   const hasTab = useCallback((tabId: string) => activeTabs.some((tab) => tab.id === tabId), [activeTabs]);

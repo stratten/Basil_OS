@@ -49,6 +49,9 @@ class HardwareCapabilityProfile:
     prefer_mlx_whisper: bool = False
     prefer_coreml_onnx: bool = False
     capability_notes: List[str] = field(default_factory=list)
+    gpu_name: Optional[str] = None
+    gpu_memory_bytes: Optional[int] = None
+    """Memory the graphics processor reports, for a discrete or integrated GPU the model's layers are offloaded to. ``None`` on macOS, where Metal uses the machine's unified memory."""
 
     def as_legacy_system_info(self) -> Dict[str, Any]:
         """Return the existing /models/system-info dictionary shape."""
@@ -150,6 +153,8 @@ class HardwareCapabilityService:
             prefer_mlx_whisper=False,
             prefer_coreml_onnx=False,
             capability_notes=[],
+            gpu_name=gpu_caps.get("device_name"),
+            gpu_memory_bytes=gpu_caps.get("memory_bytes"),
         )
 
         profile = self._with_preferences_and_notes(profile)

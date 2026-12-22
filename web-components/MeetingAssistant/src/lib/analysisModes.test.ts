@@ -120,6 +120,17 @@ describe('formatModeResult', () => {
     expect(text).toContain('Updated draft');
     expect(text).not.toContain('Follow up with Alex');
   });
+
+  it('writes a combined original once, through its combination', () => {
+    const text = formatModeResult(makeResult(), 'suggested_actions', [
+      makeProposal({ id: 'combined-1', sourceTask: 'Acme follow-ups', combinedFromIds: ['a', 'b'] }),
+      makeProposal({ id: 'a', sourceTask: 'Original A', combinedIntoId: 'combined-1' }),
+      makeProposal({ id: 'b', sourceTask: 'Original B', combinedIntoId: 'combined-1' }),
+    ]);
+    expect(text).toContain('1. **Acme follow-ups**');
+    expect(text).not.toContain('Original A');
+    expect(text).not.toContain('Original B');
+  });
 });
 
 describe('buildAnalysisExportText', () => {
@@ -129,7 +140,7 @@ describe('buildAnalysisExportText', () => {
     expect(text).toContain('*Analyzed: 2026-08-14 10:00*');
     expect(text).toContain('*Model: local-model*');
     expect(text).toContain('## Action Items');
-    expect(text).toContain('## To-Do Candidates');
+    expect(text).toContain('## To-Do Suggestions');
     expect(text).toContain('## Summary');
     expect(text).toContain('## Custom Analysis');
   });

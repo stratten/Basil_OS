@@ -68,6 +68,52 @@ describe('decisions dock placement and sizing contract', () => {
     expect(CSS).not.toMatch(/\.decisions__list(?!--)[^{,]*\.decision-card__actions\s*\{[^}]*position:\s*sticky/);
   });
 
+  it('insets the dock by the same vertical amount as the other cards docked at the foot of the task', () => {
+    // The dock's step is that inset less the frame's own pixel, so the outer edge to the first button is exactly the shared inset.
+    expect(rule('.decisions-dock')).toMatch(/--decisions-dock-gap:\s*calc\(var\(--bottom-dock-padding-y, [^)]*\)[^;]*\) - var\(--border-thin\)\);/);
+    expect(rule('.decisions-dock')).toMatch(/padding:\s*var\(--decisions-dock-gap\) 0;/);
+    const shared = readFileSync(resolve(here, '../../styles/components/result-content.css'), 'utf8');
+    expect(shared).toMatch(/--bottom-dock-padding-y:\s*calc\(var\(--padding-xs\) \+ 2px\)/);
+    for (const file of ['progress-and-workflow.css', 'background-jobs.css', 'checkpoint-flow.css', 'input-and-followup.css']) {
+      expect(read(`../../styles/components/${file}`), file).toContain('var(--bottom-dock-padding-y');
+    }
+  });
+
+  it('closes the header off with a hairline and room below it, so scrolling cards never touch the header buttons', () => {
+    const body = rule('.decisions-dock__body');
+    expect(body).toMatch(/border-top:\s*var\(--border-thin\) solid color-mix\(in srgb, var\(--secondary\) 30%, transparent\)/);
+    expect(body).toMatch(/margin:\s*var\(--decisions-dock-gap\) 0 0;/);
+  });
+
+  it('runs the header line the full width of the dock, with the cards kept where they were by side padding', () => {
+    // The fold region around the body clips whatever spills out of it, so the line cannot use negative margins: the frame has no side padding, and the header and the body carry their own.
+    expect(rule('.decisions-dock')).toMatch(/padding:[^;]*\)\s+0;/);
+    expect(rule('.decisions-dock__header')).toMatch(/padding-inline:\s*var\(--padding-m\)/);
+    expect(rule('.decisions-dock__body')).toMatch(/padding:\s*var\(--decisions-dock-gap\) var\(--padding-m\) 0/);
+    expect(rule('.decisions-dock__body')).not.toMatch(/margin:[^;]*-1/);
+  });
+
+  it('puts the same hairline above the floating action buttons, running the full width of the card', () => {
+    const actions = rule('.decisions__list--single .decision-card__actions');
+    expect(actions).toMatch(/border-top:\s*var\(--border-thin\) solid color-mix\(in srgb, var\(--secondary\) 30%, transparent\)/);
+    expect(actions).toMatch(/margin-inline:\s*calc\(var\(--padding-m\) \* -1\)/);
+    expect(actions).toMatch(/padding-inline:\s*var\(--padding-m\)/);
+    expect(rule('.decision-card')).toMatch(/padding:\s*var\(--padding-s\) var\(--padding-m\)/);
+    // The row's square fill follows the card's inner curve, so it never paints over the card's rounded border.
+    expect(actions).toMatch(/border-radius:\s*0 0 calc\(var\(--corner-radius-small\) - var\(--border-thin\)\) calc\(var\(--corner-radius-small\) - var\(--border-thin\)\)/);
+  });
+
+  it('keeps the Handled row from stacking its own padding on the frame\'s, so the foot of the dock is no looser than its top', () => {
+    const handled = rule('.decisions-dock .decisions-handled__header');
+    expect(handled).toMatch(/padding:\s*var\(--decisions-dock-gap\) var\(--padding-s\) 0;/);
+  });
+
+  it('reads from large to small: the item the decision is about, then the question, then what Basil proposes', () => {
+    expect(rule('.decision-card__title')).toMatch(/font-size:\s*var\(--font-size-headline\)/);
+    expect(rule('.decision-card__prompt')).toMatch(/font-size:\s*var\(--font-size-body\)/);
+    expect(rule('.decision-card .decision-card__markdown')).toMatch(/font-size:\s*var\(--font-size-callout\)/);
+  });
+
   it('lets the proposal text hand the scroll on to the panel instead of containing it', () => {
     expect(rule('.decision-card .decision-card__markdown')).toMatch(/overscroll-behavior:\s*auto/);
   });

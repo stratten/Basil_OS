@@ -49,6 +49,9 @@ DENY_EXTENSIONS = frozenset(
 SENSITIVE_HOME_SUBPATHS = (
     ".basil", ".ssh", ".aws", ".gnupg", ".config", ".kube", ".docker",
     "Library/Keychains", "Library/Cookies", "Library/Application Support", "Library/Mail",
+    "AppData/Local/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect",
+    "AppData/Local/Google/Chrome/User Data", "AppData/Local/Microsoft/Edge/User Data",
+    ".local/share/keyrings", ".gnupg", ".ssh", ".config/google-chrome", ".mozilla/firefox",
     "Library/Messages", "Library/Safari", "Library/Containers", "Library/Group Containers",
 )
 

@@ -1,0 +1,42 @@
+.pensieve-sort-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--padding-xs, 4px);
+}
+
+.pensieve-sort-control__label {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  color: var(--text-primary);
+}
+
+/* Same footnote sizing as the View picker (view-header.css), so the two dropdowns and the buttons between them read as one row. TokenizedSelect puts className on the trigger button itself, hence the compound selector. */
+.tokenized-select__trigger.pensieve-sort-control__select {
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.25;
+  padding: 4px 8px;
+}
+
+.pensieve-sort-control__menu {
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.pensieve-types-menu__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--padding-xs, 4px);
+}
+
+.pensieve-types-menu__count {
+  margin-left: var(--padding-xs, 4px);
+  font-family: var(--font-family-light);
+  color: var(--text-primary);
+}
+
+.pensieve-types-menu__status {
+  margin: var(--padding-s, 8px) 0 0;
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  color: var(--text-primary);
+}

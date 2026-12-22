@@ -66,7 +66,9 @@ export function computeLocationRunId(container: HTMLElement, fallbackRunId: stri
   const threshold = container.getBoundingClientRect().top + container.clientHeight * RUN_LOCATION_THRESHOLD_RATIO;
   let locationRunId = anchors[0].dataset.runAnchor || fallbackRunId;
   for (const anchor of anchors) {
-    if (anchor.getBoundingClientRect().top > threshold) break;
+    // An earlier turn's label opens its turn block, and an off-screen turn block skips laying out its contents, so the block's own top is read. Reading the label inside it would lay that turn out again, once per turn above the reader.
+    const measured = anchor.closest<HTMLElement>('.turn-block') ?? anchor;
+    if (measured.getBoundingClientRect().top > threshold) break;
     locationRunId = anchor.dataset.runAnchor || locationRunId;
   }
   return locationRunId;

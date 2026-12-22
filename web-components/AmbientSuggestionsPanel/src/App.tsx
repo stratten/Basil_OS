@@ -167,10 +167,11 @@ export default function App() {
         const payload = await apiModelsResponse.json();
         if (payload.api_models_enabled || payload.apiModelsEnabled) {
           for (const model of payload.models ?? []) {
+            if (collected.some((existing) => existing.id === model.id)) continue;
             collected.push({
               id: model.id,
               displayName: model.display_name ?? model.displayName ?? model.name ?? model.id,
-              isLocal: false,
+              isLocal: model.is_api_model === false || model.category === 'local',
             });
           }
         }

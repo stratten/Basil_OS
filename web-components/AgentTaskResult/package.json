@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React components for Basil agent-task result widget (embedded via WKWebView)",
   "private": true,
+  "basilWebBundle": { "assetsDir": "AgentTaskWebAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -15,6 +16,7 @@
     "dompurify": "^3.4.16",
     "highlight.js": "^11.11.0",
     "marked": "^18.0.14",
+    "pdfjs-dist": "4.10.38",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

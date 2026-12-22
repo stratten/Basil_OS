@@ -234,7 +234,8 @@ Return one JSON object with an "items" array:
   "missing_information": ["specific rotation policy requirements"],
   "requires_user_confirmation": true,
   "disposition": "todo_candidate",
-  "execution_mode": "agent_assisted"
+  "execution_mode": "agent_assisted",
+  "related_group_label": null
 }}]}}
 
 CRITICAL RULES:
@@ -244,6 +245,7 @@ CRITICAL RULES:
 - Set source_context to one or more complete transcript lines copied verbatim from TRANSCRIPT, including every quoted line's bracketed timestamp and speaker label. Never summarize, paraphrase, correct grammar, combine wording, or add text that is not present in those lines.
 - Include multiple source_context lines in chronological order when a back-and-forth exchange or series of iterations materially informs the proposal. Include only the lines needed to let the user judge whether the proposed task reflects the meeting's intent.
 - Set source_timestamp to the timestamp in seconds of the first source_context line. Set source_speaker to that line's exact speaker label only when every quoted line has the same speaker; otherwise set source_speaker to null.
+- Set related_group_label to a short plain label (for example "Billing items with Adele") only when two or more retained candidates belong to the same conversation, counterparty, or workstream yet had to stay separate because they are distinct outcomes; give every candidate in that set the identical label. Otherwise set it to null. The user decides whether to combine them.
 - Do NOT propose automatic execution.
 - When execution_mode is "agent_assisted", make suggested_agent_task a self-contained instruction that names the user and any apps or integrations explicitly; do NOT use "you" because a separate delegate has no chat context.
 - When execution_mode is "todo_only", make suggested_agent_task a concise To-Do description with any grouped component steps. Do not use todo_only merely because the candidate needs clarification or benefits from user edits before Start now.

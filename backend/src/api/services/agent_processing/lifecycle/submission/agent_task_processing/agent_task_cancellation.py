@@ -129,6 +129,35 @@ class AgentTaskCancellationRegistry:
         for signal in signals:
             signal.set()
 
+    def cancel_turn_only(self, agent_task_id: str) -> bool:
+        """Cancel one turn without touching the other turns of its chain.
+
+        `mark_canceled` and `cancel_active_task` resolve an id to its whole alias group, so canceling one turn reaches every turn that joined the same chain root, including delegated children and the follow-up that replaces it. This marks and cancels exactly `agent_task_id`, and takes it out of its chain's alias group so the turns that stay do not read its cancellation as their own.
+
+        Returns True if a live (not-yet-done) task was found and `.cancel()` was requested.
+        """
+        if not agent_task_id:
+            return False
+        with self._lock:
+            self._canceled_agent_tasks.add(agent_task_id)
+            event = self._cancellation_events.get(agent_task_id)
+            if event is None:
+                event = ThreadSafeCancellationSignal()
+                self._cancellation_events[agent_task_id] = event
+            for alias in self._aliases_by_task.pop(agent_task_id, set()):
+                members = self._alias_members.get(alias)
+                if members is not None:
+                    members.discard(agent_task_id)
+                    if not members:
+                        self._alias_members.pop(alias, None)
+            task = self._active_tasks.get(agent_task_id)
+            loop = self._active_task_loops.get(agent_task_id)
+        event.set()
+        if task is None or loop is None or task.done():
+            return False
+        logger.info("🛑 Preemptively canceling only the asyncio.Task for agent_task %s", agent_task_id)
+        return self._schedule_task_cancel(task, loop)
+
     def register_active_task(
         self,
         agent_task_id: str,

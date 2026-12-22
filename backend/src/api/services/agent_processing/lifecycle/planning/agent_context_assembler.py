@@ -351,7 +351,9 @@ class AgentContextAssembler:
 
             lines.append(f"\nUser: {self._truncate(text, 600)}")
 
-            if status == "awaiting_user_input":
+            if isinstance(result, dict) and result.get("superseded"):
+                lines.extend(self._format_superseded_turn(result))
+            elif status == "awaiting_user_input":
                 checkpoint_data = result.get("checkpoint_data") if isinstance(result, dict) else None
                 checkpoint_prompt = checkpoint_data.get("prompt") if isinstance(checkpoint_data, dict) else None
                 lines.append(
@@ -402,6 +404,24 @@ class AgentContextAssembler:
                 lines.append(f"Operation: {self._truncate(self._stringify(operation), 700)}")
 
         return "\n".join(lines)
+
+    def _format_superseded_turn(self, result: Dict[str, Any]) -> List[str]:
+        """What a turn the user replaced before it finished tells the turn that replaced it: what it did, and that its request may still be open."""
+        lines = ["(You were stopped on this turn because the user sent a newer message before you finished.)"]
+        question = result.get("was_waiting_on_user")
+        if question:
+            lines.append(f"You were waiting for the user to answer: {self._truncate(str(question), 600)}")
+        actions = [str(action) for action in result.get("executed_actions") or [] if action]
+        if actions:
+            lines.append("Actions you had already taken on this turn:")
+            lines.extend(f"- {self._truncate(action, 300)}" for action in actions[-20:])
+        else:
+            lines.append("You had not taken any tool actions on this turn yet.")
+        lines.append(
+            "Check whether anything this turn asked is still unaddressed, unimplemented, or worth keeping, and fold it into your work on the newer message. "
+            "Do not repeat an action listed above; one marked \"Started, not finished\" may or may not have taken effect, so check its state first."
+        )
+        return lines
 
     def _format_pinned_context(self, chain_context: Dict[str, Any]) -> Optional[str]:
         """Compact, never-trimmed summary of the immediately-prior turn.

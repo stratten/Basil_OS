@@ -1,50 +1,111 @@
 #!/usr/bin/env bash
-# Run from the repository root: ./dev.sh [--no-clean] [--zombies|--no-zombies] [--llama-verbose]
+# Run from the repository root: ./dev.sh [--no-clean] [--no-watch-web] [--llama-verbose] [--remote-debugging[=PORT]]
 #
+# Builds web assets, compiles desktop/ (Electron), stages desktop/resources/ + the OS-native helper (BasilMacHelper on macOS, basil-linux-helper on Linux), starts the Poetry backend, and launches Electron against it. The Swift host is archived and is no longer built here.
+# --no-watch-web  Turns off the web bundle watcher. By default dev.sh also runs scripts/watch-web-bundles.mjs, which rebuilds an embedded web bundle (web-components/<Component>) whenever its source, or a shared file it imports, changes, and stages the result where the running host serves it from. It never restarts the backend or the host: close and reopen a window to load its new build. Its output goes to "zz. Logs/web-watch.log". Changes to the host (desktop/src) and to the backend still need a restart.
+# --remote-debugging[=PORT]  Launches Electron with Chromium's --remote-debugging-port (default 9222, bound to 127.0.0.1) so Chrome can attach DevTools to any Basil window through chrome://inspect, for example to record a Performance trace. Any local process can attach while it is on, so leave it off for normal work. Chromium's own spelling, --remote-debugging-port=PORT, is accepted as an alias. Example: ./dev.sh --no-clean --remote-debugging
 # --llama-verbose  Turns on llama.cpp's own diagnostic output in the backend log (zz. Logs/uvicorn.log), including how much of each prompt was reused from the prefix cache and how much was re-read. Use it to find out why a local-model call spent a long time "reading the prompt". It makes the log much noisier, so leave it off for normal work. It sets BASIL_LLAMA_CPP_VERBOSE=1 for the backend this script starts, including any crash-restart, and it does not persist: the next ./dev.sh run is quiet again. Example: ./dev.sh --no-clean --llama-verbose
 set -euo pipefail
 
 readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly CLIENT_DIR="$REPO_ROOT/client"
+readonly DESKTOP_DIR="$REPO_ROOT/desktop"
+readonly HOST_OS="$(uname -s)"
 cd "$CLIENT_DIR"
 
 # Global variables
+HOST_KIND="electron"
 BACKEND_STARTED=false
 BACKEND_DIR="$REPO_ROOT/backend"
 FFMPEG_LGPL_PREFIX="${BASIL_FFMPEG_PREFIX:-$REPO_ROOT/build/third_party/ffmpeg-lgpl}"
 FFMPEG_LGPL_BUILDER="$REPO_ROOT/build/scripts/build_ffmpeg_lgpl.sh"
-SCREEN_RECORDING_GRANTED=false
 SKIP_CLEAN=false # New variable to control cleaning
-ENABLE_ZOMBIES=false
 PRESERVE_BACKEND_ON_EXIT=false
 CLIENT_CRASH_RESTART_LIMIT=3
 CLIENT_CRASH_RESTART_DELAYS=(1 2 4)
 INTERRUPTED=false
+APP_PID=""
+DESKTOP_TAIL_PID=""
+WATCH_WEB=true
+WEB_WATCH_PID=""
+WEB_WATCH_TAIL_PID=""
+REMOTE_DEBUGGING_PORT=""
 
 # Parse instruction line arguments
-for arg in "$@"
-do
-    case $arg in
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --host)
+            if [ $# -lt 2 ]; then
+                echo "❌ Error: --host requires a value ('electron')."
+                exit 1
+            fi
+            HOST_KIND="$2"
+            shift 2
+            ;;
+        --host=*)
+            HOST_KIND="${1#--host=}"
+            shift
+            ;;
         --no-clean)
-        SKIP_CLEAN=true
-        shift # Remove --no-clean from processing
-        ;;
-        --zombies)
-        ENABLE_ZOMBIES=true
-        shift # Remove --zombies from processing
-        ;;
-        --no-zombies)
-        ENABLE_ZOMBIES=false
-        shift # Remove --no-zombies from processing
-        ;;
+            SKIP_CLEAN=true
+            shift
+            ;;
+        --no-watch-web)
+            WATCH_WEB=false
+            shift
+            ;;
         --llama-verbose)
-        export BASIL_LLAMA_CPP_VERBOSE=1 # Read by llama_cpp_load_plan.py; inherited by every backend spawn below
-        shift # Remove --llama-verbose from processing
-        ;;
+            export BASIL_LLAMA_CPP_VERBOSE=1 # Read by llama_cpp_load_plan.py; inherited by every backend spawn below
+            shift
+            ;;
+        --remote-debugging)
+            REMOTE_DEBUGGING_PORT="9222"
+            shift
+            ;;
+        --remote-debugging=*)
+            REMOTE_DEBUGGING_PORT="${1#--remote-debugging=}"
+            shift
+            ;;
+        --remote-debugging-port)
+            if [ $# -lt 2 ]; then
+                echo "❌ Error: --remote-debugging-port requires a port number."
+                exit 1
+            fi
+            REMOTE_DEBUGGING_PORT="$2"
+            shift 2
+            ;;
+        --remote-debugging-port=*)
+            REMOTE_DEBUGGING_PORT="${1#--remote-debugging-port=}"
+            shift
+            ;;
+        -h|--help)
+            echo "Usage: ./dev.sh [--no-clean] [--no-watch-web] [--llama-verbose] [--remote-debugging[=PORT]]"
+            exit 0
+            ;;
+        *)
+            echo "❌ Error: Unknown argument '$1'."
+            echo "Usage: ./dev.sh [--no-clean] [--no-watch-web] [--llama-verbose] [--remote-debugging[=PORT]]"
+            exit 1
+            ;;
     esac
 done
 
-echo "🚀 Building Basil Client..."
+if [ "$HOST_KIND" = "swift" ]; then
+    echo "❌ Error: The Swift host is archived and ./dev.sh no longer builds it. Run ./dev.sh with no --host option for the Electron host."
+    exit 1
+fi
+if [ "$HOST_KIND" != "electron" ]; then
+    echo "❌ Error: Unsupported --host value '$HOST_KIND'. The only host is 'electron'."
+    exit 1
+fi
+if [ -n "$REMOTE_DEBUGGING_PORT" ]; then
+    if ! [[ "$REMOTE_DEBUGGING_PORT" =~ ^[0-9]+$ ]] || [ "$REMOTE_DEBUGGING_PORT" -lt 1024 ] || [ "$REMOTE_DEBUGGING_PORT" -gt 65535 ]; then
+        echo "❌ Error: --remote-debugging port must be a number from 1024 to 65535 (got '$REMOTE_DEBUGGING_PORT')."
+        exit 1
+    fi
+fi
+
+echo "🚀 Building Basil (Electron host on $HOST_OS)..."
 
 # Diagnostics helper: prefixes lines with a UTC timestamp + dev.sh's PID +
 # its parent PID. The 'fork: Resource temporarily unavailable' symptom
@@ -98,14 +159,18 @@ pkill -f "python -m api.main" || true
 lsof -i :8000 | grep LISTEN | awk '{print $2}' | xargs kill -9 2>/dev/null || true
 rm -f ../.backend.pid ../.server_port
 
-# Kill any dev BasilClient.app instances left over from a previous dev.sh run.
+# Kill any dev client instances left over from a previous dev.sh run.
 # launch_client() below always starts a fresh process without checking for one
 # already running, so without this every re-run accumulates another stale
 # instance (each holding its own now-outdated compiled code) instead of
-# replacing it. This only matches the .build/debug dev bundle path, never the
-# packaged /Applications build.
-echo "🧹 Cleaning up any existing dev BasilClient app instances..."
-pkill -f "\.build/debug/BasilClient\.app/Contents/MacOS/BasilClient" 2>/dev/null || true
+# replacing it. These patterns match only this repository's dev outputs, never
+# a packaged /Applications build.
+echo "🧹 Cleaning up any existing dev Basil app instances..."
+# macOS runs the host from a Basil.app copy of the stock Electron.app (see build_electron_host); it lives under node_modules so it is ignored by git.
+DEV_HOST_APP="$DESKTOP_DIR/node_modules/.cache/basil-dev-host/Basil.app"
+pkill -f "$DESKTOP_DIR/node_modules/electron/dist/.*$DESKTOP_DIR" 2>/dev/null || true
+pkill -f "$DESKTOP_DIR/node_modules/.cache/basil-dev-host/.*$DESKTOP_DIR" 2>/dev/null || true
+pkill -f "$DESKTOP_DIR/resources/native-helper/" 2>/dev/null || true
 
 # Huey task DB / PID cleanup intentionally omitted: Huey was removed in Phase 1
 # of the Huey-removal plan. Background work (model downloads, capture cleanup)
@@ -140,10 +205,12 @@ cleanup() {
     pkill -f "python -m api.main" 2>/dev/null || true
 
     # Kill any processes using our ports
-    for port in $(seq 8000 8010); do
-        echo "🔍 Checking port $port..."
-        lsof -i :$port | grep LISTEN | awk '{print $2}' | xargs kill -9 2>/dev/null || true
-    done
+    if type -P lsof &> /dev/null; then
+        for port in $(seq 8000 8010); do
+            echo "🔍 Checking port $port..."
+            lsof -i :$port | grep LISTEN | awk '{print $2}' | xargs kill -9 2>/dev/null || true
+        done
+    fi
 
     # Force kill any Python processes that might be related to our app
     ps aux | grep -E "python.*(api.main|uvicorn)" | grep -v grep | awk '{print $2}' | xargs kill -9 2>/dev/null || true
@@ -153,43 +220,6 @@ cleanup() {
     rm -f ../.backend.pid
 
     echo "✨ Cleanup complete"
-}
-
-clean_swift_build_artifacts() {
-    echo "🧹 Cleaning Swift package state..."
-    swift package clean 2>/dev/null || echo "⚠️ swift package clean failed, continuing with filesystem cleanup"
-
-    if [ ! -d ".build" ]; then
-        swift package reset 2>/dev/null || echo "⚠️ swift package reset failed, continuing because .build is already absent"
-        return 0
-    fi
-
-    local cleanup_dir=".build.cleanup.$(date +%s).$$"
-    if mv .build "$cleanup_dir" 2>/dev/null; then
-        echo "🧹 Moved .build to $cleanup_dir for best-effort deletion"
-        rm -rf "$cleanup_dir" 2>/dev/null || {
-            echo "⚠️ Deferred Swift index cleanup raced with SourceKit; removing index-build separately"
-            rm -rf "$cleanup_dir/index-build" 2>/dev/null || true
-            rm -rf "$cleanup_dir" 2>/dev/null || echo "⚠️ Could not fully remove $cleanup_dir; continuing because .build was moved aside"
-        }
-        swift package reset 2>/dev/null || echo "⚠️ swift package reset failed after moving .build aside; continuing"
-        return 0
-    fi
-
-    echo "⚠️ Could not move .build; attempting in-place cleanup"
-    rm -rf .build 2>/dev/null || true
-    rm -rf .build/index-build 2>/dev/null || true
-
-    if [ -d ".build/debug" ] || [ -d ".build/arm64-apple-macosx/debug" ]; then
-        echo "❌ Failed to remove Swift build outputs from .build"
-        return 1
-    fi
-
-    if [ -d ".build" ]; then
-        echo "⚠️ Only non-build Swift cache data remains under .build; continuing"
-    fi
-
-    swift package reset 2>/dev/null || echo "⚠️ swift package reset failed after in-place cleanup; continuing"
 }
 
 # Register cleanup handler
@@ -286,12 +316,12 @@ fi
 INITIAL_BACKEND_PID="$(cat ../.backend.pid)"
 dev_log backend "Recorded initial backend PID=$INITIAL_BACKEND_PID"
 
-# Write port to a file for the Swift client
+# Write the port to a file for anything that reads it
 echo $PORT > ../.server_port
 
 cd - > /dev/null
 
-# Generate DEV VARIANT icons before building the Swift app
+# Generate DEV VARIANT icons before staging the desktop host
 echo "🎨 Generating DEV VARIANT icons with circular runtime Dock icon support..."
 # Run through Poetry, like the backend, so the script gets the dependencies pyproject.toml declares (Pillow) instead of whatever the first python3 on PATH happens to have installed.
 if ! (cd "$REPO_ROOT" && poetry run python scripts/generate_icons.py --variant=dev); then
@@ -303,9 +333,9 @@ echo "✅ DEV VARIANT icons generated."
 # Build agent-task web components.
 #
 # This is the ONLY supported path for refreshing the staged WKWebView bundle
-# at client/Sources/Resources/AgentTaskWebAssets/. If this step is
-# skipped or silently fails, the Swift build will copy a stale bundle into
-# .app/Contents/Resources/ and the running app will load ancient UI with no
+# at shared-assets/AgentTaskWebAssets/. If this step is
+# skipped or silently fails, desktop staging will copy a stale bundle into
+# desktop/resources/ and the running host will load ancient UI with no
 # indication anything is wrong (we have been bitten by this).
 #
 # Therefore: a missing OR failing canonical build script is FATAL here.
@@ -318,151 +348,156 @@ if [ ! -f "$AGENT_TASK_BUILD_SCRIPT" ]; then
 fi
 if ! bash "$AGENT_TASK_BUILD_SCRIPT"; then
     echo "❌ ERROR: Agent-task web components build failed."
-    echo "   The staged bundle at client/Sources/Resources/AgentTaskWebAssets"
-    echo "   may be stale or inconsistent. Aborting before Swift packages a bad bundle."
+    echo "   The staged bundle at shared-assets/AgentTaskWebAssets"
+    echo "   may be stale or inconsistent. Aborting before the desktop host stages a bad bundle."
     exit 1
 fi
-STAGED_WEB_ASSETS_DIR="Sources/Resources/AgentTaskWebAssets/assets"
+STAGED_WEB_ASSETS_DIR="../shared-assets/AgentTaskWebAssets/assets"
 if [ ! -d "$STAGED_WEB_ASSETS_DIR" ] || [ -z "$(ls -A "$STAGED_WEB_ASSETS_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_WEB_ASSETS_DIR is empty/missing."
     exit 1
 fi
-STAGED_MINI_PANEL_DIR="Sources/Resources/ScheduledRunMiniPanelAssets/assets"
+STAGED_TRANSIENT_POPOVER_ENTRY="../shared-assets/AgentTaskWebAssets/src/entries/transient-popover.html"
+if [ ! -f "$STAGED_TRANSIENT_POPOVER_ENTRY" ]; then
+    echo "❌ ERROR: Asset build reported success but $STAGED_TRANSIENT_POPOVER_ENTRY is missing."
+    exit 1
+fi
+STAGED_MINI_PANEL_DIR="../shared-assets/ScheduledRunMiniPanelAssets/assets"
 if [ ! -d "$STAGED_MINI_PANEL_DIR" ] || [ -z "$(ls -A "$STAGED_MINI_PANEL_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MINI_PANEL_DIR is empty/missing."
     exit 1
 fi
-STAGED_MODEL_DOWNLOAD_PANEL_DIR="Sources/Resources/ModelDownloadMiniPanelAssets/assets"
+STAGED_MODEL_DOWNLOAD_PANEL_DIR="../shared-assets/ModelDownloadMiniPanelAssets/assets"
 if [ ! -d "$STAGED_MODEL_DOWNLOAD_PANEL_DIR" ] || [ -z "$(ls -A "$STAGED_MODEL_DOWNLOAD_PANEL_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MODEL_DOWNLOAD_PANEL_DIR is empty/missing."
     exit 1
 fi
-STAGED_MODEL_DOWNLOAD_PANEL_ENTRY="Sources/Resources/ModelDownloadMiniPanelAssets/src/entries/model-download-mini-panel.html"
+STAGED_MODEL_DOWNLOAD_PANEL_ENTRY="../shared-assets/ModelDownloadMiniPanelAssets/src/entries/model-download-mini-panel.html"
 if [ ! -f "$STAGED_MODEL_DOWNLOAD_PANEL_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MODEL_DOWNLOAD_PANEL_ENTRY is missing."
     exit 1
 fi
-STAGED_POWER_USER_GUIDE_PANEL_DIR="Sources/Resources/PowerUserGuidePanelAssets/assets"
+STAGED_POWER_USER_GUIDE_PANEL_DIR="../shared-assets/PowerUserGuidePanelAssets/assets"
 if [ ! -d "$STAGED_POWER_USER_GUIDE_PANEL_DIR" ] || [ -z "$(ls -A "$STAGED_POWER_USER_GUIDE_PANEL_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_POWER_USER_GUIDE_PANEL_DIR is empty/missing."
     exit 1
 fi
-STAGED_POWER_USER_GUIDE_PANEL_ENTRY="Sources/Resources/PowerUserGuidePanelAssets/src/entries/power-user-guide-panel.html"
+STAGED_POWER_USER_GUIDE_PANEL_ENTRY="../shared-assets/PowerUserGuidePanelAssets/src/entries/power-user-guide-panel.html"
 if [ ! -f "$STAGED_POWER_USER_GUIDE_PANEL_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_POWER_USER_GUIDE_PANEL_ENTRY is missing."
     exit 1
 fi
-STAGED_VOICE_MODE_PANEL_DIR="Sources/Resources/VoiceModePanelAssets/assets"
+STAGED_VOICE_MODE_PANEL_DIR="../shared-assets/VoiceModePanelAssets/assets"
 if [ ! -d "$STAGED_VOICE_MODE_PANEL_DIR" ] || [ -z "$(ls -A "$STAGED_VOICE_MODE_PANEL_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_VOICE_MODE_PANEL_DIR is empty/missing."
     exit 1
 fi
-STAGED_VOICE_MODE_PANEL_ENTRY="Sources/Resources/VoiceModePanelAssets/src/entries/voice-mode-panel.html"
+STAGED_VOICE_MODE_PANEL_ENTRY="../shared-assets/VoiceModePanelAssets/src/entries/voice-mode-panel.html"
 if [ ! -f "$STAGED_VOICE_MODE_PANEL_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_VOICE_MODE_PANEL_ENTRY is missing."
     exit 1
 fi
-STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR="Sources/Resources/SetupAssistantResumeToastAssets/assets"
+STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR="../shared-assets/SetupAssistantResumeToastAssets/assets"
 if [ ! -d "$STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR" ] || [ -z "$(ls -A "$STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_SETUP_ASSISTANT_RESUME_TOAST_DIR is empty/missing."
     exit 1
 fi
-STAGED_SETUP_ASSISTANT_RESUME_TOAST_ENTRY="Sources/Resources/SetupAssistantResumeToastAssets/src/entries/setup-assistant-resume-toast.html"
+STAGED_SETUP_ASSISTANT_RESUME_TOAST_ENTRY="../shared-assets/SetupAssistantResumeToastAssets/src/entries/setup-assistant-resume-toast.html"
 if [ ! -f "$STAGED_SETUP_ASSISTANT_RESUME_TOAST_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_SETUP_ASSISTANT_RESUME_TOAST_ENTRY is missing."
     exit 1
 fi
-STAGED_STARTUP_LOADING_WINDOW_DIR="Sources/Resources/StartupLoadingWindowAssets/assets"
+STAGED_STARTUP_LOADING_WINDOW_DIR="../shared-assets/StartupLoadingWindowAssets/assets"
 if [ ! -d "$STAGED_STARTUP_LOADING_WINDOW_DIR" ] || [ -z "$(ls -A "$STAGED_STARTUP_LOADING_WINDOW_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_STARTUP_LOADING_WINDOW_DIR is empty/missing."
     exit 1
 fi
-STAGED_STARTUP_LOADING_WINDOW_ENTRY="Sources/Resources/StartupLoadingWindowAssets/src/entries/startup-loading.html"
+STAGED_STARTUP_LOADING_WINDOW_ENTRY="../shared-assets/StartupLoadingWindowAssets/src/entries/startup-loading.html"
 if [ ! -f "$STAGED_STARTUP_LOADING_WINDOW_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_STARTUP_LOADING_WINDOW_ENTRY is missing."
     exit 1
 fi
-STAGED_MEETING_PANEL_DIR="Sources/Resources/MeetingDetectedMiniPanelAssets/assets"
+STAGED_MEETING_PANEL_DIR="../shared-assets/MeetingDetectedMiniPanelAssets/assets"
 if [ ! -d "$STAGED_MEETING_PANEL_DIR" ] || [ -z "$(ls -A "$STAGED_MEETING_PANEL_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MEETING_PANEL_DIR is empty/missing."
     exit 1
 fi
-STAGED_MEETING_ASSISTANT_DIR="Sources/Resources/MeetingAssistantWebAssets/assets"
+STAGED_MEETING_ASSISTANT_DIR="../shared-assets/MeetingAssistantWebAssets/assets"
 if [ ! -d "$STAGED_MEETING_ASSISTANT_DIR" ] || [ -z "$(ls -A "$STAGED_MEETING_ASSISTANT_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MEETING_ASSISTANT_DIR is empty/missing."
     exit 1
 fi
-STAGED_MEETING_ASSISTANT_ENTRY="Sources/Resources/MeetingAssistantWebAssets/src/entries/meeting-assistant.html"
+STAGED_MEETING_ASSISTANT_ENTRY="../shared-assets/MeetingAssistantWebAssets/src/entries/meeting-assistant.html"
 if [ ! -f "$STAGED_MEETING_ASSISTANT_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MEETING_ASSISTANT_ENTRY is missing."
     exit 1
 fi
-STAGED_MEETING_ANALYSIS_ENTRY="Sources/Resources/MeetingAssistantWebAssets/src/entries/meeting-analysis.html"
+STAGED_MEETING_ANALYSIS_ENTRY="../shared-assets/MeetingAssistantWebAssets/src/entries/meeting-analysis.html"
 if [ ! -f "$STAGED_MEETING_ANALYSIS_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MEETING_ANALYSIS_ENTRY is missing."
     exit 1
 fi
-STAGED_MEETING_COMPANION_ENTRY="Sources/Resources/MeetingAssistantWebAssets/src/entries/meeting-companion.html"
+STAGED_MEETING_COMPANION_ENTRY="../shared-assets/MeetingAssistantWebAssets/src/entries/meeting-companion.html"
 if [ ! -f "$STAGED_MEETING_COMPANION_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_MEETING_COMPANION_ENTRY is missing."
     exit 1
 fi
-STAGED_ASSISTANT_SESSION_DIR="Sources/Resources/AssistantSessionWebAssets/assets"
+STAGED_ASSISTANT_SESSION_DIR="../shared-assets/AssistantSessionWebAssets/assets"
 if [ ! -d "$STAGED_ASSISTANT_SESSION_DIR" ] || [ -z "$(ls -A "$STAGED_ASSISTANT_SESSION_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_ASSISTANT_SESSION_DIR is empty/missing."
     exit 1
 fi
-STAGED_ASSISTANT_SESSION_ENTRY="Sources/Resources/AssistantSessionWebAssets/src/entries/assistant-session.html"
+STAGED_ASSISTANT_SESSION_ENTRY="../shared-assets/AssistantSessionWebAssets/src/entries/assistant-session.html"
 if [ ! -f "$STAGED_ASSISTANT_SESSION_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_ASSISTANT_SESSION_ENTRY is missing."
     exit 1
 fi
-STAGED_ASSISTANT_HISTORY_ENTRY="Sources/Resources/AssistantSessionWebAssets/src/entries/assistant-output-history.html"
+STAGED_ASSISTANT_HISTORY_ENTRY="../shared-assets/AssistantSessionWebAssets/src/entries/assistant-output-history.html"
 if [ ! -f "$STAGED_ASSISTANT_HISTORY_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_ASSISTANT_HISTORY_ENTRY is missing."
     exit 1
 fi
-STAGED_TRANSCRIPTION_WIDGET_DIR="Sources/Resources/TranscriptionWidgetWebAssets/assets"
+STAGED_TRANSCRIPTION_WIDGET_DIR="../shared-assets/TranscriptionWidgetWebAssets/assets"
 if [ ! -d "$STAGED_TRANSCRIPTION_WIDGET_DIR" ] || [ -z "$(ls -A "$STAGED_TRANSCRIPTION_WIDGET_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_TRANSCRIPTION_WIDGET_DIR is empty/missing."
     exit 1
 fi
-STAGED_TRANSCRIPTION_WIDGET_ENTRY="Sources/Resources/TranscriptionWidgetWebAssets/src/entries/transcription-widget.html"
+STAGED_TRANSCRIPTION_WIDGET_ENTRY="../shared-assets/TranscriptionWidgetWebAssets/src/entries/transcription-widget.html"
 if [ ! -f "$STAGED_TRANSCRIPTION_WIDGET_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_TRANSCRIPTION_WIDGET_ENTRY is missing."
     exit 1
 fi
-STAGED_AUDIO_UPLOAD_ENTRY="Sources/Resources/TranscriptionWidgetWebAssets/src/entries/audio-file-upload.html"
+STAGED_AUDIO_UPLOAD_ENTRY="../shared-assets/TranscriptionWidgetWebAssets/src/entries/audio-file-upload.html"
 if [ ! -f "$STAGED_AUDIO_UPLOAD_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_AUDIO_UPLOAD_ENTRY is missing."
     exit 1
 fi
-STAGED_AGENT_TASK_CAPTURE_DIR="Sources/Resources/AgentTaskCaptureInputWebAssets/assets"
+STAGED_AGENT_TASK_CAPTURE_DIR="../shared-assets/AgentTaskCaptureInputWebAssets/assets"
 if [ ! -d "$STAGED_AGENT_TASK_CAPTURE_DIR" ] || [ -z "$(ls -A "$STAGED_AGENT_TASK_CAPTURE_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_AGENT_TASK_CAPTURE_DIR is empty/missing."
     exit 1
 fi
-STAGED_AGENT_TASK_CAPTURE_ENTRY="Sources/Resources/AgentTaskCaptureInputWebAssets/src/entries/agent-task-capture-input.html"
+STAGED_AGENT_TASK_CAPTURE_ENTRY="../shared-assets/AgentTaskCaptureInputWebAssets/src/entries/agent-task-capture-input.html"
 if [ ! -f "$STAGED_AGENT_TASK_CAPTURE_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_AGENT_TASK_CAPTURE_ENTRY is missing."
     exit 1
 fi
-STAGED_AMBIENT_PANEL_DIR="Sources/Resources/AmbientSuggestionsPanelAssets/assets"
+STAGED_AMBIENT_PANEL_DIR="../shared-assets/AmbientSuggestionsPanelAssets/assets"
 if [ ! -d "$STAGED_AMBIENT_PANEL_DIR" ] || [ -z "$(ls -A "$STAGED_AMBIENT_PANEL_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_AMBIENT_PANEL_DIR is empty/missing."
     exit 1
 fi
-STAGED_BASIL_BOARD_DIR="Sources/Resources/BasilBoardWebAssets/assets"
+STAGED_BASIL_BOARD_DIR="../shared-assets/BasilBoardWebAssets/assets"
 if [ ! -d "$STAGED_BASIL_BOARD_DIR" ] || [ -z "$(ls -A "$STAGED_BASIL_BOARD_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_BASIL_BOARD_DIR is empty/missing."
     exit 1
 fi
-STAGED_BASIL_BOARD_ENTRY="Sources/Resources/BasilBoardWebAssets/src/entries/basil-board.html"
+STAGED_BASIL_BOARD_ENTRY="../shared-assets/BasilBoardWebAssets/src/entries/basil-board.html"
 if [ ! -f "$STAGED_BASIL_BOARD_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_BASIL_BOARD_ENTRY is missing."
     exit 1
 fi
-STAGED_CONVERSATION_ENTRY="Sources/Resources/BasilBoardWebAssets/src/entries/conversation.html"
+STAGED_CONVERSATION_ENTRY="../shared-assets/BasilBoardWebAssets/src/entries/conversation.html"
 if [ ! -f "$STAGED_CONVERSATION_ENTRY" ]; then
     echo "❌ ERROR: Asset build reported success but $STAGED_CONVERSATION_ENTRY is missing."
     exit 1
@@ -480,7 +515,7 @@ ls -la "$STAGED_MEETING_ASSISTANT_DIR"
 # Build setup assistant web components.
 #
 # Same canonical-build requirement as the other WKWebView bundles: the staged
-# resources are what Swift packages into the development app, so the dev flow
+# resources are what stage-desktop-resources.sh copies into the development host, so the dev flow
 # must fail loudly if the setup assistant bundle cannot be refreshed.
 echo "🌐 Building setup assistant web components..."
 SETUP_ASSISTANT_BUILD_SCRIPT="$REPO_ROOT/scripts/build-setup-assistant-assets.sh"
@@ -491,11 +526,11 @@ if [ ! -f "$SETUP_ASSISTANT_BUILD_SCRIPT" ]; then
 fi
 if ! bash "$SETUP_ASSISTANT_BUILD_SCRIPT"; then
     echo "❌ ERROR: Setup assistant web components build failed."
-    echo "   The staged bundle at client/Sources/Resources/SetupAssistantWebAssets"
-    echo "   may be stale or inconsistent. Aborting before Swift packages a bad bundle."
+    echo "   The staged bundle at shared-assets/SetupAssistantWebAssets"
+    echo "   may be stale or inconsistent. Aborting before the desktop host stages a bad bundle."
     exit 1
 fi
-STAGED_SETUP_ASSISTANT_DIR="Sources/Resources/SetupAssistantWebAssets"
+STAGED_SETUP_ASSISTANT_DIR="../shared-assets/SetupAssistantWebAssets"
 if [ ! -d "$STAGED_SETUP_ASSISTANT_DIR" ] || [ -z "$(ls -A "$STAGED_SETUP_ASSISTANT_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Setup assistant asset build reported success but $STAGED_SETUP_ASSISTANT_DIR is empty/missing."
     exit 1
@@ -506,8 +541,8 @@ ls -la "$STAGED_SETUP_ASSISTANT_DIR"
 # Build profile editor web components.
 #
 # Same canonical-build requirement as the other WKWebView bundles: the staged
-# resources at client/Sources/Resources/ProfileMemorySkillsEditorWebAssets/
-# are what Swift packages into the development app and what the Profile Editor
+# resources at shared-assets/ProfileMemorySkillsEditorWebAssets/
+# are what stage-desktop-resources.sh copies into the development host and what the Profile Editor
 # webview (launched from the Memory and Skills settings subtabs) loads at
 # runtime. If we skip this step, edits to web-components/
 # ProfileMemorySkillsEditor/ never reach the running dev build and the editor
@@ -521,11 +556,11 @@ if [ ! -f "$PROFILE_EDITOR_BUILD_SCRIPT" ]; then
 fi
 if ! bash "$PROFILE_EDITOR_BUILD_SCRIPT"; then
     echo "❌ ERROR: Profile editor web components build failed."
-    echo "   The staged bundle at client/Sources/Resources/ProfileMemorySkillsEditorWebAssets"
-    echo "   may be stale or inconsistent. Aborting before Swift packages a bad bundle."
+    echo "   The staged bundle at shared-assets/ProfileMemorySkillsEditorWebAssets"
+    echo "   may be stale or inconsistent. Aborting before the desktop host stages a bad bundle."
     exit 1
 fi
-STAGED_PROFILE_EDITOR_DIR="Sources/Resources/ProfileMemorySkillsEditorWebAssets"
+STAGED_PROFILE_EDITOR_DIR="../shared-assets/ProfileMemorySkillsEditorWebAssets"
 if [ ! -d "$STAGED_PROFILE_EDITOR_DIR" ] || [ -z "$(ls -A "$STAGED_PROFILE_EDITOR_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Profile editor asset build reported success but $STAGED_PROFILE_EDITOR_DIR is empty/missing."
     exit 1
@@ -536,8 +571,8 @@ ls -la "$STAGED_PROFILE_EDITOR_DIR"
 # Build settings appearance web components.
 #
 # Same canonical-build requirement as the other WKWebView bundles: the staged
-# resources at client/Sources/Resources/SettingsWebAssets/ are what Swift
-# packages into the development app and what the "Settings - React" window
+# resources at shared-assets/SettingsWebAssets/ are what
+# stage-desktop-resources.sh copies into the development host and what the "Settings - React" window
 # (opened from its own top-level menu bar item) loads at runtime. If we skip
 # this step, edits to web-components/SettingsWebComponents/ never
 # reach the running dev build and the window silently runs the previous
@@ -551,11 +586,11 @@ if [ ! -f "$SETTINGS_APPEARANCE_BUILD_SCRIPT" ]; then
 fi
 if ! bash "$SETTINGS_APPEARANCE_BUILD_SCRIPT"; then
     echo "❌ ERROR: Settings appearance web components build failed."
-    echo "   The staged bundle at client/Sources/Resources/SettingsWebAssets"
-    echo "   may be stale or inconsistent. Aborting before Swift packages a bad bundle."
+    echo "   The staged bundle at shared-assets/SettingsWebAssets"
+    echo "   may be stale or inconsistent. Aborting before the desktop host stages a bad bundle."
     exit 1
 fi
-STAGED_SETTINGS_APPEARANCE_DIR="Sources/Resources/SettingsWebAssets"
+STAGED_SETTINGS_APPEARANCE_DIR="../shared-assets/SettingsWebAssets"
 if [ ! -d "$STAGED_SETTINGS_APPEARANCE_DIR" ] || [ -z "$(ls -A "$STAGED_SETTINGS_APPEARANCE_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Settings appearance asset build reported success but $STAGED_SETTINGS_APPEARANCE_DIR is empty/missing."
     exit 1
@@ -566,8 +601,8 @@ ls -la "$STAGED_SETTINGS_APPEARANCE_DIR"
 # Build skill reconciliation workspace web components.
 #
 # Same canonical-build requirement as the other WKWebView bundles: the staged
-# resources at client/Sources/Resources/SkillReconciliationWorkspaceWebAssets/
-# are what Swift packages into the development app and what the Skill
+# resources at shared-assets/SkillReconciliationWorkspaceWebAssets/
+# are what stage-desktop-resources.sh copies into the development host and what the Skill
 # Reconciliation Workspace webview (launched from the Skills settings subtab)
 # loads at runtime. If we skip this step, edits to web-components/
 # SkillReconciliationWorkspace/ never reach the running dev build and the
@@ -581,11 +616,11 @@ if [ ! -f "$RECONCILIATION_BUILD_SCRIPT" ]; then
 fi
 if ! bash "$RECONCILIATION_BUILD_SCRIPT"; then
     echo "❌ ERROR: Skill reconciliation workspace web components build failed."
-    echo "   The staged bundle at client/Sources/Resources/SkillReconciliationWorkspaceWebAssets"
-    echo "   may be stale or inconsistent. Aborting before Swift packages a bad bundle."
+    echo "   The staged bundle at shared-assets/SkillReconciliationWorkspaceWebAssets"
+    echo "   may be stale or inconsistent. Aborting before the desktop host stages a bad bundle."
     exit 1
 fi
-STAGED_RECONCILIATION_DIR="Sources/Resources/SkillReconciliationWorkspaceWebAssets"
+STAGED_RECONCILIATION_DIR="../shared-assets/SkillReconciliationWorkspaceWebAssets"
 if [ ! -d "$STAGED_RECONCILIATION_DIR" ] || [ -z "$(ls -A "$STAGED_RECONCILIATION_DIR" 2>/dev/null)" ]; then
     echo "❌ ERROR: Skill reconciliation asset build reported success but $STAGED_RECONCILIATION_DIR is empty/missing."
     exit 1
@@ -593,269 +628,104 @@ fi
 echo "📦 Staged skill reconciliation WKWebView bundle ready:"
 ls -la "$STAGED_RECONCILIATION_DIR"
 
-# Clean previous build artifacts (full clean of .build)
-if [ "$SKIP_CLEAN" = false ] ; then
-    echo "🧹 Cleaning previous build artifacts (full clean of .build)..."
-    clean_swift_build_artifacts
-else
-    echo "⏩ Skipping build artifact cleaning as per --no-clean flag."
-fi
+build_electron_host() {
+    echo "⚡ Building Electron desktop host and staging native helper..."
 
-echo "🏗️ Building application (warnings will be displayed by default)..."
-echo "# To suppress warnings, comment out the active 'swift build' lines below and uncomment the ones with '-Xswiftc -suppress-warnings'."
-
-# Original build attempt with warning suppression (now commented out)
-# if ! swift build -c debug -Xswiftc -suppress-warnings; then
-# Active build attempt (warnings will be displayed)
-if ! swift build -c debug; then
-    echo "⚠️ Initial build failed. Performing aggressive clean and retrying..."
-    clean_swift_build_artifacts
-    rm -rf .swiftpm Package.resolved
-    swift package resolve
-    # Original retry build attempt with warning suppression (now commented out)
-    # if ! swift build -c debug -Xswiftc -suppress-warnings; then
-    # Active retry build attempt (warnings will be displayed)
-    if ! swift build -c debug; then
-        echo "❌ Build failed after aggressive clean. Please check your dependencies."
+    if ! type -P npm &> /dev/null || ! type -P node &> /dev/null; then
+        echo "❌ ERROR: Node.js and npm are required to build the Electron desktop host."
         exit 1
     fi
-fi
 
-# Clean up stray Swift compiler artifacts from root directory
-# These can appear from SourceKit-LSP (language server) or Xcode indexing
-echo "🧹 Cleaning up stray Swift compiler artifacts..."
-find . -maxdepth 1 -name "*.o" -delete 2>/dev/null || true
-find . -maxdepth 1 -name "*.d" -delete 2>/dev/null || true
-find . -maxdepth 1 -name "*.swiftdeps" -delete 2>/dev/null || true
-
-# Create application bundle structure
-echo "📁 Creating application bundle structure..."
-APP_DIR=".build/debug/BasilClient.app"
-mkdir -p "$APP_DIR/Contents/"{MacOS,Resources}
-
-# Copy Info.plist
-echo "📄 Copying Info.plist..."
-cp Sources/Support/Info.plist "$APP_DIR/Contents/"
-
-# Copy the executable
-echo "📦 Copying executable..."
-if [ -f ".build/debug/BasilClient" ]; then
-    cp ".build/debug/BasilClient" "$APP_DIR/Contents/MacOS/"
-else
-    echo "❌ Error: Executable not found at .build/debug/BasilClient"
-    exit 1
-fi
-
-# Copy Sparkle.framework into the app bundle
-echo "📦 Embedding Sparkle.framework..."
-mkdir -p "$APP_DIR/Contents/Frameworks"
-SPARKLE_FRAMEWORK=".build/arm64-apple-macosx/debug/Sparkle.framework"
-if [ -d "$SPARKLE_FRAMEWORK" ]; then
-    cp -R "$SPARKLE_FRAMEWORK" "$APP_DIR/Contents/Frameworks/"
-    echo "✅ Sparkle.framework embedded successfully"
-else
-    echo "⚠️ Warning: Sparkle.framework not found at $SPARKLE_FRAMEWORK"
-    echo "   The app will crash at launch without it. Run 'swift build' first."
-fi
-
-# Add Frameworks rpath so the executable can find Sparkle.framework at runtime
-echo "🔗 Adding Frameworks rpath to executable..."
-install_name_tool -add_rpath "@loader_path/../Frameworks" "$APP_DIR/Contents/MacOS/BasilClient" 2>/dev/null || true
-echo "✅ Frameworks rpath added"
-
-# Create Resources directory if it doesn't exist
-echo "📦 Setting up resources..."
-mkdir -p "$APP_DIR/Contents/Resources"
-
-# Check if we have the icon files
-ICON_SOURCE_DIR="Sources/Resources/Assets.xcassets/AppIcon.appiconset"
-if [ -d "$ICON_SOURCE_DIR" ]; then
-    echo "🎨 Processing application icons..."
-    ICON_DIR=".build/AppIcon.iconset"
-    mkdir -p "$ICON_DIR"
-
-    # Simple icon copying
-    for size in 16 32 64 128 256 512 1024; do
-        # Copy regular size
-        if [ -f "$ICON_SOURCE_DIR/icon_${size}x${size}.png" ]; then
-            cp "$ICON_SOURCE_DIR/icon_${size}x${size}.png" "$ICON_DIR/icon_${size}x${size}.png"
+    if [ ! -d "$DESKTOP_DIR/node_modules" ]; then
+        echo "📦 Installing desktop/ npm dependencies..."
+        if ! (cd "$DESKTOP_DIR" && npm install); then
+            echo "❌ ERROR: npm install failed in $DESKTOP_DIR."
+            exit 1
         fi
-        # Copy 2x size
-        if [ -f "$ICON_SOURCE_DIR/icon_${size}x${size}@2x.png" ]; then
-            cp "$ICON_SOURCE_DIR/icon_${size}x${size}@2x.png" "$ICON_DIR/icon_${size}x${size}@2x.png"
-        fi
-    done
-
-    echo "🖼️ Contents of intermediate .iconset directory ($ICON_DIR):"
-    ls -l "$ICON_DIR"
-
-    # Generate icns file
-    echo "🎨 Generating icns file..."
-    if ! iconutil -c icns "$ICON_DIR" -o "$APP_DIR/Contents/Resources/AppIcon.icns"; then
-        echo "⚠️ Warning: Failed to generate ICNS file"
     fi
 
-    echo "📄 Details of generated .icns file:"
-    ls -l "$APP_DIR/Contents/Resources/AppIcon.icns"
-
-    # Clean up temporary iconset
-    # rm -rf "$ICON_DIR"
-else
-    echo "⚠️ Warning: Icon source directory not found at $ICON_SOURCE_DIR"
-fi
-
-# Copy other resources
-echo "📦 Copying additional resources..."
-if [ -d "Sources/Resources" ]; then
-    cp -R Sources/Resources/* "$APP_DIR/Contents/Resources/" || echo "⚠️ Warning: Some resources could not be copied"
-fi
-
-# Copy StatusBarResources so code can load custom status bar icons by direct path
-if [ -d "Sources/StatusBarResources" ]; then
-    echo "📦 Copying custom status bar resources..."
-    cp -R "Sources/StatusBarResources" "$APP_DIR/Contents/Resources/StatusBarResources" || echo "⚠️ Warning: Failed to copy StatusBarResources"
-fi
-
-# After copying resources, regenerate AppIcon.icns to overwrite any stale copy
-# that may have been brought in from Sources/Resources during the copy step.
-ICON_SOURCE_DIR="Sources/Resources/Assets.xcassets/AppIcon.appiconset"
-if [ -d "$ICON_SOURCE_DIR" ]; then
-    echo "🔁 Regenerating AppIcon.icns after resource copy..."
-    ICON_DIR=".build/AppIcon.iconset"
-    rm -rf "$ICON_DIR"
-    mkdir -p "$ICON_DIR"
-
-    for size in 16 32 64 128 256 512 1024; do
-        # Copy regular size
-        if [ -f "$ICON_SOURCE_DIR/icon_${size}x${size}.png" ]; then
-            cp "$ICON_SOURCE_DIR/icon_${size}x${size}.png" "$ICON_DIR/icon_${size}x${size}.png"
+    if [ ! -d "$DESKTOP_DIR/node_modules/electron/dist" ]; then
+        echo "📦 Downloading native Electron binary..."
+        if ! (cd "$DESKTOP_DIR" && ELECTRON_SKIP_BINARY_DOWNLOAD= node node_modules/electron/install.js); then
+            echo "❌ ERROR: Failed to download the Electron native binary."
+            exit 1
         fi
-        # Copy 2x size
-        if [ -f "$ICON_SOURCE_DIR/icon_${size}x${size}@2x.png" ]; then
-            cp "$ICON_SOURCE_DIR/icon_${size}x${size}@2x.png" "$ICON_DIR/icon_${size}x${size}@2x.png"
-        fi
-    done
+    fi
 
-    if iconutil -c icns "$ICON_DIR" -o "$APP_DIR/Contents/Resources/AppIcon.icns"; then
-        echo "✅ AppIcon.icns regenerated and overwritten"
+    # The Dock labels a running app from its bundle, and the stock Electron.app (a folder called Electron.app that shares the identifier com.github.Electron with every other Electron-based app) is labeled "Electron" however its Info.plist is edited; macOS itself reports the plist's name while the Dock tile still says Electron. So development runs from a Basil.app copy with its own identifier. The copy is an APFS clone, so it costs no disk space, and it is rebuilt only when the Electron version changes. Packaged builds take "Basil" from electron-builder.yml.
+    local stock_electron_app="$DESKTOP_DIR/node_modules/electron/dist/Electron.app"
+    if [ "$HOST_OS" = "Darwin" ] && [ -d "$stock_electron_app" ]; then
+        local dev_host_dir
+        dev_host_dir="$(dirname "$DEV_HOST_APP")"
+        local stock_version
+        stock_version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$stock_electron_app/Contents/Info.plist" 2>/dev/null || true)"
+        if [ ! -d "$DEV_HOST_APP" ] || [ "$(cat "$dev_host_dir/electron-version" 2>/dev/null || true)" != "$stock_version-icon-$(shasum "$DESKTOP_DIR/build/icon.icns" | cut -d' ' -f1)" ]; then
+            echo "🪪 Building the Basil.app development host from Electron $stock_version..."
+            rm -rf "$dev_host_dir"
+            mkdir -p "$dev_host_dir"
+            cp -Rc "$stock_electron_app" "$DEV_HOST_APP" 2>/dev/null || cp -R "$stock_electron_app" "$DEV_HOST_APP"
+            local dev_host_plist="$DEV_HOST_APP/Contents/Info.plist"
+            for key_value in "CFBundleName Basil" "CFBundleDisplayName Basil" "CFBundleIdentifier com.stratten.basil.dev"; do
+                /usr/libexec/PlistBuddy -c "Set :${key_value%% *} ${key_value#* }" "$dev_host_plist" >/dev/null 2>&1 \
+                    || /usr/libexec/PlistBuddy -c "Add :${key_value%% *} string ${key_value#* }" "$dev_host_plist"
+            done
+            # The Dock and the app switcher show the bundle's own icon until the host sets one at run time.
+            cp "$DESKTOP_DIR/build/icon.icns" "$DEV_HOST_APP/Contents/Resources/electron.icns"
+            codesign --force --deep -s - "$DEV_HOST_APP" >/dev/null 2>&1 || echo "⚠️ Could not re-sign the development host; macOS may refuse to launch it."
+            /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEV_HOST_APP" >/dev/null 2>&1 || true
+            echo "$stock_version-icon-$(shasum "$DESKTOP_DIR/build/icon.icns" | cut -d' ' -f1)" > "$dev_host_dir/electron-version"
+        fi
+    fi
+
+    if [ "$SKIP_CLEAN" = false ]; then
+        echo "🧹 Cleaning previous desktop/dist and desktop/resources outputs..."
+        rm -rf "$DESKTOP_DIR/dist" "$DESKTOP_DIR/resources"
     else
-        echo "⚠️ Warning: Failed to regenerate AppIcon.icns after resource copy"
+        echo "⏩ Skipping desktop/ clean as per --no-clean flag."
     fi
-fi
 
-echo "📋 Resources copied. Top-level contents:"
-ls "$APP_DIR/Contents/Resources/"
-
-# Set executable permissions
-echo "🔒 Setting permissions..."
-chmod +x "$APP_DIR/Contents/MacOS/BasilClient"
-
-# Function to check screen recording permission
-check_screen_recording_permission() {
-    # Check if we can actually capture a screen without errors
-    # This is a more reliable test than checking TCC database
-    if screencapture -x -C /tmp/test_screen_permission.png 2>/dev/null; then
-        rm -f /tmp/test_screen_permission.png
-        return 0
-    else
-        return 1
+    echo "🏗️ Compiling desktop/ TypeScript..."
+    if ! (cd "$DESKTOP_DIR" && npm run build); then
+        echo "❌ ERROR: desktop/ TypeScript build failed."
+        exit 1
     fi
+
+    if [ ! -f "$DESKTOP_DIR/dist/main/index.js" ]; then
+        echo "❌ ERROR: Expected Electron entry point missing at $DESKTOP_DIR/dist/main/index.js."
+        exit 1
+    fi
+
+    echo "📦 Staging web assets, tray icons, and OS-native helper..."
+    if ! bash "$REPO_ROOT/scripts/stage-desktop-resources.sh"; then
+        echo "❌ ERROR: scripts/stage-desktop-resources.sh failed."
+        exit 1
+    fi
+
+    if [ "$HOST_OS" = "Darwin" ]; then
+        if [ ! -x "$DESKTOP_DIR/resources/native-helper/BasilMacHelper" ]; then
+            echo "❌ ERROR: Expected staged BasilMacHelper binary missing at $DESKTOP_DIR/resources/native-helper/BasilMacHelper."
+            exit 1
+        fi
+    elif [ "$HOST_OS" = "Linux" ]; then
+        if [ ! -x "$DESKTOP_DIR/resources/native-helper/basil-linux-helper" ]; then
+            echo "❌ ERROR: Expected staged basil-linux-helper binary missing at $DESKTOP_DIR/resources/native-helper/basil-linux-helper."
+            exit 1
+        fi
+    fi
+
+    echo "✅ Electron host and native helper built and staged."
 }
 
-# Sign the application with entitlements
-echo "🔏 Signing application with entitlements..."
-# First check if the entitlements file exists
-ENTITLEMENTS_FILE="Sources/Support/Basil.entitlements"
-if [ ! -f "$ENTITLEMENTS_FILE" ]; then
-    # Create the entitlements file if it doesn't exist
-    echo "📝 Creating entitlements file..."
-    cat > "$ENTITLEMENTS_FILE" << EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>com.apple.security.device.audio-input</key>
-    <true/>
-    <key>com.apple.security.automation.apple-events</key>
-    <true/>
-    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-    <true/>
-    <key>com.apple.security.files.user-selected.read-write</key>
-    <true/>
-    <key>com.apple.security.files.downloads.read-write</key>
-    <true/>
-    <key>com.apple.security.network.client</key>
-    <true/>
-    <key>com.apple.security.network.bonjour</key>
-    <true/>
-    <key>com.apple.security.device.camera</key>
-    <true/>
-    <key>com.apple.security.temporary-exception.apple-events</key>
-    <array>
-        <string>com.apple.systemevents</string>
-    </array>
-    <key>com.apple.security.accessibility</key>
-    <true/>
-    <key>com.apple.security.device.screen-recording</key>
-    <true/>
-    <key>com.apple.security.temporary-exception.screen-recording</key>
-    <true/>
-</dict>
-</plist>
-EOF
-fi
+build_electron_host
 
-# Sign the application with the entitlements. An ad-hoc signature identifies the app to the Keychain only by its code hash, which changes whenever anything in the bundle changes, so macOS asks again for Keychain access after every rebuild even after "Always Allow". A certificate signature is identified by the certificate instead, so "Always Allow" survives rebuilds.
-# Which certificate: BASIL_DEV_SIGNING_IDENTITY (a name or hash from `security find-identity -v -p codesigning`) when it is set, "-" to force ad-hoc signing, and otherwise the first valid "Apple Development" certificate in your Keychain, so the stable signature is the default rather than something to opt into. With no such certificate the build is signed ad-hoc.
-if [ "${BASIL_DEV_SIGNING_IDENTITY+set}" = "set" ]; then
-    DEV_SIGNING_IDENTITY="$BASIL_DEV_SIGNING_IDENTITY"
-else
-    DEV_SIGNING_IDENTITY="$(security find-identity -v -p codesigning | sed -n 's/^ *[0-9]*) [0-9A-F]* "\(Apple Development: [^"]*\)".*/\1/p' | head -n 1)"
-    [ -n "$DEV_SIGNING_IDENTITY" ] || DEV_SIGNING_IDENTITY="-"
-fi
-if [ "$DEV_SIGNING_IDENTITY" != "-" ] && ! security find-identity -v -p codesigning | grep -qF -- "$DEV_SIGNING_IDENTITY"; then
-    echo "⚠️ BASIL_DEV_SIGNING_IDENTITY '$DEV_SIGNING_IDENTITY' is not a valid code signing identity in your Keychain; signing ad-hoc instead"
-    DEV_SIGNING_IDENTITY="-"
-fi
-if [ "$DEV_SIGNING_IDENTITY" = "-" ]; then
-    echo "ℹ️ Signing ad-hoc: macOS will ask for Keychain access again after every rebuild (no Apple Development certificate found, or ad-hoc was requested)"
-else
-    echo "🔏 Signing with '$DEV_SIGNING_IDENTITY' so Keychain approvals persist across rebuilds"
-fi
-APP_SIGNED=false
-if [ "$DEV_SIGNING_IDENTITY" != "-" ]; then
-    if codesign --force --deep --sign "$DEV_SIGNING_IDENTITY" --entitlements "$ENTITLEMENTS_FILE" "$APP_DIR"; then
-        APP_SIGNED=true
+file_mtime() {
+    local target="$1"
+    if [ "$HOST_OS" = "Darwin" ]; then
+        /usr/bin/stat -f %m "$target" 2>/dev/null || echo ""
     else
-        echo "⚠️ Signing with '$DEV_SIGNING_IDENTITY' failed (for example the certificate's private key was not allowed); signing ad-hoc instead"
+        stat -c %Y "$target" 2>/dev/null || echo ""
     fi
-fi
-if [ "$APP_SIGNED" = false ] && codesign --force --deep --sign - --entitlements "$ENTITLEMENTS_FILE" "$APP_DIR"; then
-    APP_SIGNED=true
-fi
-if [ "$APP_SIGNED" = true ]; then
-    echo "✅ Application signed successfully with entitlements"
-else
-    echo "⚠️ Warning: Failed to sign application with entitlements"
-    echo "Will continue with unsigned application, but permissions may not work correctly"
-fi
-
-# Touch the app bundle to potentially refresh the icon cache
-echo "🔄 Touching application bundle to refresh icon cache..."
-touch "$APP_DIR"
-touch "$APP_DIR/Contents/Info.plist"
-
-echo "🧹 Clearing LaunchServices icon cache for the app..."
-if type -P lsregister &> /dev/null; then
-    lsregister -f "$APP_DIR"
-else
-    echo "⚠️ lsregister instruction not found, skipping direct cache clear for app."
-fi
-
-echo "🔄 Restarting Dock and Finder to refresh icon caches..."
-# killall Dock || true # This line is now removed
-# killall Finder || true
-sleep 1 # Give them a moment to restart
+}
 
 # Test backend connection
 echo "🔌 Testing backend connection..."
@@ -864,7 +734,7 @@ BACKEND_POLL_INTERVAL_SECONDS=2
 BACKEND_PROGRESS_FILE="${BASIL_STARTUP_PROGRESS_FILE:-$HOME/.basil/runtime/startup_progress.txt}"
 BACKEND_WAIT_STARTED="$(date +%s)"
 # The pid file was written when the backend was launched, so its age tells the verdict which progress records belong to this launch.
-BACKEND_LAUNCHED_AFTER="$(/usr/bin/stat -f %m ../.backend.pid 2>/dev/null || echo "")"
+BACKEND_LAUNCHED_AFTER="$(file_mtime ../.backend.pid)"
 BACKEND_FAILURE_REASON=""
 # shellcheck source=scripts/backend_startup_verdict.sh
 source "$REPO_ROOT/scripts/backend_startup_verdict.sh"
@@ -901,7 +771,7 @@ spawn_replacement_backend() {
 backend_launch_was_replaced() {
     # A replacement backend is a new launch, so the wait and the progress records start over.
     BACKEND_WAIT_STARTED="$(date +%s)"
-    BACKEND_LAUNCHED_AFTER="$(/usr/bin/stat -f %m ../.backend.pid 2>/dev/null || echo "")"
+    BACKEND_LAUNCHED_AFTER="$(file_mtime ../.backend.pid)"
 }
 
 while ! curl -s "http://localhost:$PORT/health" > /dev/null; do
@@ -966,76 +836,83 @@ BACKEND_STARTED=true
 launch_client() {
     APP_PID=""
 
-    echo "🚀 Launching application..."
-    if [ ! -d "$APP_DIR" ]; then
-        echo "❌ Error: Application bundle not found at $APP_DIR"
+    echo "🚀 Launching Basil (Electron host)..."
+    # The host does not start this backend, but it watches it and, like a full build, restarts it when it stops answering. The restart runs scripts/dev-backend.sh.
+    export BASIL_DEV_BACKEND_SCRIPT="$DEV_BACKEND_SCRIPT"
+    # Ctrl+C stops the backend but leaves the host running, and the host must not then restart a backend that nothing tracks. It restarts one only while this process is alive.
+    export BASIL_DEV_SUPERVISOR_PID="$$"
+
+    local electron_bin=""
+    if [ "$HOST_OS" = "Darwin" ] && [ -x "$DEV_HOST_APP/Contents/MacOS/Electron" ]; then
+        electron_bin="$DEV_HOST_APP/Contents/MacOS/Electron"
+    elif [ "$HOST_OS" = "Darwin" ] && [ -x "$DESKTOP_DIR/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron" ]; then
+        electron_bin="$DESKTOP_DIR/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+    elif [ -x "$DESKTOP_DIR/node_modules/electron/dist/electron" ]; then
+        electron_bin="$DESKTOP_DIR/node_modules/electron/dist/electron"
+    elif [ -x "$DESKTOP_DIR/node_modules/.bin/electron" ]; then
+        electron_bin="$DESKTOP_DIR/node_modules/.bin/electron"
+    else
+        echo "❌ Error: Electron binary not found under $DESKTOP_DIR/node_modules/electron/dist."
         return 1
     fi
 
-    echo "🔒 Running development build with proper entitlements"
-    echo "📝 Passing --no-backend-startup flag to prevent duplicate backend"
-    # The app does not start this backend, but it watches it and, like a full build, restarts it when it stops answering. The restart runs this script. Only the direct launch below passes the variable on; open(1) does not, so the fallback has no monitor.
-    export BASIL_DEV_BACKEND_SCRIPT="$DEV_BACKEND_SCRIPT"
-    # Ctrl+C stops the backend but leaves the app running, and the app must not then restart a backend that nothing tracks. It restarts one only while this process is alive.
-    export BASIL_DEV_SUPERVISOR_PID="$$"
-
-    if [ -f "$APP_DIR/Contents/MacOS/BasilClient" ]; then
-        echo "🔧 Launching executable directly for better permission handling..."
-        if [ "$ENABLE_ZOMBIES" = true ]; then
-            echo "🧟 Zombie diagnostics enabled (--zombies)"
-            echo "   NSZombieEnabled=YES NSDeallocateZombies=NO MallocScribble=1"
-            NSZombieEnabled=YES NSDeallocateZombies=NO MallocScribble=1 \
-                "$APP_DIR/Contents/MacOS/BasilClient" --no-backend-startup &
-        else
-            "$APP_DIR/Contents/MacOS/BasilClient" --no-backend-startup &
-        fi
-        APP_PID=$!
-        dev_log lifecycle "Launched BasilClient PID=$APP_PID zombies=$ENABLE_ZOMBIES"
-        echo "🚀 App launched with PID: $APP_PID"
-        return 0
+    local electron_args=()
+    if [ -n "$REMOTE_DEBUGGING_PORT" ]; then
+        electron_args+=("--remote-debugging-port=$REMOTE_DEBUGGING_PORT")
+        echo "🔎 Chromium remote debugging on 127.0.0.1:$REMOTE_DEBUGGING_PORT — open chrome://inspect in Chrome to attach DevTools."
     fi
 
-    echo "⚠️ Executable not found, falling back to 'open' instruction..."
-    if [ "$ENABLE_ZOMBIES" = true ]; then
-        echo "⚠️ --zombies requested, but open(1) may not preserve all env vars."
-        echo "   Prefer direct executable launch path above for reliable zombie diagnostics."
+    # The host's output goes only to a log file, never to this terminal, the way scripts/dev-backend.sh sends the backend's. A process writing to a terminal is held up whenever the terminal is slow to draw: Node writes to a terminal synchronously, so a stalled terminal froze the host's whole event loop (a Node process writing to a pseudo-terminal that stopped draining stood still for exactly as long as the terminal did, where one writing to a pipe or a file did not), and the old Swift client's saved main-thread stall samples show it stopped in write() to stdout. Chromium's GPU and renderer helpers inherit this stream too, and write their errors to it, so a terminal that is behind holds them up as well. Each launch, including a crash restart, writes "zz. Logs/desktop/desktop_<launch date>_<launch time>.log"; "zz. Logs/desktop.log" is a link to the newest, and the terminal shows it with `tail -F`, so only the tail waits for the terminal. Because the file keeps the host's whole output, it also keeps what the host prints while it shuts down after Ctrl+C.
+    local desktop_log_dir="$REPO_ROOT/zz. Logs/desktop"
+    local desktop_log="$desktop_log_dir/desktop_$(date +%Y%m%d_%H%M%S).log"
+    mkdir -p "$desktop_log_dir"
+    : > "$desktop_log"
+    ln -sfn "desktop/$(basename "$desktop_log")" "$REPO_ROOT/zz. Logs/desktop.log"
+    # A replacement launch after a crash follows the new file, not the old one.
+    if [ -n "${DESKTOP_TAIL_PID:-}" ]; then
+        kill "$DESKTOP_TAIL_PID" 2>/dev/null || true
     fi
-    open "$APP_DIR" --args --no-backend-startup
-    dev_log lifecycle "Launched BasilClient with open(1); no PID is available for supervision"
+    tail -n 0 -F "$desktop_log" &
+    DESKTOP_TAIL_PID=$!
+    echo "📝 Desktop host output is saved to $desktop_log and shown below"
+
+    echo "⚡ Launching Electron desktop host directly against http://127.0.0.1:$PORT..."
+    BASIL_HOST="127.0.0.1" \
+    BASIL_PORT="$PORT" \
+    BASIL_SKIP_BACKEND_SPAWN=1 \
+        "$electron_bin" ${electron_args[@]+"${electron_args[@]}"} "$DESKTOP_DIR" >> "$desktop_log" 2>&1 &
+    APP_PID=$!
+    dev_log lifecycle "Launched Electron PID=$APP_PID port=$PORT"
+    echo "🚀 Electron host launched with PID: $APP_PID"
     return 0
 }
 
 launch_client
 
+# Rebuilds an embedded web bundle when its source changes and stages it for the running host, so a front-end tweak can be checked without restarting the backend or the host. Output goes to a log file, like the host's, and the terminal shows it with tail.
+start_web_watch() {
+    if [ "$WATCH_WEB" != true ]; then
+        echo "⏭️  Web bundle watcher is off (--no-watch-web)."
+        return 0
+    fi
+    if ! type -P node &> /dev/null; then
+        echo "⚠️  Node.js not found; the web bundle watcher is not running."
+        return 0
+    fi
+    local watch_log_dir="$REPO_ROOT/zz. Logs"
+    local watch_log="$watch_log_dir/web-watch.log"
+    mkdir -p "$watch_log_dir"
+    : > "$watch_log"
+    (cd "$REPO_ROOT" && exec node scripts/watch-web-bundles.mjs --parent-pid "$$") >> "$watch_log" 2>&1 &
+    WEB_WATCH_PID=$!
+    tail -n 0 -F "$watch_log" &
+    WEB_WATCH_TAIL_PID=$!
+    dev_log lifecycle "Started web bundle watcher PID=$WEB_WATCH_PID (log: $watch_log)"
+    echo "👀 Watching web-components/ for changes; rebuilt bundles load the next time a window opens. Turn off with --no-watch-web."
+}
+start_web_watch
+
 echo "✅ Build process completed!"
-
-# Check screen recording permission after a delay
-echo "⏳ Waiting for app to launch and request permissions..."
-echo "🧹 Note: All permissions were cleared - app will prompt for fresh permissions"
-sleep 5
-
-# Check if screen recording permission is working
-echo "🔍 Checking if screen recording permission has been granted..."
-if check_screen_recording_permission; then
-    echo "✅ Screen recording permission is working!"
-    SCREEN_RECORDING_GRANTED=true
-else
-    echo "📝 Screen recording permission not yet granted (expected for clean slate)"
-    echo ""
-    echo "🔧 This is normal behavior since all permissions were cleared"
-    echo ""
-    echo "When the app prompts for permissions:"
-    echo "  ✅ Grant Screen Recording permission for image capture features"
-    echo "  ✅ Grant Accessibility permission for system automation"
-    echo "  ✅ Grant Microphone permission for audio transcription"
-    echo ""
-    echo "After granting Screen Recording permission:"
-    echo "  📱 The app will need to restart (this is a macOS requirement)"
-    echo "  🔄 Press Ctrl+C here to stop the backend, then run ./dev.sh again"
-    echo ""
-    echo "💡 You can test if permissions are working by pressing F10 (capture hotkey)"
-    echo "   If it captures window content, permissions are working correctly."
-fi
 
 # Cleanup function (re-defined here to override the earlier one with a
 # version that knows about $BACKEND_STARTED). Huey consumer cleanup is
@@ -1048,13 +925,27 @@ cleanup() {
         kill "$LOG_TAIL_PID" 2>/dev/null || true
         LOG_TAIL_PID=""
     fi
+    if [ -n "${WEB_WATCH_PID:-}" ]; then
+        kill "$WEB_WATCH_PID" 2>/dev/null || true
+        WEB_WATCH_PID=""
+    fi
+    if [ -n "${WEB_WATCH_TAIL_PID:-}" ]; then
+        kill "$WEB_WATCH_TAIL_PID" 2>/dev/null || true
+        WEB_WATCH_TAIL_PID=""
+    fi
 
     if [ "$PRESERVE_BACKEND_ON_EXIT" = true ]; then
-        dev_log cleanup "Preserving backend after exhausted BasilClient crash restart budget"
-        echo "⚠️ BasilClient restart budget exhausted; backend remains running on port $PORT."
-        echo "   Re-run ./dev.sh after investigating the client crash."
+        dev_log cleanup "Preserving backend after exhausted desktop host crash restart budget"
+        echo "⚠️ Basil (Electron) restart budget exhausted; backend remains running on port $PORT."
+        echo "   Re-run ./dev.sh after investigating the host crash."
         return
     fi
+
+    if [ -n "${APP_PID:-}" ] && kill -0 "$APP_PID" 2>/dev/null; then
+        dev_log cleanup "Stopping desktop host PID=$APP_PID"
+        kill -TERM "$APP_PID" 2>/dev/null || true
+    fi
+    pkill -f "$DESKTOP_DIR/resources/native-helper/" 2>/dev/null || true
 
     if [ "$BACKEND_STARTED" = true ] || [ -f ../.backend.pid ]; then
         if [ -f ../.backend.pid ]; then
@@ -1074,13 +965,21 @@ cleanup() {
     fi
 
     # Kill any processes using our ports
-    for port in $(seq 8000 8010); do
-        echo "🔍 Checking port $port..."
-        lsof -i :$port | grep LISTEN | awk '{print $2}' | xargs kill -9 2>/dev/null || true
-    done
+    if type -P lsof &> /dev/null; then
+        for port in $(seq 8000 8010); do
+            echo "🔍 Checking port $port..."
+            lsof -i :$port | grep LISTEN | awk '{print $2}' | xargs kill -9 2>/dev/null || true
+        done
+    fi
 
     # Force kill any Python processes that might be related to our app
     ps aux | grep -E "python.*(api.main|uvicorn)" | grep -v grep | awk '{print $2}' | xargs kill -9 2>/dev/null || true
+
+    # Stop following the host's log last, so the lines the host writes while it shuts down still reach this terminal.
+    if [ -n "${DESKTOP_TAIL_PID:-}" ]; then
+        kill "$DESKTOP_TAIL_PID" 2>/dev/null || true
+        DESKTOP_TAIL_PID=""
+    fi
 
     echo "✨ Cleanup complete"
 }
@@ -1091,7 +990,7 @@ trap 'INTERRUPTED=true' INT
 
 # Keep the script running to maintain the backend process. Two cases:
 #
-#   1. Direct-executable launch above captured the BasilClient PID into
+#   1. The direct launch above captured the desktop host PID into
 #      $APP_PID. Wait on that PID so this script exits the moment the
 #      user quits the app (menu-bar Quit, Cmd+Q, app crash, etc.). The
 #      EXIT trap then fires `cleanup`, which kills the recorded backend
@@ -1099,66 +998,65 @@ trap 'INTERRUPTED=true' INT
 #      always produced. `wait` is signal-interruptible, so Ctrl+C still
 #      works exactly as before.
 #
-#   2. The `open`-based fallback path doesn't yield a PID we can wait
-#      on. Keep the original sleep loop there with a clear note so it
-#      isn't silently broken if the direct path ever stops working.
+#   2. The host exited before it could be tracked, so there is no PID to
+#      wait on. Fall back to a sleep loop that only Ctrl+C ends.
 if [ "$BACKEND_STARTED" = true ]; then
     if [ -n "${APP_PID:-}" ] && kill -0 "$APP_PID" 2>/dev/null; then
         CLIENT_CRASH_RESTART_COUNT=0
         echo "✨ Development environment ready! Quit the app or press Ctrl+C to stop the backend."
 
         while true; do
-            dev_log lifecycle "Waiting on BasilClient PID=$APP_PID restart_count=$CLIENT_CRASH_RESTART_COUNT"
+            dev_log lifecycle "Waiting on desktop host PID=$APP_PID restart_count=$CLIENT_CRASH_RESTART_COUNT"
             set +e
             wait "$APP_PID"
             APP_EXIT_STATUS=$?
             set -e
 
             if [ "$INTERRUPTED" = true ]; then
-                dev_log lifecycle "Received SIGINT while waiting on BasilClient PID=$APP_PID; running normal cleanup"
+                dev_log lifecycle "Received SIGINT while waiting on desktop host PID=$APP_PID; running normal cleanup"
                 break
             fi
 
             if [ "$APP_EXIT_STATUS" -eq 0 ]; then
-                dev_log lifecycle "BasilClient PID=$APP_PID exited normally; running cleanup via EXIT trap"
+                dev_log lifecycle "desktop host PID=$APP_PID exited normally; running cleanup via EXIT trap"
                 break
             fi
 
             CLIENT_CRASH_RESTART_COUNT=$((CLIENT_CRASH_RESTART_COUNT + 1))
             if [ "$CLIENT_CRASH_RESTART_COUNT" -gt "$CLIENT_CRASH_RESTART_LIMIT" ]; then
                 PRESERVE_BACKEND_ON_EXIT=true
-                dev_log lifecycle "BasilClient PID=$APP_PID exited status=$APP_EXIT_STATUS after $CLIENT_CRASH_RESTART_LIMIT replacement launches; preserving backend"
+                dev_log lifecycle "desktop host PID=$APP_PID exited status=$APP_EXIT_STATUS after $CLIENT_CRASH_RESTART_LIMIT replacement launches; preserving backend"
                 exit "$APP_EXIT_STATUS"
             fi
 
             RESTART_DELAY="${CLIENT_CRASH_RESTART_DELAYS[$((CLIENT_CRASH_RESTART_COUNT - 1))]}"
-            dev_log lifecycle "BasilClient PID=$APP_PID exited status=$APP_EXIT_STATUS; restarting replacement $CLIENT_CRASH_RESTART_COUNT/$CLIENT_CRASH_RESTART_LIMIT in ${RESTART_DELAY}s"
+            dev_log lifecycle "desktop host PID=$APP_PID exited status=$APP_EXIT_STATUS; restarting replacement $CLIENT_CRASH_RESTART_COUNT/$CLIENT_CRASH_RESTART_LIMIT in ${RESTART_DELAY}s"
             sleep "$RESTART_DELAY"
             if [ "$INTERRUPTED" = true ]; then
-                dev_log lifecycle "Received SIGINT during BasilClient restart backoff; running normal cleanup"
+                dev_log lifecycle "Received SIGINT during desktop host restart backoff; running normal cleanup"
                 break
             fi
             if ! launch_client; then
                 PRESERVE_BACKEND_ON_EXIT=true
-                dev_log lifecycle "Replacement BasilClient launch failed; preserving backend"
+                dev_log lifecycle "Replacement desktop host launch failed; preserving backend"
                 exit 1
             fi
 
             if [ -z "${APP_PID:-}" ] || ! kill -0 "$APP_PID" 2>/dev/null; then
                 PRESERVE_BACKEND_ON_EXIT=true
-                dev_log lifecycle "Replacement BasilClient did not provide a live direct-launch PID; preserving backend"
+                dev_log lifecycle "Replacement desktop host did not provide a live direct-launch PID; preserving backend"
                 exit 1
             fi
         done
     else
-        dev_log lifecycle "No tracked APP_PID (open(1) fallback path); falling back to Ctrl+C-only teardown"
+        dev_log lifecycle "No live desktop host PID; falling back to Ctrl+C-only teardown"
         echo "✨ Development environment ready! Press Ctrl+C to stop the backend and cleanup."
-        echo "ℹ️  Quitting the app from its menu will NOT stop the backend in this path"
-        echo "    (no PID captured by 'open'). Use Ctrl+C here to tear it down."
+        echo "ℹ️  The desktop host is not running, so quitting it will not stop the backend."
+        echo "    Use Ctrl+C here to tear it down."
         while true; do
             sleep 1
             if [ "$INTERRUPTED" = true ]; then
-                dev_log lifecycle "Received SIGINT without a tracked BasilClient PID; running normal cleanup"
+                dev_log lifecycle "Received SIGINT without a tracked desktop host PID; running normal cleanup"
                 break
             fi
         done

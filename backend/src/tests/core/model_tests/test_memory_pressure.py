@@ -131,12 +131,26 @@ def test_the_production_measurement_is_cached_so_the_recommendation_does_not_fli
     assert len(reads) == 2 * memory_pressure.BURST_SAMPLE_COUNT
 
 
-def test_the_note_only_speaks_when_pressure_changed_the_choice():
+def test_the_note_only_speaks_when_pressure_changed_the_choice(monkeypatch):
+    monkeypatch.setattr("sys.platform", "darwin")
     assert memory_use_note(None, "Small", "Large") is None
     assert memory_use_note(_measure(24, 18), "Small", "Large") is None
     note = memory_use_note(_measure(24, 9), "Small", "Large")
     assert "15 GB of this Mac's 24 GB" in note
     assert "Small instead of Large" in note
+
+
+def test_messages_name_the_machine_as_a_computer_off_macos(monkeypatch):
+    monkeypatch.setattr("sys.platform", "linux")
+    note = memory_use_note(_measure(24, 9), "Small", "Large")
+    assert "15 GB of this computer's 24 GB" in note
+    assert "Mac" not in note
+    refusal = refusal_message(model_name="Big model", weights_gb=6.0, available_gb=0.5, consumers=[])
+    assert "and this computer has 0.5 GB free right now" in refusal
+    assert "Mac" not in refusal
+
+    monkeypatch.setattr("sys.platform", "darwin")
+    assert "and this Mac has 0.5 GB free right now" in refusal_message(model_name="Big model", weights_gb=6.0, available_gb=0.5, consumers=[])
 
 
 def test_a_24_gb_mac_that_is_mostly_idle_is_offered_the_nine_b_model():

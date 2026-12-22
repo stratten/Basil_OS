@@ -1,6 +1,6 @@
 """The closed list of things an agent can ask the Mac app to do, and the checks on what it may ask.
 
-Each verb is defined here and again in the Mac app (client/Sources/Services/WebSocket/WebSocketService+NativeCommand.swift). A test fails if the two lists differ. Verbs never take free-form text, file paths or commands, only a choice from a fixed list or, for open_task, one task id in a fixed safe shape.
+Each verb is defined here and again in the desktop host (desktop/src/main/backend/nativeCommandVerbs.ts). A test fails if the two lists differ. Verbs never take free-form text, file paths or commands, only a choice from a fixed list or, for open_task, one task id in a fixed safe shape.
 """
 
 from __future__ import annotations

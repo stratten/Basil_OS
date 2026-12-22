@@ -162,7 +162,7 @@ describe('MeetingAnalysisApp', () => {
 
       expect(screen.queryByRole('tab', { name: 'Results' })).not.toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Action Items' })).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByRole('tab', { name: 'To-Do Candidates' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'To-Do Suggestions' })).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Summary' })).toBeInTheDocument();
       expect(screen.getByText('Send the brief')).toBeInTheDocument();
       expect(screen.getByText('1', { selector: '.meeting-action-item-number' })).toBeInTheDocument();
@@ -190,6 +190,21 @@ describe('MeetingAnalysisApp', () => {
     }
   });
 
+  it('shows the linked-work chip for the analyzed meeting even when no meeting is selected in the Notetaker', () => {
+    render(<MeetingAnalysisApp />);
+    publishResult(makeResult({ meetingId: 'meeting-42' }));
+
+    expect(document.querySelector('.meeting-analysis-metadata .meeting-analysis-linked-work')).not.toBeNull();
+    expect(document.querySelector('.meeting-analysis-body')).not.toBeNull();
+  });
+
+  it('shows no linked-work chip when the analysis has no meeting id and nothing is selected', () => {
+    render(<MeetingAnalysisApp />);
+    publishResult(makeResult({ meetingId: null }));
+
+    expect(document.querySelector('.meeting-analysis-linked-work')).toBeNull();
+  });
+
   it('shows only the meeting name when the host did not supply a date', () => {
     render(<MeetingAnalysisApp />);
     publishResult(makeResult({ meetingStartTime: null }));
@@ -205,9 +220,9 @@ describe('MeetingAnalysisApp', () => {
     render(<MeetingAnalysisApp />);
     publishResult(makeResult());
 
-    await user.click(screen.getByRole('tab', { name: 'To-Do Candidates' }));
+    await user.click(screen.getByRole('tab', { name: 'To-Do Suggestions' }));
 
-    const results = screen.getByRole('heading', { name: 'To-Do Candidates' }).closest('.meeting-analysis-results');
+    const results = screen.getByRole('heading', { name: 'To-Do Suggestions' }).closest('.meeting-analysis-results');
     expect(results).toHaveClass('meeting-analysis-results--suggested-actions');
     expect(within(results as HTMLElement).getByRole('button', { name: 'Add all 1 to To-Dos' })).toBeInTheDocument();
   });
@@ -320,7 +335,7 @@ describe('MeetingAnalysisApp', () => {
     const [text] = mocks.copyText.mock.calls[0];
     expect(text).toContain('# Launch Review');
     expect(text).toContain('## Action Items');
-    expect(text).toContain('## To-Do Candidates');
+    expect(text).toContain('## To-Do Suggestions');
     expect(text).toContain('## Summary');
   });
 
@@ -428,6 +443,51 @@ describe('MeetingAnalysisApp', () => {
     expect(screen.getByRole('tab', { name: 'Action Items' })).toBe(actionItemsTab);
   });
 
+  it('keeps the ticked suggestions, and the typed title, across a visit to another tab', async () => {
+    const user = userEvent.setup();
+    render(<MeetingAnalysisApp />);
+    publishResult(
+      makeResult({ filename: 'analysis.json' }),
+      [makeProposal({ id: 'p1', sourceTask: 'Email Alex' }), makeProposal({ id: 'p2', sourceTask: 'Book the room' })],
+    );
+    await user.click(screen.getByRole('tab', { name: 'To-Do Suggestions' }));
+    await user.click(screen.getByRole('checkbox', { name: /Email Alex/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Book the room/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Title for the combined suggestion' }), 'Launch prep');
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Summary' }));
+    expect(screen.queryByText('2 selected')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'To-Do Suggestions' }));
+
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect((screen.getByRole('checkbox', { name: /Email Alex/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /Book the room/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Title for the combined suggestion' })).toHaveValue('Launch prep');
+  });
+
+  it('starts the combining choices over when a different analysis opens', async () => {
+    const user = userEvent.setup();
+    render(<MeetingAnalysisApp />);
+    const proposals = [makeProposal({ id: 'p1', sourceTask: 'Email Alex' }), makeProposal({ id: 'p2', sourceTask: 'Book the room' })];
+    publishResult(makeResult({ filename: 'old-analysis.json' }), proposals);
+    await user.click(screen.getByRole('tab', { name: 'To-Do Suggestions' }));
+    await user.click(screen.getByRole('checkbox', { name: /Email Alex/ }));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+
+    act(() => {
+      mocks.eventHandler?.({
+        type: 'analysisResultDelta',
+        revision: 2,
+        selectionGeneration: 1,
+        protocolVersion: 4,
+        analysisResult: makeResult({ filename: 'new-analysis.json', suggestedActions: proposals }),
+      });
+    });
+    await user.click(screen.getByRole('tab', { name: 'To-Do Suggestions' }));
+    expect(screen.queryByText('1 selected')).not.toBeInTheDocument();
+  });
+
   it('does not carry handled To-Do state into a newly completed analysis', async () => {
     const user = userEvent.setup();
     render(<MeetingAnalysisApp />);
@@ -435,7 +495,7 @@ describe('MeetingAnalysisApp', () => {
       makeResult({ filename: 'old-analysis.json' }),
       [makeProposal({ executionStatus: 'added_to_todos', todoId: 'todo-old' })],
     );
-    await user.click(screen.getByRole('tab', { name: 'To-Do Candidates' }));
+    await user.click(screen.getByRole('tab', { name: 'To-Do Suggestions' }));
     expect(screen.getByText('Added to To-Dos (1)')).toBeInTheDocument();
 
     act(() => {
@@ -448,7 +508,7 @@ describe('MeetingAnalysisApp', () => {
       });
     });
 
-    await user.click(screen.getByRole('tab', { name: 'To-Do Candidates' }));
+    await user.click(screen.getByRole('tab', { name: 'To-Do Suggestions' }));
     expect(screen.getByRole('button', { name: 'Add to To-Dos' })).toBeEnabled();
     expect(screen.queryByText('Added to To-Dos (1)')).not.toBeInTheDocument();
   });

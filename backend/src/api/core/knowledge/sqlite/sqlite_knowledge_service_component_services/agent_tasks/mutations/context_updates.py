@@ -7,7 +7,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional
 
 from ...infrastructure.connection import run_write_transaction_async
-from .root_summary import recompute_root_summary, root_task_id_for_agent_task
+from .root_summary import (
+    recompute_root_summary,
+    refresh_root_summary_after_timeline_write,
+    root_task_id_for_agent_task,
+)
 
 if TYPE_CHECKING:
     from api.services.agent_processing.lifecycle.runtime.artifact_revision_capture import (
@@ -239,13 +243,16 @@ async def update_execution_timeline(
             persisted_timeline,
             _preserve_missing_artifacts(persisted_timeline, timeline),
         )
+        if persisted_timeline == timeline_with_artifacts:
+            # Progress events often re-save the timeline they just saved. Nothing changed, so skip the write, the summary refresh and the graph sync.
+            return
         conn.execute(
             "UPDATE agent_tasks SET execution_timeline = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
             (json.dumps(timeline_with_artifacts), agent_task_id),
         )
         root_task_id = root_task_id_for_agent_task(conn, agent_task_id)
         if root_task_id:
-            recompute_root_summary(conn, root_task_id)
+            refresh_root_summary_after_timeline_write(conn, root_task_id)
         logger.info(
             "Stored execution timeline for agent_task %s: %s entries",
             agent_task_id,
@@ -281,6 +288,9 @@ async def update_execution_timeline_if_active(
             persisted_timeline,
             _preserve_missing_artifacts(persisted_timeline, timeline),
         )
+        if persisted_timeline == timeline_with_artifacts:
+            # The task is still active and already holds exactly this timeline, so there is nothing to write.
+            return True
         updated = conn.execute(
             """
             UPDATE agent_tasks
@@ -293,7 +303,7 @@ async def update_execution_timeline_if_active(
             return False
         root_task_id = root_task_id_for_agent_task(conn, agent_task_id)
         if root_task_id:
-            recompute_root_summary(conn, root_task_id)
+            refresh_root_summary_after_timeline_write(conn, root_task_id)
         logger.info(
             "Stored active execution timeline for agent_task %s: %s entries",
             agent_task_id,
@@ -404,7 +414,7 @@ async def upsert_execution_timeline_artifact(
             return False
         root_task_id = root_task_id_for_agent_task(conn, agent_task_id)
         if root_task_id:
-            recompute_root_summary(conn, root_task_id)
+            refresh_root_summary_after_timeline_write(conn, root_task_id)
         logger.info(
             "Upserted timeline artifact for agent_task %s: %s entries",
             agent_task_id,

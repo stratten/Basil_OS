@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppearanceColorField } from '../components/appearance/AppearanceColorField'
+import { AppearanceColorPickerPopover } from '../components/appearance/AppearanceColorPickerPopover'
 import { AppearancePresetSwatches } from '../components/appearance/AppearancePresetSwatches'
 import { AppearanceDeleteThemeConfirm } from '../components/appearance/AppearanceDeleteThemeConfirm'
 import { AppearanceSaveThemeControl } from '../components/appearance/AppearanceSaveThemeControl'
@@ -12,7 +13,6 @@ import { Switch } from '@shared/inputs/Switch'
 import {
   cancelDraft,
   notifyAppearanceSettingsReady,
-  openAppearanceColorPicker,
   onAppearanceEvent,
   previewDraft,
   resetDraft,
@@ -147,6 +147,13 @@ export function AppearanceSettingsApp() {
   const pendingRequestIdRef = useRef(pendingRequestId)
   const appearanceThemes = useAppearanceThemes()
   const [themePendingDeletion, setThemePendingDeletion] = useState<CustomAppearanceTheme | null>(null)
+  const [activeColorField, setActiveColorField] = useState<AppearanceColorFieldId | null>(null)
+  const colorPickerAnchorRef = useRef<HTMLElement | null>(null)
+
+  function openWebColorPicker(fieldId: AppearanceColorFieldId, anchorEl: HTMLButtonElement) {
+    colorPickerAnchorRef.current = anchorEl
+    setActiveColorField((current) => (current === fieldId ? null : fieldId))
+  }
 
   persistedRef.current = persisted
   pendingRequestIdRef.current = pendingRequestId
@@ -341,7 +348,7 @@ export function AppearanceSettingsApp() {
               red={draft.backgroundColorRed}
               green={draft.backgroundColorGreen}
               blue={draft.backgroundColorBlue}
-              onRequestPicker={openAppearanceColorPicker}
+              onRequestPicker={(req, anchor) => openWebColorPicker(req.fieldId, anchor)}
             />
             <AppearanceColorField
               id="appearance-text-color"
@@ -350,7 +357,7 @@ export function AppearanceSettingsApp() {
               red={draft.textColorRed}
               green={draft.textColorGreen}
               blue={draft.textColorBlue}
-              onRequestPicker={openAppearanceColorPicker}
+              onRequestPicker={(req, anchor) => openWebColorPicker(req.fieldId, anchor)}
             />
           </div>
           <div className="appearance-color-column">
@@ -361,7 +368,7 @@ export function AppearanceSettingsApp() {
               red={draft.primaryColorRed}
               green={draft.primaryColorGreen}
               blue={draft.primaryColorBlue}
-              onRequestPicker={openAppearanceColorPicker}
+              onRequestPicker={(req, anchor) => openWebColorPicker(req.fieldId, anchor)}
             />
             <AppearanceColorField
               id="appearance-secondary-color"
@@ -370,10 +377,56 @@ export function AppearanceSettingsApp() {
               red={draft.secondaryColorRed}
               green={draft.secondaryColorGreen}
               blue={draft.secondaryColorBlue}
-              onRequestPicker={openAppearanceColorPicker}
+              onRequestPicker={(req, anchor) => openWebColorPicker(req.fieldId, anchor)}
             />
           </div>
         </div>
+        {activeColorField && (
+          <AppearanceColorPickerPopover
+            isOpen
+            anchorRef={colorPickerAnchorRef}
+            title={
+              activeColorField === 'background'
+                ? 'Background Color'
+                : activeColorField === 'primary'
+                  ? 'Primary Color'
+                  : activeColorField === 'secondary'
+                    ? 'Secondary Color'
+                    : 'Text Color'
+            }
+            red={
+              activeColorField === 'background'
+                ? draft.backgroundColorRed
+                : activeColorField === 'primary'
+                  ? draft.primaryColorRed
+                  : activeColorField === 'secondary'
+                    ? draft.secondaryColorRed
+                    : draft.textColorRed
+            }
+            green={
+              activeColorField === 'background'
+                ? draft.backgroundColorGreen
+                : activeColorField === 'primary'
+                  ? draft.primaryColorGreen
+                  : activeColorField === 'secondary'
+                    ? draft.secondaryColorGreen
+                    : draft.textColorGreen
+            }
+            blue={
+              activeColorField === 'background'
+                ? draft.backgroundColorBlue
+                : activeColorField === 'primary'
+                  ? draft.primaryColorBlue
+                  : activeColorField === 'secondary'
+                    ? draft.secondaryColorBlue
+                    : draft.textColorBlue
+            }
+            onChange={({ red, green, blue }) =>
+              updateDraft(replacingColor(draft, activeColorField, red, green, blue))
+            }
+            onClose={() => setActiveColorField(null)}
+          />
+        )}
         <AppearanceSaveThemeControl
           customThemes={appearanceThemes.themes}
           isSaving={appearanceThemes.pendingOperation === 'save'}

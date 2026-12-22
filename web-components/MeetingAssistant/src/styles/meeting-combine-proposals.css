@@ -1,0 +1,128 @@
+/* Combining To-Do suggestions: the tick box on a card, the groupings the model proposed, the bar for the ticked cards, and the list of originals inside a combination. */
+
+.meeting-proposal-card-header {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s);
+}
+
+.meeting-proposal-card-header > .meeting-proposal-card-disclosure {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.meeting-proposal-select {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.meeting-combine-region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  margin: var(--padding-m) 0;
+}
+
+.meeting-analysis-results--suggested-actions .meeting-combine-region,
+.meeting-analysis-results--suggested-actions .meeting-combine-bar {
+  grid-column: 1 / -1;
+}
+
+/* The bar for the ticked cards travels with the user down the list, so everything can be combined in one pass instead of scrolling back up after each tick. Its fill is opaque so cards pass cleanly underneath. */
+.meeting-combine-bar {
+  position: sticky;
+  top: var(--padding-s);
+  z-index: 3;
+  margin: var(--padding-m) 0;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--text-primary) 16%, transparent);
+}
+
+.meeting-combine-suggestion,
+.meeting-combine-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-s);
+  padding: 10px 12px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 40%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.meeting-combine-suggestion .meeting-proposal-actions,
+.meeting-combine-bar .meeting-proposal-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--padding-s);
+  margin: 0;
+}
+
+.meeting-combine-suggestion .meeting-proposal-actions button,
+.meeting-combine-bar .meeting-proposal-actions button {
+  margin-right: 0;
+}
+
+.meeting-combine-suggestion-text {
+  display: flex;
+  flex: 1 1 220px;
+  min-width: 0;
+  flex-direction: column;
+  margin: 0;
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+}
+
+.meeting-combine-suggestion-text strong {
+  font-family: var(--font-family-medium);
+  font-weight: 400;
+}
+
+.meeting-combine-suggestion-text span {
+  overflow-wrap: anywhere;
+}
+
+.meeting-combine-bar-count {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+}
+
+.meeting-combine-title-input {
+  box-sizing: border-box;
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 6px var(--padding-s);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+}
+
+.meeting-combine-title-input:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.meeting-combine-bar-hint {
+  flex: 1 0 100%;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-caption);
+}
+
+.meeting-proposal-includes-list {
+  margin: 0 0 var(--padding-s);
+  padding-left: 1.4em;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+  overflow-wrap: anywhere;
+}

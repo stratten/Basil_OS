@@ -75,25 +75,24 @@
 
 .account-auth-tabs {
   display: flex;
-  gap: 6px;
+  gap: 4px;
+  border-bottom: 1px solid var(--field-border);
 }
 
 .account-auth-tab {
   background: transparent;
-  border: var(--border-thin, 1px) solid transparent;
-  border-radius: var(--corner-radius-small, 6px);
+  border: none;
+  border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   cursor: pointer;
   font-family: var(--font-family-light);
   font-size: calc(12px * var(--text-scale, 1));
-  padding: 6px 10px;
+  padding: 8px 4px;
 }
 
 .account-auth-tab-selected {
-  color: var(--text-primary);
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
-  font-family: var(--font-family-medium);
+  color: var(--secondary, var(--primary));
+  border-bottom-color: var(--secondary, var(--primary));
 }
 
 .account-auth-field {

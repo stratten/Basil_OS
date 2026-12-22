@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React components for the Basil Transcription widget and Audio File Upload window (embedded via WKWebView)",
   "private": true,
+  "basilWebBundle": { "assetsDir": "TranscriptionWidgetWebAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

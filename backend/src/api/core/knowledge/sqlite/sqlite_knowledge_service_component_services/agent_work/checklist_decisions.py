@@ -190,6 +190,14 @@ def submitted_decision(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return decision if isinstance(decision, dict) else None
 
 
+def decision_awaits_agent(item: Dict[str, Any]) -> bool:
+    """True while the user's submitted decision on the item's current proposal is still in flight, so the agent has not yet acted on it. Once the agent has acted, the decision is history: the proposal was answered, and the item may be waiting on the user again for something the agent asked in its own words."""
+    if proposal_state(item) != "submitted":
+        return False
+    decision = item.get("decision")
+    return not (isinstance(decision, dict) and decision.get("acted_at"))
+
+
 def _timestamp_key(value: Any) -> str:
     """Normalize ISO (YYYY-MM-DDTHH:MM:SSZ) and SQLite (YYYY-MM-DD HH:MM:SS) UTC timestamps for ordering."""
     text = str(value or "").strip()

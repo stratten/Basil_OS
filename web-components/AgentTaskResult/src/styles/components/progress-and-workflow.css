@@ -311,7 +311,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: calc(var(--padding-xs) + 2px) var(--padding-s);
+  padding: var(--bottom-dock-padding-y, calc(var(--padding-xs) + 2px)) var(--padding-s);
   border: 0;
   background: color-mix(in srgb, var(--primary) 8%, transparent);
   color: var(--text-primary);
@@ -807,7 +807,7 @@
   display: flex;
   align-items: center;
   gap: var(--padding-s);
-  padding: calc(var(--padding-xs) + 2px) var(--padding-s);
+  padding: var(--bottom-dock-padding-y, calc(var(--padding-xs) + 2px)) var(--padding-s);
   background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
 }
 

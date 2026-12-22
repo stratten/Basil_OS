@@ -325,7 +325,8 @@ describe('MeetingAssistantApp Companion sidebar', () => {
     expect(sidebar).toHaveClass('basil-collapsible-sidebar', 'basil-collapsible-sidebar--end', 'is-collapsed');
     expect(sidebar.style.getPropertyValue('--basil-sidebar-collapsed-width')).toBe('0px');
     expect(sidebar.style.getPropertyValue('--basil-sidebar-expanded-width')).toBe('340px');
-    expect(sidebar.previousElementSibling).toHaveClass('meeting-main-column');
+    expect(sidebar.previousElementSibling).toHaveClass('meeting-main-pane');
+    expect(sidebar.previousElementSibling?.firstElementChild).toHaveClass('meeting-main-column');
     expect(setCompanionPaneExtent).toHaveBeenLastCalledWith(0);
   });
 });

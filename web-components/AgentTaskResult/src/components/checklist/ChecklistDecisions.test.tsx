@@ -96,7 +96,7 @@ describe('checklist decisions', () => {
   const onScreen = (node: Element) => !node.closest('.decisions__measure');
   const q = <T extends Element>(selector: string) => Array.from(container.querySelectorAll(selector)).find(onScreen) as T ?? null;
   const qa = (selector: string) => Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(onScreen);
-  const button = (label: string, scope: ParentNode = container) => Array.from(scope.querySelectorAll('button')).filter(onScreen).find(node => node.textContent === label) as HTMLButtonElement;
+  const button = (label: string, scope: ParentNode = container) => Array.from(scope.querySelectorAll('button')).filter(onScreen).find(node => node.textContent === label || node.querySelector('.checkpoint-choice-title')?.textContent === label) as HTMLButtonElement;
   const click = async (element: Element) => {
     await act(async () => { (element as HTMLElement).click(); });
   };
@@ -260,14 +260,59 @@ describe('checklist decisions', () => {
     const first = card('Reply to Dana');
 
     expect(first.textContent).toContain('Send this reply to Dana?');
-    expect(first.textContent).toContain('Basil suggests: Yes');
+    // The suggestion is marked on the option itself, softly, with the word Suggested, and nothing is selected.
+    expect(qa('.checkpoint-choice-card.suggested').map(node => node.textContent)).toEqual(['YesSuggested']);
+    expect(first.querySelector('.decision-card__suggestion')).toBeNull();
     expect(qa('.checkpoint-choice-card.selected')).toHaveLength(0);
     expect(button('Stage answer', first).disabled).toBe(true);
     expect(button('Submit now', first).disabled).toBe(true);
 
-    await click(button('Use suggestion', first));
-    expect(qa('.checkpoint-choice-card.selected').map(node => node.textContent)).toEqual(['Yes']);
+    // Clicking the marked option accepts it: it becomes the selected option and keeps its Suggested note.
+    await click(qa('.checkpoint-choice-card.suggested')[0]);
+    expect(qa('.checkpoint-choice-card.selected').map(node => node.textContent)).toEqual(['YesSuggested']);
     expect(button('Stage answer', first).disabled).toBe(false);
+  });
+
+  it('stops marking the suggestion as soon as the reader picks or types anything else, and marks it again when the card is emptied', async () => {
+    await openWindow([reply({ proposal: proposal({ options: ['Yes', 'No'], suggested: { selected: ['Yes'], text: '' } }) })]);
+    const first = card('Reply to Dana');
+    const options = () => qa('.checkpoint-choice-card');
+
+    await click(options().find(node => node.textContent === 'No')!);
+    expect(qa('.checkpoint-choice-card.suggested')).toHaveLength(0);
+    expect(qa('.checkpoint-choice-suggested')).toHaveLength(0);
+
+    await click(options().find(node => node.textContent === 'No')!);
+    expect(qa('.checkpoint-choice-card.suggested').map(node => node.textContent)).toEqual(['YesSuggested']);
+
+    const field = first.querySelector('textarea')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(field, 'Maybe Friday');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(qa('.checkpoint-choice-card.suggested')).toHaveLength(0);
+  });
+
+  it('offers a typed suggestion as one line above the answer controls, which fills the answer when clicked and goes away when the reader types something else', async () => {
+    await openWindow([reply({ proposal: proposal({ input_type: 'text', options: [], suggested: { selected: [], text: 'Thursday at 3' }, details_markdown: '' }) })]);
+    const first = card('Reply to Dana');
+
+    const line = first.querySelector<HTMLButtonElement>('.decision-card__suggestion')!;
+    expect(line.textContent).toBe('SuggestedThursday at 3');
+    expect(first.querySelector('textarea')!.value).toBe('');
+
+    await click(line);
+    expect(first.querySelector('textarea')!.value).toBe('Thursday at 3');
+    expect(first.querySelector('.decision-card__suggestion')?.classList.contains('is-accepted')).toBe(true);
+
+    const field = first.querySelector('textarea')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(field, 'Friday instead');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(first.querySelector('.decision-card__suggestion')).toBeNull();
   });
 
   it('shows the proposed draft as markdown that the reader can hide', async () => {
@@ -322,7 +367,7 @@ describe('checklist decisions', () => {
     await press(first.querySelector('textarea')!, { metaKey: true });
     expect(api.stageChecklistDecision).not.toHaveBeenCalled();
 
-    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Yes')!);
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'Yes')!);
     await press(first.querySelector('textarea')!, {});
     expect(api.stageChecklistDecision).not.toHaveBeenCalled();
 
@@ -337,7 +382,7 @@ describe('checklist decisions', () => {
     const first = card('Reply to Dana');
     expect(first.getAttribute('tabindex')).toBe('-1');
 
-    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Yes')!);
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'Yes')!);
     expect(document.activeElement).toBe(first);
 
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); });
@@ -350,7 +395,7 @@ describe('checklist decisions', () => {
     const other = first.querySelector('textarea')!;
     other.focus();
 
-    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Yes')!);
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'Yes')!);
 
     expect(document.activeElement).toBe(other);
   });
@@ -360,7 +405,7 @@ describe('checklist decisions', () => {
     await openWindow([reply({ revision: 4, proposal: proposal({ revision: 3 }) })]);
     const first = card('Reply to Dana');
 
-    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Yes')!);
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'Yes')!);
     await click(button('Stage answer', first));
 
     expect(api.stageChecklistDecision).toHaveBeenCalledWith('root-1', 'reply', { proposal_revision: 3, answer: { selected: ['Yes'], text: '' }, expected_revision: 4 });
@@ -377,7 +422,7 @@ describe('checklist decisions', () => {
 
     expect(api.submitChecklistDecisions).toHaveBeenCalledWith('root-1', ['reply', 'archive']);
     expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver).toHaveBeenCalledWith('combined message');
+    expect(deliver).toHaveBeenCalledWith('combined message', ['reply', 'archive']);
     expect(api.revertChecklistDecisions).not.toHaveBeenCalled();
   });
 
@@ -399,12 +444,12 @@ describe('checklist decisions', () => {
     await openWindow([reply(), archive()]);
     const first = card('Reply to Dana');
 
-    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'No')!);
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'No')!);
     await click(button('Submit now', first));
 
     expect(api.stageChecklistDecision).toHaveBeenCalledWith('root-1', 'reply', expect.objectContaining({ answer: { selected: ['No'], text: '' } }));
     expect(api.submitChecklistDecisions).toHaveBeenCalledWith('root-1', ['reply']);
-    expect(deliver).toHaveBeenCalledWith('just one');
+    expect(deliver).toHaveBeenCalledWith('just one', ['reply']);
   });
 
   it('cannot send without a delivery path but can still stage', async () => {
@@ -442,7 +487,7 @@ describe('checklist decisions', () => {
     await openWindow([reply()]);
     const first = card('Reply to Dana');
 
-    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Yes')!);
+    await click(Array.from(first.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'Yes')!);
     await click(button('Stage answer', first));
 
     expect(q('.checklist-window__message').textContent).toContain('Basil changed this while you were answering');
@@ -455,8 +500,8 @@ describe('checklist decisions', () => {
     await openWindow([multi, typed]);
 
     const slots = card('Pick slots');
-    await click(Array.from(slots.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Tue')!);
-    await click(Array.from(slots.querySelectorAll('.checkpoint-choice-card')).find(node => node.textContent === 'Thu')!);
+    await click(Array.from(slots.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'Tue')!);
+    await click(Array.from(slots.querySelectorAll('.checkpoint-choice-card')).find(node => node.querySelector('.checkpoint-choice-title')?.textContent === 'Thu')!);
     await click(button('Stage answer', slots));
     expect(api.stageChecklistDecision).toHaveBeenCalledWith('root-1', 'multi', expect.objectContaining({ answer: { selected: ['Tue', 'Thu'], text: '' } }));
 
@@ -709,7 +754,7 @@ describe('checklist decisions', () => {
     const third = () => makeChecklistItem({ id: 'third', title: 'Pick a day', status: 'waiting_user', sort_order: 2, proposal: proposal({ prompt: 'Which day?', details_markdown: '' }) });
     const shownTitles = () => qa('.decision-card__title').map(node => node.textContent);
     const choose = async (label: string) => {
-      await click(qa('.checkpoint-choice-card').find(node => node.textContent === label)!);
+      await click(qa('.checkpoint-choice-card').find(node => node.querySelector('.checkpoint-choice-title')?.textContent === label)!);
     };
 
     beforeEach(() => setDecisionsLayout('single'));
@@ -855,7 +900,7 @@ describe('checklist decisions', () => {
       await choose('Yes');
       await click(button('Submit now'));
 
-      expect(deliver).toHaveBeenCalledWith('just one');
+      expect(deliver).toHaveBeenCalledWith('just one', ['reply']);
       expect(shownTitles()).toEqual(['Archive newsletter']);
       expect(q('.decisions-navigator__position').textContent).toBe('1 of 1');
     });
@@ -880,7 +925,7 @@ describe('checklist decisions', () => {
       await click(button('Submit staged answer'));
 
       expect(api.submitChecklistDecisions).toHaveBeenCalledWith('root-1', ['reply']);
-      expect(deliver).toHaveBeenCalledWith('staged ones');
+      expect(deliver).toHaveBeenCalledWith('staged ones', ['reply']);
     });
 
     it('shows what would be sent, as a collapsed list, once the last open decision is staged, and goes back to a card to change it', async () => {
@@ -943,7 +988,7 @@ describe('checklist decisions', () => {
       expect(api.submitChecklistDecisions).not.toHaveBeenCalled();
       await press(q('.decisions-review'), { metaKey: true });
       expect(api.submitChecklistDecisions).toHaveBeenCalledWith('root-1', ['reply', 'archive']);
-      expect(deliver).toHaveBeenCalledWith('both answers');
+      expect(deliver).toHaveBeenCalledWith('both answers', ['reply', 'archive']);
     });
 
     it('offers no Command-Return send on the list of staged answers when nothing can receive decisions', async () => {
@@ -1025,7 +1070,7 @@ describe('checklist decisions', () => {
 
       await click(button('Submit staged answer', q('.decision-submit-bar')));
 
-      expect(deliver).toHaveBeenCalledWith('sent');
+      expect(deliver).toHaveBeenCalledWith('sent', ['reply']);
       expect(windowOpen()).toBe(false);
     });
 
@@ -1036,7 +1081,7 @@ describe('checklist decisions', () => {
 
       await click(button('Submit staged answer', q('.decision-submit-bar')));
 
-      expect(deliver).toHaveBeenCalledWith('sent');
+      expect(deliver).toHaveBeenCalledWith('sent', ['reply']);
       expect(windowOpen()).toBe(true);
       expect(qa('.decision-card__title').map(node => node.textContent)).toEqual(['Archive newsletter']);
     });

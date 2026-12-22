@@ -68,7 +68,7 @@ if [[ -z "$SIGNING_IDENTITY" ]]; then
     exit 1
 fi
 
-# Ad-hoc signatures have no team, so hardened runtime library validation would reject the bundled libraries; match build_app.sh's ad-hoc options.
+# Ad-hoc signatures have no team, so hardened runtime library validation would reject the bundled libraries; match the options sign_electron_app.sh uses for an ad-hoc build.
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then
     SIGN_OPTIONS=""
     log "Ad-hoc signing: no secure timestamp or hardened runtime"
@@ -231,7 +231,7 @@ log "🏗️ Signing framework bundles..."
 find -L "$APP_PATH" -name "*.framework" -type d | while read framework; do
     relative_path="${framework#$APP_PATH/}"
     
-    # Skip Python framework - we handle it separately in build_app.sh after removing embedded Python.app
+    # Skip Python framework - the Swift build's build_app.sh handled it separately after removing embedded Python.app
     if [[ "$framework" == *"Python.framework" ]]; then
         echo "  ℹ️  Skipping Python.framework (handled separately to avoid bundle format ambiguity)"
         continue

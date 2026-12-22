@@ -27,6 +27,7 @@ from api.routes.connections import router as connections_router
 from api.routes.todos import router as todo_router
 from api.routes.basil_board import router as basil_board_router
 from api.routes.entity_graph import router as entity_graph_router
+from api.routes.entity_graph_reply import router as entity_graph_reply_router
 from api.routes.model_routes import (
     custom_models_router,
     model_management_router,
@@ -108,6 +109,7 @@ def build_ordered_application_routers() -> list[APIRouter]:
         todo_router,
         basil_board_router,
         entity_graph_router,
+        entity_graph_reply_router,
         custom_models_router,
         connections_router,
         provider_profiles_router,

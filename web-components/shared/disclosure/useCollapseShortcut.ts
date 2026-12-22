@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { hasPrimaryModifier } from '../input/platformShortcuts';
 
-export function isCollapseShortcut(event: KeyboardEvent): boolean {
+export function isCollapseShortcut(event: KeyboardEvent, platformOverride?: string): boolean {
   return (
-    event.metaKey &&
-    !event.ctrlKey &&
+    hasPrimaryModifier(event, platformOverride) &&
     !event.altKey &&
     !event.shiftKey &&
     !event.repeat &&

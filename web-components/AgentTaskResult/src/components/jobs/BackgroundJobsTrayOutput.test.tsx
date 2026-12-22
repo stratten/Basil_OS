@@ -51,7 +51,7 @@ describe('BackgroundJobsTray output window', () => {
     expect(document.body.querySelector('.job-output')).toBeNull();
 
     await click(button('View output'));
-    expect(document.body.querySelector('.job-output__text')?.textContent).toBe('hello from the job');
+    expect(document.body.querySelector('.job-output__line-text')?.textContent).toBe('hello from the job');
     expect(getBackgroundJobOutput).toHaveBeenCalledWith('root-1', 'job-1');
 
     await click(document.body.querySelector<HTMLButtonElement>('.job-output button[aria-label="Close"]') ?? undefined);

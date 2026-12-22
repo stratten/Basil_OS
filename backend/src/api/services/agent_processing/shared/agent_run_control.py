@@ -28,6 +28,8 @@ class QueuedRunMessage:
     # What the person typed, without the attachment listing that `text` carries for the model, and how many files went with it. Together they are what the queued list shows.
     display_text: str = ""
     attachment_count: int = 0
+    # The checklist items whose decisions this note carries. Taking the note back before the run reads it returns those decisions to staged.
+    decision_item_ids: tuple = ()
 
 
 class AgentRunControl:
@@ -78,6 +80,7 @@ class AgentRunControl:
         hold_until_attached: bool = False,
         display_text: str = "",
         attachment_count: int = 0,
+        decision_item_ids: Sequence[str] = (),
     ) -> Optional[QueuedRunMessage]:
         """Queue a note for the loop's next model call.
 
@@ -92,6 +95,7 @@ class AgentRunControl:
                 queued_at=datetime.now(timezone.utc).isoformat(),
                 display_text=display_text or text,
                 attachment_count=attachment_count,
+                decision_item_ids=tuple(decision_item_ids),
             )
             self._queue.append(message)
             return message

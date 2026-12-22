@@ -1,5 +1,6 @@
 """Hotkey preference models."""
 
+import sys
 from typing import List, Optional
 
 from pydantic import BaseModel, Field
@@ -61,11 +62,11 @@ class HotkeySettings(BaseModel):
         )
     )
 
-    # Agent-task Hotkey - Option+Space by default
+    # Agent-task Hotkey - Option+Space by default, Option+Shift+Space on Linux where GNOME (window menu) and KDE (KRunner) already own Alt+Space
     agent_task: HotkeyBinding = Field(
         default_factory=lambda: HotkeyBinding(
             key="Space",
-            modifiers=["option"],
+            modifiers=["option", "shift"] if sys.platform.startswith("linux") else ["option"],
             enabled=True,
             description="Start/stop agent-task capture"
         )

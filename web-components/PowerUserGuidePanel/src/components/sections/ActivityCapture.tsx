@@ -1,6 +1,8 @@
 import { Bullet, SectionGroup, SectionHeader } from '../Bullet'
+import { machineName } from '../../platformText'
 
 export default function ActivityCapture() {
+  const machine = machineName()
   return (
     <div className="pug-section">
       <SectionHeader
@@ -18,7 +20,7 @@ export default function ActivityCapture() {
       </SectionGroup>
 
       <SectionGroup title="Your data stays private">
-        <Bullet>Activity data never leaves your Mac permanently — even when using cloud AI</Bullet>
+        <Bullet>Activity data never leaves your {machine} permanently — even when using cloud AI</Bullet>
         <Bullet>Screenshots are processed locally with OCR</Bullet>
         <Bullet>You control capture frequency and can pause anytime</Bullet>
         <Bullet>Delete your activity history whenever you want</Bullet>

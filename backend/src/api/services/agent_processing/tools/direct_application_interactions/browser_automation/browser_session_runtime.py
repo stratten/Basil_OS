@@ -13,10 +13,24 @@ class BrowserSessionMode(str, Enum):
     BASIL_AUTOMATION_BROWSER = "basil_automation_browser"
 
 
-def normalize_browser_session_mode(session_mode: Optional[str]) -> BrowserSessionMode:
-    """Return a supported browser session mode, defaulting to the user's browser."""
-    if not session_mode:
+def default_browser_session_mode(platform_name: Optional[str] = None) -> BrowserSessionMode:
+    """Default to USER_BROWSER on macOS and BASIL_AUTOMATION_BROWSER (Playwright/CDP) on Windows/Linux."""
+    import sys
+
+    plat = sys.platform if platform_name is None else platform_name
+    if plat == "darwin":
         return BrowserSessionMode.USER_BROWSER
+    return BrowserSessionMode.BASIL_AUTOMATION_BROWSER
+
+
+def normalize_browser_session_mode(
+    session_mode: Optional[str],
+    *,
+    platform_name: Optional[str] = None,
+) -> BrowserSessionMode:
+    """Return a supported browser session mode, defaulting to the platform's canonical browser runtime."""
+    if not session_mode:
+        return default_browser_session_mode(platform_name)
     try:
         return BrowserSessionMode(session_mode)
     except ValueError as exc:

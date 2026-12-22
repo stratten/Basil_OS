@@ -1,0 +1,300 @@
+import * as THREE from 'three';
+import type { ConstellationEdge, ConstellationScene } from './constellationScene';
+import { createOrbitPathPoints } from './constellation3dGeometry';
+import { SHELL_MAX_LATITUDE } from './constellationSolarLayout';
+import type { ResolvedConstellationPalette } from './constellation3dVisuals';
+
+type NodePosition = (nodeId: string) => THREE.Vector3 | undefined;
+type EdgePair = [string, string];
+
+const ACTIVE_EDGE_OPACITY = 0.3;
+const SUGGESTED_EDGE_OPACITY = 0.42;
+const DIMMED_ACTIVE_EDGE_OPACITY = 0.09;
+const DIMMED_SUGGESTED_EDGE_OPACITY = 0.14;
+const RING_EQUATOR_OPACITY = 0.24;
+const RING_BAND_EDGE_OPACITY = 0.1;
+
+export interface ConstellationLines {
+  /** Rebuilds the orbit rings when forced (layout switch) or when the ring count changed. */
+  syncRings: (rings: ConstellationScene['rings'], palette: ResolvedConstellationPalette, force: boolean) => void;
+  /** Rebuilds the batched edge segments from the nodes' live positions; edges with a missing end are skipped. With `animate`, new edges fade in and removed edges fade out. */
+  rebuildEdges: (edges: ConstellationEdge[], positionOf: NodePosition, palette: ResolvedConstellationPalette, animate: boolean) => void;
+  /** Draws the spotlight over `edges`, or clears it when null; also dims the ordinary edges while a spotlight is active. */
+  setSpotlight: (edges: ConstellationEdge[] | null, positionOf: NodePosition) => void;
+  /** Eases edge opacity toward its target; returns true while still fading. */
+  stepOpacity: (fadeRate: number) => boolean;
+  /** Moves existing edge vertices to follow gliding nodes without rebuilding buffers. */
+  syncPositions: (positionOf: NodePosition) => void;
+  applyTheme: (palette: ResolvedConstellationPalette) => void;
+  dispose: () => void;
+}
+
+function fillEdgeBuffer(line: THREE.LineSegments, pairs: EdgePair[], positionOf: NodePosition): void {
+  if (pairs.length === 0) return;
+  const attr = line.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!attr || attr.count !== pairs.length * 2) return;
+  const arr = attr.array as Float32Array;
+  let offset = 0;
+  for (let i = 0; i < pairs.length; i += 1) {
+    const src = positionOf(pairs[i][0]);
+    const dst = positionOf(pairs[i][1]);
+    if (!src || !dst) {
+      offset += 6;
+      continue;
+    }
+    arr[offset++] = src.x;
+    arr[offset++] = src.y;
+    arr[offset++] = src.z;
+    arr[offset++] = dst.x;
+    arr[offset++] = dst.y;
+    arr[offset++] = dst.z;
+  }
+  attr.needsUpdate = true;
+}
+
+function collectSegments(
+  edges: ReadonlyArray<Pick<ConstellationEdge, 'fromId' | 'toId'>>,
+  positionOf: NodePosition,
+): { positions: number[]; pairs: EdgePair[] } {
+  const positions: number[] = [];
+  const pairs: EdgePair[] = [];
+  for (const edge of edges) {
+    const src = positionOf(edge.fromId);
+    const dst = positionOf(edge.toId);
+    if (!src || !dst) continue;
+    positions.push(src.x, src.y, src.z, dst.x, dst.y, dst.z);
+    pairs.push([edge.fromId, edge.toId]);
+  }
+  return { positions, pairs };
+}
+
+interface BatchedEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  alpha: number;
+  targetAlpha: number;
+}
+
+/** A batch of edges drawn as one LineSegments with an eased opacity. Each edge also carries its own alpha in a vertex color, so edges an agent adds or removes fade in and out instead of popping. */
+function createEdgeBatch(threeScene: THREE.Scene, baseOpacity: number, dimmedOpacity: number) {
+  let line: THREE.LineSegments | null = null;
+  let mat: THREE.LineBasicMaterial | null = null;
+  let color = new THREE.Color();
+  let entries: BatchedEdge[] = [];
+  let drawn: BatchedEdge[] = [];
+  let lastPositionOf: NodePosition = () => undefined;
+  let targetOpacity = baseOpacity;
+
+  const disposeLine = () => {
+    if (!line) return;
+    threeScene.remove(line);
+    line.geometry.dispose();
+    mat?.dispose();
+    line = null;
+    mat = null;
+  };
+
+  const writeAlphas = () => {
+    const attr = line?.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (!attr) return;
+    const arr = attr.array as Float32Array;
+    for (let i = 0; i < drawn.length; i += 1) {
+      arr[i * 8 + 3] = drawn[i].alpha;
+      arr[i * 8 + 7] = drawn[i].alpha;
+    }
+    attr.needsUpdate = true;
+  };
+
+  const buildLine = () => {
+    const opacity = mat?.opacity ?? targetOpacity;
+    disposeLine();
+    const visible = entries.filter((entry) => lastPositionOf(entry.fromId) && lastPositionOf(entry.toId));
+    drawn = visible;
+    if (visible.length === 0) return;
+    const segments = collectSegments(visible, lastPositionOf);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(segments.positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(visible.length * 8).fill(1), 4));
+    mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, vertexColors: true });
+    line = new THREE.LineSegments(geo, mat);
+    threeScene.add(line);
+    writeAlphas();
+  };
+
+  return {
+    clear() {
+      disposeLine();
+      entries = [];
+      drawn = [];
+    },
+    rebuild(edges: ConstellationEdge[], positionOf: NodePosition, nextColor: THREE.Color, animate: boolean) {
+      lastPositionOf = positionOf;
+      color = nextColor.clone();
+      const previous = new Map(entries.map((entry) => [entry.id, entry]));
+      const next: BatchedEdge[] = edges.map((edge) => ({
+        id: edge.id,
+        fromId: edge.fromId,
+        toId: edge.toId,
+        alpha: previous.get(edge.id)?.alpha ?? (animate ? 0 : 1),
+        targetAlpha: 1,
+      }));
+      if (animate) {
+        const kept = new Set(next.map((entry) => entry.id));
+        for (const entry of entries) {
+          if (!kept.has(entry.id) && entry.alpha > 0.01) next.push({ ...entry, targetAlpha: 0 });
+        }
+      }
+      entries = next;
+      buildLine();
+    },
+    setDimmed(dimmed: boolean) {
+      targetOpacity = dimmed ? dimmedOpacity : baseOpacity;
+    },
+    stepOpacity(fadeRate: number): boolean {
+      if (!mat) return false;
+      let fading = false;
+      const delta = targetOpacity - mat.opacity;
+      if (Math.abs(delta) > 0.006) {
+        mat.opacity += delta * fadeRate;
+        fading = true;
+      } else {
+        mat.opacity = targetOpacity;
+      }
+      let alphaChanged = false;
+      let departedCount = 0;
+      for (const entry of entries) {
+        const dAlpha = entry.targetAlpha - entry.alpha;
+        if (dAlpha === 0) continue;
+        alphaChanged = true;
+        if (Math.abs(dAlpha) > 0.01) {
+          entry.alpha += dAlpha * fadeRate;
+          fading = true;
+        } else {
+          entry.alpha = entry.targetAlpha;
+          if (entry.targetAlpha === 0) departedCount += 1;
+        }
+      }
+      if (departedCount > 0) {
+        entries = entries.filter((entry) => entry.targetAlpha !== 0 || entry.alpha > 0);
+        buildLine();
+      } else if (alphaChanged) {
+        writeAlphas();
+      }
+      return fading;
+    },
+    syncPositions(positionOf: NodePosition) {
+      lastPositionOf = positionOf;
+      if (line) fillEdgeBuffer(line, drawn.map((entry) => [entry.fromId, entry.toId] as EdgePair), positionOf);
+    },
+    setColor(nextColor: THREE.Color) {
+      color = nextColor.clone();
+      mat?.color.copy(nextColor);
+    },
+  };
+}
+
+/** Owns every line in the 3D map: orbit rings, active and suggested edges, and the spotlight over the focused node's edges. */
+export function createConstellationLines(threeScene: THREE.Scene, palette: ResolvedConstellationPalette): ConstellationLines {
+  let ringLines: THREE.LineLoop[] = [];
+  let syncedRingCount = 0;
+  const activeEdges = createEdgeBatch(threeScene, ACTIVE_EDGE_OPACITY, DIMMED_ACTIVE_EDGE_OPACITY);
+  const suggestedEdges = createEdgeBatch(threeScene, SUGGESTED_EDGE_OPACITY, DIMMED_SUGGESTED_EDGE_OPACITY);
+
+  const spotlightGeo = new THREE.BufferGeometry();
+  spotlightGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(0), 3));
+  const spotlightMat = new THREE.LineBasicMaterial({
+    color: palette.primaryColor,
+    transparent: true,
+    opacity: 0.92,
+  });
+  const spotlightLine = new THREE.LineSegments(spotlightGeo, spotlightMat);
+  spotlightLine.visible = false;
+  threeScene.add(spotlightLine);
+  let spotlightPairs: EdgePair[] = [];
+
+  const clearRings = () => {
+    for (const ringLoop of ringLines) {
+      threeScene.remove(ringLoop);
+      ringLoop.geometry.dispose();
+      (ringLoop.material as THREE.LineBasicMaterial).dispose();
+    }
+    ringLines = [];
+    syncedRingCount = 0;
+  };
+
+  return {
+    syncRings(rings, nextPalette, force) {
+      if (!force && syncedRingCount === rings.length) return;
+      clearRings();
+      syncedRingCount = rings.length;
+      // Each orbital shell is outlined by its equator and, more faintly, the two latitude circles that bound the band its items sit in.
+      const addLoop = (radius: number, height: number, opacity: number) => {
+        const ringGeo = new THREE.BufferGeometry().setFromPoints(createOrbitPathPoints(radius));
+        const ringMat = new THREE.LineBasicMaterial({ color: nextPalette.secondaryColor, transparent: true, opacity });
+        const ringLoop = new THREE.LineLoop(ringGeo, ringMat);
+        ringLoop.position.y = height;
+        threeScene.add(ringLoop);
+        ringLines.push(ringLoop);
+      };
+      for (const ring of rings) {
+        const shellRadius = ring.radius * 0.045;
+        addLoop(shellRadius, 0, RING_EQUATOR_OPACITY);
+        const bandRadius = shellRadius * Math.cos(SHELL_MAX_LATITUDE);
+        const bandHeight = shellRadius * Math.sin(SHELL_MAX_LATITUDE);
+        addLoop(bandRadius, bandHeight, RING_BAND_EDGE_OPACITY);
+        addLoop(bandRadius, -bandHeight, RING_BAND_EDGE_OPACITY);
+      }
+    },
+
+    rebuildEdges(edges, positionOf, nextPalette, animate) {
+      activeEdges.rebuild(edges.filter((edge) => edge.state !== 'suggested'), positionOf, nextPalette.secondaryColor, animate);
+      suggestedEdges.rebuild(edges.filter((edge) => edge.state === 'suggested'), positionOf, nextPalette.primaryColor, animate);
+    },
+
+    setSpotlight(edges, positionOf) {
+      activeEdges.setDimmed(edges !== null);
+      suggestedEdges.setDimmed(edges !== null);
+      if (!edges || edges.length === 0) {
+        spotlightPairs = [];
+        spotlightLine.visible = false;
+        return;
+      }
+      const segments = collectSegments(edges, positionOf);
+      spotlightPairs = segments.pairs;
+      spotlightGeo.setAttribute('position', new THREE.Float32BufferAttribute(segments.positions, 3));
+      spotlightGeo.computeBoundingSphere();
+      spotlightLine.visible = segments.positions.length > 0;
+    },
+
+    stepOpacity(fadeRate) {
+      const activeFading = activeEdges.stepOpacity(fadeRate);
+      const suggestedFading = suggestedEdges.stepOpacity(fadeRate);
+      return activeFading || suggestedFading;
+    },
+
+    syncPositions(positionOf) {
+      activeEdges.syncPositions(positionOf);
+      suggestedEdges.syncPositions(positionOf);
+      if (spotlightLine.visible) fillEdgeBuffer(spotlightLine, spotlightPairs, positionOf);
+    },
+
+    applyTheme(nextPalette) {
+      for (const ringLoop of ringLines) {
+        (ringLoop.material as THREE.LineBasicMaterial).color.copy(nextPalette.secondaryColor);
+      }
+      activeEdges.setColor(nextPalette.secondaryColor);
+      suggestedEdges.setColor(nextPalette.primaryColor);
+      spotlightMat.color.copy(nextPalette.primaryColor);
+    },
+
+    dispose() {
+      clearRings();
+      activeEdges.clear();
+      suggestedEdges.clear();
+      threeScene.remove(spotlightLine);
+      spotlightGeo.dispose();
+      spotlightMat.dispose();
+    },
+  };
+}

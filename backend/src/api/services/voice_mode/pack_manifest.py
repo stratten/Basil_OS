@@ -68,3 +68,65 @@ PACK_FILES: tuple[PackFile, ...] = (
 )
 
 PACK_TOTAL_BYTES = sum(item.size for item in PACK_FILES)
+
+# Cross-platform ONNX Runtime Kokoro voice pack for Windows, Linux, and Intel Macs.
+ONNX_KOKORO_REPO = "onnx-community/Kokoro-82M-v1.0-ONNX"
+ONNX_KOKORO_REVISION = "main"
+_ONNX_MODEL_SIZE = 325_532_387
+_ONNX_VOICE_SIZE = 522_368
+
+ONNX_PACK_FILES: tuple[PackFile, ...] = (
+    PackFile(
+        ONNX_KOKORO_REPO,
+        ONNX_KOKORO_REVISION,
+        "onnx/model.onnx",
+        "kokoro/kokoro-v1_0.onnx",
+        _ONNX_MODEL_SIZE,
+        "",
+    ),
+    *(
+        PackFile(
+            ONNX_KOKORO_REPO,
+            ONNX_KOKORO_REVISION,
+            f"voices/{name}.bin",
+            f"kokoro/voices/{name}.npy",
+            _ONNX_VOICE_SIZE,
+            "",
+        )
+        for name in ALLOWED_VOICES
+    ),
+    PackFile(
+        SPEAKER_REPO,
+        SPEAKER_REVISION,
+        "voxceleb_resnet34_LM.onnx",
+        "speaker/voxceleb_resnet34_LM.onnx",
+        26530309,
+        "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068",
+    ),
+)
+
+ONNX_PACK_TOTAL_BYTES = sum(item.size for item in ONNX_PACK_FILES)
+
+
+def get_active_pack_files(
+    *,
+    platform_name: str | None = None,
+    machine: str | None = None,
+) -> tuple[PackFile, ...]:
+    """Return MLX pack files on Apple Silicon macOS and ONNX pack files on all other platforms."""
+    import platform as _platform
+    import sys as _sys
+
+    plat = _sys.platform if platform_name is None else platform_name
+    arch = (_platform.machine() if machine is None else machine).lower()
+    if plat == "darwin" and arch in ("arm64", "aarch64"):
+        return PACK_FILES
+    return ONNX_PACK_FILES
+
+
+def get_active_pack_total_bytes(
+    *,
+    platform_name: str | None = None,
+    machine: str | None = None,
+) -> int:
+    return sum(item.size for item in get_active_pack_files(platform_name=platform_name, machine=machine))

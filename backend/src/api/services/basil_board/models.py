@@ -194,7 +194,7 @@ class BasilBoardHydration(BaseModel):
             "conversations.history",
             "meetings.history",
             "agent_tasks.history",
-            "graph.lens",
+            "pensieve",
         ]
     )
 

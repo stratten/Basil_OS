@@ -8,6 +8,7 @@ import {
   hasProposal,
   initialAnswer,
   isAnswerComplete,
+  isSuggestionLive,
   nextNeedingAnswer,
   openDecisionCount,
   openSequence,
@@ -238,5 +239,33 @@ describe('one-at-a-time sequence', () => {
     const replaced = item({ id: 'b', sort_order: 1, decision: decision({ proposal_revision: 1 }), proposal: proposal({ revision: 2 }) });
 
     expect(nextNeedingAnswer([first, replaced], 'a', new Set(['a']))).toBe('b');
+  });
+});
+
+describe('isSuggestionLive', () => {
+  const suggesting = (selected: string[], text = '') => proposal({ suggested: { selected, text } });
+
+  it('is live while the card is empty and when only what Basil suggested is chosen, and ends the moment anything else is chosen or typed', () => {
+    const yes = suggesting(['Yes']);
+    expect(isSuggestionLive(yes, { selected: [], text: '' })).toBe(true);
+    expect(isSuggestionLive(yes, { selected: ['Yes'], text: '' })).toBe(true);
+    expect(isSuggestionLive(yes, { selected: ['No'], text: '' })).toBe(false);
+    expect(isSuggestionLive(yes, { selected: ['Yes', 'No'], text: '' })).toBe(false);
+    expect(isSuggestionLive(yes, { selected: [], text: 'Maybe later' })).toBe(false);
+  });
+
+  it('lets a multiple-choice suggestion be taken one option at a time without ending it', () => {
+    const slots = suggesting(['Tue', 'Wed']);
+    expect(isSuggestionLive(slots, { selected: ['Tue'], text: '' })).toBe(true);
+    expect(isSuggestionLive(slots, { selected: ['Tue', 'Wed'], text: '' })).toBe(true);
+    expect(isSuggestionLive(slots, { selected: ['Tue', 'Thu'], text: '' })).toBe(false);
+  });
+
+  it('treats typed text as live only while it is exactly the suggested text, and is never live without a suggestion', () => {
+    const typed = suggesting([], 'Thursday at 3');
+    expect(isSuggestionLive(typed, { selected: [], text: 'Thursday at 3' })).toBe(true);
+    expect(isSuggestionLive(typed, { selected: [], text: ' Thursday at 3 ' })).toBe(true);
+    expect(isSuggestionLive(typed, { selected: [], text: 'Thursday' })).toBe(false);
+    expect(isSuggestionLive(proposal(), { selected: [], text: '' })).toBe(false);
   });
 });

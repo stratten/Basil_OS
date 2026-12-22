@@ -1,5 +1,6 @@
 import asyncio
 from api.core.runtime import safe_spawn
+from api.core.runtime.ffmpeg_locator import resolve_ffmpeg_command
 import logging
 from enum import Enum
 from typing import Optional, Callable
@@ -56,7 +57,7 @@ class FFmpegManager:
 
         try:
             cmd = [
-                "ffmpeg",
+                resolve_ffmpeg_command(),
                 "-hide_banner",
                 "-loglevel", "error",
                 "-i", "pipe:0",

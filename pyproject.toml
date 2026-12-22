@@ -48,8 +48,7 @@ rx = "^3.2.0"
 # Speaker diarization 
 diart = "^0.9.2"
 pyannote-audio = "^3.1.1"
-# Sentence segmentation for buffer trimming
-mosestokenizer = "^1.2.1"
+# Sentence segmentation for buffer trimming (pure-Python punctuation/abbreviation splitter replaces mosestokenizer + GNU stdbuf/coreutils)
 wtpsplit = "^1.0.0"
 anthropic = "0.120.0"
 google-genai = "^3.9.0"
@@ -78,7 +77,10 @@ mcp = "^1.27.0"
 # and the connector layer imports httpx.AsyncClient directly.
 httpx = "^0.28.1"
 slack-sdk = "^3.42.0"
-pyobjc-framework-contacts = "^12.2"
+pyobjc-framework-contacts = { version = "^12.2", markers = "sys_platform == 'darwin'" }
+pywin32 = { version = ">=308", markers = "sys_platform == 'win32'" }
+pywinpty = { version = ">=2.0.14", markers = "sys_platform == 'win32'" }
+psutil = "^6.1.1"
 keyring = "^25.7.0"
 # Parses agent shell commands (read-only proof, blocked programs, dangerous patterns). Both are MIT licensed and ship macOS arm64 and x86_64 wheels for Python 3.11, so the bundle needs no compiler. Pinned exactly because the shape tests in the backend suite are written against this grammar version.
 tree-sitter = "0.26.1"
@@ -123,21 +125,15 @@ reportMissingImports = false
 pythonVersion = "3.11"
 
 [tool.system-dependencies]
-# FFmpeg is built from the pinned LGPL source by build/scripts/build_ffmpeg_lgpl.sh.
+# FFmpeg is built from pinned LGPL source per target OS.
 macos = [
-    "libsndfile",   # Required for audio file handling (brew install libsndfile)
-    "portaudio",    # Required for audio capture (brew install portaudio)
-    "coreutils",    # Required for stable sentence tokenization (brew install coreutils)
+    "libsndfile",   # Audio file I/O
 ]
 linux = [
-    "libsndfile-dev",  # For Debian/Ubuntu
-    "portaudio19-dev", # Required for audio capture
-    "coreutils",       # Required for stable sentence tokenization (contains stdbuf)
+    "libsndfile1",  # Audio file I/O
+    "libpipewire-0.3-0",
 ]
-
-# Note: The coreutils package must be installed and in PATH for MosesSentenceSplitter to work 
-# properly during long transcription sessions. On macOS, add to PATH with:
-# export PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH"
+windows = []
 
 [build-system]
 requires = ["poetry-core>=1.0.0"]

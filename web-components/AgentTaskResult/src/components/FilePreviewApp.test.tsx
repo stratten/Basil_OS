@@ -125,7 +125,7 @@ describe('FilePreviewApp live appearance', () => {
       });
       const style = document.documentElement.style;
       expect(style.getPropertyValue('--text-scale')).toBe('1.25');
-      expect(style.getPropertyValue('--font-family-light')).toBe('Menlo');
+      expect(style.getPropertyValue('--font-family-light')).toContain("'Menlo'");
 
       const themeCalls = bridgeMocks.registerThemeHandler.mock.calls as Array<[(theme: never, fonts: never) => void]>;
       const themeHandler = themeCalls[themeCalls.length - 1][0];
@@ -136,7 +136,7 @@ describe('FilePreviewApp live appearance', () => {
         );
       });
       expect(style.getPropertyValue('--text-scale')).toBe('1.4');
-      expect(style.getPropertyValue('--font-family-light')).toBe('Avenir-Light');
+      expect(style.getPropertyValue('--font-family-light')).toContain("'Avenir-Light'");
       expect(style.getPropertyValue('--background-primary')).toBe('#ffffff');
     } finally {
       cleanup();

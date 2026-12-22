@@ -20,6 +20,7 @@ import ChecklistWindow from '../components/checklist/ChecklistWindow';
 import DecisionsDock from '../components/checklist/DecisionsDock';
 import BackgroundJobsTray from '../components/jobs/BackgroundJobsTray';
 import { ModalHostContext } from '../../../shared/dialogs/ModalHostContext';
+import { useModalCoverMarker } from './useModalCoverMarker';
 import InlinePromptDock from '../components/interaction/InlinePromptDock';
 import { refreshApprovalPresentationFromBackend, setApprovalPresentationForChat, useApprovalPresentation } from './display/approvalPresentationPreference';
 import { deliverDecisionMessage } from './agents/sendNoteToRun';
@@ -111,6 +112,7 @@ export function AgentTaskDetailSurface({
 }: Props) {
   // The main pane is where this surface's modals are drawn, so a dialog dims and blurs the result and leaves the sidebar and the detail tray usable, as the "input needed" dialog does.
   const [modalHost, setModalHost] = useState<HTMLElement | null>(null);
+  useModalCoverMarker(modalHost);
   const [artifactPreviewId, setArtifactPreviewId] = useState<string>();
   const [focusedRunId, setFocusedRunId] = useState<string>();
   const [showRunOverview, setShowRunOverview] = useState(false);
@@ -562,8 +564,9 @@ export function AgentTaskDetailSurface({
   };
 
   // Decisions in the page and in the checklist window send through the same path: a note to the running turn, otherwise a follow-up turn.
-  const deliverDecisions = (text: string) => deliverDecisionMessage({
+  const deliverDecisions = (text: string, itemIds: string[]) => deliverDecisionMessage({
     text,
+    itemIds,
     rootId: chainKey,
     agentTaskId: displaySource.agentTaskId,
     displaySource: !selectedAgent ? displaySource : undefined,

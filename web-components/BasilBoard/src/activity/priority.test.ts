@@ -3,6 +3,7 @@ import {
   activityLabel,
   agentTaskActivityKind,
   boardBubblePresentation,
+  boardBubbleTitle,
   computeBoardActivity,
   mergeActivityKinds,
   tabsOpenInOwnWindow,
@@ -244,5 +245,15 @@ describe('tabsOpenInOwnWindow', () => {
 
   it('is just the Board windows before native has reported', () => {
     expect([...tabsOpenInOwnWindow(new Set(['todos']), null)]).toEqual(['todos']);
+  });
+});
+
+describe('boardBubbleTitle', () => {
+  it('gives every activity kind its own hover text, including the paused and attention states that share a mode with others', () => {
+    const kinds = ['recording', 'attention', 'processing', 'paused', 'ready'] as const;
+    const titles = kinds.map(boardBubbleTitle);
+
+    expect(titles).toEqual(['Recording: your microphone is open', 'Needs your input', 'Working on it', 'Paused', 'Ready']);
+    expect(new Set(titles).size).toBe(kinds.length);
   });
 });

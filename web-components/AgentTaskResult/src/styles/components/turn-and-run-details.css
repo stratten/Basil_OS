@@ -3,6 +3,12 @@
   flex-direction: column;
 }
 
+/* Earlier turns that are off screen skip layout and paint, so a growing response, a streamed token or an expanding follow-up area at the end of a long thread does not lay out every earlier turn on each frame. The size is a collapsed turn's height until a turn has rendered once, after which its real height is remembered. */
+.main-content > .turn-block {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 105px;
+}
+
 .turn-label {
   display: flex;
   align-items: center;
@@ -90,6 +96,10 @@
 
 .turn-status-glyph--active {
   color: var(--primary);
+}
+
+.turn-status-glyph--superseded {
+  color: var(--notice-base);
 }
 
 .run-details {

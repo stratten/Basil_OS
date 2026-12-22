@@ -201,7 +201,13 @@ export default function CompanionPane({ ui, controller, globalSettings, isTarget
 
   const renderItem = (item: (typeof timeline.items)[number]) =>
     item.kind === 'proposal' ? (
-      <CompanionProposalCard item={item} contextText={proposalContextText(timeline.items, item)} onDecide={controller.decideProposal} />
+      <CompanionProposalCard
+        item={item}
+        contextText={proposalContextText(timeline.items, item)}
+        onDecide={controller.decideProposal}
+        collapsed={view.collapsedItemIds.includes(item.id)}
+        onToggleCollapsed={toggleCollapsed}
+      />
     ) : (
       <CompanionItemCard
         item={item}

@@ -19,8 +19,8 @@ TEXT_KEY = "appearance.text_color"
 
 MIN_TEXT_CONTRAST = 4.5
 
-# Mirrors client/Sources/Support/AestheticSystem.swift's `availableFonts`. That native list is the source of truth; the Setup Assistant keeps its own copy until it is moved onto this registry.
-AVAILABLE_FONTS: Tuple[str, ...] = ("Helvetica-Light", "Arial", "Avenir-Light", "SF Pro Text", "Menlo")
+# The fonts the setup agent may apply. Each must also appear in `AVAILABLE_APPEARANCE_FONTS` in desktop/src/main/appearance/themeCoordinator.ts, which owns the list Settings offers; a test checks that. The Setup Assistant keeps its own copy until it is moved onto this registry.
+AVAILABLE_FONTS: Tuple[str, ...] = ("Helvetica-Light", "Helvetica", "Arial", "Avenir-Light", "SF Pro Text", "Inter", "Menlo")
 
 # The processing bubble is a status signal: purple means "Basil is working", and it must stay distinct from the ready green and the recording red. So its colors need the user's approval and are never changed along with a palette.
 PROCESSING_BUBBLE_NOTE = "Change this only when the user names the processing bubble. A request to change Basil's colors, palette or theme does not include it, so leave it out of those changes. It must be sent in a call that changes nothing else, and the user is asked to approve it."

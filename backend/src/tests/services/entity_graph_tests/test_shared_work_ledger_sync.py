@@ -206,6 +206,13 @@ async def test_task_graph_context_finds_two_hop_shared_anchors_without_self_item
 
     ks = SQLiteKnowledgeService(db_path=str(tmp_path / "shared_two_hop.db"))
     service = EntityGraphService(ks)
+    with get_sync_connection(ks.db_path) as conn:
+        for task_id, title in (("root-alpha", "Inbox Triage Run A"), ("root-beta", "Inbox Triage Run B")):
+            conn.execute(
+                "INSERT INTO agent_tasks (id, root_task_id, timestamp, title, original_prompt, transcribed_prompt, status) VALUES (?, ?, '2026-12-15T00:00:00Z', ?, ?, ?, 'in_progress')",
+                (task_id, task_id, title, title, title),
+            )
+        conn.commit()
 
     await service.resolve_record_entity(entity_type="agent_task", source_record_id="root-alpha", display_name="Inbox Triage Run A")
     await service.resolve_record_entity(entity_type="agent_task", source_record_id="root-beta", display_name="Inbox Triage Run B")

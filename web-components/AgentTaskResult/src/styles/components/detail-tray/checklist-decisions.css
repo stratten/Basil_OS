@@ -62,11 +62,13 @@
   gap: var(--padding-s);
 }
 
+/* The reading order of a card runs from large to small: the checklist item the decision is about (the subject), then the question asked of the reader, then what Basil proposes, which is supporting material for the answer, then the choices, which are the largest controls on the card because they are what the reader acts on. */
 .decision-card__title {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: var(--font-family-medium);
-  font-size: var(--font-size-footnote);
+  font-family: var(--font-family-bold);
+  font-size: var(--font-size-headline);
+  line-height: 1.25;
   color: var(--text-primary);
 }
 
@@ -100,6 +102,7 @@
   overflow-wrap: anywhere;
   font-family: var(--font-family-medium);
   font-size: var(--font-size-body);
+  line-height: 1.35;
   color: var(--text-primary);
 }
 
@@ -113,21 +116,59 @@
   color: var(--text-primary);
 }
 
-/* Long drafts scroll inside the card instead of pushing the actions out of reach. */
+/* Long drafts scroll inside the card instead of pushing the actions out of reach. What Basil proposes is the evidence for the answer, so it reads one step below the question and the choices. */
 .decision-card__markdown {
   max-height: 240px;
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
 
+/* A suggestion that cannot be marked on an option (typed text, or text with options) is one tappable line between the proposal and the answer controls. It is the soft form of an accepted answer: a tinted fill and a primary outline, with the word Suggested on it. Tapping it fills in the answer, and picking or typing anything else makes it go away. */
 .decision-card__suggestion {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
   gap: var(--padding-s);
-  font-size: var(--font-size-footnote);
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--padding-xs) var(--padding-m);
+  border: var(--border-thin) solid var(--primary);
+  border-radius: var(--corner-radius-medium);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
   color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-quick) var(--motion-ease), border-color var(--motion-quick) var(--motion-ease);
+}
+
+.decision-card__suggestion:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
+}
+
+.decision-card__suggestion:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.decision-card__suggestion.is-accepted {
+  background: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
+  border-color: var(--secondary);
+}
+
+.decision-card__suggestion-tag {
+  flex: 0 0 auto;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--primary);
+}
+
+.decision-card__suggestion-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-body);
+  line-height: 1.35;
 }
 
 .decision-card__answer {
@@ -205,7 +246,10 @@
   display: flex;
   flex-direction: column;
   max-height: 50vh;
-  padding: var(--padding-s) var(--padding-m);
+  /* The one vertical step inside the dock. It is the inset every card docked at the foot of the task shares, less the one-pixel frame, so from the dock's outer edge to its first button is exactly that inset and not the inset plus the border. The same step sits between the header and its hairline, between the hairline and the first card, and between the last card and the frame, so the whitespace is even from top to bottom. */
+  --decisions-dock-gap: calc(var(--bottom-dock-padding-y, calc(var(--padding-xs) + 2px)) - var(--border-thin));
+  /* No side padding on the frame: the header and the body each carry their own, so the line between them can run from one inner edge of the frame to the other. Spilling out of the body with negative margins would not work, because the fold region around the body clips everything outside it. */
+  padding: var(--decisions-dock-gap) 0;
   border: var(--border-thin) solid var(--warning-base);
   border-radius: var(--corner-radius-medium);
   background: var(--background-primary);
@@ -222,6 +266,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--padding-s);
+  padding-inline: var(--padding-m);
   cursor: pointer;
 }
 
@@ -255,13 +300,16 @@
   outline-offset: 1px;
 }
 
-/* The space under the header belongs to the body, so a folded dock is only its header row plus the frame's padding. The body is what scrolls when the dock reaches its height cap. */
+/* The space under the header, and the hairline that closes the header off, belong to the body, so a folded dock is only its header row plus the frame's padding, and both ease open and closed with the fold. The body is what scrolls when the dock reaches its height cap; its top border does not scroll with it, so cards passing under the header never touch the header's buttons. */
 .decisions-dock__body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-top: var(--padding-s);
+  /* The header's closing line runs the full width of the dock, from frame edge to frame edge, because it is the header's own edge and not part of the content; the body spans the whole frame and its side padding holds the cards where they were. */
+  margin: var(--decisions-dock-gap) 0 0;
+  padding: var(--decisions-dock-gap) var(--padding-m) 0;
+  border-top: var(--border-thin) solid color-mix(in srgb, var(--secondary) 30%, transparent);
   overflow-y: auto;
 }
 
@@ -298,12 +346,19 @@
   margin-bottom: calc(var(--padding-s) * -1);
   padding-top: var(--padding-xs);
   padding-bottom: var(--padding-s);
+  /* A hairline over the buttons, the same one that closes off the header, so the row reads as the card's footer when it floats over the card's scrolling content. It runs the full width of the card, edge to edge, like the header's line: the side margin cancels the card's padding and the side padding puts the buttons back where they were, and the bottom corners follow the card's inner curve so the row's square fill never paints over the card's rounded border. */
+  margin-inline: calc(var(--padding-m) * -1);
+  padding-inline: var(--padding-m);
+  border-top: var(--border-thin) solid color-mix(in srgb, var(--secondary) 30%, transparent);
+  border-radius: 0 0 calc(var(--corner-radius-small) - var(--border-thin)) calc(var(--corner-radius-small) - var(--border-thin));
   background: inherit;
 }
 
 /* The proposal's own scroll hands the scroll on to the panel at its ends (see `useWheelEscalation`), so it must not trap it. The shared checkpoint style that gives it its cap also contains overscroll, which would stop that hand-off wherever a script does not run, so a decision card takes it back. */
 .decision-card .decision-card__markdown {
   overscroll-behavior: auto;
+  /* What Basil proposes is the evidence for the answer, so it reads one step below the question and the choices. */
+  font-size: var(--font-size-callout);
 }
 
 /* Hidden copies of the open decisions, laid out at the width of the list and only measured. They take no room, cannot be reached, and are clipped to nothing so they add nothing to what scrolls. */
@@ -342,6 +397,11 @@
   padding: var(--padding-xs) var(--padding-s);
   border-top: var(--border-thin) solid color-mix(in srgb, var(--secondary) 45%, transparent);
   cursor: pointer;
+}
+
+/* In the dock the Handled row is the last thing before the frame, so it takes the dock's step above its text and none below, and the frame's own step is the only space under it. Its own side and bottom padding would otherwise stack on the frame's and leave the foot of the dock looser than the top. */
+.decisions-dock .decisions-handled__header {
+  padding: var(--decisions-dock-gap) var(--padding-s) 0;
 }
 
 .decisions-handled__title {

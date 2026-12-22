@@ -5,6 +5,9 @@ import { ARTIFACT_MARKDOWN_PURIFY_OPTIONS, escapeHtmlText, normalizeMarkdownBull
 import { COPY_FEEDBACK_MS } from '@shared/useCopyFeedback';
 import { copyToClipboard, openFile, openExternalUrl } from '../services/bridge';
 import { CHECK_ICON_MARKUP, COPY_ICON_MARKUP } from './result/copyIconMarkup';
+import { useChecklistItemIndex } from '../store/checklistStore';
+import { openChecklistWindow } from '../store/checklistViewStore';
+import { CHECKLIST_ITEM_REF_CLASS, resolveChecklistItemRefs } from './checklist/resolveChecklistItemRefs';
 import hljs from 'highlight.js/lib/core';
 import javascript from 'highlight.js/lib/languages/javascript';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -82,14 +85,18 @@ export default function MarkdownRenderer({ content, isStreaming, variant }: Prop
   const containerRef = useRef<HTMLDivElement>(null);
   const prevLengthRef = useRef(0);
 
+  const itemIndex = useChecklistItemIndex();
+
   const html = useMemo(() => {
     const normalized = normalizeMarkdownBullets(content);
     try {
-      return DOMPurify.sanitize(marked.parse(normalized, { renderer }) as string, ARTIFACT_MARKDOWN_PURIFY_OPTIONS);
+      const sanitized = DOMPurify.sanitize(marked.parse(normalized, { renderer }) as string, ARTIFACT_MARKDOWN_PURIFY_OPTIONS);
+      // The agent sometimes names a checklist item by its id; show the item's title so the reader can tell which one is meant.
+      return resolveChecklistItemRefs(sanitized, itemIndex);
     } catch {
       return `<p>${escapeHtmlText(normalized)}</p>`;
     }
-  }, [content]);
+  }, [content, itemIndex]);
 
   const handleClick = useCallback((e: React.MouseEvent) => {
     const copyButton = (e.target as HTMLElement).closest<HTMLElement>('.markdown-copy-button');
@@ -110,6 +117,13 @@ export default function MarkdownRenderer({ content, isStreaming, variant }: Prop
         copyButton.setAttribute('aria-label', copyLabel);
         copyButton.title = copyLabel;
       }, COPY_FEEDBACK_MS);
+      return;
+    }
+    const itemRef = (e.target as HTMLElement).closest<HTMLElement>(`.${CHECKLIST_ITEM_REF_CLASS}`);
+    if (itemRef?.dataset.rootId) {
+      e.preventDefault();
+      e.stopPropagation();
+      openChecklistWindow(itemRef.dataset.rootId, itemRef.dataset.itemId);
       return;
     }
     const target = (e.target as HTMLElement).closest('a');

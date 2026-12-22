@@ -71,6 +71,8 @@ def _count_pending_actions(meeting_id: str, filename: str) -> Optional[int]:
         for p in proposals
         if (p.get("execution_status") or "proposed")
         not in _HANDLED_EXECUTION_STATUSES
+        # An original that was combined is represented by its combination, so it is not counted twice.
+        and not p.get("combined_into_id")
     )
 
 

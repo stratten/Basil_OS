@@ -52,6 +52,9 @@ function MeetingCard({ meeting }: { meeting: MeetingInfo }) {
   // Only render the badge when it adds information beyond the title.
   const detectionBadgeLabel = meeting.appName && meeting.appName !== title ? meeting.appName : null;
 
+  // A calendar meeting with no call link has nothing to join, so its card only offers Dismiss. Detected calls and linked meetings can always be joined.
+  const canJoin = meeting.calendarEventID === '' || meeting.canJoinMeeting;
+
   return (
     <section className="meeting-card" aria-label={title} data-prompt-key={meeting.promptKey}>
       <div className="meeting-copy">
@@ -78,13 +81,15 @@ function MeetingCard({ meeting }: { meeting: MeetingInfo }) {
       </div>
 
       <div className="meeting-actions">
-        <button
-          type="button"
-          className="meeting-primary-action"
-          onClick={() => startMeeting(meeting.promptKey)}
-        >
-          Join call
-        </button>
+        {canJoin && (
+          <button
+            type="button"
+            className="meeting-primary-action"
+            onClick={() => startMeeting(meeting.promptKey)}
+          >
+            Join call
+          </button>
+        )}
         <button
           type="button"
           className="meeting-secondary-action"

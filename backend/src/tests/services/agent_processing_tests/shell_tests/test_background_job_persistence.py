@@ -46,8 +46,10 @@ class _Job:
 def test_wrap_argv_runs_the_command_under_the_sh_wrapper(tmp_path):
     argv = wrap_argv(["echo", "hi"], tmp_path / "job.exit", 90, poll_seconds=2)
 
-    assert argv[:2] == ["/bin/sh", "-c"]
-    assert argv[3:] == ["basil-job", str(tmp_path / "job.exit"), "90", "2", "echo", "hi"]
+    assert argv[0] == sys.executable
+    assert argv[1].endswith("shell/job_watchdog_runner.py") and "-m" not in argv[1:3]
+    assert argv[2:5] == [str(tmp_path / "job.exit"), "90", "2.0"]
+    assert argv[5:] == ["--", "echo", "hi"]
 
 
 def test_the_wrapper_records_the_exit_code_and_returns_it(tmp_path):

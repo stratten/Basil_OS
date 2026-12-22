@@ -90,6 +90,7 @@ function AgentTaskStatusCardComponent({
           <AnimatedBubble
             size={LIVE_BUBBLE_SIZE}
             mode="processing"
+            title={turn.requiresUserAttention ? 'Needs your input' : 'Working on it'}
             baseColor={turn.requiresUserAttention ? 'var(--warning-base)' : 'var(--processing-base)'}
             accentColor={turn.requiresUserAttention ? '#FFFFFF' : 'var(--processing-accent)'}
             accentDeepen={0.55}

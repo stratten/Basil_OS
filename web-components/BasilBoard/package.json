@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React components for BasilBoard (embedded via WKWebView)",
   "private": true,
+  "basilWebBundle": { "assetsDir": "BasilBoardWebAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

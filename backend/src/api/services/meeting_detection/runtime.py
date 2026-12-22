@@ -118,7 +118,10 @@ class MeetingDetectionRuntime:
         await self._expire_stale_calendar_prompts()
 
         joinable_events = await self._probe_calendar_events()
-        await self._surface_joinable_calendar_events(joinable_events)
+        if joinable_events is not None:
+            # A prompt already shown for a meeting the calendar no longer has in this form (moved, canceled, declined) is taken back before anything new is offered, so the cards follow the calendar as it is now and not as it was when they were raised.
+            await self._withdraw_missing_calendar_prompts(joinable_events)
+            await self._surface_joinable_calendar_events(self._joinable_now(joinable_events))
 
         probe = await request_swift_audio_probe(self.settings.excluded_bundle_ids)
         if not probe.get("success"):
@@ -194,7 +197,8 @@ class MeetingDetectionRuntime:
         if not self.last_status_message:
             self.last_status_message = f"{len(eligible_ids)} active meeting app(s)"
 
-    async def _probe_calendar_events(self) -> List[dict]:
+    async def _probe_calendar_events(self) -> Optional[List[dict]]:
+        """The joinable events the client read from the calendar, or None when the read failed. A failed read says nothing about the calendar, so it must never be treated as an empty one."""
         now = datetime.now(timezone.utc)
         window_start = now - timedelta(minutes=self.settings.calendar_join_grace_minutes)
         window_end = now + timedelta(minutes=self.settings.calendar_join_lead_minutes)
@@ -205,7 +209,7 @@ class MeetingDetectionRuntime:
         )
         if not probe.get("success"):
             self.logger.debug("Calendar probe unsuccessful: %s", probe.get("message") or "Probe failed")
-            return []
+            return None
 
         events: List[dict] = probe.get("joinable_events") or []
         self.logger.debug("Calendar probe returned %d joinable event(s)", len(events))
@@ -221,11 +225,54 @@ class MeetingDetectionRuntime:
             self.logger.info("Joinable calendar events found: %s", event_summaries)
         return events
 
+    def _joinable_now(self, events: List[dict], now_ts: Optional[float] = None) -> List[dict]:
+        """The events that may be offered for joining at this moment: ones that start within the lead before or the grace after now, and have not ended.
+
+        The client returns every event that overlaps the probe window, which also includes a meeting that started long ago and is still running, and one that ended a few minutes ago. Neither is a meeting to join now, so a prompt for them would arrive late or after the meeting was over. An event with no times is passed through, because there is nothing to judge it by.
+        """
+        now = datetime.now(timezone.utc).timestamp() if now_ts is None else now_ts
+        earliest_start = now - self.settings.calendar_join_grace_minutes * 60
+        latest_start = now + self.settings.calendar_join_lead_minutes * 60
+        eligible: List[dict] = []
+        for event in events:
+            start = event.get("start_timestamp")
+            end = event.get("end_timestamp")
+            if end is not None and float(end) <= now:
+                continue
+            if start is not None and not earliest_start <= float(start) <= latest_start:
+                continue
+            eligible.append(event)
+        return eligible
+
+    async def _withdraw_missing_calendar_prompts(self, events: List[dict]) -> None:
+        """Take back the join prompts whose meeting is no longer on the calendar as a meeting.
+
+        A prompt is tracked until its meeting's end time. If the occurrence it was raised for is missing from a successful calendar read while that end time is still ahead, the invite was moved to another time, canceled, or declined. The card is removed and the occurrence is forgotten without being dismissed, so a meeting that comes back (or the same invite at its new time, which has its own key) is offered as normal.
+        """
+        current_keys = {
+            key
+            for event in events
+            for key in [self._calendar_occurrence_id(event)]
+            if key
+        }
+        now_ts = datetime.now(timezone.utc).timestamp()
+        withdrawn = [
+            event_id
+            for event_id, end_ts in self._surfaced_calendar_event_end_times.items()
+            if now_ts < end_ts and event_id not in current_keys
+        ]
+        for event_id in withdrawn:
+            self._surfaced_calendar_event_end_times.pop(event_id, None)
+            self._surfaced_calendar_event_ids.pop(event_id, None)
+            self.last_status_message = f"Calendar meeting prompt withdrawn: {event_id}"
+            self.logger.info("Calendar meeting prompt withdrawn (no longer on the calendar): event_id=%s", event_id)
+            await broadcast_json_text(
+                {"event_type": "meeting_prompt_expired", "calendar_event_id": event_id, "prompt_key": event_id, "reason": "withdrawn"},
+                log=self.logger,
+            )
+
     async def _surface_joinable_calendar_events(self, events: List[dict]) -> None:
         for event in events:
-            if event.get("has_call_info") is not True or not event.get("join_url"):
-                continue
-
             event_id = self._calendar_occurrence_id(event)
             if not event_id:
                 self.logger.debug("Calendar event skipped because it had no stable identifier: %s", event.get("title"))
@@ -421,7 +468,7 @@ class MeetingDetectionRuntime:
             "calendar_name": event.get("calendar_name"),
             "calendar_attendees": event.get("attendees", []),
             "calendar_join_url": event.get("join_url"),
-            "calendar_has_call_info": True,
+            "calendar_has_call_info": event.get("has_call_info") is True,
             "calendar_event_id": event_id,
         }
         self.last_status_message = f"Detected calendar meeting: {meeting['calendar_title'] or event_id}"

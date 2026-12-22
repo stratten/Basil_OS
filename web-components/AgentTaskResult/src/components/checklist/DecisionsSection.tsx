@@ -52,7 +52,7 @@ interface Props {
   items: readonly ChecklistItem[];
   actions: ChecklistActions;
   /** Hands one composed message of decisions to Basil and rejects when it could not be handed over. Absent when nothing can receive one. */
-  deliver?: (text: string) => Promise<unknown>;
+  deliver?: (text: string, itemIds: string[]) => Promise<unknown>;
   /** Called once a submit has handed every message to Basil with nothing left over, after the decisions have been marked as sent. A submit that returned, stuck or skipped any decision does not call it, because the reader still has something to read here. */
   onAllSent?: () => void;
 }

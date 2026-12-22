@@ -1,0 +1,71 @@
+.view-scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+}
+
+.view-scope-chips__badge {
+  padding: 1px 8px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 52%, transparent);
+  border-radius: var(--corner-radius-pill, 999px);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-tiny, calc(10.5px * var(--text-scale, 1)));
+  white-space: nowrap;
+}
+
+.view-scope-chips__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px 1px 9px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-pill, 999px);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.view-scope-chips__label {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-scope-chips__remove {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: calc(14px * var(--text-scale, 1));
+  line-height: 1;
+}
+
+.view-scope-chips__remove:hover,
+.view-scope-chips__remove:focus-visible {
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.view-scope-chips__why {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  overflow-wrap: anywhere;
+}

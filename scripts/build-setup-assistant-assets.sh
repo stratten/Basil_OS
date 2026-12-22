@@ -4,7 +4,7 @@
 # This is the canonical builder for the Setup Assistant WKWebView bundle:
 #
 #   web-components/SetupAssistantWebComponents →
-#     client/Sources/Resources/SetupAssistantWebAssets/
+#     shared-assets/SetupAssistantWebAssets/
 #
 # dev.sh and the release build pipeline should invoke this script
 # before Swift builds or packages resources. Failure is loud and fatal so the
@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="${SCRIPT_DIR}/.."
 
 WEB_DIR="${PROJECT_ROOT}/web-components/SetupAssistantWebComponents"
-RESOURCES_DIR="${PROJECT_ROOT}/client/Sources/Resources/SetupAssistantWebAssets"
+RESOURCES_DIR="${PROJECT_ROOT}/shared-assets/SetupAssistantWebAssets"
 EXPECTED_HTML_REL="src/entries/setup-assistant.html"
 
 fail() {
@@ -53,12 +53,12 @@ if [ ! -d "$WEB_DIR" ]; then
     fail "Setup assistant web source directory not found at $WEB_DIR"
 fi
 
-LOGO_SOURCE="${PROJECT_ROOT}/client/Sources/Resources/Assets.xcassets/AppIcon.appiconset/icon_256x256@2x.png"
+LOGO_SOURCE="${PROJECT_ROOT}/shared-assets/Assets.xcassets/AppIcon.appiconset/icon_256x256@2x.png"
 LOGO_DEST="${WEB_DIR}/public/images/basil-logo.png"
 
 if [ ! -f "$LOGO_SOURCE" ]; then
     fail "Logo source missing at $LOGO_SOURCE.
-This script is meant to be run from dev.sh or build/scripts/build_frontend.sh, both of which generate AppIcon.appiconset before calling this script.
+AppIcon.appiconset is tracked in the repository and dev.sh regenerates it for dev builds, so this only fails when that folder was deleted or never checked out.
 To run this script standalone, first invoke scripts/generate_icons.py --variant=dev (or --variant=standard for production parity)."
 fi
 
@@ -81,7 +81,7 @@ echo "🎨 Staged logo: $LOGO_DEST (from $LOGO_SOURCE)"
 # the catalog cannot linger.
 SETUP_VISUALS_DEST="${WEB_DIR}/public/images/setup"
 SETUP_VISUAL_SOURCE_IMAGES="${PROJECT_ROOT}/web-components/SetupAssistantWebComponents/setup-visual-sources"
-RESOURCES_ROOT="${PROJECT_ROOT}/client/Sources/Resources"
+RESOURCES_ROOT="${PROJECT_ROOT}/shared-assets"
 
 rm -rf "$SETUP_VISUALS_DEST"
 mkdir -p "$SETUP_VISUALS_DEST"
@@ -147,7 +147,7 @@ for entry in "${SETUP_VISUAL_ENTRIES[@]}"; do
     source_path="${entry#*|}"
     if [ ! -f "$source_path" ]; then
         fail "Setup visual source missing: $source_path
-This file is referenced by setup_visual_catalog.py and must be present in client/Sources/Resources for the setup agent's show_setup_visual tool to work. If the source has moved or been renamed, update both SETUP_VISUAL_ENTRIES above and the matching entry in setup_visual_catalog.py."
+This file is referenced by setup_visual_catalog.py and must be present in shared-assets for the setup agent's show_setup_visual tool to work. If the source has moved or been renamed, update both SETUP_VISUAL_ENTRIES above and the matching entry in setup_visual_catalog.py."
     fi
     cp "$source_path" "${SETUP_VISUALS_DEST}/${slug}"
     echo "   ${slug} (from ${source_path#${PROJECT_ROOT}/})"

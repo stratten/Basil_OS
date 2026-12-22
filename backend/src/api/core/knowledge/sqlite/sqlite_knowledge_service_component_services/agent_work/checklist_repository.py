@@ -533,8 +533,19 @@ class AgentChecklistRepository:
             item = checklist_decisions.apply_proposal(
                 conn, _DECISION_OPS, session_id=session_id, item_id=item_id, proposal=clean, agent_task_id=agent_task_id,
             )
+            self._sync_decision_item(conn, {"item": item}, session_id)
             conn.commit()
             return item
+
+    @staticmethod
+    def _sync_decision_item(conn: Any, result: Optional[Dict[str, Any]], session_id: str) -> None:
+        """Keeps the graph node's staged flag in step with a stage or unstage, so the map can mark the item."""
+        item = result.get("item") if isinstance(result, dict) and not result.get("error") else None
+        if not item:
+            return
+        from api.services.entity_graph.sync import sync_checklist_item_in_tx
+
+        sync_checklist_item_in_tx(conn, item=item, session_id=session_id)
 
     @run_in_worker_thread
     def stage_decision(
@@ -552,6 +563,7 @@ class AgentChecklistRepository:
                 conn, _DECISION_OPS, session_id=session_id, item_id=item_id, answer=answer,
                 proposal_revision=proposal_revision, expected_revision=expected_revision, agent_task_id=agent_task_id,
             )
+            self._sync_decision_item(conn, result, session_id)
             conn.commit()
             return result
 
@@ -563,6 +575,7 @@ class AgentChecklistRepository:
             result = checklist_decisions.unstage_decision(
                 conn, _DECISION_OPS, session_id=session_id, item_id=item_id, agent_task_id=agent_task_id,
             )
+            self._sync_decision_item(conn, result, session_id)
             conn.commit()
             return result
 
@@ -574,6 +587,11 @@ class AgentChecklistRepository:
             result = checklist_decisions.submit_decisions(
                 conn, _DECISION_OPS, session_id=session_id, item_ids=item_ids, agent_task_id=agent_task_id,
             )
+            if result.get("submitted"):
+                from api.services.entity_graph.sync import sync_checklist_item_in_tx
+
+                for item in result["submitted"]:
+                    sync_checklist_item_in_tx(conn, item=item, session_id=session_id)
             conn.commit()
             return result
 
@@ -585,6 +603,11 @@ class AgentChecklistRepository:
             result = checklist_decisions.revert_decisions(
                 conn, _DECISION_OPS, session_id=session_id, item_ids=item_ids, agent_task_id=agent_task_id,
             )
+            if result.get("reverted"):
+                from api.services.entity_graph.sync import sync_checklist_item_in_tx
+
+                for item in result["reverted"]:
+                    sync_checklist_item_in_tx(conn, item=item, session_id=session_id)
             conn.commit()
             return result
 

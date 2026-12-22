@@ -1,55 +1,24 @@
+import { hotkeyKeyLabel, hotkeyModifierLabel } from '@shared/input/hotkeyKeyLabels'
 import type { HotkeyBinding } from '../../types'
 
-export function modifierSymbol(modifier: string): string {
-  switch (modifier.toLowerCase()) {
-    case 'command':
-    case 'cmd':
-      return '⌘'
-    case 'control':
-    case 'ctrl':
-      return '⌃'
-    case 'option':
-    case 'alt':
-      return '⌥'
-    case 'shift':
-      return '⇧'
-    default:
-      return modifier
-  }
+/** A modifier's key cap: a macOS glyph on a Mac, the word the native helper binds it as elsewhere. */
+export function modifierSymbol(modifier: string, platform?: string): string {
+  return hotkeyModifierLabel(modifier, platform)
 }
 
-export function keyDisplaySymbol(key: string): string {
-  switch (key.toLowerCase()) {
-    case 'space':
-      return '␣'
-    case 'return':
-    case 'enter':
-      return '⏎'
-    case 'delete':
-      return '⌫'
-    case 'escape':
-      return '⎋'
-    case 'tab':
-      return '⇥'
-    default: {
-      const functionKeyMatch = /^f(\d{1,2})$/i.exec(key)
-      if (functionKeyMatch && Number(functionKeyMatch[1]) >= 1 && Number(functionKeyMatch[1]) <= 12) {
-        return key.toUpperCase()
-      }
-      return key.toUpperCase()
-    }
-  }
+export function keyDisplaySymbol(key: string, platform?: string): string {
+  return hotkeyKeyLabel(key, platform)
 }
 
 /** One symbol per key cap to render for a binding, in display order. */
-export function getBindingCapSymbols(binding: HotkeyBinding): string[] {
+export function getBindingCapSymbols(binding: HotkeyBinding, platform?: string): string[] {
   if (binding.isDoublePress && binding.doublePressKey) {
-    const symbol = modifierSymbol(binding.doublePressKey)
+    const symbol = modifierSymbol(binding.doublePressKey, platform)
     return [symbol, symbol]
   }
-  const symbols = binding.modifiers.map(modifierSymbol)
+  const symbols = binding.modifiers.map((modifier) => modifierSymbol(modifier, platform))
   if (binding.key) {
-    symbols.push(keyDisplaySymbol(binding.key))
+    symbols.push(keyDisplaySymbol(binding.key, platform))
   }
   return symbols
 }

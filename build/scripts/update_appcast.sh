@@ -27,7 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # Sparkle tools. BASIL_SPARKLE_SIGN_TOOL overrides the tool path (build/scripts/test_update_appcast.sh uses a stub).
-SPARKLE_SIGN_TOOL="${BASIL_SPARKLE_SIGN_TOOL:-$ROOT_DIR/client/.build/artifacts/sparkle/Sparkle/bin/sign_update}"
+SPARKLE_SIGN_TOOL="${BASIL_SPARKLE_SIGN_TOOL:-$ROOT_DIR/build/sparkle-tools/.build/artifacts/sparkle/Sparkle/bin/sign_update}"
 # When set, this private EdDSA key text is piped to sign_update on stdin instead of read from the login Keychain. CI uses this; the key is never written to disk.
 SPARKLE_PRIVATE_KEY="${BASIL_SPARKLE_PRIVATE_KEY:-}"
 
@@ -46,7 +46,7 @@ BUILD_NUMBER=""
 DMG_PATH=""
 DOWNLOAD_URL=""
 RELEASE_NOTES=""
-MIN_SYSTEM_VERSION="13.0"
+MIN_SYSTEM_VERSION="14.0"
 APPCAST_URL=""
 SIGN_FEED=false
 
@@ -64,7 +64,7 @@ print_usage() {
     echo "Optional:"
     echo "  --release-notes TEXT  Release notes (plain text, wrapped in HTML)"
     echo "  --appcast PATH        Path to appcast.xml (default: build/appcast.xml)"
-    echo "  --min-os VERSION      Minimum macOS version (default: 13.0)"
+    echo "  --min-os VERSION      Minimum macOS version (default: 14.0)"
     echo "  --sign-feed           EdDSA-sign the finished appcast (new appcast files only; pair with SURequireSignedFeed in the app)"
     echo "  -h, --help            Show this help message"
     echo ""
@@ -183,7 +183,7 @@ print_status "DMG file size: $DMG_LENGTH bytes ($(echo "scale=1; $DMG_LENGTH / 1
 # Sign the DMG with Sparkle EdDSA key
 if [ ! -f "$SPARKLE_SIGN_TOOL" ]; then
     print_error "Sparkle sign_update tool not found at: $SPARKLE_SIGN_TOOL"
-    print_error "Run 'swift package resolve' in client/ first."
+    print_error "Run 'swift package resolve --package-path build/sparkle-tools' from the repository root first."
     exit 1
 fi
 

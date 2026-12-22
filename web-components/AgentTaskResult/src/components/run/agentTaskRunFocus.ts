@@ -94,14 +94,32 @@ export function agentTaskRunNumbersForTask(displaySource: DisplayableAgentTask):
   ]);
 }
 
-function documentCount(files: StructuredFile[], timeline: TimelineEntry[]): number {
-  return deriveAgentTaskArtifacts(files, timeline).produced.length;
+interface ArtifactTally {
+  documentCount: number;
+  hasVerifiedArtifactOutput: boolean;
 }
 
-function hasVerifiedArtifactOutput(files: StructuredFile[], timeline: TimelineEntry[]): boolean {
-  return deriveAgentTaskArtifacts(files, timeline).produced.some(
-    artifact => artifact.verification.status === 'verified',
-  );
+// An earlier turn keeps the same files and timeline arrays from one update to the next, and the store copies them when it files a turn away and never changes them in place afterward, so an earlier turn's tally is kept against those arrays. A long chain then rescans only the current turn when the run updates. The current turn's own arrays are changed in place as it streams, so its tally is never kept.
+const artifactTallies = new WeakMap<StructuredFile[], WeakMap<TimelineEntry[], ArtifactTally>>();
+
+function tallyArtifacts(files: StructuredFile[], timeline: TimelineEntry[], keep: boolean): ArtifactTally {
+  const cacheable = keep && Array.isArray(files) && Array.isArray(timeline);
+  const cached = cacheable ? artifactTallies.get(files)?.get(timeline) : undefined;
+  if (cached) return cached;
+  const produced = deriveAgentTaskArtifacts(files, timeline).produced;
+  const tally = {
+    documentCount: produced.length,
+    hasVerifiedArtifactOutput: produced.some(artifact => artifact.verification.status === 'verified'),
+  };
+  if (cacheable) {
+    let byTimeline = artifactTallies.get(files);
+    if (!byTimeline) {
+      byTimeline = new WeakMap();
+      artifactTallies.set(files, byTimeline);
+    }
+    byTimeline.set(timeline, tally);
+  }
+  return tally;
 }
 
 export function deriveAgentTaskRunFocusSummaries(
@@ -115,6 +133,7 @@ export function deriveAgentTaskRunFocusSummaries(
   const historicalRuns = displaySource.agentTaskHistory.map((item, index) => {
     const loadedTimeline = loadedTimelines?.get(item.id);
     const executionTimeline = loadedTimeline ?? item.executionTimeline ?? [];
+    const tally = tallyArtifacts(item.files, executionTimeline, true);
     return {
       id: item.id,
       kind: index === 0 ? 'root' as const : 'follow_up' as const,
@@ -129,8 +148,8 @@ export function deriveAgentTaskRunFocusSummaries(
       resultSeverity: item.resultSeverity,
       verificationStatus: item.verificationStatus,
       isProcessing: false,
-      documentCount: documentCount(item.files, executionTimeline),
-      hasVerifiedArtifactOutput: hasVerifiedArtifactOutput(item.files, executionTimeline),
+      documentCount: tally.documentCount,
+      hasVerifiedArtifactOutput: tally.hasVerifiedArtifactOutput,
       structuredFiles: item.files,
       executionTimeline,
       timelineComplete: loadedTimeline !== undefined || item.timelineComplete !== false,
@@ -139,6 +158,7 @@ export function deriveAgentTaskRunFocusSummaries(
   });
   const ordinal = historicalRuns.length + 1;
   const currentRunId = displaySource.currentTurnTaskId || displaySource.agentTaskId;
+  const currentTally = tallyArtifacts(displaySource.structuredFiles, displaySource.executionTimeline, false);
 
   const currentRun: AgentTaskRunFocusSummary = {
     id: currentRunId,
@@ -154,11 +174,8 @@ export function deriveAgentTaskRunFocusSummaries(
     resultSeverity: displaySource.resultSeverity,
     verificationStatus: displaySource.verificationStatus,
     isProcessing,
-    documentCount: documentCount(displaySource.structuredFiles, displaySource.executionTimeline),
-    hasVerifiedArtifactOutput: hasVerifiedArtifactOutput(
-      displaySource.structuredFiles,
-      displaySource.executionTimeline,
-    ),
+    documentCount: currentTally.documentCount,
+    hasVerifiedArtifactOutput: currentTally.hasVerifiedArtifactOutput,
     structuredFiles: displaySource.structuredFiles,
     executionTimeline: displaySource.executionTimeline,
     timelineComplete: true,

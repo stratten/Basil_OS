@@ -12,6 +12,7 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.entit
     EntityGraphPermissionError,
 )
 from api.dependencies import get_sqlite_knowledge_service
+from api.services.entity_graph.entity_details import get_entity_details
 from api.services.entity_graph.service import EntityGraphService
 from api.services.entity_graph.view_query import GraphViewQueryEngine, GraphViewSpec
 
@@ -193,6 +194,15 @@ async def get_entity_neighborhood(entity_id: str) -> Dict[str, Any]:
     if neighborhood is None:
         raise HTTPException(status_code=404, detail="Entity not found.")
     return neighborhood
+
+
+@router.get("/entities/{entity_id}/details")
+async def get_entity_details_route(entity_id: str) -> Dict[str, Any]:
+    ks = get_sqlite_knowledge_service()
+    details = await get_entity_details(ks.db_path, entity_id)
+    if details is None:
+        raise HTTPException(status_code=404, detail="Entity not found.")
+    return details
 
 
 @router.post("/entities/{source_entity_id}/merge")
@@ -529,21 +539,21 @@ async def refresh_saved_view(view_id: str) -> Dict[str, Any]:
     refresh_kind = saved.get("refresh_kind") or "none"
     if recipe_prompt:
         task_prompt = (
-            f"Refresh the saved Graph Lens view '{saved['name']}' (view_id='{view_id}'). "
+            f"Refresh the saved Pensieve view '{saved['name']}' (view_id='{view_id}'). "
             f"{recipe_prompt} "
             f"Use strictly read-only queries, update matching entities/external records via work_ledger, "
             f"and save the updated view with view_id='{view_id}' so last_refreshed_at is stamped."
         )
     elif refresh_kind == "local_derived":
         task_prompt = (
-            f"Run a full local sweep to refresh the saved Graph Lens view '{saved['name']}' (view_id='{view_id}'). "
+            f"Run a full local sweep to refresh the saved Pensieve view '{saved['name']}' (view_id='{view_id}'). "
             f"Inspect recent local Basil records matching this view's scope, update any derived entity links or attributes via work_ledger, "
             f"and save the view with view_id='{view_id}' and refresh_kind='local_derived'."
         )
     else:
         conn_hint = f" across {', '.join(str(c) for c in connectors)}" if connectors else ""
         task_prompt = (
-            f"Refresh the saved Graph Lens view '{saved['name']}' (view_id='{view_id}'){conn_hint} using strictly read-only queries. "
+            f"Refresh the saved Pensieve view '{saved['name']}' (view_id='{view_id}'){conn_hint} using strictly read-only queries. "
             f"Update external_record projections and work states via work_ledger(action='upsert_external_record') (up to 30 active items per source) "
             f"and re-save the view with view_id='{view_id}' so freshness is updated."
         )

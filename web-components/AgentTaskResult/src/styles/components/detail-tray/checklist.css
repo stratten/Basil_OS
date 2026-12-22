@@ -544,6 +544,8 @@
   gap: var(--padding-xs);
   content-visibility: auto;
   contain-intrinsic-size: auto 40px;
+  scroll-margin-top: var(--padding-xs);
+  transition: box-shadow var(--motion-move) var(--motion-ease), background-color var(--motion-move) var(--motion-ease);
 }
 
 .checklist-window__item.is-expanded {
@@ -559,6 +561,19 @@
 .checklist-window__item.is-expanded > .checklist-row {
   border-color: transparent;
   border-radius: 0;
+}
+
+/* The item a reader was sent to rings itself on all four sides while it is targeted, then the ring fades when the class comes off. */
+.checklist-window__item.is-targeted {
+  border-radius: var(--corner-radius-small);
+  background-color: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checklist-window__item {
+    transition: none;
+  }
 }
 
 .checklist-window__footer {
@@ -622,12 +637,6 @@
   border-color: var(--secondary);
 }
 
-.checklist-button--primary {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--background-primary);
-}
-
 .checklist-button:disabled {
   opacity: 0.55;
   cursor: default;
@@ -639,8 +648,19 @@
   gap: 2px;
 }
 
+/* A short field, such as Status, puts its label and its control on one row, the label to the left, instead of stacking them. */
 .checklist-field--compact {
   flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--padding-s);
+}
+
+/* The control and its open menu are set at the size of the label beside them, so a field is not led by its own value. The select inherits its font from the page, which is larger than anything else on this card. */
+.checklist-status-select,
+.checklist-status-select__menu {
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote);
 }
 
 .checklist-field__label,
@@ -660,7 +680,7 @@
   background: var(--background-primary);
   color: var(--text-primary);
   font-family: var(--font-family-light);
-  font-size: var(--font-size-callout);
+  font-size: var(--font-size-footnote);
 }
 
 .checklist-field__input--multiline {
@@ -718,6 +738,7 @@
   font-family: var(--font-family-medium);
 }
 
+/* The checkbox and its words are centered on their row, whatever the height of the control beside them. */
 .checklist-detail__required {
   display: flex;
   align-items: center;
@@ -725,6 +746,20 @@
   color: var(--text-primary);
   font-family: var(--font-family-light);
   font-size: var(--font-size-footnote);
+}
+
+.checklist-detail__required input {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.checklist-detail__required span {
+  line-height: 1.2;
+}
+
+/* The item's own actions are icon buttons like the decision cards' own, but they are tools for the item and not answers, so they pack to the left. */
+.decision-actions.checklist-detail__actions {
+  justify-content: flex-start;
 }
 
 .checklist-detail {

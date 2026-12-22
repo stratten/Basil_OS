@@ -3,7 +3,7 @@ import { rejectUnknownTabKind } from '../home/homeReducer';
 import AgentTasksHostPlaceholder from '../capabilities/agentTasks/AgentTasksHostPlaceholder';
 import ChatsTab from '../capabilities/chats/ChatsTab';
 import HomeView from '../home/HomeView';
-import GraphLensTab from '../capabilities/graphLens/GraphLensTab';
+import PensieveTab from '../capabilities/pensieve/PensieveTab';
 import MeetingsTab from '../capabilities/meetings/MeetingsTab';
 import TodoView from '../todos/TodoView';
 
@@ -21,7 +21,7 @@ const capabilityRenderers: Record<string, TabRenderer> = {
   'conversations.history': ({ originNavigation }) => <ChatsTab originNavigation={originNavigation} />,
   'meetings.history': () => <MeetingsTab />,
   'agent_tasks.history': () => <AgentTasksHostPlaceholder />,
-  'graph.lens': () => <GraphLensTab />,
+  'pensieve': () => <PensieveTab />,
 };
 
 const detachBehaviors = new Set<BasilBoardTabDetachBehavior>([

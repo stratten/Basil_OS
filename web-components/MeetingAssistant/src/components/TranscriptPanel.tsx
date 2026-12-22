@@ -8,6 +8,7 @@ import { KIND_LABELS } from '../companion/components/CompanionItemCard';
 import { chipsByRow, spanRowIds, timedRowFromLine } from '../companion/companionTranscriptLinks';
 import { buildTranscriptRows, formatTranscriptForCopy, formatTranscriptTimestamp, transcriptTextOnColor } from '../lib/transcriptFormatting';
 import { CheckIcon, CopyIcon } from './MeetingIcons';
+import JumpToLatestButton from '@shared/status/JumpToLatestButton';
 import { FindBar } from '@shared/find/FindBar';
 import { useFindScope } from '@shared/find/findScopes';
 import { useFindCursor, useFindQuery } from '@shared/find/useFind';
@@ -138,6 +139,13 @@ function TranscriptPanel({ transcript, ui }: TranscriptPanelProps) {
     setIsNearBottom(false);
   }, [currentMatchIndex, matchIds]);
 
+  const jumpToLatest = () => {
+    const node = scrollRef.current;
+    if (!node) return;
+    setIsNearBottom(true);
+    node.scrollTop = node.scrollHeight;
+  };
+
   const handleScroll = () => {
     const node = scrollRef.current;
     if (!node) return;
@@ -187,6 +195,7 @@ function TranscriptPanel({ transcript, ui }: TranscriptPanelProps) {
           />
         ))}
       </div>
+      <JumpToLatestButton visible={rows.length > 0 && !isNearBottom} label="Jump to the latest transcript line" onClick={jumpToLatest} />
       {rows.length > 0 && (
         <div className="meeting-transcript-overlay-actions">
           {isSearchOpen ? (

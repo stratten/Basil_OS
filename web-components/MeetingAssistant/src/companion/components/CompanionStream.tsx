@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type AnimationEvent, type ReactNode } from 'react';
 import NewItemsPill from '../../../../shared/status/NewItemsPill';
+import JumpToLatestButton from '../../../../shared/status/JumpToLatestButton';
 import { useStickToBottom } from '../../../../shared/motion/useStickToBottom';
 import { prefersReducedMotion } from '../../../../shared/motion/reducedMotion';
 import type { CompanionStreamEntry } from '../state/companionStreamSelectors';
@@ -52,7 +53,7 @@ const CompanionStream = forwardRef<CompanionStreamHandle, CompanionStreamProps>(
 ) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const { isPinned } = useStickToBottom(scrollRef, contentRef);
+  const { isPinned, scrollToBottom } = useStickToBottom(scrollRef, contentRef);
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousEntries = useRef<Map<string, CompanionStreamEntry>>(new Map());
@@ -141,6 +142,7 @@ const CompanionStream = forwardRef<CompanionStreamHandle, CompanionStreamProps>(
         </div>
       </div>
       <NewItemsPill count={isPinned ? 0 : unseen.length} onClick={jumpToFirstUnseen} />
+      <JumpToLatestButton visible={!isPinned && unseen.length === 0 && entries.length > 0} label="Jump to the latest note" onClick={scrollToBottom} />
     </div>
   );
 });

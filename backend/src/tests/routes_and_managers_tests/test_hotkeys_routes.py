@@ -40,6 +40,28 @@ def test_loading_existing_preferences_backfills_home_board_toggle():
     assert loaded.hotkeys["home_board_toggle"].modifiers == ["control", "option"]
 
 
+def test_legacy_binding_routes_read_and_update_agent_task():
+    original = Preferences.load()
+    try:
+        listing = client.get("/hotkeys/bindings")
+        assert listing.status_code == 200
+        assert "agent_task" in listing.json()
+
+        binding = {"key": "Space", "modifiers": ["option", "shift"], "enabled": True, "description": "Start/stop agent-task capture"}
+        updated = client.put("/hotkeys/bindings/agent_task", json=binding)
+        assert updated.status_code == 200
+        assert Preferences.load().hotkeys["agent_task"].modifiers == ["option", "shift"]
+        assert client.get("/hotkeys/bindings").json()["agent_task"]["modifiers"] == ["option", "shift"]
+    finally:
+        original.save()
+
+
+def test_legacy_binding_route_answers_404_for_an_unknown_operation():
+    response = client.put("/hotkeys/bindings/not_a_real_operation", json={"key": "F9", "modifiers": [], "enabled": True})
+    assert response.status_code == 404
+    assert "Invalid operation" in response.json()["detail"]
+
+
 def test_hotkey_settings_put_persists_home_board_toggle():
     original = Preferences.load()
     try:

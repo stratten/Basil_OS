@@ -1,0 +1,90 @@
+.pdf-artifact-viewer {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  background: var(--background-primary);
+  color: var(--text-primary);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-medium, 8px);
+  overflow: hidden;
+}
+
+.pdf-artifact-viewer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: var(--border-thin, 1px) solid var(--separator-color);
+  background: var(--background-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+}
+
+.pdf-artifact-viewer-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pdf-artifact-viewer-zoom button {
+  padding: 3px 8px;
+  border-radius: var(--corner-radius-small, 6px);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small);
+  cursor: pointer;
+}
+
+.pdf-artifact-viewer-zoom button.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.pdf-artifact-viewer-pages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.pdf-artifact-viewer-page-shell {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.pdf-artifact-viewer-canvas {
+  display: block;
+  max-width: 100%;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+}
+
+.pdf-artifact-viewer-status {
+  padding: 20px;
+  text-align: center;
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+  color: var(--text-secondary);
+}
+
+.pdf-artifact-viewer-status button {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: var(--corner-radius-small, 6px);
+  border: var(--border-thin, 1px) solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  cursor: pointer;
+}

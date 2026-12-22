@@ -28,6 +28,46 @@ describe('buildScheduledItems titles', () => {
   });
 });
 
+describe('buildScheduledItems row time', () => {
+  const scheduledWith = (id: string, updatedAt: string): ScheduledAgentTask => ({
+    id,
+    title: id,
+    agent_task_text: 'Summarize my inbox',
+    schedule_type: 'recurring',
+    schedule_config: {},
+    timezone: 'UTC',
+    is_active: true,
+    source_type: 'manual',
+    reference_paths: [],
+    created_at: '2026-10-01T00:00:00Z',
+    updated_at: updatedAt,
+    run_count: 1,
+  });
+  const build = (items: ScheduledAgentTask[]) => buildScheduledItems({ scheduled: items, onViewScheduledAgentTask: noop, deleteScheduledAgentTask: noop });
+
+  it('reads the database timestamp, which is UTC with no offset, as UTC rather than as local time', () => {
+    const rows = build([scheduledWith('sqlite-shape', '2026-12-21 15:27:00')]);
+    expect(rows[0].timestamp).toBe('2026-12-21T15:27:00.000Z');
+  });
+
+  it('keeps a timestamp that already carries an offset at the same instant', () => {
+    const rows = build([scheduledWith('with-z', '2026-12-21T15:27:00Z'), scheduledWith('with-offset', '2026-12-21T10:27:00-05:00')]);
+    expect(rows.map((row) => row.timestamp)).toEqual(['2026-12-21T15:27:00.000Z', '2026-12-21T15:27:00.000Z']);
+  });
+
+  it('sorts rows by the real instant when the formats are mixed', () => {
+    const rows = build([
+      scheduledWith('older-iso', '2026-12-21T15:00:00Z'),
+      scheduledWith('newer-sqlite', '2026-12-21 15:30:00'),
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(['newer-sqlite', 'older-iso']);
+  });
+
+  it('passes unreadable text through unchanged instead of dropping it', () => {
+    expect(build([scheduledWith('odd', 'not a time')])[0].timestamp).toBe('not a time');
+  });
+});
+
 describe('buildScheduledItems active state', () => {
   function schedule(overrides: Partial<ScheduledAgentTask>): ScheduledAgentTask {
     return {

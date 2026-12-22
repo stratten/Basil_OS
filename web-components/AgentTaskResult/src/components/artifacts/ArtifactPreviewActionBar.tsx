@@ -1,3 +1,4 @@
+import { fileManagerName } from '@shared/path/fileManagerName';
 import type { DerivedAgentTaskArtifact } from './artifactDerivation';
 import { canOpenLocalServerPreview, canOpenStaticLocalWebPreview } from './artifactPreviewEligibility';
 import { PreviewActionButton } from './PreviewActionButton';
@@ -26,7 +27,7 @@ export function ArtifactPreviewActionBar({
   const path = artifact.localPath;
   if (!path) return null;
   if (!isCurrentFileAvailable) {
-    return <p className="tray-artifact-preview-unavailable" role="status">The task snapshot is retained, but no current file is available for Finder or detached-preview actions.</p>;
+    return <p className="tray-artifact-preview-unavailable" role="status">The task snapshot is retained, but no current file is available for {fileManagerName()} or detached-preview actions.</p>;
   }
 
   const canOpenStaticPreview = canOpenStaticLocalWebPreview(artifact);

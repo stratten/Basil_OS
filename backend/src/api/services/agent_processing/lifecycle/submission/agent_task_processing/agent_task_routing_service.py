@@ -212,6 +212,7 @@ class AgentTaskRoutingService:
         model_id = None
         conversation_id = None
         todo_worker_context = None
+        execution_options = None
         retry_context = None
         if agent_task_record.accumulated_artifacts and isinstance(agent_task_record.accumulated_artifacts, dict):
             reference_paths = agent_task_record.accumulated_artifacts.get("reference_paths")
@@ -219,6 +220,9 @@ class AgentTaskRoutingService:
             conversation_id = agent_task_record.accumulated_artifacts.get("conversation_id")
             todo_worker_context = agent_task_record.accumulated_artifacts.get(
                 "todo_worker_context"
+            )
+            execution_options = agent_task_record.accumulated_artifacts.get(
+                "execution_options"
             )
         if agent_task_record.result_data and isinstance(agent_task_record.result_data, dict):
             retry_context = agent_task_record.result_data.get("retry_context")
@@ -234,6 +238,7 @@ class AgentTaskRoutingService:
             model_id=model_id,
             conversation_id=conversation_id,
             todo_worker_context=todo_worker_context,
+            execution_options=execution_options,
             retry_context=retry_context,
             workflow_wallclock_limit_seconds=workflow_wallclock_limit_seconds(model_id),
         )

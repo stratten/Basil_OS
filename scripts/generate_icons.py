@@ -8,9 +8,7 @@ import argparse
 SCRIPT_REAL_PATH = os.path.realpath(__file__)
 SCRIPT_DIR = os.path.dirname(SCRIPT_REAL_PATH)
 WORKSPACE_ROOT = os.path.dirname(SCRIPT_DIR) # Assumes script is in <WORKSPACE_ROOT>/scripts/
-TARGET_JCLIENT_DIR = os.path.join(WORKSPACE_ROOT, "client") # Path to the client directory
-TARGET_JCLIENT_SOURCES_DIR = os.path.join(TARGET_JCLIENT_DIR, "Sources")
-TARGET_RESOURCES_DIR = os.path.join(TARGET_JCLIENT_SOURCES_DIR, "Resources")
+TARGET_RESOURCES_DIR = os.path.join(WORKSPACE_ROOT, "shared-assets") # Path to the shared generated-asset and icon folder
 TARGET_ASSETS_XCASSETS_DIR = os.path.join(TARGET_RESOURCES_DIR, "Assets.xcassets")
 APP_ICON_MARK_SOURCE = os.path.join(TARGET_RESOURCES_DIR, "app_icon_circle_source.png")
 DEV_DOCK_LOGO_SOURCE = os.path.join(TARGET_RESOURCES_DIR, "dev_dock_logo.png")

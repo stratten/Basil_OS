@@ -574,3 +574,333 @@ async def test_smoothness_connector_canonicalization_contact_sanitization_and_co
     assert prop["from_entity_id"] == e2["id"]
     assert prop["edge_type"] == "duplicates"
 
+
+def test_backfill_fills_open_records_missing_from_graph_beyond_recent_limit(ks: SQLiteKnowledgeService):
+    with get_sync_connection(ks.db_path) as conn:
+        for idx in range(3):
+            _seed_task_and_checklist(
+                conn,
+                root_task_id="task-gap",
+                task_title="Gap Task",
+                session_id="sess-gap",
+                item_id=f"item-gap-{idx}",
+                item_title=f"Waiting item {idx}",
+                status="waiting_user",
+            )
+            conn.execute(
+                "UPDATE agent_checklist_items SET updated_at = ? WHERE id = ?",
+                (f"2026-12-0{idx + 1} 00:00:00", f"item-gap-{idx}"),
+            )
+        conn.execute(
+            """
+            INSERT INTO agent_tasks (id, root_task_id, timestamp, title, original_prompt, transcribed_prompt, status, latest_status)
+            VALUES
+                ('task-open-old', 'task-open-old', '2026-01-01T00:00:00Z', 'Old open task', 'Old open task', 'Old open task', 'needs_clarification', 'needs_clarification'),
+                ('task-done-old', 'task-done-old', '2026-01-01T00:00:00Z', 'Old done task', 'Old done task', 'Old done task', 'completed', 'completed')
+            """
+        )
+        conn.execute(
+            "UPDATE agent_tasks SET updated_at = '2026-01-01 00:00:00', last_turn_timestamp = NULL WHERE id IN ('task-open-old', 'task-done-old')"
+        )
+        for record_id in ("item-gap-0", "item-gap-1", "item-gap-2"):
+            conn.execute(
+                "DELETE FROM graph_entities WHERE source_table = 'agent_checklist_items' AND source_record_id = ?",
+                (record_id,),
+            )
+        conn.execute(
+            "DELETE FROM graph_entities WHERE source_table = 'agent_tasks' AND source_record_id IN ('task-open-old', 'task-done-old')"
+        )
+        conn.commit()
+
+        counts = backfill_active_work_ledger(conn, limit=1)
+        conn.commit()
+
+        assert counts["checklist_items"] == 3
+        synced_items = conn.execute(
+            """
+            SELECT ge.source_record_id, ws.work_state, ws.waiting_on_user
+            FROM graph_entities ge JOIN entity_work_state ws ON ws.entity_id = ge.id
+            WHERE ge.source_table = 'agent_checklist_items'
+            ORDER BY ge.source_record_id
+            """
+        ).fetchall()
+        assert [r["source_record_id"] for r in synced_items] == ["item-gap-0", "item-gap-1", "item-gap-2"]
+        assert all(r["work_state"] == "waiting_user" and r["waiting_on_user"] == 1 for r in synced_items)
+
+        task_ids = {
+            r["source_record_id"]
+            for r in conn.execute("SELECT source_record_id FROM graph_entities WHERE source_table = 'agent_tasks'").fetchall()
+        }
+        assert "task-open-old" in task_ids
+        assert "task-done-old" not in task_ids
+        open_old_waiting = conn.execute(
+            """
+            SELECT ws.waiting_on_user FROM graph_entities ge JOIN entity_work_state ws ON ws.entity_id = ge.id
+            WHERE ge.source_table = 'agent_tasks' AND ge.source_record_id = 'task-open-old'
+            """
+        ).fetchone()
+        assert open_old_waiting["waiting_on_user"] == 1
+
+        # An open task copied earlier with a stale waiting state is re-synced even outside the recent window.
+        conn.execute(
+            """
+            UPDATE entity_work_state SET waiting_on_user = 0, work_state = 'in_progress'
+            WHERE entity_id = (SELECT id FROM graph_entities WHERE source_table = 'agent_tasks' AND source_record_id = 'task-open-old')
+            """
+        )
+        conn.commit()
+        backfill_active_work_ledger(conn, limit=1)
+        assert conn.execute(
+            """
+            SELECT ws.waiting_on_user FROM graph_entities ge JOIN entity_work_state ws ON ws.entity_id = ge.id
+            WHERE ge.source_table = 'agent_tasks' AND ge.source_record_id = 'task-open-old'
+            """
+        ).fetchone()["waiting_on_user"] == 1
+
+        # A second pass only refreshes the recent window because nothing is missing anymore.
+        assert backfill_active_work_ledger(conn, limit=1)["checklist_items"] == 1
+
+
+@pytest.mark.asyncio
+async def test_view_query_hides_archived_task_records_and_reports_true_waiting_total(ks: SQLiteKnowledgeService):
+    from api.services.entity_graph.view_query import GraphViewQueryEngine, GraphViewSpec
+
+    with get_sync_connection(ks.db_path) as conn:
+        for task_key in ("live", "old"):
+            for idx in range(3):
+                item_id = f"item-{task_key}-{idx}"
+                _seed_task_and_checklist(
+                    conn,
+                    root_task_id=f"task-{task_key}",
+                    task_title=f"Task {task_key}",
+                    session_id=f"sess-{task_key}",
+                    item_id=item_id,
+                    item_title=f"Waiting {task_key} {idx}",
+                    status="waiting_user",
+                )
+                sync_checklist_item_in_tx(
+                    conn,
+                    item={"id": item_id, "title": f"Waiting {task_key} {idx}", "status": "waiting_user"},
+                    session_id=f"sess-{task_key}",
+                )
+        conn.execute("UPDATE agent_tasks SET archived_at = '2026-12-01 00:00:00' WHERE id = 'task-old'")
+        conn.execute(
+            "INSERT INTO agent_tasks (id, root_task_id, timestamp, title, original_prompt, transcribed_prompt, status) VALUES ('task-clarify', 'task-clarify', '2026-12-15T00:00:00Z', 'Needs your answer', 'Needs your answer', 'Needs your answer', 'needs_clarification')"
+        )
+        sync_agent_task_in_tx(conn, root_task_id="task-clarify", title="Needs your answer", status="needs_clarification")
+        conn.commit()
+
+    engine = GraphViewQueryEngine(ks.db_path)
+    paged = await engine.execute(
+        GraphViewSpec(entity_types=["checklist_item"], waiting_on_user_only=True, limit=1, include_edges=True)
+    )
+    assert paged["stats"]["node_count"] == 1
+    assert paged["stats"]["waiting_on_user_count"] == 1
+    assert paged["stats"]["waiting_on_user_total"] == 3
+    assert paged["stats"]["total_matching_count"] == 3
+    assert paged["stats"]["hidden_archived_count"] == 3
+    assert all(lk["display_name"] != "Task old" for lk in paged["nodes"][0]["links"])
+
+    with_archived = await engine.execute(
+        GraphViewSpec(entity_types=["checklist_item"], waiting_on_user_only=True, include_archived_tasks=True, limit=10)
+    )
+    assert with_archived["stats"]["waiting_on_user_total"] == 6
+    assert with_archived["stats"]["hidden_archived_count"] == 0
+    assert {n["source_record_id"] for n in with_archived["nodes"]} >= {"item-old-0", "item-live-0"}
+
+    tasks = await engine.execute(GraphViewSpec(entity_types=["agent_task"], work_states=["waiting_user"], limit=10))
+    clarify = [n for n in tasks["nodes"] if n["source_record_id"] == "task-clarify"]
+    assert len(clarify) == 1 and clarify[0]["waiting_on_user"] is True
+
+
+
+@pytest.mark.asyncio
+async def test_view_query_hide_finished_keeps_open_work_and_untracked_context(ks: SQLiteKnowledgeService):
+    from api.services.entity_graph.view_query import GraphViewQueryEngine, GraphViewSpec
+
+    with get_sync_connection(ks.db_path) as conn:
+        for item_id, status in (("item-open", "pending"), ("item-done", "done"), ("item-dropped", "dropped"), ("item-wait", "waiting_user")):
+            _seed_task_and_checklist(
+                conn,
+                root_task_id="task-trip",
+                task_title="Trip",
+                session_id="sess-trip",
+                item_id=item_id,
+                item_title=f"Item {item_id}",
+                status=status,
+            )
+            sync_checklist_item_in_tx(
+                conn,
+                item={"id": item_id, "title": f"Item {item_id}", "status": status},
+                session_id="sess-trip",
+            )
+        sync_agent_task_in_tx(conn, root_task_id="task-trip", title="Trip", status="in_progress")
+        sync_contact_in_tx(conn, contact_id="contact-ana", name="Ana Lopez", email="ana@example.com")
+        conn.commit()
+
+    engine = GraphViewQueryEngine(ks.db_path)
+    types = ["agent_task", "checklist_item", "contact"]
+
+    def names(result):
+        return {node["display_name"] for node in result["nodes"]}
+
+    everything = await engine.execute(GraphViewSpec(entity_types=types, limit=50))
+    assert {"Item item-open", "Item item-done", "Item item-dropped", "Item item-wait", "Trip", "Ana Lopez"} <= names(everything)
+
+    hidden = await engine.execute(GraphViewSpec(entity_types=types, hide_finished=True, limit=50))
+    assert names(hidden) >= {"Item item-open", "Item item-wait", "Trip", "Ana Lopez"}
+    assert "Item item-done" not in names(hidden)
+    assert "Item item-dropped" not in names(hidden)
+    assert hidden["stats"]["total_matching_count"] == everything["stats"]["total_matching_count"] - 2
+
+    # The strict states filter drops everything with no state, including the person.
+    strict = await engine.execute(GraphViewSpec(entity_types=types, work_states=["open", "in_progress", "waiting_user"], limit=50))
+    assert "Ana Lopez" not in names(strict)
+
+
+@pytest.mark.asyncio
+async def test_view_query_keeps_a_finished_or_stateless_focus_when_narrowing_by_state(ks: SQLiteKnowledgeService):
+    from api.services.entity_graph.view_query import GraphViewQueryEngine, GraphViewSpec
+
+    with get_sync_connection(ks.db_path) as conn:
+        _seed_task_and_checklist(
+            conn, root_task_id="task-trip", task_title="Trip", session_id="sess-trip", item_id="item-done", item_title="Book hotel", status="done"
+        )
+        sync_checklist_item_in_tx(conn, item={"id": "item-done", "title": "Book hotel", "status": "done"}, session_id="sess-trip")
+        sync_agent_task_in_tx(conn, root_task_id="task-trip", title="Trip", status="completed")
+        conn.commit()
+        trip_id = conn.execute(
+            "SELECT id FROM graph_entities WHERE source_table = 'agent_tasks' AND source_record_id = 'task-trip'"
+        ).fetchone()["id"]
+
+    engine = GraphViewQueryEngine(ks.db_path)
+    base = dict(entity_types=["agent_task", "checklist_item"], focus_entity_id=trip_id, max_hops=2, limit=50)
+
+    for narrowing in ({"hide_finished": True}, {"work_states": ["open", "in_progress", "waiting_user"]}):
+        scoped = await engine.execute(GraphViewSpec(**base, **narrowing))
+        found = {node["display_name"] for node in scoped["nodes"]}
+        # The finished focus itself stays, so the solar system is never empty; its finished item goes.
+        assert "Trip" in found
+        assert "Book hotel" not in found
+
+
+@pytest.mark.asyncio
+async def test_view_query_active_within_days_keeps_tasks_with_a_recent_turn_and_their_records(ks: SQLiteKnowledgeService):
+    from datetime import datetime, timedelta, timezone
+
+    from api.services.entity_graph.view_query import GraphViewQueryEngine, GraphViewSpec
+
+    def stamp(days_ago: float, *, iso: bool = False) -> str:
+        moment = datetime.now(timezone.utc) - timedelta(days=days_ago)
+        return moment.strftime("%Y-%m-%dT%H:%M:%SZ" if iso else "%Y-%m-%d %H:%M:%S")
+
+    with get_sync_connection(ks.db_path) as conn:
+        for key in ("recent", "stale"):
+            _seed_task_and_checklist(
+                conn, root_task_id=f"task-{key}", task_title=f"Task {key}", session_id=f"sess-{key}", item_id=f"item-{key}", item_title=f"Item {key}"
+            )
+            sync_checklist_item_in_tx(conn, item={"id": f"item-{key}", "title": f"Item {key}", "status": "pending"}, session_id=f"sess-{key}")
+            sync_agent_task_in_tx(conn, root_task_id=f"task-{key}", title=f"Task {key}", status="in_progress")
+        sync_contact_in_tx(conn, contact_id="contact-old", name="Old Contact")
+        # Everything was just created, so age it all, then give one task a recent turn. The two tasks use different stored formats on purpose.
+        conn.execute("UPDATE graph_entities SET updated_at = '2020-01-01 00:00:00'")
+        conn.execute("UPDATE agent_tasks SET last_turn_timestamp = ? WHERE id = 'task-recent'", (stamp(1, iso=True),))
+        conn.execute("UPDATE agent_tasks SET last_turn_timestamp = ? WHERE id = 'task-stale'", (stamp(9),))
+        conn.commit()
+
+    engine = GraphViewQueryEngine(ks.db_path)
+    types = ["agent_task", "checklist_item", "contact"]
+
+    def names(result):
+        return {node["display_name"] for node in result["nodes"]}
+
+    everything = await engine.execute(GraphViewSpec(entity_types=types, limit=50))
+    assert {"Task recent", "Task stale", "Item recent", "Item stale", "Old Contact"} <= names(everything)
+
+    four_days = await engine.execute(GraphViewSpec(entity_types=types, active_within_days=4, limit=50))
+    assert names(four_days) == {"Task recent", "Item recent"}
+    assert four_days["stats"]["total_matching_count"] == 2
+
+    two_weeks = await engine.execute(GraphViewSpec(entity_types=types, active_within_days=14, limit=50))
+    assert {"Task recent", "Task stale", "Item recent", "Item stale"} <= names(two_weeks)
+    assert "Old Contact" not in names(two_weeks)
+
+    # An item changed directly counts as active even though no turn ran.
+    with get_sync_connection(ks.db_path) as conn:
+        conn.execute("UPDATE graph_entities SET updated_at = ? WHERE display_name = 'Old Contact'", (stamp(0.5),))
+        conn.commit()
+    touched = await engine.execute(GraphViewSpec(entity_types=types, active_within_days=4, limit=50))
+    assert "Old Contact" in names(touched)
+
+
+def test_view_spec_rejects_a_non_positive_recency_window():
+    from pydantic import ValidationError
+
+    from api.services.entity_graph.view_query import GraphViewSpec
+
+    for bad in (0, -3, 4000):
+        with pytest.raises(ValidationError):
+            GraphViewSpec(entity_types=["agent_task"], active_within_days=bad)
+    assert GraphViewSpec(entity_types=["agent_task"], active_within_days=0.5).active_within_days == 0.5
+
+
+def test_deleted_task_never_comes_back_as_a_live_map_node(ks: SQLiteKnowledgeService):
+    from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.entity_graph.repository import (
+        upsert_entity_locked,
+        upsert_work_state_locked,
+    )
+
+    missing_task_id = "63EBB94F-DCD6-4437-8AA0-D3A7BE3E6313"
+    with get_sync_connection(ks.db_path) as conn:
+        todo = sync_todo_item_in_tx(conn, todo_row={"id": "todo-follow-up", "title": "Basil follow-up display test", "status": "pending"})
+        assert todo is not None
+        # A To-Do whose source task was deleted must not recreate that task as an in-progress node.
+        target = sync_todo_source_in_tx(
+            conn,
+            todo_entity_id=todo["id"],
+            source_kind="agent_task_tool",
+            source_id=f"{missing_task_id}:call_1",
+            label="State the current time right now.",
+        )
+        assert target is None
+        assert conn.execute(
+            "SELECT COUNT(*) FROM graph_entities WHERE source_table = 'agent_tasks' AND source_record_id = ?", (missing_task_id,)
+        ).fetchone()[0] == 0
+
+        # A node already left behind by the earlier behavior is removed on the next reconcile, with its edges and work state.
+        phantom = upsert_entity_locked(
+            conn,
+            entity_type="agent_task",
+            display_name="State the current time right now.",
+            source_table="agent_tasks",
+            source_record_id=missing_task_id,
+        )
+        upsert_work_state_locked(conn, entity_id=phantom["id"], work_state="in_progress", waiting_on_user=False, owner_session_id=missing_task_id)
+        conn.execute(
+            "INSERT INTO graph_edges (id, from_entity_id, to_entity_id, edge_type, role, origin, last_actor) VALUES ('edge-phantom', ?, ?, 'derived_from', 'agent_task_tool', 'system', 'system')",
+            (todo["id"], phantom["id"]),
+        )
+        _seed_task_and_checklist(
+            conn, root_task_id="task-live", task_title="Live task", session_id="sess-live", item_id="item-live", item_title="Live item"
+        )
+        sync_agent_task_in_tx(conn, root_task_id="task-live", title="Live task", status="in_progress")
+        # A chain whose root row is missing but whose later turn survives is still real work.
+        headless = upsert_entity_locked(
+            conn, entity_type="agent_task", display_name="Headless chain", source_table="agent_tasks", source_record_id="root-headless"
+        )
+        conn.execute(
+            "INSERT INTO agent_tasks (id, root_task_id, timestamp, title, original_prompt, transcribed_prompt, status) VALUES ('turn-2', 'root-headless', '2026-12-15T00:00:00Z', 'Turn 2', 'Turn 2', 'Turn 2', 'completed')"
+        )
+
+        counts = backfill_active_work_ledger(conn, limit=50)
+        conn.commit()
+
+        assert counts["orphaned_agent_tasks_removed"] == 1
+        assert conn.execute("SELECT COUNT(*) FROM graph_entities WHERE id = ?", (phantom["id"],)).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM entity_work_state WHERE entity_id = ?", (phantom["id"],)).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM graph_edges WHERE id = 'edge-phantom'").fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM graph_entities WHERE source_table = 'agent_tasks' AND source_record_id = 'task-live'"
+        ).fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM graph_entities WHERE id = ?", (todo["id"],)).fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM graph_entities WHERE id = ?", (headless["id"],)).fetchone()[0] == 1

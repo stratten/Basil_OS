@@ -61,6 +61,18 @@ class ProposalOutcomeUpdate(BaseModel):
     todo_id: Optional[str] = None
 
 
+class CombineProposalItem(BaseModel):
+    """One suggested action to fold into a combination, with the user's current draft text for it."""
+    proposal_id: str
+    suggested_agent_task: Optional[str] = None
+
+
+class CombineProposalsRequest(BaseModel):
+    """Two or more suggested actions to combine into one."""
+    items: List[CombineProposalItem]
+    title: Optional[str] = None
+
+
 class MeetingSearchFilters(BaseModel):
     """Structured, composable constraints for the meeting history search."""
     query: str = ""

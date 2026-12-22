@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import DisclosureSection from '@shared/disclosure/DisclosureSection'
 import { Switch } from '@shared/inputs/Switch'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
+import { isMacPlatform } from '@shared/input/platformShortcuts'
+import { fileManagerName } from '@shared/path/fileManagerName'
 import { HintTooltip } from '../components/HintTooltip'
 import {
   notifyHomeSettingsReady,
@@ -351,7 +353,7 @@ export function HomeSettingsApp({ onNavigate }: HomeSettingsAppProps) {
         <section className="home-settings-section" aria-labelledby="home-support-heading">
           <div className="home-settings-heading-row">
             <h2 id="home-support-heading">Support</h2>
-            <HintTooltip subject="Support" text="Report a problem asks whether to report by email or on GitHub, saves a diagnostics bundle on this Mac, and shows it in Finder. Nothing is sent until you send the email or submit the issue." />
+            <HintTooltip subject="Support" text={`Report a problem asks whether to report by email or on GitHub, saves a diagnostics bundle on ${isMacPlatform() ? 'this Mac' : 'this computer'}, and shows it in ${fileManagerName()}. Nothing is sent until you send the email or submit the issue.`} />
           </div>
           <button type="button" className="secondary-button home-settings-inline-action" onClick={handleReportProblem}>
             Report a problem
@@ -370,7 +372,7 @@ export function HomeSettingsApp({ onNavigate }: HomeSettingsAppProps) {
             />
           </div>
           <button type="button" className="secondary-button home-settings-inline-action" onClick={handleRevealDiagnosticLogs}>
-            Show logs in Finder
+            Show logs in {fileManagerName()}
           </button>
         </section>
       </aside>

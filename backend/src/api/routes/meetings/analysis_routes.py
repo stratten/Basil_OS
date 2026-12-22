@@ -8,8 +8,9 @@ from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
 from api.services.meetings.meeting_recorder import MeetingRecorder
 
-from .models import MeetingAnalysisConfig, ProposalOutcomeUpdate
+from .models import CombineProposalsRequest, MeetingAnalysisConfig, ProposalOutcomeUpdate
 from .state import active_analysis
+from .status_socket import close_status_socket
 from api.core.utc_time import utc_now_naive_iso_z
 
 
@@ -184,6 +185,9 @@ async def meeting_analysis_status(websocket: WebSocket, meeting_id: str):
             # Clean up active job
             if meeting_id in active_analysis:
                 del active_analysis[meeting_id]
+
+        # Returning without a close frame drops the TCP connection, and the desktop's WebSocket client then discards the final frames that arrive with the disconnect.
+        await close_status_socket(websocket)
     
     except WebSocketDisconnect:
         logger.info(f"Client disconnected from analysis status for meeting {meeting_id}")
@@ -338,6 +342,64 @@ async def update_meeting_analysis_proposal(
     except Exception as e:
         logger.error(
             f"Error updating proposal {proposal_id} in {filename} for meeting {meeting_id}: {e}",
+            exc_info=True,
+        )
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{meeting_id}/analyses/{filename}/proposals/combine")
+async def combine_meeting_analysis_proposals(
+    meeting_id: str,
+    filename: str,
+    request: CombineProposalsRequest,
+) -> Dict[str, Any]:
+    """Combine two or more untouched suggested actions into one proposal and return it.
+
+    The combination is saved into the analysis file next to the originals, which stay in the file marked as combined so they can be split back out.
+    """
+    from .combined_proposals import ProposalConflict, combine_proposals
+
+    try:
+        return combine_proposals(
+            meeting_id,
+            filename,
+            [item.model_dump() for item in request.items],
+            request.title,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except (FileNotFoundError, KeyError) as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ProposalConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        logger.error(
+            f"Error combining proposals in {filename} for meeting {meeting_id}: {e}",
+            exc_info=True,
+        )
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{meeting_id}/analyses/{filename}/proposals/{proposal_id}/split")
+async def split_meeting_analysis_proposal(
+    meeting_id: str,
+    filename: str,
+    proposal_id: str,
+) -> Dict[str, Any]:
+    """Split a combined suggested action back into its originals."""
+    from .combined_proposals import ProposalConflict, split_proposal
+
+    try:
+        return split_proposal(meeting_id, filename, proposal_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except (FileNotFoundError, KeyError) as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ProposalConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        logger.error(
+            f"Error splitting proposal {proposal_id} in {filename} for meeting {meeting_id}: {e}",
             exc_info=True,
         )
         raise HTTPException(status_code=500, detail=str(e))

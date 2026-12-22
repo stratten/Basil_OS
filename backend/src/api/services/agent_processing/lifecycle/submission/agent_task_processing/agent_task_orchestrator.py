@@ -312,6 +312,44 @@ class AgentTaskOrchestrator:
         )
         return True
 
+    async def supersede_agent_task(self, agent_task_id: str, superseded_by: str, result_data: Dict[str, Any]) -> bool:
+        """Stop one turn because a newer follow-up in its chain replaces it, and leave every other turn of the chain running.
+
+        `cancel_agent_task` ends the whole chain. This ends exactly the named turn: its durable status is written first, so the canceled coroutine's own cleanup finds the turn already ended and does not overwrite the superseded record. Returns True when the turn was still active and is now superseded.
+        """
+        agent_task_id = (agent_task_id or "").strip()
+        if not agent_task_id:
+            return False
+        changed = await self.db_service.cancel_agent_tasks_if_active(agent_task_ids=[agent_task_id], result_data=result_data)
+        if not changed:
+            return False
+        self._cancellation.cancel_turn_only(agent_task_id)
+        self._processing_agent_tasks.discard(agent_task_id)
+        self._release_lifecycle_for_canceled_task(agent_task_id)
+        try:
+            from api.services.agent_processing.tools.safety.execution_approval_retirement import retire_pending_execution_approvals
+
+            approval_repository = getattr(self.db_service, "execution_approval_repository", None)
+            if approval_repository is not None:
+                await retire_pending_execution_approvals(approval_repository, [agent_task_id])
+        except Exception as exc:
+            self.logger.warning("Could not retire approvals for superseded %s: %s", agent_task_id, exc)
+        if self.websocket_manager and self._cancellation.claim_terminal_notification(agent_task_id):
+            try:
+                agent_task_record = await self.db_service.get_agent_task(agent_task_id)
+                await self.websocket_manager.broadcast({
+                    "event_type": "agent_task_canceled",
+                    "agent_task_id": agent_task_id,
+                    "root_task_id": (getattr(agent_task_record, "root_task_id", None) or agent_task_id),
+                    "message": "Superseded by a newer follow-up",
+                    "superseded_by": superseded_by,
+                })
+            except Exception as exc:
+                self._cancellation.release_terminal_notification(agent_task_id)
+                self.logger.warning("Failed to broadcast supersession of %s: %s", agent_task_id, exc)
+        self.logger.info("↪️ AgentTask %s superseded by %s", agent_task_id, superseded_by)
+        return True
+
     def is_agent_task_canceled(self, agent_task_id: str) -> bool:
         """Check if an agent task has been canceled."""
         return self._cancellation.is_canceled(agent_task_id)

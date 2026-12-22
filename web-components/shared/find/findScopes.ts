@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { hasPrimaryModifier } from '../input/platformShortcuts';
 
 /** One searchable region of a page. `open` shows its find bar. */
 export interface FindScope {
@@ -12,8 +13,8 @@ const scopes = new Set<FindScope>();
 let listening = false;
 let lastPointerTarget: Element | null = null;
 
-export function isFindShortcut(event: KeyboardEvent): boolean {
-  return event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === 'f';
+export function isFindShortcut(event: KeyboardEvent, platformOverride?: string): boolean {
+  return hasPrimaryModifier(event, platformOverride) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
 }
 
 function isAvailable(scope: FindScope): boolean {

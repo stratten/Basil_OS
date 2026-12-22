@@ -1,0 +1,206 @@
+/* The map's navigation controls: history, layout, renderer, the Center on picker, Triage and Send drafts. They have a bar of their own above the map, so nothing sits on top of the canvas. The bar stays on one line: the Center on picker gives way first, shortening its name with an ellipsis, and a very narrow window scrolls the bar sideways instead of wrapping it into rows. */
+
+.constellation-map-controls {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.constellation-map-controls__cluster {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.constellation-map-controls__center {
+  flex: 0 1 auto;
+  min-width: 120px;
+}
+
+.constellation-map-controls__trailing {
+  margin-left: auto;
+}
+
+.constellation-center-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  min-width: 0;
+}
+
+.constellation-center-trigger__label {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.constellation-center-trigger__value {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.constellation-center-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.constellation-center-picker__search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: inherit;
+}
+
+.constellation-center-picker__search:focus-visible {
+  border-color: var(--primary);
+  outline: none;
+}
+
+.constellation-center-picker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.constellation-center-picker__chip {
+  appearance: none;
+  padding: 2px 8px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  cursor: pointer;
+}
+
+.constellation-center-picker__chip:hover,
+.constellation-center-picker__chip:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.constellation-center-picker__chip.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.constellation-center-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 288px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.constellation-center-picker__row {
+  appearance: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: var(--border-thin, 1px) solid transparent;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.constellation-center-picker__row:hover,
+.constellation-center-picker__row:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  outline: none;
+}
+
+.constellation-center-picker__row.is-selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.constellation-center-picker__name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-family-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.constellation-center-picker__meta {
+  color: var(--text-secondary);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  white-space: nowrap;
+}
+
+.constellation-center-picker__degree {
+  min-width: 20px;
+  padding: 0 6px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: 999px;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  text-align: center;
+}
+
+.constellation-center-picker__empty,
+.constellation-center-picker__more {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.constellation-map-controls__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 360px;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.constellation-map-controls__status.is-error {
+  color: var(--error-text);
+}
+
+.constellation-map-controls__status-close {
+  appearance: none;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: calc(14px * var(--text-scale, 1));
+  line-height: 1;
+  cursor: pointer;
+}

@@ -46,6 +46,7 @@ export default defineConfig({
       '../shared/disclosure/ExpandableList.test.tsx',
       '../shared/disclosure/ExpandableMaxHeight.test.tsx',
       '../shared/bubble/*.test.ts',
+      '../shared/popover/TransientPopoverApp.test.tsx',
       '../shared/text/plainMarkdownText.test.ts',
       '../shared/tooltip/*.test.tsx',
       '../shared/teamIdentity.test.ts',
@@ -76,6 +77,7 @@ export default defineConfig({
         'file-preview': 'src/entries/file-preview.html',
         'local-web-preview': 'src/entries/local-web-preview.html',
         'quit-jobs': 'src/entries/quit-jobs.html',
+        'transient-popover': 'src/entries/transient-popover.html',
       },
       output: {
         assetFileNames: 'assets/agent-task-[name]-[hash][extname]',

@@ -4,6 +4,7 @@ import {
   deriveBackgroundTertiary,
   deriveFieldBorder,
   deriveSeparatorColor,
+  resolveHostFontStack,
   type FontConfig,
   type ThemeConfig,
 } from './webTheme';
@@ -159,7 +160,7 @@ export function assertAppliesThemeTokens(
 export function assertAppliesFontTokens(applyFonts: (fonts: FontConfig) => void): void {
   applyFonts(CONTRACT_FONT_FIXTURE);
   const style = document.documentElement.style;
-  expect(style.getPropertyValue('--font-family')).toBe(CONTRACT_FONT_FIXTURE.fontFamily);
-  expect(style.getPropertyValue('--font-family-medium')).toBe(CONTRACT_FONT_FIXTURE.fontFamilyMedium);
-  expect(style.getPropertyValue('--font-family-bold')).toBe(CONTRACT_FONT_FIXTURE.fontFamilyBold);
+  expect(style.getPropertyValue('--font-family')).toBe(resolveHostFontStack(CONTRACT_FONT_FIXTURE.fontFamily!));
+  expect(style.getPropertyValue('--font-family-medium')).toBe(resolveHostFontStack(CONTRACT_FONT_FIXTURE.fontFamilyMedium!));
+  expect(style.getPropertyValue('--font-family-bold')).toBe(resolveHostFontStack(CONTRACT_FONT_FIXTURE.fontFamilyBold!));
 }

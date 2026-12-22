@@ -41,6 +41,7 @@ from .agent_loop_messages import (
 )
 from .agent_loop_model_recovery import AgentRunFlags, ModelRecoveryMiddleware
 from .agent_loop_checklist_gate import ChecklistGateMiddleware
+from .agent_loop_delegation_gate import DelegationGateMiddleware, is_delegation_gated
 from .agent_loop_standing_rules import StandingRulesMiddleware
 from .agent_loop_nudges import CompletionNudgeMiddleware, ProgressBridgeMiddleware
 from .agent_loop_run_control import RunControlMiddleware, record_undelivered_notes
@@ -487,7 +488,10 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
             standing_rules_section, standing_rules_fingerprint = "", None
     checklist_section = await _checklist_section(context, budget_tokens)
     work_ledger_section = await _work_ledger_section(state, context)
-    surface_context_section = build_surface_context_prompt_section(extract_surface_context(context))
+    delegation_gated = is_delegation_gated(exec_opts)
+    surface_context_section = build_surface_context_prompt_section(
+        extract_surface_context(context), delegation_gated=delegation_gated
+    )
     messages = _initial_messages(
         state,
         request.prior_thread,
@@ -597,6 +601,7 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
             middleware=[
                 *([RunControlMiddleware(run_control, agent_task_id, broadcast)] if run_control is not None else []),
                 ProgressBridgeMiddleware(request.live_callbacks),
+                *([DelegationGateMiddleware()] if delegation_gated else []),
                 ToolSurfaceMiddleware(tracker, on_surface_change=_report_surface),
                 ModelRecoveryMiddleware(
                     flags,
@@ -725,13 +730,18 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
 
     # If an ephemeral surface-steering run invoked any mutating or external tool, promote it to a visible task chain.
     if exec_opts.get("ephemeral_if_read_only") and steps:
-        _READ_ONLY_WORK_LEDGER_ACTIONS = {"steer_view", "query_view", "list_schema", "find_related_work"}
+        _READ_ONLY_WORK_LEDGER_ACTIONS = {
+            "steer_view", "query_view", "list_schema", "find_related_work", "propose_delegation", "draft_reply",
+        }
         did_mutate_or_external = False
         for step in steps:
             action_obj = step[0] if isinstance(step, (tuple, list)) and step else None
             tool_name = str(getattr(action_obj, "tool", "") or "")
             tool_input = getattr(action_obj, "tool_input", None)
             if tool_name != "work_ledger":
+                # A gated run could not execute any other tool, so a refused call is not work that happened.
+                if delegation_gated:
+                    continue
                 did_mutate_or_external = True
                 break
             wl_action = str(tool_input.get("action") or "") if isinstance(tool_input, dict) else ""

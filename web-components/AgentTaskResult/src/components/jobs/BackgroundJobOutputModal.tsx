@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BasilModalDialog } from '@shared/dialogs/BasilModalDialog';
+import { StopAction } from '@shared/windowChrome/StopAction';
 import type { BackgroundJob } from '../../services/backgroundJobsApi';
+import { splitJobOutputLines } from './backgroundJobOutputLines';
 import { formatJobElapsed, jobOutcome, jobRuntimeSeconds } from './backgroundJobPresentation';
 import { useBackgroundJobOutput } from './useBackgroundJobOutput';
 
@@ -17,15 +19,26 @@ interface Props {
 
 const FOLLOW_SLACK_PX = 8;
 
+/** One line of the log. It is memoized because the log is read again every couple of seconds and almost every line is the same as last time. */
+const OutputLine = memo(function OutputLine({ number, text }: { number: number | null; text: string }) {
+  return (
+    <div className="job-output__line">
+      {number !== null && <span className="job-output__line-number" aria-hidden="true">{number}</span>}
+      <span className="job-output__line-text">{text}</span>
+    </div>
+  );
+});
+
 /**
- * One job's output in the shared Basil modal, so the whole log tail can be read instead of the single latest line the tray row shows. The dialog is drawn inside the main pane (see `ModalHostContext`), so the sidebar stays usable, and it takes its card, backdrop, header, Escape and backdrop-press handling from `BasilModalDialog`. It follows the end of the log while the person is at the bottom and stays put once they scroll up. Stop is offered while the job runs and Dismiss once it has ended, the same as on the tray row.
+ * One job's output in the shared Basil modal, so the whole log tail can be read instead of the single latest line the tray row shows. The dialog is drawn inside the main pane (see `ModalHostContext`), so the sidebar stays usable, and it takes its card, backdrop, header, Escape and backdrop-press handling from `BasilModalDialog`. Each line of the log is its own row, starting at the same place, with a hairline between rows, and line numbers when the whole log is shown. It follows the end of the log while the person is at the bottom and stays put once they scroll up. Stop is offered while the job runs and Dismiss once it has ended, the same as on the tray row.
  */
 export default function BackgroundJobOutputModal({ rootTaskId, job, now, onClose, onStop, onDismiss }: Props) {
   const running = job.status === 'running';
   const { output, loading, error } = useBackgroundJobOutput(rootTaskId, job.job_id, running);
   const outcome = jobOutcome(job);
   const text = output?.output ?? '';
-  const textRef = useRef<HTMLPreElement>(null);
+  const lines = useMemo(() => splitJobOutputLines(text, output?.truncated ?? false), [text, output?.truncated]);
+  const textRef = useRef<HTMLDivElement>(null);
   const followingEnd = useRef(true);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -57,11 +70,13 @@ export default function BackgroundJobOutputModal({ rootTaskId, job, now, onClose
   let body;
   if (loading && !output) {
     body = <div className="job-output__empty">Loading output…</div>;
-  } else if (text === '') {
+  } else if (lines.length === 0) {
     body = <div className="job-output__empty">{error ? 'The output could not be loaded.' : 'This job has not printed anything yet.'}</div>;
   } else {
     body = (
-      <pre ref={textRef} className="job-output__text" tabIndex={0} aria-label="Job output" onScroll={trackScroll}>{text}</pre>
+      <div ref={textRef} className="job-output__text" role="log" tabIndex={0} aria-label="Job output" onScroll={trackScroll}>
+        {lines.map((line, index) => <OutputLine key={index} number={output?.truncated ? null : index + 1} text={line} />)}
+      </div>
     );
   }
 
@@ -74,9 +89,7 @@ export default function BackgroundJobOutputModal({ rootTaskId, job, now, onClose
         </span>
         <span className="background-job__elapsed">{formatJobElapsed(jobRuntimeSeconds(job, now))}</span>
         {running ? (
-          <button type="button" className="basil-modal-button job-output__stop" disabled={busy} onClick={() => void act(onStop)}>
-            Stop
-          </button>
+          <StopAction variant="icon" className="job-output__stop" isStopping={busy} title="Stop this job" onStop={() => void act(onStop)} />
         ) : (
           <button type="button" className="basil-modal-button basil-modal-button--quiet job-output__action" disabled={busy} onClick={() => void act(onDismiss)}>
             Dismiss

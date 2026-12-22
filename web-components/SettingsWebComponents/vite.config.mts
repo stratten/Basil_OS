@@ -68,6 +68,7 @@ export default defineConfig({
       '../shared/contextImport/useContextImportJob.test.tsx',
       '../shared/contextImport/contextImportClient.test.ts',
       '../shared/inputs/Switch.test.tsx',
+      '../shared/graph/EntityRecordsTable.test.tsx',
     ],
   },
 })

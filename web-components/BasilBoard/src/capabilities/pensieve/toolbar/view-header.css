@@ -1,0 +1,78 @@
+.pensieve-view-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pensieve-view-picker__label {
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.pensieve-view-picker__select {
+  min-width: 200px;
+  max-width: 320px;
+}
+
+/* TokenizedSelect puts className on the trigger button itself, so this is a compound selector. The picker sits in a row of footnote-size buttons, so its text matches them instead of inheriting the larger body size. */
+.tokenized-select__trigger.pensieve-view-picker__select {
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.25;
+  padding: 4px 8px;
+}
+
+.pensieve-view-picker__menu {
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.pensieve-more-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pensieve-more-menu__item {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: var(--border-thin, 1px) solid transparent;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pensieve-more-menu__item:hover:not(:disabled),
+.pensieve-more-menu__item:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  outline: none;
+}
+
+.pensieve-more-menu__item[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.pensieve-more-menu__item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pensieve-more-menu__title {
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
+}
+
+.pensieve-more-menu__hint {
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}

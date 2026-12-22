@@ -1,0 +1,346 @@
+/* Right-hand Pensieve assistant pane: a running transcript of steering directions, what Basil did with the view, and work handed to a full agent. Mirrors the To-Do workspace pane's resize and collapse behavior. */
+
+.pensieve-steer-pane {
+  position: relative;
+  flex: 0 0 var(--pensieve-steer-pane-width, 360px);
+  width: var(--pensieve-steer-pane-width, 360px);
+  min-width: 300px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s, 8px);
+  box-sizing: border-box;
+  padding: 10px 12px 12px;
+  border-left: var(--border-thin, 1px) solid var(--separator-color);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  transition: flex-basis 400ms cubic-bezier(0.2, 0.8, 0.2, 1), min-width 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.pensieve-steer-pane--resizing {
+  transition: none;
+}
+
+.pensieve-steer-pane--collapsed {
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
+  padding: 8px;
+  align-items: center;
+  overflow: hidden;
+}
+
+.pensieve-steer-pane__resize-handle {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pensieve-steer-pane__resize-handle::after {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 2px;
+  height: 36px;
+  border-radius: 999px;
+  background: transparent;
+  content: '';
+  transform: translateY(-50%);
+}
+
+.pensieve-steer-pane__resize-handle:hover::after,
+.pensieve-steer-pane__resize-handle:focus-visible::after,
+.pensieve-steer-pane--resizing .pensieve-steer-pane__resize-handle::after {
+  background: var(--primary);
+}
+
+.pensieve-steer-pane__resize-handle:focus-visible {
+  outline: none;
+}
+
+.pensieve-steer-pane__header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--padding-s, 8px);
+}
+
+.pensieve-steer-pane__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-headline, calc(16px * var(--text-scale, 1)));
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pensieve-steer-pane__collapse {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 22%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.pensieve-steer-pane__collapse:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+
+.pensieve-steer-pane__collapse:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--secondary) 50%, transparent);
+  outline-offset: 1px;
+}
+
+.pensieve-steer-pane__transcript {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pensieve-steer-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.45;
+}
+
+.pensieve-steer-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pensieve-steer-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pensieve-steer-message {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 12%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: color-mix(in srgb, var(--primary) 6%, var(--background-primary));
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pensieve-steer-message .home-markdown {
+  color: inherit;
+  font-size: inherit;
+  line-height: 1.45;
+}
+
+.pensieve-steer-message--user {
+  display: block;
+  align-self: flex-end;
+  max-width: 88%;
+  background: color-mix(in srgb, var(--primary) 88%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 85%, transparent);
+  color: var(--text-on-primary, var(--background-primary));
+  white-space: pre-wrap;
+}
+
+.pensieve-steer-message--working {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--padding-s, 8px);
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.pensieve-steer-message--error {
+  border-color: color-mix(in srgb, var(--error-base) 55%, transparent);
+  background: color-mix(in srgb, var(--error-base) 12%, var(--background-primary));
+}
+
+.pensieve-steer-badge {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 52%, transparent);
+  border-radius: var(--corner-radius-pill, 999px);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-tiny, calc(10.5px * var(--text-scale, 1)));
+  white-space: nowrap;
+}
+
+.pensieve-steer-badge--handed_off,
+.pensieve-steer-badge--answered {
+  border-color: color-mix(in srgb, var(--secondary) 52%, transparent);
+  background: color-mix(in srgb, var(--secondary) 13%, var(--background-primary));
+}
+
+.pensieve-steer-badge--failed {
+  border-color: color-mix(in srgb, var(--error-base) 60%, transparent);
+  background: color-mix(in srgb, var(--error-base) 13%, var(--background-primary));
+  color: var(--error-text, var(--text-primary));
+}
+
+.pensieve-steer-handoff {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--padding-s, 8px);
+  padding-top: 6px;
+  border-top: var(--border-thin, 1px) solid var(--separator-color);
+}
+
+.pensieve-steer-handoff__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-family-medium);
+}
+
+.pensieve-steer-handoff__dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+}
+
+.pensieve-steer-handoff__dot--completed {
+  background: var(--success-base);
+}
+
+.pensieve-steer-handoff__dot--failed {
+  background: var(--error-base);
+}
+
+.pensieve-steer-handoff__dot--canceled {
+  background: var(--text-tertiary, var(--text-secondary));
+}
+
+.pensieve-steer-turn__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--padding-xs, 6px);
+}
+
+.pensieve-steer-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--padding-s, 8px);
+  padding: 6px 10px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.pensieve-steer-note__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pensieve-steer-pane .pensieve-composer {
+  flex: 0 0 auto;
+}
+
+.pensieve-composer__ask-first {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.pensieve-composer__ask-first-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: calc(12px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+
+.pensieve-composer__ask-first-label input {
+  accent-color: var(--primary);
+}
+
+.pensieve-composer__ask-first-help {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 28%, transparent);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: help;
+  font-family: var(--font-family-medium);
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1;
+}
+
+.pensieve-composer__ask-first-help:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--secondary) 42%, transparent);
+  outline-offset: 1px;
+}
+
+.pensieve-steer-delegation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 52%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.pensieve-steer-delegation__summary {
+  margin: 0;
+  font-family: var(--font-family-medium);
+}
+
+.pensieve-steer-delegation__prompt {
+  margin: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.pensieve-steer-delegation__status {
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+}

@@ -13,9 +13,9 @@ describe('BasilBoard main window surface finish', () => {
     expect(entry).toContain('enableBackdropSurfaceFinish();');
   });
 
-  it('clears the Home, Todos, and Work Map layout containers only', () => {
+  it('clears the Home, Todos, and Pensieve layout containers only', () => {
     expect(finishCss).toContain(`${SCOPE} :is(`);
-    for (const chrome of ['.home-view', '.home-composer', '.todo-view', '.todo-list-pane', '.graph-lens-root']) {
+    for (const chrome of ['.home-view', '.home-composer', '.todo-view', '.todo-list-pane', '.pensieve-root']) {
       expect(finishCss).toContain(chrome);
     }
     expect(finishCss.split(SCOPE).length - 1).toBe(1);
@@ -23,8 +23,8 @@ describe('BasilBoard main window surface finish', () => {
       '.home-composer-shell',
       '.todo-detail-pane',
       '.todo-workspace-pane',
-      '.graph-lens-group-card',
-      '.graph-lens-table-wrap',
+      '.pensieve-group-card',
+      '.pensieve-table-wrap',
     ]) {
       expect(finishCss).not.toContain(solidSurface);
     }

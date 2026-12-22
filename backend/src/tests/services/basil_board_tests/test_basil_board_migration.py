@@ -118,7 +118,7 @@ def test_migration_upgrades_tab_kind_and_imports_legacy_inquiry(tmp_path: Path) 
         ("chats", "capability"),
         ("meetings", "capability"),
         ("agent_tasks", "capability"),
-        ("work_map", "capability"),
+        ("pensieve", "capability"),
     ]
 
     inquiries = conn.execute("SELECT prompt_text, legacy_imported FROM basil_board_inquiries").fetchall()
@@ -171,7 +171,7 @@ def test_migration_preserves_a_non_canonical_custom_tab(tmp_path: Path) -> None:
     assert tuple(custom_tab) == ("Custom Embed", "custom", 9, "system_embed", "active", "{}", "user")
 
     tab_ids = {row["id"] for row in conn.execute("SELECT id FROM basil_board_tabs").fetchall()}
-    assert tab_ids == {"home", "todos", "chats", "meetings", "agent_tasks", "work_map", "custom-embed"}
+    assert tab_ids == {"home", "todos", "chats", "meetings", "agent_tasks", "pensieve", "custom-embed"}
 
 
 def test_migration_seeds_the_todos_tab_with_the_workspace_renderer(tmp_path: Path) -> None:
@@ -188,3 +188,64 @@ def test_migration_seeds_the_todos_tab_with_the_workspace_renderer(tmp_path: Pat
     assert todos_tab["position"] == 1
     assert todos_tab["tab_kind"] == "capability"
     assert "todos.workspace" in todos_tab["configuration_json"]
+
+
+_LEGACY_WORK_MAP_CONFIGURATION = '{"capability_id": "graph.lens", "detach_behavior": "useBoardWindow"}'
+
+
+def _seed_legacy_work_map_tab(db_path: Path, *, with_artifact: bool) -> None:
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("DELETE FROM basil_board_tabs WHERE id = 'pensieve'")
+    conn.execute(
+        "INSERT INTO basil_board_tabs (id, title, icon_key, position, tab_kind, status, configuration_json, created_by_kind) "
+        "VALUES ('work_map', 'Work Map', 'graph', 5, 'capability', 'active', ?, 'system')",
+        (_LEGACY_WORK_MAP_CONFIGURATION,),
+    )
+    if with_artifact:
+        conn.execute(
+            "INSERT INTO basil_board_artifacts (id, tab_id, artifact_kind, schema_version) "
+            "VALUES ('artifact-1', 'work_map', 'report', '1')"
+        )
+    conn.commit()
+    conn.close()
+
+
+def test_migration_renames_the_legacy_work_map_tab_and_keeps_its_artifacts(tmp_path: Path) -> None:
+    db_path = tmp_path / "modern_basil_board.db"
+    _run_basil_board_migration(db_path)
+    _seed_legacy_work_map_tab(db_path, with_artifact=True)
+
+    _run_basil_board_migration(db_path)
+    _run_basil_board_migration(db_path)
+
+    conn = get_sync_connection(str(db_path), ensure_schema=False)
+    tab_ids = {row["id"] for row in conn.execute("SELECT id FROM basil_board_tabs").fetchall()}
+    assert tab_ids == {"home", "todos", "chats", "meetings", "agent_tasks", "pensieve"}
+    pensieve = conn.execute(
+        "SELECT title, position, status, configuration_json FROM basil_board_tabs WHERE id = 'pensieve'"
+    ).fetchone()
+    assert pensieve["title"] == "Pensieve"
+    assert pensieve["position"] == 5
+    assert pensieve["status"] == "active"
+    assert '"capability_id": "pensieve"' in pensieve["configuration_json"]
+    artifact = conn.execute("SELECT tab_id FROM basil_board_artifacts WHERE id = 'artifact-1'").fetchone()
+    assert artifact is not None
+    assert artifact["tab_id"] == "pensieve"
+
+
+def test_migration_archives_the_legacy_work_map_tab_when_the_artifact_foreign_key_is_broken(tmp_path: Path) -> None:
+    db_path = tmp_path / "legacy_basil_board.db"
+    _build_legacy_db(db_path)
+    _run_basil_board_migration(db_path)
+    _seed_legacy_work_map_tab(db_path, with_artifact=True)
+
+    _run_basil_board_migration(db_path)
+
+    conn = get_sync_connection(str(db_path), ensure_schema=False)
+    legacy = conn.execute("SELECT status FROM basil_board_tabs WHERE id = 'work_map'").fetchone()
+    assert legacy is not None
+    assert legacy["status"] == "archived"
+    pensieve = conn.execute("SELECT status FROM basil_board_tabs WHERE id = 'pensieve'").fetchone()
+    assert pensieve["status"] == "active"
+    artifact = conn.execute("SELECT tab_id FROM basil_board_artifacts WHERE id = 'artifact-1'").fetchone()
+    assert artifact["tab_id"] == "work_map"

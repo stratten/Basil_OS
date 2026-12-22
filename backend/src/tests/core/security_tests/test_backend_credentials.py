@@ -157,3 +157,57 @@ def test_permission_check_is_platform_aware(tmp_path: Path) -> None:
 
     assert backend_credentials._is_private_to_current_user(stat_result, platform_name="posix") is False
     assert backend_credentials._is_private_to_current_user(stat_result, platform_name="nt") is True
+
+
+class _FakeSid:
+    """Stands in for pywin32's PySID, which hashes and compares by identity, so two lookups of one account give unequal objects."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def _install_fake_win32(monkeypatch: pytest.MonkeyPatch, aces: list[str]) -> None:
+    import sys
+    import types
+
+    accounts = {"HOST\\me": "S-1-5-21-1-2-3-1001", "SYSTEM": "S-1-5-18"}
+
+    class _Dacl:
+        def GetAceCount(self) -> int:
+            return len(aces)
+
+        def GetAce(self, index: int) -> tuple:
+            return (0, 0, _FakeSid(aces[index]))
+
+    class _SecurityDescriptor:
+        def GetSecurityDescriptorDacl(self) -> _Dacl:
+            return _Dacl()
+
+    win32api = types.ModuleType("win32api")
+    win32api.NameSamCompatible = 2  # type: ignore[attr-defined]
+    win32api.GetUserNameEx = lambda _format: "HOST\\me"  # type: ignore[attr-defined]
+    win32security = types.ModuleType("win32security")
+    win32security.DACL_SECURITY_INFORMATION = 4  # type: ignore[attr-defined]
+    win32security.LookupAccountName = lambda _system, name: (_FakeSid(accounts[name]), "HOST", 1)  # type: ignore[attr-defined]
+    win32security.GetFileSecurity = lambda _path, _info: _SecurityDescriptor()  # type: ignore[attr-defined]
+    win32security.ConvertSidToStringSid = lambda sid: sid.text  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "win32api", win32api)
+    monkeypatch.setitem(sys.modules, "win32security", win32security)
+
+
+def test_windows_dacl_check_accepts_the_current_user_and_system_despite_identity_hashed_sids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_win32(monkeypatch, ["S-1-5-21-1-2-3-1001", "S-1-5-18"])
+
+    assert backend_credentials._is_windows_dacl_private(tmp_path / "backend_credentials.json") is True
+
+
+def test_windows_dacl_check_rejects_any_other_account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_win32(monkeypatch, ["S-1-5-21-1-2-3-1001", "S-1-5-18", "S-1-1-0"])
+
+    assert backend_credentials._is_windows_dacl_private(tmp_path / "backend_credentials.json") is False
+
+
+def test_windows_dacl_check_rejects_an_empty_dacl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_win32(monkeypatch, [])
+
+    assert backend_credentials._is_windows_dacl_private(tmp_path / "backend_credentials.json") is False

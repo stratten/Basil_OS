@@ -6,7 +6,9 @@ import { canOpenStaticLocalWebPreview } from './artifactPreviewEligibility';
 import { presentFilePreview } from './filePreviewPresentation';
 import CsvTable from './CsvTable';
 import { useNativeArtifactPreviewSlot } from './useNativeArtifactPreviewSlot';
+import { PdfArtifactViewer } from './PdfArtifactViewer';
 import CrossfadeStack from '@shared/motion/CrossfadeStack';
+import { isAbsoluteLocalPath } from '@shared/path/isAbsoluteLocalPath';
 import { useLiveHtmlPreview } from './livePreview/useLiveHtmlPreview';
 import { LiveHtmlPreviewSurface } from './livePreview/LiveHtmlPreviewSurface';
 import { buildInlineStaticPreviewUrl } from '../../services/bridge';
@@ -46,8 +48,7 @@ const EMPTY_STATE: InlinePreviewState = {
 export function canRequestInlinePreview(artifact: AgentTaskArtifactPresentation): artifact is AgentTaskArtifactPresentation & { localPath: string } {
   return artifact.artifactKind === 'file'
     && artifact.lifecycle !== 'unavailable'
-    && typeof artifact.localPath === 'string'
-    && artifact.localPath.startsWith('/')
+    && isAbsoluteLocalPath(artifact.localPath)
     && artifact.preview.capability !== 'unsupported';
 }
 
@@ -181,7 +182,9 @@ export function InlineArtifactPreview({
   const previewPresentation = renderState.status === 'ready' && renderState.payload
     ? presentFilePreview(renderState.payload.kind)
     : undefined;
-  const isNativePDF = previewPresentation?.renderMode === 'native_pdf';
+  const canRenderWebPdf = previewPresentation?.renderMode === 'native_pdf'
+    && Boolean(renderState.payload?.dataUrl);
+  const isNativePDF = previewPresentation?.renderMode === 'native_pdf' && !canRenderWebPdf;
   // A table file opens as a table, with its raw text one click away, and goes back to a table when another file is shown.
   const [tableFileView, setTableFileView] = useState<'table' | 'source'>('table');
   const previewedArtifactId = renderState.artifact?.artifactId;
@@ -361,6 +364,13 @@ export function InlineArtifactPreview({
           ) : (
             <pre><code>{renderState.payload?.content}</code></pre>
           )
+        ) : canRenderWebPdf && renderState.payload?.dataUrl ? (
+          <PdfArtifactViewer
+            source={renderState.payload.dataUrl}
+            displayName={renderState.artifact.displayName}
+            localPath={path}
+            onOpenFile={onOpenFile}
+          />
         ) : isNativePDF ? (
           <div
             ref={nativePreviewSlotRef}

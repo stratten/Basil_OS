@@ -150,8 +150,8 @@ def test_compound_identifier_collisions_are_reported() -> None:
     ("relpath", "protected"),
     [
         ("backend/src/api/services/whisper_live_core/whisper/normalizers/english.json", True),
-        ("client/Sources/Resources/SetupAssistantWebAssets/src/entries/setup-assistant.html", True),
-        ("client/Sources/Resources/ScheduledRunMiniPanelAssets/assets/index.js", True),
+        ("shared-assets/SetupAssistantWebAssets/src/entries/setup-assistant.html", True),
+        ("shared-assets/ScheduledRunMiniPanelAssets/assets/index.js", True),
         ("web-components/BasilBoard/node_modules/react/index.js", True),
         ("poetry.lock", True),
         ("NOTICE", True),
@@ -167,5 +167,5 @@ def test_protected_paths(relpath: str, protected: bool) -> None:
 def test_scannable_paths_are_text_sources_only() -> None:
     assert is_scannable_path("client/Sources/App/Example.swift")
     assert is_scannable_path("docs/development.md")
-    assert not is_scannable_path("client/Sources/Resources/icon.png")
+    assert not is_scannable_path("shared-assets/icon.png")
     assert not is_scannable_path("poetry.lock")

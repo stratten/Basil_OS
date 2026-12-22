@@ -21,6 +21,11 @@ from .core.runtime import startup_progress
 
 startup_progress.start("Loading backend modules")
 
+# On Windows and Linux, choose between the CPU and Vulkan llama.cpp builds before anything imports llama_cpp, because the library is loaded once per process.
+from .core.runtime.llama_cpp_variant import apply_llama_cpp_variant
+
+apply_llama_cpp_variant()
+
 # Bundled-mode detection. Set to "true" by the PyInstaller launcher
 # (`build/scripts/start_backend.sh`) so the same module can serve
 # both dev (`uvicorn api.main:app`) and bundled (`python -m api.main`)
@@ -108,16 +113,19 @@ app = FastAPI(
 app.add_middleware(BackendOriginMiddleware)
 # Registering the guard next keeps CORS outermost so guard rejections still carry CORS headers.
 app.add_middleware(BackendRequestGuardMiddleware)
-# Basil's bundled web views load from file://. WebKit sends Origin: file:// once file access is enabled for the bundled module scripts, and Origin: null for opaque file origins.
+# Bundled web views load from file:// under legacy macOS WebKit (Origin: file:// or null) and from basil-app://app under the cross-platform Electron host.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["null", "file://"],
+    allow_origins=["null", "file://", "basil-app://app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 register_application_routers(app, logger)
+from .routes.system_capabilities_router import router as system_capabilities_router
+
+app.include_router(system_capabilities_router)
 if is_validation_runtime():
     from .routes.validation_routes import router as validation_router
 
@@ -979,6 +987,14 @@ async def startup_event():
 async def shutdown_event():
     """Perform cleanup tasks on application shutdown."""
     logger.info("💤 Shutdown event: beginning cleanup")
+    transcription_lifecycle_module = sys.modules.get("api.services.transcription.processing.transcription_lifecycle")
+    if transcription_lifecycle_module is not None:
+        try:
+            # Transcription rows are written in the background, so give any that are still queued a moment to land before the process exits.
+            if not await transcription_lifecycle_module.wait_for_pending_writes(timeout=3.0):
+                logger.warning("Shutdown: some transcription history writes were still queued")
+        except Exception as exc:
+            logger.warning("Shutdown: Error draining transcription history writes: %s", exc)
     voice_services_module = sys.modules.get("api.services.voice_mode.services")
     if voice_services_module is not None:
         try:

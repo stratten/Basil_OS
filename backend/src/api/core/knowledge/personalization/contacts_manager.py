@@ -187,7 +187,7 @@ def _find_contact_row_locked(
     ).fetchone()
     if row is not None:
         return row
-    # Fallback by email alias + user_id attribute (handles user-created contacts via Graph Lens).
+    # Fallback by email alias + user_id attribute (handles user-created contacts via Pensieve).
     candidates = conn.execute(
         """
         SELECT e.*

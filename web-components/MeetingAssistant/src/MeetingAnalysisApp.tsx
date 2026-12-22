@@ -8,8 +8,10 @@ import {
   toggleWindowCollapse,
   viewAnalysis,
 } from './bridge/meetingBridge';
-import EntityGraphPanel from '@shared/graph/EntityGraphPanel';
+import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
+import { PaneModalHost } from '@shared/dialogs/PaneModalHost';
 import { useMeetingBridgeState } from './state/useMeetingBridgeState';
+import { useCombineSelection } from './state/useCombineSelection';
 import AnalysisResults from './components/AnalysisResults';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
@@ -35,7 +37,9 @@ export default function MeetingAnalysisApp() {
   const [copied, flashCopied] = useCopiedFlag();
 
   const result = state.analysisResult;
+  const linkedWorkMeetingId = result?.meetingId || state.ui?.displayedMeetingWorkOwnerId || state.ui?.selectedMeetingId || null;
   const analysisKey = result ? `${result.filename ?? ''}:${result.analyzedAt}` : '';
+  const combineSelection = useCombineSelection(analysisKey);
   const modes = useMemo(() => (result ? completedAnalysisModes(result) : []), [result]);
   const selectedTab = tab && modes.some((mode) => mode.id === tab) ? tab : (modes[0]?.id ?? null);
   const proposals = state.proposals.length > 0 ? state.proposals : (result?.suggestedActions ?? []);
@@ -101,6 +105,7 @@ export default function MeetingAnalysisApp() {
           inert={isContentCollapsed ? '' : undefined}
           style={isContentCollapsed ? undefined : { display: 'contents' }}
         >
+        <PaneModalHost className="meeting-analysis-body">
         {state.ui?.isLoadingAnalysisResult ? (
           <div className="meeting-loading-state">Opening analysis…</div>
         ) : state.ui?.analysisResultLoadError ? (
@@ -118,6 +123,21 @@ export default function MeetingAnalysisApp() {
                 <span>{formatSpeakerCount(result.speakerCount)}</span>
                 <span>{result.modelUsed}</span>
                 <span>Analyzed in {result.formattedProcessingTime}</span>
+                {linkedWorkMeetingId && (
+                  <span className="meeting-analysis-linked-work">
+                    <EntityGraphTriggerChip
+                      entityType="meeting"
+                      sourceRecordId={linkedWorkMeetingId}
+                      navigation={{
+                        openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+                        openTodo: (todoId) => openGraphTarget('todo', todoId),
+                        openConversation: (convId) => openGraphTarget('conversation', convId),
+                        openMeeting: (meetingId) => openGraphTarget('meeting', meetingId),
+                        openExternalUrl: (url) => openExternalUrl(url),
+                      }}
+                    />
+                  </span>
+                )}
               </div>
               {modes.length > 1 && (
                 <div className="meeting-analysis-tabs" role="tablist" aria-label="Analysis modes">
@@ -138,28 +158,14 @@ export default function MeetingAnalysisApp() {
             </div>
             <main className="meeting-analysis-content">
               {selectedTab ? (
-                <AnalysisResults result={result} mode={selectedTab} proposals={proposals} />
+                <AnalysisResults result={result} mode={selectedTab} proposals={proposals} combineSelection={combineSelection} />
               ) : (
                 <p className="meeting-analysis-empty-state">No analysis results available</p>
-              )}
-              {(state.ui?.displayedMeetingWorkOwnerId || state.ui?.selectedMeetingId) && (
-                <EntityGraphPanel
-                  entityType="meeting"
-                  sourceRecordId={state.ui?.displayedMeetingWorkOwnerId || state.ui?.selectedMeetingId}
-                  compact
-                  quietWhenEmpty
-                  navigation={{
-                    openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
-                    openTodo: (todoId) => openGraphTarget('todo', todoId),
-                    openConversation: (convId) => openGraphTarget('conversation', convId),
-                    openMeeting: (meetingId) => openGraphTarget('meeting', meetingId),
-                    openExternalUrl: (url) => openExternalUrl(url),
-                  }}
-                />
               )}
             </main>
           </>
         )}
+        </PaneModalHost>
         </div>
       </div>
     </div>

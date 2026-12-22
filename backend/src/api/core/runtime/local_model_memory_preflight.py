@@ -12,6 +12,7 @@ from typing import Callable, List, Literal, Optional, Tuple
 
 from api.core.models.reasoning.local_model_failure import LocalModelDecodeError, LocalModelFailureKind
 from api.core.runtime.hardware_capability_service import HardwareCapabilityProfile
+from api.core.runtime.machine_name import this_machine
 from api.core.runtime.live_memory import (
     LiveMemory,
     MemoryConsumer,
@@ -104,7 +105,7 @@ def refusal_message(
 ) -> str:
     needed = weights_gb + WORKING_MINIMUM_GB
     message = (
-        f"There is not enough free memory to load {model_name}. It needs about {needed:.1f} GB and this Mac has {available_gb:.1f} GB free right now."
+        f"There is not enough free memory to load {model_name}. It needs about {needed:.1f} GB and {this_machine()} has {available_gb:.1f} GB free right now."
         f"{_consumer_sentence(consumers)}"
     )
     if resident_gb >= 0.5:

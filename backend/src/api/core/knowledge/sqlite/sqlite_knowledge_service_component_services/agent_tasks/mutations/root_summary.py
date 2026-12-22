@@ -202,6 +202,26 @@ def recompute_root_summary(conn: sqlite3.Connection, root_task_id: str) -> None:
     rebuild_search_entry(conn, root_task_id)
 
 
+def refresh_root_summary_after_timeline_write(conn: sqlite3.Connection, root_task_id: str) -> None:
+    """Refresh a chain's summary after one of its turns saved a timeline.
+
+    A timeline save changes no status, timestamp or result, which is everything the summary and the graph node are built from. While the newest turn is still running and the chain already has its search entry, the full recompute would only walk the chain's turns and rewrite identical values, once per progress event, while holding the database write slot. So that case is skipped. In every other case, including a chain with no search entry yet, the normal recompute runs.
+    """
+    latest = conn.execute(
+        """
+        SELECT status
+        FROM agent_tasks
+        WHERE root_task_id = ? OR (root_task_id IS NULL AND id = ?)
+        ORDER BY chain_sequence_number DESC, timestamp DESC, id DESC
+        LIMIT 1
+        """,
+        (root_task_id, root_task_id),
+    ).fetchone()
+    if latest is not None and latest["status"] in IN_FLIGHT_TURN_STATUSES and has_search_entry(conn, root_task_id):
+        return
+    recompute_root_summary(conn, root_task_id)
+
+
 def has_search_entry(conn: sqlite3.Connection, root_task_id: str) -> bool:
     """Whether the chain already has a search entry. A chain that has none is indexed even while its newest turn runs, so a running task can be found by its request; once it has one, further updates wait until the turn stops."""
     row = conn.execute(

@@ -31,6 +31,9 @@ _CHECKLIST_STATUS_TO_WORK_STATE = {
     "dropped": "canceled",
 }
 
+# "awaiting_user_input" is what a task becomes while it holds a pending command, tool, or provider approval; it waits on the user exactly like the others.
+_TASK_WAITING_ON_USER_STATUSES = ("awaiting_input", "awaiting_user_input", "waiting_user", "needs_clarification")
+
 _TODO_STATUS_TO_WORK_STATE = {
     "pending": "open",
     "proposed": "open",
@@ -116,12 +119,46 @@ def _upsert_external_record_locked(
     return entity
 
 
+def _effective_task_status(conn: sqlite3.Connection, root_task_id: str) -> str:
+    """The status of a task's newest turn. A task's own row keeps the status of its first turn for good, so reading its `status` column would show a task that is running a follow-up turn as finished."""
+    row = conn.execute(
+        "SELECT archived_at, COALESCE(NULLIF(latest_status, ''), NULLIF(status, ''), 'in_progress') AS effective_status FROM agent_tasks WHERE id = ?",
+        (root_task_id,),
+    ).fetchone()
+    if row is None:
+        return "in_progress"
+    return "archived" if row["archived_at"] else str(row["effective_status"])
+
+
+_UNRESOLVED_CHECKLIST_STATUSES = ("pending", "in_progress", "waiting_user", "waiting_external")
+
+
+def _unresolved_checklist_count(conn: sqlite3.Connection, root_task_id: str) -> int:
+    """How many live checklist items the task chain still has open. A task's own status only says its last turn ended, while its checklist says whether the chain's outcomes have happened."""
+    placeholders = ",".join("?" for _ in _UNRESOLVED_CHECKLIST_STATUSES)
+    try:
+        row = conn.execute(
+            f"""
+            SELECT COUNT(*) AS n
+            FROM agent_checklist_items i
+            JOIN agent_work_sessions s ON s.id = i.session_id
+            WHERE (s.root_task_id = ? OR s.id = ?)
+              AND i.archived_at IS NULL
+              AND i.status IN ({placeholders})
+            """,
+            (root_task_id, root_task_id, *_UNRESOLVED_CHECKLIST_STATUSES),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return 0
+    return int(row["n"]) if row else 0
+
+
 def sync_agent_task_in_tx(
     conn: sqlite3.Connection,
     *,
     root_task_id: str,
     title: str,
-    status: str = "in_progress",
+    status: Optional[str] = None,
     summary: str = "",
 ) -> Optional[Dict[str, Any]]:
     if not root_task_id or not _graph_tables_ready(conn):
@@ -130,8 +167,15 @@ def sync_agent_task_in_tx(
         "SELECT session_type FROM agent_tasks WHERE id = ?",
         (root_task_id,),
     ).fetchone()
-    if st_row is not None and str(st_row["session_type"] or "") == "surface_steering":
+    # A To-Do source or checklist owner can outlive its task; projecting it anyway leaves a node that looks live but that no task route can open, archive, or delete.
+    if st_row is None:
         return None
+    if str(st_row["session_type"] or "") == "surface_steering":
+        return None
+    # A caller that only knows the task exists, such as a checklist item or a reference, passes no status and gets the newest turn's, instead of overwriting the task's state with a guess.
+    if status is None:
+        status = _effective_task_status(conn, root_task_id)
+    unresolved_items = _unresolved_checklist_count(conn, root_task_id)
     entity = upsert_entity_locked(
         conn,
         entity_type="agent_task",
@@ -141,21 +185,61 @@ def sync_agent_task_in_tx(
         summary=summary,
         origin="system",
         actor="system",
-        metadata={"root_task_id": root_task_id, "task_status": status},
+        metadata={"root_task_id": root_task_id, "task_status": status, "unresolved_checklist_items": unresolved_items},
     )
+    waiting_on_user = status in _TASK_WAITING_ON_USER_STATUSES
     work_state = (
         "archived"
         if status == "archived"
-        else ("done" if status in ("completed", "done") else ("canceled" if status in ("canceled", "failed") else "in_progress"))
+        else (
+            "done"
+            if status in ("completed", "done")
+            else ("canceled" if status in ("canceled", "failed") else ("waiting_user" if waiting_on_user else "in_progress"))
+        )
     )
+    # A finished last turn does not finish the chain while its checklist still has live items, so the task stays open (not running) until they are resolved. An archived task stays archived because the user chose that.
+    if unresolved_items and work_state in ("done", "canceled"):
+        work_state = "open"
     upsert_work_state_locked(
         conn,
         entity_id=entity["id"],
         work_state=work_state,
-        waiting_on_user=status in ("awaiting_input", "waiting_user"),
+        waiting_on_user=waiting_on_user,
         owner_session_id=root_task_id,
     )
     return entity
+
+
+def _decoded_proposal_and_decision(item: Dict[str, Any]) -> Dict[str, Any]:
+    """The item with its proposal and decision decoded. A raw table row carries them only as JSON text, and reading it as decoded would report every decision as missing."""
+    from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import parse_json_object
+
+    if "proposal" in item:
+        return item
+    return {
+        "proposal": parse_json_object(item.get("proposal_json")),
+        "decision": parse_json_object(item.get("decision_json")),
+    }
+
+
+def _checklist_decision_state(item: Dict[str, Any]) -> Optional[str]:
+    """pending, staged or submitted for a checklist item with a proposal, or None. Accepts a decoded item or a raw table row."""
+    try:
+        from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import proposal_state
+
+        return proposal_state(_decoded_proposal_and_decision(item))
+    except Exception:
+        return None
+
+
+def _checklist_decision_in_flight(item: Dict[str, Any]) -> bool:
+    """True while a submitted decision has not been acted on by the agent. A decision the agent has already acted on is history, so the item no longer shows as sent and waiting."""
+    try:
+        from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import decision_awaits_agent
+
+        return decision_awaits_agent(_decoded_proposal_and_decision(item))
+    except Exception:
+        return False
 
 
 def sync_checklist_item_in_tx(
@@ -169,7 +253,14 @@ def sync_checklist_item_in_tx(
     item_id = str(item["id"])
     status = str(item.get("status") or "pending")
     archived = bool(item.get("archived_at"))
+    decision_state = _checklist_decision_state(item)
+    decision_submitted = decision_state == "submitted" and _checklist_decision_in_flight(item)
+    decision_staged = decision_state == "staged"
     work_state = "archived" if archived else _CHECKLIST_STATUS_TO_WORK_STATE.get(status, "open")
+    # An open structured decision the user still has to send: offered and unanswered, or answered but only staged. Plain waiting_user items with no proposal, or whose decision the agent already acted on, are not decisions.
+    decision_pending = bool(work_state == "waiting_user" and decision_state in ("pending", "staged"))
+    # Keep waiting_on_user=True until the agent actually moves the item out of waiting_user, while flagging pending_agent_action so the UI shows a live "Sent · awaiting agent" indicator without prematurely hiding the item.
+    pending_agent_action = bool(work_state == "waiting_user" and decision_submitted)
     entity = upsert_entity_locked(
         conn,
         entity_type="checklist_item",
@@ -183,6 +274,10 @@ def sync_checklist_item_in_tx(
             "session_id": session_id,
             "status": status,
             "waiting_on": item.get("waiting_on") or "",
+            "decision_submitted": decision_submitted,
+            "decision_staged": decision_staged,
+            "decision_pending": decision_pending,
+            "pending_agent_action": pending_agent_action,
         },
     )
     ws_row = conn.execute(
@@ -198,14 +293,13 @@ def sync_checklist_item_in_tx(
         owner_session_id=owner_root_id,
     )
     task_row = conn.execute(
-        "SELECT id, COALESCE(NULLIF(title, ''), NULLIF(original_prompt, ''), id) AS label, status FROM agent_tasks WHERE id = ?",
+        "SELECT id, COALESCE(NULLIF(title, ''), NULLIF(original_prompt, ''), id) AS label FROM agent_tasks WHERE id = ?",
         (owner_root_id,),
     ).fetchone()
     task_entity = sync_agent_task_in_tx(
         conn,
         root_task_id=owner_root_id,
         title=task_row["label"] if task_row else f"Task {owner_root_id[:8]}",
-        status=task_row["status"] if task_row else "in_progress",
     )
     if task_entity is not None:
         upsert_edge_locked(
@@ -322,13 +416,12 @@ def sync_todo_source_in_tx(
         raw_task_id = str(locator.get("root_task_id") or locator.get("agent_task_id") or source_id.split(":", 1)[0]).strip()
         if raw_task_id:
             task_row = conn.execute(
-                "SELECT COALESCE(NULLIF(root_task_id, ''), id) AS root_id, COALESCE(NULLIF(title, ''), NULLIF(original_prompt, ''), id) AS label, status FROM agent_tasks WHERE id = ?",
+                "SELECT COALESCE(NULLIF(root_task_id, ''), id) AS root_id, COALESCE(NULLIF(title, ''), NULLIF(original_prompt, ''), id) AS label FROM agent_tasks WHERE id = ?",
                 (raw_task_id,),
             ).fetchone()
             root_id = str(task_row["root_id"]) if task_row else raw_task_id
             task_label = str(task_row["label"]) if task_row else (label or f"Task {root_id[:8]}")
-            task_status = str(task_row["status"]) if task_row else "in_progress"
-            target = sync_agent_task_in_tx(conn, root_task_id=root_id, title=task_label, status=task_status)
+            target = sync_agent_task_in_tx(conn, root_task_id=root_id, title=task_label)
     else:
         target = _upsert_external_record_locked(
             conn,
@@ -632,8 +725,35 @@ def reconcile_legacy_external_records_in_tx(conn: sqlite3.Connection) -> int:
     return consolidated
 
 
+def purge_orphaned_agent_task_entities_in_tx(conn: sqlite3.Connection) -> int:
+    """Delete agent_task graph entities whose task no longer exists, with their edges, aliases, attributes, and work state. A chain that lost its root row but still has turns is kept. Returns how many were removed."""
+    if not _graph_tables_ready(conn):
+        return 0
+    orphan_ids = [
+        str(row[0])
+        for row in conn.execute(
+            """
+            SELECT g.id FROM graph_entities g
+            WHERE g.source_table = 'agent_tasks'
+              AND g.source_record_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM agent_tasks a WHERE a.id = g.source_record_id)
+              AND NOT EXISTS (SELECT 1 FROM agent_tasks a WHERE a.root_task_id = g.source_record_id)
+            """
+        ).fetchall()
+    ]
+    for entity_id in orphan_ids:
+        conn.execute("DELETE FROM graph_edges WHERE from_entity_id = ? OR to_entity_id = ?", (entity_id, entity_id))
+        conn.execute("DELETE FROM entity_aliases WHERE entity_id = ?", (entity_id,))
+        conn.execute("DELETE FROM entity_attributes WHERE entity_id = ?", (entity_id,))
+        conn.execute("DELETE FROM entity_work_state WHERE entity_id = ?", (entity_id,))
+        conn.execute("DELETE FROM graph_entities WHERE id = ?", (entity_id,))
+    if orphan_ids:
+        logger.info("Removed %d graph node(s) for agent tasks that no longer exist", len(orphan_ids))
+    return len(orphan_ids)
+
+
 def backfill_active_work_ledger(conn: sqlite3.Connection, *, limit: int = 250) -> Dict[str, int]:
-    """Bounded idempotent backfill of recent root agent tasks, open checklist items, active To-Dos, their sources/refs, indexed meetings, contacts, and conversations."""
+    """Idempotent backfill of recent root agent tasks, open checklist items, active To-Dos, their sources/refs, indexed meetings, contacts, and conversations, plus every open task and checklist item still missing from the graph."""
     counts = {
         "agent_tasks": 0,
         "checklist_items": 0,
@@ -643,23 +763,47 @@ def backfill_active_work_ledger(conn: sqlite3.Connection, *, limit: int = 250) -
         "contacts": 0,
         "conversations": 0,
         "external_records_reconciled": 0,
+        "orphaned_agent_tasks_removed": 0,
     }
     if not _graph_tables_ready(conn):
         return counts
     counts["external_records_reconciled"] = reconcile_legacy_external_records_in_tx(conn)
+    counts["orphaned_agent_tasks_removed"] = purge_orphaned_agent_task_entities_in_tx(conn)
 
+    # The limit bounds the refresh of recent records; open records that never reached the graph are always filled, otherwise Pensieve counts silently omit them.
     task_rows = conn.execute(
         """
-        SELECT id,
-               COALESCE(NULLIF(title, ''), NULLIF(original_prompt, ''), id) AS label,
-               COALESCE(NULLIF(latest_status, ''), status, 'in_progress') AS eff_status,
-               COALESCE(result_preview, '') AS preview
-        FROM agent_tasks
-        WHERE (root_task_id IS NULL OR root_task_id = id)
-          AND archived_at IS NULL
-          AND COALESCE(session_type, '') != 'surface_steering'
-        ORDER BY COALESCE(last_turn_timestamp, updated_at, timestamp) DESC
-        LIMIT ?
+        SELECT a.id,
+               COALESCE(NULLIF(a.title, ''), NULLIF(a.original_prompt, ''), a.id) AS label,
+               COALESCE(NULLIF(a.latest_status, ''), a.status, 'in_progress') AS eff_status,
+               COALESCE(a.result_preview, '') AS preview
+        FROM agent_tasks a
+        WHERE (a.root_task_id IS NULL OR a.root_task_id = a.id)
+          AND a.archived_at IS NULL
+          AND COALESCE(a.session_type, '') != 'surface_steering'
+          AND (
+              a.id IN (
+                  SELECT r.id FROM agent_tasks r
+                  WHERE (r.root_task_id IS NULL OR r.root_task_id = r.id)
+                    AND r.archived_at IS NULL
+                    AND COALESCE(r.session_type, '') != 'surface_steering'
+                  ORDER BY COALESCE(r.last_turn_timestamp, r.updated_at, r.timestamp) DESC
+                  LIMIT ?
+              )
+              OR (
+                  COALESCE(NULLIF(a.latest_status, ''), a.status, 'in_progress')
+                      NOT IN ('completed', 'done', 'failed', 'canceled', 'archived')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM graph_entities g
+                      JOIN entity_work_state gws ON gws.entity_id = g.id
+                      WHERE g.source_table = 'agent_tasks' AND g.source_record_id = a.id
+                        AND COALESCE(gws.waiting_on_user, 0) = CASE
+                            WHEN COALESCE(NULLIF(a.latest_status, ''), a.status, 'in_progress') IN ('awaiting_input', 'awaiting_user_input', 'waiting_user', 'needs_clarification')
+                            THEN 1 ELSE 0 END
+                  )
+              )
+          )
+        ORDER BY COALESCE(a.last_turn_timestamp, a.updated_at, a.timestamp) DESC
         """,
         (limit,),
     ).fetchall()
@@ -675,9 +819,24 @@ def backfill_active_work_ledger(conn: sqlite3.Connection, *, limit: int = 250) -
 
     checklist_rows = conn.execute(
         """
-        SELECT * FROM agent_checklist_items
-        WHERE archived_at IS NULL AND status IN ('pending', 'in_progress', 'waiting_user', 'waiting_external')
-        ORDER BY updated_at DESC LIMIT ?
+        SELECT i.* FROM agent_checklist_items i
+        WHERE i.archived_at IS NULL
+          AND i.status IN ('pending', 'in_progress', 'waiting_user', 'waiting_external')
+          AND (
+              i.id IN (
+                  SELECT r.id FROM agent_checklist_items r
+                  WHERE r.archived_at IS NULL
+                    AND r.status IN ('pending', 'in_progress', 'waiting_user', 'waiting_external')
+                  ORDER BY r.updated_at DESC
+                  LIMIT ?
+              )
+              OR NOT EXISTS (
+                  SELECT 1 FROM graph_entities g
+                  WHERE g.source_table = 'agent_checklist_items' AND g.source_record_id = i.id
+                    AND CASE WHEN json_valid(g.metadata_json) THEN json_extract(g.metadata_json, '$.decision_pending') END IS NOT NULL
+              )
+          )
+        ORDER BY i.updated_at DESC
         """,
         (limit,),
     ).fetchall()

@@ -166,14 +166,9 @@ class ModelManager:
         self.logger.info(f"Models directory: {self.models_dir}")
         self.logger.info(f"Available model types: {list(self._model_classes.keys())}")
         
-        if model_type not in self._model_classes:
-            self.logger.error(f"❌ Unknown model type: {model_type}")
-            self.logger.error(f"❌ Available model types: {list(self._model_classes.keys())}")
-            raise ValueError(f"Unknown model type: {model_type}")
+        # The class registered for the type is only a fallback: a registry entry names its own handler, which is what loads Gemma, Ministral, Phi-4 mini and SmolLM3, whose provider prefixes ("Google", "Mistral", "Microsoft", "HuggingFace") have no class registered under that name.
+        model_class = self._model_classes.get(model_type)
 
-        # Get the model class for this type (with config override support)
-        model_class = self._model_classes[model_type]
-        
         # Check if model config specifies a different model_class (registry or legacy)
         model_cfg = self._get_model_config(model_name)
         if model_cfg:
@@ -198,8 +193,13 @@ class ModelManager:
                     model_class = self._model_classes[model_class_override]
                     self.logger.info(f"Using model_class override from legacy config: {model_class_override} -> {model_class.__name__}")
                 else:
-                    self.logger.warning(f"Config specifies model_class '{model_class_override}' but it's not registered, using default: {model_class.__name__}")
-        
+                    self.logger.warning(f"Config specifies model_class '{model_class_override}' but it's not registered, using default: {getattr(model_class, '__name__', None)}")
+
+        if model_class is None:
+            self.logger.error(f"❌ Unknown model type: {model_type}")
+            self.logger.error(f"❌ Available model types: {list(self._model_classes.keys())}")
+            raise ValueError(f"Unknown model type: {model_type}")
+
         self.logger.info(f"Using model class: {model_class.__name__}")
         
         # Resolve an exact primary file for a declared multi-file GGUF manifest.

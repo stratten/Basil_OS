@@ -32,7 +32,8 @@ export function bubbleColorsFor(mode: BubbleMode, host: HostState): { baseColor:
 /** The only leaf that reads the microphone level, so a level tick re-renders the orb and nothing else. */
 function OrbBubble({ mode, host }: { mode: BubbleMode; host: HostState }) {
   const level = useVoiceMeter()
-  return <AnimatedBubble size={ORB_SIZE} mode={mode} {...bubbleColorsFor(mode, host)} audioLevel={mode === 'audioResponsive' ? level : 0} />
+  // The status pill beside the orb already says what Basil is doing, so the orb carries no tooltip of its own.
+  return <AnimatedBubble size={ORB_SIZE} mode={mode} title="" {...bubbleColorsFor(mode, host)} audioLevel={mode === 'audioResponsive' ? level : 0} />
 }
 
 function pillClass(host: HostState, phase: FeedPhase): string {

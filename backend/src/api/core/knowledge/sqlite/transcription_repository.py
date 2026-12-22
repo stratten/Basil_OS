@@ -79,11 +79,12 @@ class TranscriptionRepository:
             logger.error(f"Error creating database connection: {e}")
             raise
     
-    async def save_transcription(self, transcription: Transcription) -> str:
+    async def save_transcription(self, transcription: Transcription, *, raise_on_error: bool = False) -> str:
         """Save a transcription to the database.
         
         Args:
             transcription: The transcription to save
+            raise_on_error: When True a persistence failure is re-raised so the caller can retry; the default keeps the historical swallow-and-return-the-id behavior
             
         Returns:
             The ID of the saved transcription
@@ -113,6 +114,8 @@ class TranscriptionRepository:
             return transcription.id
         except Exception as e:
             logger.error(f"Error saving transcription {transcription.id}: {e}")
+            if raise_on_error:
+                raise
             # Return the ID even if saving failed - this allows the transcription process to continue
             return transcription.id
     
@@ -278,6 +281,7 @@ class TranscriptionRepository:
         timestamp: Optional[datetime] = None,
         last_transcribed_at: Optional[datetime] = None,
         model_name: Optional[str] = None,
+        raise_on_error: bool = False,
     ) -> bool:
         """Update the lifecycle state of an existing transcription row.
 
@@ -328,6 +332,8 @@ class TranscriptionRepository:
             return cursor.rowcount > 0
         except Exception as e:
             logger.error(f"Error updating status for transcription {transcription_id}: {e}")
+            if raise_on_error:
+                raise
             return False
         finally:
             if conn:

@@ -256,7 +256,7 @@ async def test_focal_subgraph_intersection_three_tier_freshness_and_work_ledger_
         stale_after_hours=24,
     )
     assert saved_ext["success"] is True
-    assert saved_ext["deep_link"].startswith("basil://graph-lens/view/")
+    assert saved_ext["deep_link"].startswith("basil://pensieve/view/")
     ext_view_id = saved_ext["view"]["id"]
 
     ext_query = await engine.execute(
@@ -339,7 +339,7 @@ async def test_execution_options_fast_path_reengagement_promotion_and_pruning(tm
     )
 
     gl_ctx = {
-        "surface": "graph_lens",
+        "surface": "pensieve",
         "surface_instance_id": "gl_abc",
         "current_spec": {"title": "All Open Work", "layout": "constellation_3d"},
         "recent_turns": [{"prompt": "show Cloud First items", "reply": "Filtered view."}],
@@ -354,7 +354,7 @@ async def test_execution_options_fast_path_reengagement_promotion_and_pruning(tm
 
     async def _fake_model_false(_model, messages, **_kwargs):
         captured_messages.append(messages)
-        return '{"escalate": false, "reason": "Pure read-only filter on existing Work Map view."}'
+        return '{"escalate": false, "reason": "Pure read-only filter on existing Pensieve view."}'
 
     with patch(
         "api.services.agent_processing.lifecycle.execution_graph.agent_model_caller.call_agent_model_with_messages",
@@ -415,7 +415,7 @@ async def test_execution_options_fast_path_reengagement_promotion_and_pruning(tm
 
     prompt_sec = build_surface_context_prompt_section(
         {
-            "surface": "graph_lens",
+            "surface": "pensieve",
             "surface_instance_id": "gl_abc",
             "saved_view_id": "view-1",
             "current_spec": {"title": "Cloud First", "layout": "table"},
@@ -424,6 +424,27 @@ async def test_execution_options_fast_path_reengagement_promotion_and_pruning(tm
     )
     assert "gl_abc" in prompt_sec
     assert "steer_view" in prompt_sec
+    assert "query_view" in prompt_sec
+    assert "- visible_scope:" not in prompt_sec
+
+    focused_sec = build_surface_context_prompt_section(
+        {
+            "surface": "pensieve",
+            "surface_instance_id": "gl_abc",
+            "current_spec": {
+                "title": "Cloud First",
+                "layout": "constellation_3d",
+                "render_rules": [{"id": f"rule-{index}", "when": {"field": "work_state"}} for index in range(60)],
+                "focus_entity_id": "task-focal",
+                "max_hops": 2,
+                "filter_linked_entity_ids": ["client-1"],
+            },
+        }
+    )
+    scope_line = next(line for line in focused_sec.splitlines() if line.startswith("- visible_scope:"))
+    assert '"focus_entity_id": "task-focal"' in scope_line
+    assert '"max_hops": 2' in scope_line
+    assert '"client-1"' in scope_line
 
     db_path = str(tmp_path / "ephemeral_tasks.db")
     ks = SQLiteKnowledgeService(db_path=db_path)
@@ -538,7 +559,7 @@ async def test_surface_steering_excluded_from_active_queries_search_and_ws_broad
     assert "visible-live" in searched_ids
     assert "steer-live" not in searched_ids
 
-    # Live WebSocket broadcast tagging: tag intermediate and terminal surface_steering events so Work Map receives live granular progress while unrelated boards ignore non-board tasks.
+    # Live WebSocket broadcast tagging: tag intermediate and terminal surface_steering events so Pensieve receives live granular progress while unrelated boards ignore non-board tasks.
     try:
         register_surface_steering_task("steer-live")
         assert is_surface_steering_task("steer-live") is True
@@ -565,7 +586,7 @@ async def test_surface_steering_excluded_from_active_queries_search_and_ws_broad
         steered_payload = {"event_type": "graph_view_steered", "agent_task_id": "steer-live", "reply": "Showing contacts."}
         assert prepare_surface_steering_broadcast(steered_payload) == steered_payload
 
-        # Terminal agent_task_result is tagged with session_type='surface_steering' so Work Map stops submitting while AgentTaskResult ignores it.
+        # Terminal agent_task_result is tagged with session_type='surface_steering' so Pensieve stops submitting while AgentTaskResult ignores it.
         result_out = prepare_surface_steering_broadcast({
             "event_type": "agent_task_result",
             "agent_task_id": "steer-live",
@@ -622,3 +643,172 @@ async def test_hard_delete_entity_and_custom_entity_type(tmp_path):
     # Built-in types remain protected from permanent deletion.
     with pytest.raises(EntityGraphPermissionError):
         await svc.delete_entity_type("topic", delete_entities=True, broadcast=False)
+
+
+@pytest.mark.asyncio
+async def test_submit_and_revert_checklist_decisions_sync_entity_work_state(tmp_path):
+    """Submitting a checklist decision keeps the item visible in waiting_user with pending_agent_action=True until the agent clears it; reverting clears pending_agent_action."""
+    import sqlite3
+    from api.services.agent_processing.lifecycle.runtime.agent_checklist_service import AgentChecklistService
+    from api.services.entity_graph.view_query import GraphViewQueryEngine, GraphViewSpec
+
+    ks = SQLiteKnowledgeService(db_path=str(tmp_path / "checklist_decision_sync.db"))
+    root_id = "root-decision-sync"
+    await ks.store_agent_task(
+        agent_task_id=root_id,
+        original_prompt="Decision Sync Task",
+        transcribed_prompt="Decision Sync Task",
+        status="processing",
+    )
+    checklist_svc = AgentChecklistService(ks)
+    ctx = {"agent_task_id": root_id, "root_task_id": root_id}
+    await checklist_svc.model_add(
+        ctx,
+        title="Approve vendor invoice",
+        status="waiting_user",
+        waiting_on="Approve invoice",
+        proposal={
+            "kind": "choice",
+            "prompt": "Approve invoice?",
+            "options": ["Yes", "No"],
+        },
+    )
+    conn = sqlite3.connect(ks.db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT id, session_id FROM agent_checklist_items LIMIT 1").fetchone()
+        item_id = row["id"]
+        session_id = row["session_id"]
+    finally:
+        conn.close()
+
+    engine = GraphViewQueryEngine(ks.db_path)
+
+    async def _query_item():
+        res = await engine.execute(
+            GraphViewSpec(
+                title="Waiting",
+                entity_types=["checklist_item"],
+                waiting_on_user_only=True,
+                include_edges=False,
+            )
+        )
+        return next((n for n in res["nodes"] if n["source_record_id"] == item_id), None)
+
+    before = await _query_item()
+    assert before is not None
+    assert before["work_state"] == "waiting_user"
+    assert before["waiting_on_user"] is True
+    assert before["pending_agent_action"] is False
+
+    await ks.agent_checklist_repository.stage_decision(
+        session_id=session_id,
+        item_id=item_id,
+        proposal_revision=1,
+        answer={"selected": ["Yes"]},
+    )
+    await ks.agent_checklist_repository.submit_decisions(
+        session_id=session_id,
+        item_ids=[item_id],
+    )
+    submitted = await _query_item()
+    assert submitted is not None
+    assert submitted["work_state"] == "waiting_user"
+    assert submitted["waiting_on_user"] is True
+    assert submitted["pending_agent_action"] is True
+
+    await ks.agent_checklist_repository.revert_decisions(
+        session_id=session_id,
+        item_ids=[item_id],
+    )
+    reverted = await _query_item()
+    assert reverted is not None
+    assert reverted["work_state"] == "waiting_user"
+    assert reverted["waiting_on_user"] is True
+    assert reverted["pending_agent_action"] is False
+
+    # Once the agent actually moves the item to done, it leaves Waiting on You and pending_agent_action clears.
+    await ks.agent_checklist_repository.submit_decisions(
+        session_id=session_id,
+        item_ids=[item_id],
+    )
+    await checklist_svc.model_update(
+        ctx,
+        item=item_id,
+        changes={
+            "status": "done",
+            "done_basis": "Invoice approved per user decision",
+        },
+    )
+    assert await _query_item() is None
+
+
+@pytest.mark.asyncio
+async def test_workflow_result_service_propagates_execution_options_and_surface_context(monkeypatch):
+    """AgentTaskWorkflowResultService forwards execution_options and surface_context from stored artifacts into workflow_context."""
+    from types import SimpleNamespace
+    from api.services.agent_processing.lifecycle.submission.agent_task_processing.agent_task_workflow_result_service import (
+        AgentTaskWorkflowResultService,
+    )
+    from api.services.agent_processing.lifecycle.runtime.workflow_coordinator import WorkflowCoordinator
+
+    captured_context = {}
+
+    async def _fake_execute_with_tools(self, agent_task, workflow_context, agent_task_id, *_args, **_kwargs):
+        captured_context.update(workflow_context)
+        return {
+            "success": True,
+            "result": "ok",
+            "steps": [],
+        }
+
+    monkeypatch.setattr(WorkflowCoordinator, "_execute_with_tools", _fake_execute_with_tools)
+
+    exec_opts = {
+        "skip_skill_check": True,
+        "skip_standing_rules": True,
+        "ephemeral_if_read_only": True,
+        "surface_context": {
+            "surface": "pensieve",
+            "surface_instance_id": "gl_test_123",
+            "current_spec": {"layout": "constellation_3d", "title": "Open Work"},
+        },
+    }
+
+    class _FakeDbService:
+        async def get_agent_task(self, _task_id):
+            return SimpleNamespace(
+                id="task-steer-1",
+                root_task_id="task-steer-1",
+                previous_task_id=None,
+                origin_type=None,
+                result_data=None,
+                accumulated_artifacts={"execution_options": exec_opts},
+            )
+
+    svc = AgentTaskWorkflowResultService(
+        db_service=_FakeDbService(),
+        basil_services={},
+    )
+    req = SimpleNamespace(
+        agent_task_id="task-steer-1",
+        agent_task="filter to waiting on me",
+        active_app="Basil",
+        screen_text="",
+        full_screen_text="",
+        clarification_agent_task=None,
+        root_task_id="task-steer-1",
+        previous_task_id=None,
+        reference_paths=None,
+        model_id=None,
+        conversation_id=None,
+        todo_worker_context=None,
+        execution_options=None,
+        cancel_event=None,
+        retry_context=None,
+    )
+    await svc.execute_multi_step_workflow({}, req)
+    assert captured_context["execution_options"] == exec_opts
+    assert captured_context["surface_context"]["surface_instance_id"] == "gl_test_123"
+    assert captured_context["surface_context"]["current_spec"]["layout"] == "constellation_3d"
+

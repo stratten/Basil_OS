@@ -46,7 +46,7 @@ export default function TranscriptToolsCard({ ui }: { ui: MeetingUIStateDTO }) {
   const automationModes = [
     ['summary', 'Summary'],
     ['action_items', 'Action Items'],
-    ['suggested_actions', 'To-Do Candidates'],
+    ['suggested_actions', 'To-Do Suggestions'],
     ['decisions', 'Key Decisions'],
     ['questions', 'Questions & Answers'],
     ['sentiment', 'Sentiment'],

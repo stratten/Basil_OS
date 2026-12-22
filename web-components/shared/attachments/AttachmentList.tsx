@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import '../icons/icon-chip.css';
 import './attachment-area.css';
+import { fileManagerName } from '../path/fileManagerName';
 import { ConnectionGlyph, DocGlyph, FolderGlyph, PaperclipGlyph, RevealGlyph } from './attachmentGlyphs';
 import { ATTACHMENTS_LABEL, attachmentBasename, attachmentIsDirectory, type AttachmentEntry } from './attachmentPaths';
 
@@ -73,8 +74,8 @@ export default function AttachmentList({ entries, onRemove, removeDisabled = fal
                 <button
                   type="button"
                   className="attachment-list__row-reveal"
-                  title="Reveal in Finder"
-                  aria-label={`Reveal ${name} in Finder`}
+                  title={`Reveal in ${fileManagerName()}`}
+                  aria-label={`Reveal ${name} in ${fileManagerName()}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     onReveal(entry);

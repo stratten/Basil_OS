@@ -1,6 +1,6 @@
 @import '../disclosure/sidebar-selection.css';
 
-/* Shared Entity Types & Fields manager used in both Work Map modal and Settings Personalization. Uses canonical Basil tokens (--field-border, --separator-color, --sidebar-row-selected-*) and uniform 1px hairline borders. */
+/* Shared Entity Types & Fields manager used in both Pensieve modal and Settings Personalization. Uses canonical Basil tokens (--field-border, --separator-color, --sidebar-row-selected-*) and uniform 1px hairline borders. */
 
 .entity-schema-manager {
   display: flex;
@@ -386,4 +386,11 @@
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.entity-schema-manager__records-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 280px;
 }

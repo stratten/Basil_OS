@@ -568,10 +568,13 @@ export async function sendRunMessage(
   agentTaskId: string,
   text: string,
   referencePaths?: string[],
+  /** The checklist items whose decisions this note carries, so taking the note back returns them to staged. */
+  decisionItemIds?: string[],
 ): Promise<RunControlResponse> {
   return request('POST', `/api/v1/agent-tasks/sessions/${agentTaskId}/message`, {
     text,
     ...(referencePaths?.length ? { reference_paths: referencePaths } : {}),
+    ...(decisionItemIds?.length ? { decision_item_ids: decisionItemIds } : {}),
   });
 }
 

@@ -3,7 +3,7 @@
 ## Managing Preferences and Settings
 
 ### Overview
-Settings in Basil are managed through a consolidated preferences system that spans both the Swift client and Python backend. The system is designed to handle various types of settings (UI, behavior, models, etc.) in a consistent way.
+Settings in Basil are managed through a consolidated preferences system that spans both the desktop host and Python backend. The Swift snippets below show the original Swift host's models, which are archived; the Electron host's equivalents live under `desktop/src/main/settingsBridges/`. The system is designed to handle various types of settings (UI, behavior, models, etc.) in a consistent way.
 
 ### Critical Rules
 
@@ -117,7 +117,7 @@ Settings in Basil are managed through a consolidated preferences system that spa
 
 6. **Create Settings UI**
    - The Settings window renders React from `web-components/SettingsWebComponents`. Add a section or sub-tab to the navigation in `web-components/SettingsWebComponents/src/app/SettingsShell.tsx` and build the page there
-   - Add the Swift host and bridge for the page under `client/Sources/Settings/`, following the existing pages such as `HomeSettings` and `ConnectionsSettings`
+   - Add the host panel and bridge for the page under `desktop/src/main/settingsBridges/`, following the existing panels such as `homeSettingsPanel.ts` and `connectionsPanel.ts`
    - Rebuild the renderer with `scripts/build-settings-appearance-assets.sh` so the page reaches the app
 
 ### Best Practices

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React components for the Meeting Assistant (embedded via WKWebView)",
   "private": true,
+  "basilWebBundle": { "assetsDir": "MeetingAssistantWebAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

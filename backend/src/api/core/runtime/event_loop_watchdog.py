@@ -2,7 +2,7 @@
 
 Three cooperating parts:
 
-* A beat task on the event loop re-arms ``faulthandler.dump_traceback_later``.
+* A beat task on the event loop re-arms ``faulthandler.dump_traceback_later``. The default is 2 seconds, because a gap that long on a healthy loop means something is blocking it, and the Python stacks written at that moment name the blocking call.
   The faulthandler timer runs on its own C thread and needs neither the GIL nor the loop, so if the loop stops beating, every thread's Python stack is written to ``loop_stalls.log`` after ``stall_dump_seconds``.
   There is only one faulthandler timer per process; re-arming replaces the previous one.
 * A publish task broadcasts ``backend_heartbeat`` events so clients can tell a frozen backend (open socket, no heartbeats) from a healthy one.
@@ -55,9 +55,9 @@ class EventLoopWatchdog:
         self,
         *,
         heartbeat_interval: float = 1.0,
-        stall_dump_seconds: float = 15.0,
+        stall_dump_seconds: float = 2.0,
         publish_interval: float = 2.0,
-        check_interval: float = 5.0,
+        check_interval: float = 1.0,
         diagnostics_dir: Optional[Path] = None,
         publisher: Optional[Publisher] = None,
         capture_native_sample: bool = True,
@@ -83,6 +83,7 @@ class EventLoopWatchdog:
         self._last_beat = time.monotonic()
         self._loop_lag_ms = 0
         self._stall_reported = False
+        self._sample_requested = False
         self._last_sample_at: Optional[float] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
 
@@ -201,16 +202,26 @@ class EventLoopWatchdog:
         pid, self._sidecar_pid = self._sidecar_pid, None
         if pid is None:
             return
+        from api.core.runtime.process_control import (
+            is_process_group_alive,
+            kill_process_group,
+            terminate_process_group,
+        )
+
         try:
-            os.kill(pid, signal.SIGTERM)
+            terminate_process_group(pid)
             deadline = time.monotonic() + 2.0
             while time.monotonic() < deadline:
-                reaped, _status = os.waitpid(pid, os.WNOHANG)
-                if reaped:
+                if os.name != "nt":
+                    reaped, _status = os.waitpid(pid, os.WNOHANG)
+                    if reaped:
+                        return
+                elif not is_process_group_alive(pid):
                     return
                 time.sleep(0.02)
-            os.kill(pid, signal.SIGKILL)
-            os.waitpid(pid, 0)
+            kill_process_group(pid)
+            if os.name != "nt":
+                os.waitpid(pid, 0)
         except (ProcessLookupError, ChildProcessError):
             pass
         except Exception as exc:
@@ -257,22 +268,25 @@ class EventLoopWatchdog:
             age = time.monotonic() - self._last_beat
             if age < self.stall_dump_seconds:
                 self._stall_reported = False
+                self._sample_requested = False
                 continue
-            if self._stall_reported:
-                continue
-            self._stall_reported = True
-            self._report_stall(age)
+            if not self._stall_reported:
+                self._stall_reported = True
+                self._report_stall(age)
+            # A native sample runs for several seconds, so a short stall is over before it starts and it would capture nothing. Only a stall that has lasted as long as the sidecar's threshold gets one.
+            if not self._sample_requested and age >= self._sampler_stale_seconds:
+                self._sample_requested = True
+                if self._capture_native_sample:
+                    self._capture_sample()
 
     def _report_stall(self, age: float) -> None:
-        message = f"Event loop has not advanced for {age:.0f}s; thread stacks are in {self.stall_log_path}"
+        message = f"Event loop has not advanced for {age:.1f}s; thread stacks are in {self.stall_log_path}"
         logger.warning(message)
         if self._stall_log is not None:
             try:
                 self._stall_log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
             except Exception:
                 pass
-        if self._capture_native_sample:
-            self._capture_sample()
 
     def _capture_sample(self) -> None:
         if self._sidecar_running():

@@ -1,42 +1,16 @@
 #!/bin/bash
 # Build every canonical app WKWebView bundle and copy it to Swift resources.
 #
-# This is the CANONICAL builder for WKWebView bundles shipped in the
-# Swift app:
-#
-#   1. web-components/AgentTaskResult →
-#        client/Sources/Resources/AgentTaskWebAssets/
-#   2. web-components/ScheduledRunMiniPanel →
-#        client/Sources/Resources/ScheduledRunMiniPanelAssets/
-#   3. web-components/ModelDownloadMiniPanel →
-#        client/Sources/Resources/ModelDownloadMiniPanelAssets/
-#   4. web-components/PowerUserGuidePanel →
-#        client/Sources/Resources/PowerUserGuidePanelAssets/
-#   5. web-components/SetupAssistantResumeToast →
-#        client/Sources/Resources/SetupAssistantResumeToastAssets/
-#   5b. web-components/StartupLoadingWindow →
-#        client/Sources/Resources/StartupLoadingWindowAssets/
-#   6. web-components/MeetingDetectedMiniPanel →
-#        client/Sources/Resources/MeetingDetectedMiniPanelAssets/
-#   7. web-components/AmbientSuggestionsPanel →
-#        client/Sources/Resources/AmbientSuggestionsPanelAssets/
-#   8. web-components/BasilBoard →
-#        client/Sources/Resources/BasilBoardWebAssets/
-#   9. web-components/MeetingAssistant →
-#        client/Sources/Resources/MeetingAssistantWebAssets/
-#   10. web-components/AssistantSession →
-#        client/Sources/Resources/AssistantSessionWebAssets/
-#   11. web-components/TranscriptionWidget →
-#        client/Sources/Resources/TranscriptionWidgetWebAssets/
-#   12. web-components/AgentTaskCaptureInput →
-#        client/Sources/Resources/AgentTaskCaptureInputWebAssets/
-#   13. web-components/VoiceModePanel →
-#        client/Sources/Resources/VoiceModePanelAssets/
+# This is the CANONICAL builder for the app's embedded web bundles. It builds
+# and stages every bundle under web-components/ that is registered by a
+# "basilWebBundle" entry in its package.json and has no dedicated builder, into
+# shared-assets/<assetsDir>/. The list is discovered, not written here: run
+# `node scripts/web-bundles.mjs list` to see it.
 #
 # The Settings, Setup Assistant, profile editor, and Skill Reconciliation bundles
 # are built by their own scripts and are not part of this list.
 #
-# Both dev.sh and build/scripts/build_frontend.sh MUST
+# Both dev.sh and build/scripts/build_electron_app.sh MUST
 # invoke this script (rather than duplicating the build inline) so there is
 # exactly one path that produces and stages the JS/CSS that gets bundled
 # into the .app's Contents/Resources directory.
@@ -159,160 +133,14 @@ if ! "$PYTHON_BIN" "$SCRIPT_DIR/generate_processing_color_defaults.py"; then
     fail "Processing-color generator failed. Refusing to build with stale defaults."
 fi
 
-# build_one_bundle <src_dir> <staged_dir> <expected_dist_html_relpath> [...]
-#
-# Generic per-bundle Vite build → stage flow. Centralizing this avoids the
-# previous per-bundle copy/paste drift the comment block above warns about.
-build_one_bundle() {
-    local web_dir="$1"
-    local resources_dir="$2"
-    shift 2
-    local expected_html_paths=("$@")
-
-    echo ""
-    echo "🔧 Building web bundle..."
-    echo "   Source:      $web_dir"
-    echo "   Staging dir: $resources_dir"
-
-    if [ ! -d "$web_dir" ]; then
-        fail "Web bundle source directory not found at $web_dir"
-    fi
-    if [ "${#expected_html_paths[@]}" -eq 0 ]; then
-        fail "No expected HTML entries were supplied for $web_dir"
-    fi
-
-    pushd "$web_dir" >/dev/null
-
-    if [ ! -d "node_modules" ]; then
-        echo "📦 Installing npm dependencies (no node_modules present in $web_dir)..."
-        npm install
-    fi
-
-    echo "🏗️  Running Vite build in $web_dir..."
-    if ! npm run build; then
-        popd >/dev/null
-        fail "Vite build failed in $web_dir. The staged bundle at $resources_dir has NOT been updated; do not ship."
-    fi
-
-    local dist_dir="$web_dir/dist"
-
-    if [ ! -d "$dist_dir" ]; then
-        popd >/dev/null
-        fail "Vite reported success but $dist_dir was not produced."
-    fi
-    for html_rel_path in "${expected_html_paths[@]}"; do
-        if [ ! -f "$dist_dir/$html_rel_path" ]; then
-            popd >/dev/null
-            fail "Expected entry HTML missing after build: $dist_dir/$html_rel_path"
-        fi
-    done
-    local dist_js_count
-    dist_js_count=$(find "$dist_dir/assets" -maxdepth 1 -type f -name '*.js' 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$dist_js_count" = "0" ]; then
-        popd >/dev/null
-        fail "No JS bundle found in $dist_dir/assets after build. Refusing to stage an empty bundle."
-    fi
-
-    echo "📂 Staging built assets to $resources_dir..."
-    rm -rf "$resources_dir"
-    mkdir -p "$resources_dir"
-    cp -R "$dist_dir/"* "$resources_dir/"
-
-    for html_rel_path in "${expected_html_paths[@]}"; do
-        if [ ! -f "$resources_dir/$html_rel_path" ]; then
-            popd >/dev/null
-            fail "Stage step did not produce $resources_dir/$html_rel_path. Resources directory is in an inconsistent state."
-        fi
-    done
-    local staged_js_count
-    staged_js_count=$(find "$resources_dir/assets" -maxdepth 1 -type f -name '*.js' 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$staged_js_count" = "0" ]; then
-        popd >/dev/null
-        fail "Stage step produced no JS in $resources_dir/assets. Refusing to leave a broken staged bundle."
-    fi
-
-    echo "✅ Built and staged successfully:"
-    ls -la "$resources_dir/assets/" | sed 's/^/   /'
-
-    popd >/dev/null
-}
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/AgentTaskResult" \
-    "$PROJECT_ROOT/client/Sources/Resources/AgentTaskWebAssets" \
-    "src/entries/agent-task-result.html" \
-    "src/entries/local-web-preview.html" \
-    "src/entries/quit-jobs.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/ScheduledRunMiniPanel" \
-    "$PROJECT_ROOT/client/Sources/Resources/ScheduledRunMiniPanelAssets" \
-    "src/entries/scheduled-run-mini-panel.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/ModelDownloadMiniPanel" \
-    "$PROJECT_ROOT/client/Sources/Resources/ModelDownloadMiniPanelAssets" \
-    "src/entries/model-download-mini-panel.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/PowerUserGuidePanel" \
-    "$PROJECT_ROOT/client/Sources/Resources/PowerUserGuidePanelAssets" \
-    "src/entries/power-user-guide-panel.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/VoiceModePanel" \
-    "$PROJECT_ROOT/client/Sources/Resources/VoiceModePanelAssets" \
-    "src/entries/voice-mode-panel.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/SetupAssistantResumeToast" \
-    "$PROJECT_ROOT/client/Sources/Resources/SetupAssistantResumeToastAssets" \
-    "src/entries/setup-assistant-resume-toast.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/StartupLoadingWindow" \
-    "$PROJECT_ROOT/client/Sources/Resources/StartupLoadingWindowAssets" \
-    "src/entries/startup-loading.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/MeetingDetectedMiniPanel" \
-    "$PROJECT_ROOT/client/Sources/Resources/MeetingDetectedMiniPanelAssets" \
-    "src/entries/meeting-detected-mini-panel.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/AmbientSuggestionsPanel" \
-    "$PROJECT_ROOT/client/Sources/Resources/AmbientSuggestionsPanelAssets" \
-    "src/entries/ambient-suggestions-panel.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/BasilBoard" \
-    "$PROJECT_ROOT/client/Sources/Resources/BasilBoardWebAssets" \
-    "src/entries/basil-board.html" \
-    "src/entries/conversation.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/MeetingAssistant" \
-    "$PROJECT_ROOT/client/Sources/Resources/MeetingAssistantWebAssets" \
-    "src/entries/meeting-assistant.html" \
-    "src/entries/meeting-analysis.html" \
-    "src/entries/meeting-companion.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/AssistantSession" \
-    "$PROJECT_ROOT/client/Sources/Resources/AssistantSessionWebAssets" \
-    "src/entries/assistant-session.html" \
-    "src/entries/assistant-output-history.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/TranscriptionWidget" \
-    "$PROJECT_ROOT/client/Sources/Resources/TranscriptionWidgetWebAssets" \
-    "src/entries/transcription-widget.html" \
-    "src/entries/audio-file-upload.html"
-
-build_one_bundle \
-    "$PROJECT_ROOT/web-components/AgentTaskCaptureInput" \
-    "$PROJECT_ROOT/client/Sources/Resources/AgentTaskCaptureInputWebAssets" \
-    "src/entries/agent-task-capture-input.html"
+# Every bundle this script owns is discovered from web-components/ (a package.json "basilWebBundle" entry; see scripts/web-bundles.mjs) and built and staged by scripts/build-web-bundle.sh, so a new bundle needs no edit here. Bundles with a dedicated builder (Setup Assistant, profile editor, Settings, Skill Reconciliation) are skipped.
+BUNDLE_LIST="$(node "$SCRIPT_DIR/web-bundles.mjs" list --generic)" || fail "Could not discover the web bundles. See the message above, or run: node scripts/web-bundles.mjs list"
+if [ -z "$BUNDLE_LIST" ]; then
+    fail "Bundle discovery found no web bundles under web-components/."
+fi
+while IFS=$'\t' read -r bundle_component _; do
+    bash "$SCRIPT_DIR/build-web-bundle.sh" "$bundle_component" || fail "Building $bundle_component failed."
+done <<< "$BUNDLE_LIST"
 
 echo ""
 echo "✅ All WKWebView bundles built and staged successfully."

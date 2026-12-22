@@ -15,7 +15,7 @@ BUILD_SCRIPT = REPO_ROOT / "scripts" / "build-setup-assistant-assets.sh"
 SOURCES_DIRECTORY = REPO_ROOT / "web-components" / "SetupAssistantWebComponents" / "setup-visual-sources"
 STAGED_DIRECTORIES = (
     REPO_ROOT / "web-components" / "SetupAssistantWebComponents" / "public" / "images" / "setup",
-    REPO_ROOT / "client" / "Sources" / "Resources" / "SetupAssistantWebAssets" / "images" / "setup",
+    REPO_ROOT / "shared-assets" / "SetupAssistantWebAssets" / "images" / "setup",
 )
 
 # Visuals that showed the deprecated Swift voice-command window or the old "J" icon.
@@ -70,6 +70,6 @@ def test_build_script_stages_every_non_generated_image_from_an_existing_source()
     for filename, source in staged.items():
         source_path = SOURCES_DIRECTORY / source
         if not source_path.is_file():
-            source_path = REPO_ROOT / "client" / "Sources" / "Resources" / source
+            source_path = REPO_ROOT / "shared-assets" / source
         assert source_path.is_file(), (filename, source)
     assert not set(staged) - _raster_filenames(), "script stages images the catalog does not use"

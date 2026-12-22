@@ -54,7 +54,6 @@
   padding: var(--padding-s) var(--padding-l);
   background: transparent;
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   pointer-events: none;
 }
 
@@ -70,7 +69,7 @@
 }
 
 .checkpoint-reopen-card {
-  padding: var(--padding-s) var(--padding-m);
+  padding: var(--bottom-dock-padding-y, calc(var(--padding-xs) + 2px)) var(--padding-m);
   background: var(--background-primary);
   border: var(--border-thin) solid var(--warning-base);
   border-radius: var(--corner-radius-large);
@@ -153,7 +152,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--padding-s);
-  padding: var(--padding-s) var(--padding-m);
+  padding: var(--bottom-dock-padding-y, calc(var(--padding-xs) + 2px)) var(--padding-m);
   border: 2px solid var(--warning-base);
   border-radius: var(--corner-radius-medium);
   background: var(--background-primary);
@@ -476,6 +475,55 @@
 .checkpoint-choice-card:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* The option Basil suggests, marked where the reader chooses. It is the soft form of the selected state: a primary outline and a faint fill, with the same indicator drawn lightly, and the word Suggested at the right. Choosing it makes it the selected card, and choosing anything else removes the mark. */
+.checkpoint-choice-card.suggested:not(.selected) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+}
+
+.checkpoint-choice-card.suggested:not(.selected):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 16%, var(--background-primary));
+}
+
+.checkpoint-choice-card.suggested:not(.selected) .checkpoint-choice-indicator {
+  color: var(--primary);
+}
+
+.checkpoint-choice-card.suggested:not(.selected) .checkpoint-choice-indicator--radio::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.checkpoint-choice-card.suggested:not(.selected) .checkpoint-choice-indicator--checkbox::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 5px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 var(--border-medium) var(--border-medium) 0;
+  transform: rotate(45deg);
+  opacity: 0.35;
+}
+
+.checkpoint-choice-suggested {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: auto;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+  color: var(--primary);
+}
+
+.checkpoint-choice-card.selected .checkpoint-choice-suggested {
+  color: var(--text-on-secondary, var(--background-primary));
 }
 
 /* Intent variants (used by confirmation cards and rich options). */

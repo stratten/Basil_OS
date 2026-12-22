@@ -465,29 +465,41 @@
   border-color: var(--primary);
 }
 
-/* The header wraps instead of overflowing the card. Dismiss is pinned to the top right corner and the right padding reserves its room, so the labels beside it can never run under it. The labels are DOM-ordered collapse chevron, kind, watch, time, chip; the Researched badge lives in the evidence row at the bottom of the card, not here. */
+/* The header is one row of fixed slots and never wraps: fold caret, title, time, show in transcript, dismiss. A card that does not offer a control leaves its slot empty, so the time and the icons sit in the same place on every card. The title takes the leftover width and is cut off with an ellipsis. */
 .companion-item-header {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto 22px 22px;
   align-items: center;
-  gap: 4px var(--padding-s);
+  column-gap: 4px;
   min-width: 0;
-  min-height: 20px;
-  padding-right: 28px;
+  min-height: 22px;
 }
 
 .companion-item-header > * {
   min-width: 0;
 }
 
-/* The fold control is a quiet chevron at the start of the header; it never changes the header's height. */
-.companion-item-header .companion-item-collapse {
-  flex: 0 0 auto;
-  min-height: 20px;
-  min-width: 20px;
-  margin: 0 -4px 0 -4px;
+.companion-item-header .companion-item-collapse,
+.companion-item-header .companion-item-show,
+.companion-item-header .companion-item-dismiss {
+  width: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  margin: 0;
   padding: 3px;
+}
+
+.companion-item-header .meeting-transcription-state {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.companion-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--padding-s);
+  margin: 0;
 }
 
 /* A folded note keeps its header and shows the first line of its text, truncated to one line. */
@@ -525,6 +537,11 @@
 .companion-item-kind,
 .companion-item-header .meeting-transcription-state {
   white-space: nowrap;
+}
+
+.companion-item-header .companion-item-kind {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .companion-item-kind {
@@ -599,17 +616,6 @@
   margin-left: auto;
 }
 
-/* Dismiss sits at the top right of the card, out of the flow, so it never changes the header's height or wrapping. */
-.companion-item-header .companion-item-dismiss {
-  position: absolute;
-  top: 0;
-  right: 0;
-  min-height: 20px;
-  min-width: 22px;
-  margin: 0;
-  padding: 3px;
-}
-
 /* A researched answer says so with a one pixel outline in the secondary color; a card never gets an accent stripe. */
 .companion-badge {
   padding: 1px 6px;
@@ -622,28 +628,6 @@
 
 /* The card whose transcript lines are under the pointer, or whose chip in the transcript is. */
 .companion-item.is-linked {
-  outline: 2px solid var(--secondary);
-  outline-offset: 1px;
-}
-
-.companion-link-chip {
-  padding: 1px 8px;
-  border: 1px solid var(--secondary);
-  border-radius: 999px;
-  background: var(--background-primary);
-  color: var(--secondary);
-  font-family: var(--font-family-medium);
-  font-size: var(--font-size-status-small);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.companion-link-chip:hover {
-  background: var(--secondary);
-  color: var(--background-primary);
-}
-
-.companion-link-chip:focus-visible {
   outline: 2px solid var(--secondary);
   outline-offset: 1px;
 }
@@ -836,11 +820,20 @@
   white-space: nowrap;
 }
 
-.companion-chat-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 6px;
+/* An answer folds with the same caret as every other card, in its top left corner; the text is indented so the caret never overlaps it. */
+.companion-chat-message.has-fold {
+  position: relative;
+  padding-left: 30px;
+}
+
+.companion-chat-message .companion-chat-answer-fold {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  width: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 3px;
 }
 
 .companion-chat-message--assistant {

@@ -1,0 +1,106 @@
+# The Swift app's bundle identifier. Keychain access and every macOS privacy grant follow this identifier together with the signing team, so it must not change.
+appId: com.stratten.basil
+productName: Basil
+copyright: Copyright © Basil Contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+extraResources:
+  - from: resources/web-assets
+    to: web-assets
+  - from: resources/tray-icons
+    to: tray-icons
+  - from: resources/native-helper
+    to: native-helper
+  # The backend folder `build_backend.sh` produces (relocatable Python, site-packages, source, FFmpeg, Tesseract, wake-word models), staged by `scripts/stage-desktop-backend.sh`.
+  - from: resources/backend
+    to: backend
+asar: true
+# Puts the sandbox-setup launcher in front of the AppImage's program; it does nothing for any other package.
+afterPack: build/linux/afterPack.js
+protocols:
+  - name: Basil
+    schemes: [basil]
+publish:
+  provider: github
+  owner: stratten
+  repo: Basil_OS
+  releaseType: release
+
+mac:
+  category: public.app-category.productivity
+  minimumSystemVersion: "14.0"
+  # The Swift app's privacy usage strings, word for word. macOS shows them in its permission prompts and they must not differ between the two hosts. `LSUIElement` is deliberately not set: Swift sets it but switches to the regular activation policy at startup, and this host never switches, so setting it would remove the Dock icon.
+  extendInfo:
+    NSMicrophoneUsageDescription: Basil needs microphone access to transcribe audio to text.
+    NSAudioCaptureUsageDescription: Basil needs audio capture permission to record system audio from other applications.
+    NSAccessibilityUsageDescription: Basil needs accessibility permission to simulate keystrokes for text insertion and control UI elements for automation.
+    NSAppleEventsUsageDescription: Basil needs permission to control other applications for desktop automation.
+    NSScreenCaptureUsageDescription: Basil needs screen recording permission to capture window screenshots for OCR text extraction.
+    NSCalendarsUsageDescription: Basil reads your calendar to title and enrich detected meetings.
+    NSCalendarsFullAccessUsageDescription: Basil reads your calendar to title and enrich detected meetings.
+    NSContactsUsageDescription: Basil can use your Contacts to identify email recipients and adapt generated drafts to known names and organizations when you enable Contacts personalization.
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/mac/entitlements.plist
+  entitlementsInherit: build/mac/entitlements.plist
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+
+win:
+  signAndEditExecutable: true
+  # Signed in CI via Microsoft Azure Trusted Signing (OIDC)
+  # The backend bundle is built for win-x64 only, so there is no arm64 installer and no MSI in this version. Windows on ARM runs the x64 installer under emulation.
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+
+linux:
+  category: Utility;Office;Development
+  executableName: basil
+  # The Debian package's post-install script installs this AppArmor profile; it is of no use in the macOS or Windows packages.
+  extraResources:
+    - from: build/linux/apparmor-basil
+      to: apparmor-basil
+  desktop:
+    entry:
+      Name: Basil
+      StartupWMClass: Basil
+      Comment: Local-first AI assistant and meeting notetaker
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
+
+deb:
+  # The first line of the package description that apt and Software show; without it the field is blank.
+  synopsis: Local-first AI assistant and meeting notetaker
+  afterInstall: build/linux/postinst.sh
+  afterRemove: build/linux/postrm.sh
+  packageCategory: utils
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libsecret-1-0
+    - libpipewire-0.3-0
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    # The backend bundle ships FFmpeg and its Python packages but leaves these to the system: Tesseract for OCR, the Vulkan loader the GPU build of llama.cpp asks for (the backend falls back to the CPU build without a usable GPU), and PortAudio for audio capture.
+    - tesseract-ocr
+    - libvulkan1
+    - libportaudio2

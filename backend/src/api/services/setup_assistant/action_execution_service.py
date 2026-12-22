@@ -55,7 +55,7 @@ MEMORY_INTELLIGENCE_SETTINGS_ALLOWLIST = set(SETUP_ASSISTANT_ALLOWLISTS["memory_
 # (a pre-existing gap outside this package's scope).
 UI_COLOR_SETTINGS_KEYS = set(SETUP_ASSISTANT_COLOR_KEYS)
 
-# The font list is defined once, in app_control/entries.py, and mirrors client/Sources/Support/AestheticSystem.swift's `availableFonts`.
+# The font list is defined once, in app_control/entries.py, and must stay within the fonts the desktop host offers.
 UI_AVAILABLE_FONTS = set(SETUP_ASSISTANT_FONTS)
 
 UI_SETTINGS_ALLOWLIST = set(SETUP_ASSISTANT_ALLOWLISTS["ui"])

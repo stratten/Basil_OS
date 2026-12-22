@@ -1,16 +1,7 @@
 import { useEffect, useState } from 'react';
 import TokenizedSelect from '../inputs/TokenizedSelect';
-import { createGraphEdge, resolveGraphEntity, searchGraphEntities } from './entityGraphApi';
+import { createGraphEdge, listEntityTypeDefinitions, resolveGraphEntity, searchGraphEntities } from './entityGraphApi';
 import type { GraphEntity } from './types';
-
-const CREATE_ENTITY_TYPES = [
-  { value: 'topic', label: 'Topic' },
-  { value: 'project', label: 'Project' },
-  { value: 'contact', label: 'Contact' },
-  { value: 'initiative', label: 'Initiative' },
-  { value: 'matter', label: 'Matter' },
-  { value: 'account', label: 'Account' },
-];
 
 const EDGE_TYPE_OPTIONS = [
   { value: 'relates_to', label: 'Relates to' },
@@ -34,12 +25,34 @@ export default function EntityLinkEditorPopover({
 }: EntityLinkEditorPopoverProps) {
   const [query, setQuery] = useState('');
   const [edgeType, setEdgeType] = useState('relates_to');
-  const [newEntityType, setNewEntityType] = useState('project');
+  // The types a new entity can be created as come from the user's own entity types, never from a fixed list: the backend refuses any type that is not defined and active.
+  const [createTypeOptions, setCreateTypeOptions] = useState<Array<{ value: string; label: string }> | null>(null);
+  const [newEntityType, setNewEntityType] = useState('');
   const [reason, setReason] = useState('');
   const [results, setResults] = useState<GraphEntity[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    listEntityTypeDefinitions()
+      .then((definitions) => {
+        if (!active) return;
+        // Conceptual types (people, clients, topics, and the like) can be created by name. App records such as to-dos and meetings are made by the app itself.
+        const options = definitions
+          .filter((definition) => definition.is_hub && definition.status !== 'archived')
+          .map((definition) => ({ value: definition.type_key, label: definition.label }));
+        setCreateTypeOptions(options);
+        setNewEntityType((current) => (options.some((option) => option.value === current) ? current : (options[0]?.value ?? '')));
+      })
+      .catch(() => {
+        if (active) setCreateTypeOptions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +98,7 @@ export default function EntityLinkEditorPopover({
 
   const handleCreateAndLink = async () => {
     const cleanName = query.trim();
-    if (!cleanName) return;
+    if (!cleanName || !newEntityType) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -155,19 +168,23 @@ export default function EntityLinkEditorPopover({
             ariaLabel="New entity type"
             className="shared-graph-select-trigger"
             value={newEntityType}
-            options={CREATE_ENTITY_TYPES}
+            options={createTypeOptions ?? []}
             onValueChange={setNewEntityType}
-            disabled={submitting}
+            disabled={submitting || !createTypeOptions || createTypeOptions.length === 0}
           />
           <button
             type="button"
             className="shared-graph-btn shared-graph-btn--primary"
-            disabled={submitting}
+            disabled={submitting || !newEntityType}
             onClick={() => void handleCreateAndLink()}
           >
             Create &amp; Link &ldquo;{query.trim()}&rdquo;
           </button>
         </div>
+      )}
+
+      {query.trim().length >= 2 && createTypeOptions !== null && createTypeOptions.length === 0 && (
+        <p className="shared-graph-empty">There are no entity types to create this as. Define one first, or link to an existing entity below.</p>
       )}
 
       <div className="shared-graph-search-results">

@@ -54,8 +54,15 @@ exit "$status"
 
 
 def wrap_argv(argv: Sequence[str], exit_path: Path, limit_seconds: float, *, poll_seconds: float = WATCHDOG_POLL_SECONDS) -> list[str]:
-    """The command line that runs ``argv`` under the exit-file wrapper."""
-    return ["/bin/sh", "-c", _WRAPPER_SCRIPT, "basil-job", str(exit_path), str(max(1, int(limit_seconds))), str(max(1, int(poll_seconds))), *[str(part) for part in argv]]
+    """The cross-platform command line that runs ``argv`` under the pure-Python exit-file watchdog."""
+    from .job_watchdog_runner import build_watchdog_argv
+
+    return build_watchdog_argv(
+        argv,
+        exit_path=exit_path,
+        limit_seconds=limit_seconds,
+        poll_seconds=poll_seconds,
+    )
 
 
 def exit_path_for(log_path: Path | str) -> Path:

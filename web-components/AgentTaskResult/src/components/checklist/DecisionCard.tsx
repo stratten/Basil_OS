@@ -18,6 +18,7 @@ import {
   decisionState,
   hasSuggestion,
   isAnswerComplete,
+  isSuggestionLive,
   optionsFitOnOneLine,
   toggleOption,
   type DecisionItem,
@@ -73,6 +74,10 @@ export default function DecisionCard({
   const textOnly = proposal.input_type === 'text';
   const multiple = !textOnly && proposal.input_type !== 'yes_no' && proposal.allow_multiple;
   const indicator = multiple ? 'checkbox' : 'radio';
+  // A suggestion that names options and nothing else is marked on those options, where the reader is choosing. Any other suggestion (typed text, or text with options) is offered as one tappable line between the proposal and the answer controls. Either way it stays marked only while it is the live offer, and choosing or typing anything else removes it.
+  const suggestionLive = editable && isSuggestionLive(proposal, answer);
+  const suggestedOptions = !textOnly && !proposal.suggested.text.trim() ? proposal.suggested.selected.filter(option => options.includes(option)) : [];
+  const markSuggestionOnOptions = suggestedOptions.length > 0;
 
   /** Picking a choice or using the suggestion leaves focus on the page, because WebKit does not focus a button when it is clicked, and then Command-Return would never reach the card. The card takes focus instead, unless a text field in it already has it, so the shortcut works without clicking into the Other box. */
   function keepFocusOnCard() {
@@ -114,6 +119,22 @@ export default function DecisionCard({
         </DisclosureSection>
       )}
 
+      {suggestionLive && hasSuggestion(proposal) && !markSuggestionOnOptions && (
+        <button
+          type="button"
+          className={`decision-card__suggestion${answerLine(answer) === answerLine(proposal.suggested) ? ' is-accepted' : ''}`}
+          disabled={busy}
+          title="use Basil's suggested answer without sending it"
+          onClick={() => {
+            onAnswerChange(proposal.suggested);
+            keepFocusOnCard();
+          }}
+        >
+          <span className="decision-card__suggestion-tag">Suggested</span>
+          <span className="decision-card__suggestion-text">{answerLine(proposal.suggested)}</span>
+        </button>
+      )}
+
       {editable && !textOnly && (
         <div className="checkpoint-choice-with-clarification">
           {multiple && <p className="checkpoint-choice-hint">Select all that apply.</p>}
@@ -124,13 +145,14 @@ export default function DecisionCard({
           >
             {options.map(option => {
               const chosen = answer.selected.includes(option);
+              const suggestedHere = suggestionLive && markSuggestionOnOptions && suggestedOptions.includes(option);
               return (
                 <button
                   key={option}
                   type="button"
                   role={multiple ? 'checkbox' : 'radio'}
                   aria-checked={chosen}
-                  className={`checkpoint-choice-card${chosen ? ' selected' : ''}`}
+                  className={`checkpoint-choice-card${chosen ? ' selected' : ''}${suggestedHere ? ' suggested' : ''}`}
                   disabled={busy}
                   onClick={() => {
                     onAnswerChange(toggleOption(proposal, answer, option));
@@ -141,6 +163,7 @@ export default function DecisionCard({
                   <span className="checkpoint-choice-body">
                     <span className="checkpoint-choice-title">{option}</span>
                   </span>
+                  {suggestedHere && <span className="checkpoint-choice-suggested">Suggested</span>}
                 </button>
               );
             })}
@@ -171,23 +194,6 @@ export default function DecisionCard({
           onChange={event => onAnswerChange({ selected: [], text: event.target.value })}
         />
       )}
-      {editable && hasSuggestion(proposal) && (
-        <div className="decision-card__suggestion">
-          <span>Basil suggests: {answerLine(proposal.suggested)}</span>
-          <DecisionButton
-            tone="neutral"
-            icon={<ApproveCircleIcon />}
-            label="Use suggestion"
-            title="fill in Basil's suggested answer without sending it"
-            disabled={busy}
-            onClick={() => {
-              onAnswerChange(proposal.suggested);
-              keepFocusOnCard();
-            }}
-          />
-        </div>
-      )}
-
       {!editable && item.decision && (
         <p className="decision-card__answer">{state === 'submitted' ? 'You sent' : 'Your answer'}: {answerLine(item.decision.answer)}</p>
       )}

@@ -1,6 +1,6 @@
 # Generated files and build output
 
-Do not commit `api_spec.json`, `generated_models/`, Vite `dist/` folders, files under `client/Sources/Resources/*WebAssets/assets/`, application bundles, runtime Python distributions, model weights, or local databases. The repository includes their source inputs and build scripts instead.
+Do not commit `api_spec.json`, `generated_models/`, Vite `dist/` folders, files under `shared-assets/*WebAssets/assets/`, application bundles, runtime Python distributions, model weights, or local databases. The repository includes their source inputs and build scripts instead.
 
 This distinction matters because the native app packages the staged WebKit resource folders, while developers edit the React/Vite source under `web-components/`. Editing a built JavaScript or CSS file can appear to fix a local bundle but leaves the real source unchanged and will be overwritten by the next builder run.
 
@@ -23,17 +23,17 @@ Several focused WebKit surfaces have their own canonical builders:
 - `scripts/build-settings-appearance-assets.sh` for Settings.
 - `scripts/build-skill-reconciliation-workspace-assets.sh` for the Skill Reconciliation Workspace.
 
-Run the relevant canonical builder after changing its source surface when the change must reach a packaged native resource. A package-local Vite build alone verifies that renderer's source build, but it does not update the staged Swift resource bundle. `dev.sh` runs the complete canonical builder set as part of a full local development launch.
+Run the relevant canonical builder after changing its source surface when the change must reach a packaged native resource. A package-local Vite build alone verifies that renderer's source build, but it does not update the staged resource bundle. `dev.sh` runs the complete canonical builder set as part of a full local development launch.
 
 ## Generated output and source control
 
-Builder runs can create or update `dist/` output in web-component packages and staged resources under `client/Sources/Resources/`. Review `git status` after a builder run. Generated JavaScript/CSS assets are not source changes to commit; retain the underlying `web-components/` source and the canonical builder changes instead.
+Builder runs can create or update `dist/` output in web-component packages and staged resources under `shared-assets/`. Review `git status` after a builder run. Generated JavaScript/CSS assets are not source changes to commit; retain the underlying `web-components/` source and the canonical builder changes instead.
 
 The native app bundle, Python distributions, temporary build trees, package-manager caches, models, local databases, runtime status, recordings, and logs are local artifacts. Do not delete an application-data directory merely because it is ignored by Git: it can contain the history, capture, model, or recording material a running instance needs.
 
 ## Legacy generator note
 
-The project’s prior `scripts/generate_swift_models.sh` produced an unconsumed `generated_models/` directory, while the active Swift package contains no generated model target. It is deliberately omitted from this public staging tree rather than presented as a working required generator. Restore it only with an active client consumer, an output path within `client/Sources`, and a tested generation command.
+The project’s prior `scripts/generate_swift_models.sh` produced an unconsumed `generated_models/` directory, while no active host contains a generated model target. It is deliberately omitted from this public staging tree rather than presented as a working required generator. Restore it only with an active consumer, an output path within that consumer's source folder, and a tested generation command.
 
 ## Packaged FFmpeg input
 

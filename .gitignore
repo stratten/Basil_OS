@@ -54,13 +54,16 @@ xcuserdata/
 # JavaScript dependencies and generated bundles
 node_modules/
 **/dist/
-client/Sources/Resources/*WebAssets/assets/*.js
-client/Sources/Resources/*WebAssets/assets/*.css
-client/Sources/Resources/*WebAssets/assets/*.map
-client/Sources/Resources/*Assets/assets/*.js
-client/Sources/Resources/*Assets/assets/*.css
-client/Sources/Resources/*Assets/assets/*.map
-client/Sources/Resources/*Assets/assets/
+desktop/resources/
+desktop/release/
+native-helpers/*/target/
+shared-assets/*WebAssets/assets/*.js
+shared-assets/*WebAssets/assets/*.css
+shared-assets/*WebAssets/assets/*.map
+shared-assets/*Assets/assets/*.js
+shared-assets/*Assets/assets/*.css
+shared-assets/*Assets/assets/*.map
+shared-assets/*Assets/assets/
 
 # Generated API output; regenerate from documented source commands.
 api_spec.json

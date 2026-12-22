@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "double_press_cases": [
+    {
+      "name": "single_tap_does_not_trigger",
+      "threshold_ms": 300,
+      "events": [
+        { "kind": "down", "modifier": "option", "ts_ms": 1000 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1080 }
+      ],
+      "expected_triggers": []
+    },
+    {
+      "name": "double_press_within_window_triggers_once",
+      "threshold_ms": 300,
+      "events": [
+        { "kind": "down", "modifier": "option", "ts_ms": 1000 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1060 },
+        { "kind": "down", "modifier": "option", "ts_ms": 1220 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1300 }
+      ],
+      "expected_triggers": [
+        { "event": "double_press", "modifier": "option", "ts_ms": 1220 },
+        { "event": "release", "modifier": "option", "hold_ms": 80 }
+      ]
+    },
+    {
+      "name": "double_press_outside_window_does_not_trigger",
+      "threshold_ms": 300,
+      "events": [
+        { "kind": "down", "modifier": "control", "ts_ms": 1000 },
+        { "kind": "up", "modifier": "control", "ts_ms": 1060 },
+        { "kind": "down", "modifier": "control", "ts_ms": 1450 },
+        { "kind": "up", "modifier": "control", "ts_ms": 1520 }
+      ],
+      "expected_triggers": []
+    },
+    {
+      "name": "triple_press_does_not_double_trigger",
+      "threshold_ms": 300,
+      "events": [
+        { "kind": "down", "modifier": "option", "ts_ms": 1000 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1050 },
+        { "kind": "down", "modifier": "option", "ts_ms": 1150 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1200 },
+        { "kind": "down", "modifier": "option", "ts_ms": 1300 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1350 }
+      ],
+      "expected_triggers": [
+        { "event": "double_press", "modifier": "option", "ts_ms": 1150 },
+        { "event": "release", "modifier": "option", "hold_ms": 50 }
+      ]
+    },
+    {
+      "name": "push_to_talk_hold_reports_exact_hold_duration",
+      "threshold_ms": 300,
+      "events": [
+        { "kind": "down", "modifier": "option", "ts_ms": 2000 },
+        { "kind": "up", "modifier": "option", "ts_ms": 2050 },
+        { "kind": "down", "modifier": "option", "ts_ms": 2180 },
+        { "kind": "up", "modifier": "option", "ts_ms": 3080 }
+      ],
+      "expected_triggers": [
+        { "event": "double_press", "modifier": "option", "ts_ms": 2180 },
+        { "event": "release", "modifier": "option", "hold_ms": 900 }
+      ]
+    },
+    {
+      "name": "interleaved_other_modifier_does_not_corrupt_hold",
+      "threshold_ms": 300,
+      "events": [
+        { "kind": "down", "modifier": "option", "ts_ms": 1000 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1040 },
+        { "kind": "down", "modifier": "option", "ts_ms": 1160 },
+        { "kind": "down", "modifier": "shift", "ts_ms": 1250 },
+        { "kind": "up", "modifier": "shift", "ts_ms": 1300 },
+        { "kind": "up", "modifier": "option", "ts_ms": 1760 }
+      ],
+      "expected_triggers": [
+        { "event": "double_press", "modifier": "option", "ts_ms": 1160 },
+        { "event": "release", "modifier": "option", "hold_ms": 600 }
+      ]
+    }
+  ],
+  "gesture_state_cases": [
+    {
+      "name": "idle_press_starts_and_long_hold_stops_recording",
+      "press_state": "idle",
+      "expected_press": "start",
+      "release_hold_ms": 650,
+      "release_threshold_ms": 400,
+      "push_to_talk_enabled": true,
+      "release_state": "recording",
+      "expected_release": "stop_recording"
+    },
+    {
+      "name": "idle_press_starts_and_quick_tap_keeps_recording",
+      "press_state": "idle",
+      "expected_press": "start",
+      "release_hold_ms": 120,
+      "release_threshold_ms": 400,
+      "push_to_talk_enabled": true,
+      "release_state": "recording",
+      "expected_release": "none"
+    },
+    {
+      "name": "release_during_startup_defers_stop",
+      "press_state": "idle",
+      "expected_press": "start",
+      "release_hold_ms": 500,
+      "release_threshold_ms": 400,
+      "push_to_talk_enabled": true,
+      "release_state": "starting",
+      "expected_release": "defer_stop"
+    },
+    {
+      "name": "press_during_starting_cancels_startup",
+      "press_state": "starting",
+      "expected_press": "cancel_startup",
+      "release_hold_ms": 500,
+      "release_threshold_ms": 400,
+      "push_to_talk_enabled": true,
+      "release_state": "starting",
+      "expected_release": "none"
+    },
+    {
+      "name": "press_during_recording_stops_recording",
+      "press_state": "recording",
+      "expected_press": "stop_recording",
+      "release_hold_ms": 500,
+      "release_threshold_ms": 400,
+      "push_to_talk_enabled": true,
+      "release_state": "recording",
+      "expected_release": "none"
+    }
+  ]
+}

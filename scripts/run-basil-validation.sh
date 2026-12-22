@@ -13,7 +13,7 @@
 #
 # ---- Brand-new-user rehearsal (--fresh) ----
 #
-# Quit your normal Basil first (the script refuses to start while BasilClient is running, because both copies would answer the same hotkeys and capture the same screen). This copies nothing from your normal Basil, seeds no fixtures, and gives the session its own empty model folder, so the setup assistant, the macOS permission step, and every model download run for real, and the hotkeys, capture, and meeting detection are on, as in the real app. It is slower and uses disk space, because models download into the session:
+# Quit your normal Basil first (the script refuses to start while Basil is running, because both copies would answer the same hotkeys and capture the same screen). This copies nothing from your normal Basil, seeds no fixtures, and gives the session its own empty model folder, so the setup assistant, the macOS permission step, and every model download run for real, and the hotkeys, capture, and meeting detection are on, as in the real app. It is slower and uses disk space, because models download into the session:
 #   cd /Users/strattenwaldt/Desktop/BasilOpenSource && scripts/run-basil-validation.sh --session first-run --fresh
 #
 # Start the same rehearsal over from a completely blank state. This deletes that session folder, including its downloaded models, and rebuilds it:
@@ -62,15 +62,20 @@ force_approval_prompts=false
 enable_companion=false
 fresh_install=false
 coexist=false
+host_kind="electron"
 
 usage() {
-  echo "Usage: $0 --session <name> [--reset-session] [--keep-open] [--synthetic-transcription-audio] [--force-approval-prompts] [--enable-companion] [--fresh [--coexist]]"
+  echo "Usage: $0 --session <name> [--host electron] [--reset-session] [--keep-open] [--synthetic-transcription-audio] [--force-approval-prompts] [--enable-companion] [--fresh [--coexist]]"
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --session)
       session_name="${2:-}"
+      shift 2
+      ;;
+    --host)
+      host_kind="${2:-}"
       shift 2
       ;;
     --reset-session)
@@ -114,6 +119,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$host_kind" == "swift" ]]; then
+  echo "The Swift host is archived under local/w. Documentation/zzz. Deprecated Code, so there is no Swift validation build. Omit --host to use the Electron host." >&2
+  exit 64
+fi
+if [[ "$host_kind" != "electron" ]]; then
+  echo "Unsupported --host value '$host_kind'. Expected 'electron'." >&2
+  exit 64
+fi
+
 if [[ ! "$session_name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]]; then
   echo "Validation session name must contain only letters, numbers, underscores, or hyphens." >&2
   exit 64
@@ -129,9 +143,9 @@ if [[ "$coexist" == true && "$fresh_install" != true ]]; then
   exit 64
 fi
 
-if [[ "$fresh_install" == true && "$coexist" != true ]] && pgrep -x BasilClient >/dev/null 2>&1; then
+if [[ "$fresh_install" == true && "$coexist" != true ]] && pgrep -x Basil >/dev/null 2>&1; then
   # A fresh session turns global hotkeys, capture, and meeting detection back on, and two copies of Basil would answer the same keys and capture the same screen.
-  echo "A normal Basil (BasilClient) is running. Quit it before starting a --fresh session, or add --coexist to run next to it with hotkeys, capture, and meeting detection off, then run this again." >&2
+  echo "A normal Basil is running. Quit it before starting a --fresh session, or add --coexist to run next to it with hotkeys, capture, and meeting detection off, then run this again." >&2
   exit 75
 fi
 
@@ -330,34 +344,8 @@ for build_script in "${asset_build_scripts[@]}"; do
   run_logged_stage "Building web assets ($asset_build_index of ${#asset_build_scripts[@]}): $asset_build_name" "$session_root/logs/build-$asset_build_name.log" bash "$repo_root/$build_script"
 done
 
-stage "Compiling the client with swift build. It only recompiles what changed, so this is quick when no Swift files did."
-swift_build_started=$SECONDS
-(
-  cd "$repo_root/client"
-  swift build -c debug
-)
-stage "  done in $((SECONDS - swift_build_started))s"
-
-stage "Packaging BasilValidation.app and signing it ad hoc so macOS will launch it. Signing itself takes well under a second."
-(
-  cd "$repo_root/client"
-  app_dir=".build/debug/BasilValidation.app"
-  rm -rf "$app_dir"
-  mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources" "$app_dir/Contents/Frameworks"
-  cp "Sources/Support/ValidationInfo.plist" "$app_dir/Contents/Info.plist"
-  cp ".build/debug/BasilClient" "$app_dir/Contents/MacOS/Basil Validation"
-  cp -R "Sources/Resources/." "$app_dir/Contents/Resources/"
-  if [[ -d ".build/arm64-apple-macosx/debug/Sparkle.framework" ]]; then
-    cp -R ".build/arm64-apple-macosx/debug/Sparkle.framework" "$app_dir/Contents/Frameworks/"
-    install_name_tool -add_rpath "@loader_path/../Frameworks" "$app_dir/Contents/MacOS/Basil Validation" 2>/dev/null || true
-  fi
-  chmod +x "$app_dir/Contents/MacOS/Basil Validation"
-  if ! sign_output="$(codesign --force --deep --sign - "$app_dir" 2>&1)"; then
-    echo "Failed to sign $app_dir:" >&2
-    echo "$sign_output" >&2
-    exit 1
-  fi
-)
+run_logged_stage "Building Electron desktop shell (TypeScript)" "$session_root/logs/build-desktop.log" bash -c "cd '$repo_root/desktop' && npm run build"
+run_logged_stage "Staging web assets, tray icons, and BasilMacHelper for Electron" "$session_root/logs/stage-desktop.log" bash "$repo_root/scripts/stage-desktop-resources.sh"
 
 shared_models_root="$normal_home/.basil/models"
 backend_environment=(
@@ -430,9 +418,25 @@ fi
 
 stage "  Backend ready after $((SECONDS - backend_started))s."
 
-validation_app="$repo_root/client/.build/debug/BasilValidation.app/Contents/MacOS/Basil Validation"
-stage "Launching Basil Validation. Its own log: $session_root/logs/client.log"
-HOME="$session_home" "$validation_app" --validation-session "$manifest_path" > "$session_root/logs/client.log" 2>&1 &
+electron_bin="$repo_root/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+if [[ ! -x "$electron_bin" ]]; then
+  electron_bin="$repo_root/desktop/node_modules/.bin/electron"
+fi
+if [[ ! -x "$electron_bin" || ! -d "$repo_root/desktop/node_modules/electron/dist" ]]; then
+  echo "Electron native binary not found under $repo_root/desktop/node_modules/electron/dist. Install it first with: cd desktop && npm install && node node_modules/electron/install.js" >&2
+  exit 69
+fi
+mkdir -p "$session_root/electron-user-data"
+stage "Launching Basil Validation (Electron host). Its own log: $session_root/logs/client.log"
+HOME="$session_home" \
+BASIL_HOME="$session_home/.basil" \
+BASIL_APP_DATA_DIR="$session_root/electron-user-data" \
+BASIL_APP_SUPPORT_DIR="$session_root/electron-user-data" \
+BASIL_HOST="127.0.0.1" \
+BASIL_PORT="$port" \
+BASIL_SKIP_BACKEND_SPAWN=1 \
+BASIL_VALIDATION_SESSION="$manifest_path" \
+"$electron_bin" "$repo_root/desktop" --validation-session "$manifest_path" > "$session_root/logs/client.log" 2>&1 &
 validation_app_pid=$!
 printf '%s\n' "$validation_app_pid" > "$session_root/client.pid"
 

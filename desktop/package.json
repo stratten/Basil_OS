@@ -1,0 +1,34 @@
+{
+  "name": "basil-desktop",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Cross-platform Electron host shell for Basil (macOS, Windows, Linux)",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/stratten/Basil_OS",
+  "author": {
+    "name": "Stratten Waldt",
+    "email": "stratten@basil.ac"
+  },
+  "main": "dist/main/entry.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "package:mac": "electron-builder --mac --config electron-builder.yml",
+    "package:mac:local": "electron-builder --mac --dir --config electron-builder.yml -c.mac.identity=null -c.npmRebuild=false -c.electronDist=node_modules/electron/dist -c.directories.output=release/local",
+    "package:win": "electron-builder --win --config electron-builder.yml",
+    "package:linux": "npm run package:linux:deb && npm run package:linux:appimage",
+    "package:linux:deb": "electron-builder --linux deb --config electron-builder.yml",
+    "package:linux:appimage": "BASIL_LINUX_APPIMAGE_LAUNCHER=1 electron-builder --linux AppImage --config electron-builder.yml"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "electron": "45.8.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  }
+}

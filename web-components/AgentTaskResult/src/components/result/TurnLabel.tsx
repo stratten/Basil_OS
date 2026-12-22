@@ -7,6 +7,7 @@ const GLYPH_PATHS: Record<TurnStatus, string> = {
   partial: '',
   failed: 'm5.5 5.5 5 5M10.5 5.5l-5 5',
   active: 'M8 5v3l2 1.5',
+  superseded: 'm6.5 5 3 3-3 3',
 };
 
 export function TurnStatusGlyph({ status, tooltip }: { status: TurnStatus; tooltip?: string }) {

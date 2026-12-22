@@ -22,13 +22,13 @@ export interface DecisionSubmitOutcome {
 export async function submitStagedDecisions(
   actions: Pick<ChecklistActions, 'submitDecisions' | 'revertDecisions'>,
   itemIds: string[],
-  deliver: (text: string) => Promise<unknown>,
+  deliver: (text: string, itemIds: string[]) => Promise<unknown>,
 ): Promise<DecisionSubmitOutcome> {
   const { messages, skipped } = await actions.submitDecisions(itemIds);
   const outcome: DecisionSubmitOutcome = { sent: [], returned: [], stuck: [], skipped };
   for (const message of messages) {
     try {
-      await deliver(message.text);
+      await deliver(message.text, message.item_ids);
       outcome.sent.push(...message.item_ids);
     } catch {
       try {

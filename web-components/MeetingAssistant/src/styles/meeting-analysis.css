@@ -24,6 +24,13 @@
   font-weight: 400;
 }
 
+/* The result region is the modal host (see PaneModalHost): a linked-work modal fills it, under the title bar, and the window controls stay usable. It is a column so the toolbar keeps its height and the content below it scrolls. */
+.meeting-analysis-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
 .meeting-analysis-content {
   box-sizing: border-box;
   flex: 1 1 auto;
@@ -42,11 +49,17 @@
 .meeting-analysis-metadata {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 16px;
   padding: 8px 16px;
   background: color-mix(in srgb, var(--secondary) 5%, var(--background-primary));
   color: var(--meeting-analysis-muted-text);
   font-size: var(--font-size-status-small);
+}
+
+.meeting-analysis-linked-work {
+  display: inline-flex;
+  margin-left: auto;
 }
 
 .meeting-analysis-tabs {
@@ -59,21 +72,19 @@
 .meeting-analysis-tab {
   flex: 0 0 auto;
   background: transparent;
-  border: var(--border-thin, 1px) solid transparent;
-  border-radius: var(--corner-radius-small, 6px);
-  padding: 6px 12px;
+  border: none;
+  padding: 8px 12px;
   font-family: var(--font-family-light);
   font-weight: 400;
   color: var(--meeting-analysis-muted-text);
   cursor: pointer;
   white-space: nowrap;
+  border-bottom: 2px solid transparent;
 }
 
 .meeting-analysis-tab--active {
-  color: var(--text-primary);
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
-  font-family: var(--font-family-medium);
+  color: var(--secondary);
+  border-bottom-color: var(--secondary);
 }
 
 .meeting-analysis-failure-banner {
@@ -321,8 +332,10 @@
   cursor: not-allowed;
 }
 
+/* The card is the conceptual unit on the page, so its hairline is stronger than the ones on the panels inside it (the Needs note and the proposed task, both 26%). */
 .meeting-proposal-card {
-  border: 1px solid var(--meeting-analysis-line);
+  min-width: 0;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--primary) 55%, var(--background-primary));
   border-radius: 10px;
   padding: 12px;
   margin-bottom: var(--padding-s);
@@ -367,13 +380,18 @@
 }
 
 .meeting-proposal-draft-input {
+  display: block;
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 60px;
   padding: var(--padding-s);
-  border: 1px solid var(--separator-color);
+  border: var(--border-thin, 1px) solid var(--field-border);
   border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
   color: var(--text-primary);
+  resize: vertical;
   font-family: var(--font-family-light);
   font-size: var(--font-size-callout);
   font-weight: 400;
@@ -506,10 +524,9 @@
 .meeting-proposal-missing-info {
   margin: 0 0 var(--padding-s);
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--notice-base) 16%, transparent);
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--notice-base) 26%, transparent);
   border-radius: var(--corner-radius-small);
   background: color-mix(in srgb, var(--notice-base) 4%, var(--background-primary));
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--notice-base) 55%, transparent);
   color: var(--text-primary);
   font-size: var(--font-size-caption);
   line-height: 1.35;

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React renderer for Basil's startup loading window.",
   "private": true,
+  "basilWebBundle": { "assetsDir": "StartupLoadingWindowAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

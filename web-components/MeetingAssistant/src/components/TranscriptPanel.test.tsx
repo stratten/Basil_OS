@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TranscriptLineDTO } from '../bridge/types';
@@ -29,6 +29,20 @@ describe('TranscriptPanel', () => {
       ['Microphone', false],
       ['Speaker 2', true],
     ]);
+  });
+
+  it('shows a jump-to-latest arrow only while scrolled away from the end, and scrolls to the end', () => {
+    const { container } = render(<TranscriptPanel transcript={[line('1', 'First', 'Microphone')]} ui={{ transcriptionState: 'idle', isApplyingWindowedRetranscription: false }} />);
+    const scroll = container.querySelector('.meeting-transcript-scroll') as HTMLElement;
+    Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: 200 });
+    expect(screen.queryByRole('button', { name: 'Jump to the latest transcript line' })).toBeNull();
+
+    scroll.scrollTop = 100;
+    fireEvent.scroll(scroll);
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to the latest transcript line' }));
+    expect(scroll.scrollTop).toBe(1000);
+    expect(screen.queryByRole('button', { name: 'Jump to the latest transcript line' })).toBeNull();
   });
 
   it('hides overlay controls for an empty transcript', () => {

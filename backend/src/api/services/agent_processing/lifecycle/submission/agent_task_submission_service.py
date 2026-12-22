@@ -21,6 +21,7 @@ from api.services.agent_processing.lifecycle.planning.agent_context_assembler im
 from api.services.agent_processing.lifecycle.submission.agent_task_event_broadcaster import (
     AgentTaskEventBroadcaster,
 )
+from api.services.agent_processing.lifecycle.submission.chain_turn_arbiter import ChainTurnArbiter
 from api.services.agent_processing.lifecycle.submission.chain_history import (
     CHAIN_HISTORY_KEY,
     chain_agent_task_artifacts,
@@ -133,6 +134,7 @@ class AgentTaskSubmissionService:
         self._current_screenshot_data: Optional[Dict[str, Any]] = None
         self._last_cancel_timestamp = 0.0
         self._event_broadcaster = AgentTaskEventBroadcaster()
+        self._turn_arbiter = ChainTurnArbiter(db_service=db_service, orchestrator=agent_task_orchestrator)
 
     async def broadcast(self, message_data: Dict[str, Any]) -> None:
         """Broadcast a message to all connected WebSocket clients."""
@@ -180,6 +182,7 @@ class AgentTaskSubmissionService:
         """Process an agent task directly without wake-word detection."""
         logger.info("Processing agent_task directly: %r", agent_task)
 
+        held_chain_slot = None
         try:
             if self._last_cancel_timestamp and (time.time() - self._last_cancel_timestamp) < 5.0:
                 logger.info("Direct processing suppressed due to recent cancellation window")
@@ -190,6 +193,21 @@ class AgentTaskSubmissionService:
                     "reasoning": "User canceled the agent_task; ignoring late-arriving audio.",
                     "message": "Task was canceled",
                 }
+
+            # A user follow-up joins its chain one at a time and replaces the user turn it follows if that turn is still active. Turns with an origin (scheduled runs, an agent's own follow-ups, to-dos) are separate work and neither wait for nor replace anything.
+            if root_task_id and not origin_type and not clarification_agent_task:
+                if not agent_task_id:
+                    agent_task_id = str(uuid.uuid4())
+                try:
+                    slot_root = await self._turn_arbiter.chain_root_for(root_task_id, previous_task_id)
+                    if slot_root:
+                        chain_slot = self._turn_arbiter.chain_slot(slot_root)
+                        await chain_slot.__aenter__()
+                        held_chain_slot = chain_slot
+                        await self._turn_arbiter.supersede_active_turns(slot_root, agent_task_id)
+                except Exception:
+                    # Deciding what an earlier turn should do never blocks the user's follow-up from starting.
+                    logger.exception("Could not settle the active turns of the chain before follow-up %s", agent_task_id)
 
             chain_context = None
             if root_task_id:
@@ -265,6 +283,9 @@ class AgentTaskSubmissionService:
                 "message": "Task processing failed",
                 "error": str(exc),
             }
+        finally:
+            if held_chain_slot is not None:
+                await held_chain_slot.__aexit__(None, None, None)
 
     async def _build_chain_context(self, root_task_id: str, previous_task_id: str = None) -> Optional[Dict[str, Any]]:
         """Build context for a follow-up turn by retrieving root task and chain history."""

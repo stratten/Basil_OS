@@ -29,7 +29,7 @@ interface Props {
   /** True while an approval or checkpoint is on screen. The window stays mounted (so nothing typed is lost) but steps aside. */
   yielding?: boolean;
   /** Hands one message of decisions to Basil and rejects when it could not be handed over. Without it decisions can be staged but not sent. */
-  deliverDecisions?: (text: string) => Promise<unknown>;
+  deliverDecisions?: (text: string, itemIds: string[]) => Promise<unknown>;
 }
 
 type Tab = 'items' | 'decisions' | 'notes';
@@ -38,6 +38,8 @@ type Filter = 'open' | 'all' | 'archived';
 /** The farthest an item is slid when others above it change, and the most fading copies made when many items leave at once, so a filter change on a long checklist swaps the list instead of sweeping and cloning every row. */
 const ITEM_SLIDE_LIMIT_PX = 320;
 const ITEM_LEAVING_COPY_LIMIT = 12;
+/** How long an item the reader was sent to keeps its highlight ring. The ring fades out through the transition in checklist.css. */
+const TARGET_HIGHLIGHT_MS = 2400;
 
 function filterItems(items: readonly ChecklistItem[], filter: Filter): ChecklistItem[] {
   if (filter === 'archived') {
@@ -61,6 +63,8 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [sentSignal, setSentSignal] = useState(0);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const targetApplied = useRef<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<HTMLUListElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -91,11 +95,31 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
     if (!isOpen || !targetItemId) return;
     setTab('items');
     setExpandedId(targetItemId);
-    const target = items.find(item => item.id === targetItemId);
-    if (target) setFilter(target.archived_at ? 'archived' : isOpenStatus(target.status) ? 'open' : 'all');
-    // Only the request to open on an item matters here, not later edits to the list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, targetItemId]);
+
+  // Once the checklist is known, show the item the reader was sent to: switch to the filter that lists it and ring it. The checklist can still be loading when the window opens, so this waits for the item to appear, and applies once per request so a later refresh never moves the reader again.
+  useEffect(() => {
+    if (!isOpen) {
+      targetApplied.current = null;
+      setHighlightId(null);
+      return;
+    }
+    if (!targetItemId || targetApplied.current === targetItemId) return;
+    const target = items.find(item => item.id === targetItemId);
+    if (!target) return;
+    targetApplied.current = targetItemId;
+    setFilter(target.archived_at ? 'archived' : isOpenStatus(target.status) ? 'open' : 'all');
+    setHighlightId(targetItemId);
+  }, [isOpen, targetItemId, items]);
+
+  // Bring the ringed item to the top of the list, which on a long checklist is otherwise below the fold, and drop the ring after a moment.
+  useEffect(() => {
+    if (!highlightId) return undefined;
+    const row = Array.from(itemsRef.current?.children ?? []).find(child => child.getAttribute('data-flip-key') === highlightId);
+    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const timer = window.setTimeout(() => setHighlightId(null), TARGET_HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
 
   // Opening the window with decisions waiting lands on them, once the checklist is known and only if the reader has not asked for an item. While decisions are shown in the page the window opens on the items instead, since the decisions are already in front of the reader.
   useEffect(() => {
@@ -205,7 +229,7 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
                   {visible.map(item => {
                     const expanded = expandedId === item.id;
                     return (
-                      <li key={item.id} data-flip-key={item.id} className={`checklist-window__item${expanded ? ' is-expanded' : ''}`}>
+                      <li key={item.id} data-flip-key={item.id} className={`checklist-window__item${expanded ? ' is-expanded' : ''}${highlightId === item.id ? ' is-targeted' : ''}`}>
                         <button
                           type="button"
                           className="checklist-row"

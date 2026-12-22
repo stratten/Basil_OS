@@ -7,8 +7,10 @@ const mocks = vi.hoisted(() => ({
   cancelQueuedNote: vi.fn(),
   cancelHeldNote: vi.fn(),
   forgetSentNote: vi.fn(),
+  revertChecklistDecisions: vi.fn(),
 }));
 
+vi.mock('../services/checklistApi', () => ({ revertChecklistDecisions: mocks.revertChecklistDecisions }));
 vi.mock('../services/api', () => ({
   getQueuedNotes: mocks.getQueuedNotes,
   cancelQueuedNote: mocks.cancelQueuedNote,
@@ -55,6 +57,7 @@ describe('queued notes', () => {
     mocks.cancelQueuedNote.mockReset();
     mocks.cancelHeldNote.mockReset();
     mocks.forgetSentNote.mockReset();
+    mocks.revertChecklistDecisions.mockReset();
     resetQueuedNotes();
   });
 
@@ -154,5 +157,31 @@ describe('queued notes', () => {
     mocks.cancelHeldNote.mockReturnValue(undefined);
     const outcome = await cancelWaitingNote('turn-1', 'root-1', { id: 'held_1', text: 'Gone', attachmentCount: 0, kind: 'held' });
     expect(outcome).toEqual({ status: 'already_read' });
+  });
+
+  it('returns the decisions a held note carried to staged when the note is taken back', async () => {
+    mocks.cancelHeldNote.mockReturnValue({ text: 'decisions', referencePaths: [], decisionItemIds: ['item-1', 'item-2'] });
+    mocks.revertChecklistDecisions.mockResolvedValue({ reverted: ['item-1', 'item-2'], skipped: [] });
+
+    const outcome = await cancelWaitingNote('turn-1', 'root-1', { id: 'held_1', text: 'decisions', attachmentCount: 0, kind: 'held' });
+
+    expect(outcome).toEqual({ status: 'canceled', text: 'decisions' });
+    expect(mocks.revertChecklistDecisions).toHaveBeenCalledWith('root-1', ['item-1', 'item-2']);
+  });
+
+  it('says so when a taken-back note\'s decisions could not be returned to staged', async () => {
+    mocks.cancelHeldNote.mockReturnValue({ text: 'decisions', referencePaths: [], decisionItemIds: ['item-1'] });
+    mocks.revertChecklistDecisions.mockRejectedValue(new Error('offline'));
+
+    const outcome = await cancelWaitingNote('turn-1', 'root-1', { id: 'held_1', text: 'decisions', attachmentCount: 0, kind: 'held' });
+
+    expect(outcome.status).toBe('failed');
+    expect(outcome.status === 'failed' && outcome.message).toContain('Return to staged');
+  });
+
+  it('does not touch the checklist when a held note carried no decisions', async () => {
+    mocks.cancelHeldNote.mockReturnValue({ text: 'plain', referencePaths: [] });
+    await cancelWaitingNote('turn-1', 'root-1', { id: 'held_1', text: 'plain', attachmentCount: 0, kind: 'held' });
+    expect(mocks.revertChecklistDecisions).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@ import { useWindowPin } from '@shared/windowChrome/useWindowPin';
 import AnimatedBubble from '@shared/bubble/AnimatedBubble';
 import { useCollapseShortcut } from '@shared/disclosure/useCollapseShortcut';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
-import { activityLabel, boardBubblePresentation } from '../activity/priority';
+import { activityLabel, boardBubblePresentation, boardBubbleTitle } from '../activity/priority';
 import { EMPTY_BOARD_ACTIVITY, type BoardActivity, type BoardCapabilityId } from '../activity/types';
 import type { BasilBoardTab, BasilBoardTabDetachBehavior, TodoBadgeCounts } from '../contracts';
 import { useHomeRuntime } from '../home/HomeRuntimeContext';
@@ -238,6 +238,7 @@ export default function BoardChrome({
             <AnimatedBubble
               size={44}
               mode={bubble.mode}
+              title={boardBubbleTitle(activity.header)}
               baseColor={bubble.baseColor}
               accentColor={bubble.accentColor}
               accentDeepen={bubble.accentDeepen}

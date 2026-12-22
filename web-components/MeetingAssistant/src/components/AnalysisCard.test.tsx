@@ -59,7 +59,7 @@ describe('AnalysisCard', () => {
     render(<AnalysisCard ui={ui} analysisHistory={history} />);
     expect(screen.getByText('Analyze transcript to extract insights')).toBeInTheDocument();
     expect(screen.getByText('Analysis Types:')).toBeInTheDocument();
-    const analysisTypeLabels = ['Action Items', 'To-Do Candidates', 'Summary', 'Key Decisions', 'Questions & Answers', 'Sentiment Analysis', 'Custom Analysis'];
+    const analysisTypeLabels = ['Action Items', 'To-Do Suggestions', 'Summary', 'Key Decisions', 'Questions & Answers', 'Sentiment Analysis', 'Custom Analysis'];
     for (const label of analysisTypeLabels) {
       const modeLabel = screen.getAllByText(label).find((node) => node.closest('.meeting-analysis-mode-checkbox'));
       expect(modeLabel?.closest('label')?.querySelector('.meeting-analysis-mode-icon')).not.toBeNull();

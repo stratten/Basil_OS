@@ -39,7 +39,8 @@ def build_gate_message(items: List[Dict[str, Any]]) -> str:
     return (
         "CHECKLIST CHECK (required items are still open):\n"
         + "\n".join(lines)
-        + "\n- Finish the work for each one now, then mark it done. "
+        + "\n- The ids in brackets are for tool calls only; when you write to the user, name each item by its title and never write its id. "
+        "Finish the work for each one now, then mark it done. "
         "If an item no longer applies, mark it dropped. "
         "If it is blocked on a decision or information only the user can give, set its status to waiting_user, say what you need in waiting_on, "
         "and attach a proposal whenever there is a concrete decision, approval, choice, or draft review to weigh in on (omit proposal when the user just needs to take an open-ended action outside the app, such as making a phone call). "

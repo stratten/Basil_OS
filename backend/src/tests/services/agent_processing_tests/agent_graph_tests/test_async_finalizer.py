@@ -501,3 +501,41 @@ async def test_a_declined_model_run_schedules_no_follow_up_and_no_gap_continuati
     schedule.assert_not_awaited()
     schedule.gap.assert_not_awaited()
     mock_update.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_gated_run_never_schedules_a_continuation_or_follow_up():
+    """A surface run that only offered an agent is judged incomplete by the outcome check; that verdict must not start the agent work the user has not approved."""
+    gated = _sample_inputs()
+    gated.delegation_gated = True
+
+    gap_schedule, mock_update, _ws = await _run_verification_with(_gap_partial_envelope(), follow_up=None, gap_follow_up={"id": "fu-1"}, inputs=gated)
+    gap_schedule.gap.assert_not_awaited()
+    stored = mock_update.await_args.kwargs["result_data"]["finalizer_result"]
+    assert "continuation_scheduled" not in stored["result_payload"]
+
+    pending_schedule, _update, _ws = await _run_verification_with(
+        _pending_partial_envelope(), follow_up={"due_at": "2026-10-12T12:30:00+00:00", "instructions": "Check the run."}, inputs=gated
+    )
+    pending_schedule.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ungated_run_still_schedules_a_continuation():
+    schedule, _update, _ws = await _run_verification_with(_gap_partial_envelope(), follow_up=None, gap_follow_up={"id": "fu-1", "instructions": "x"})
+    schedule.gap.assert_awaited_once()
+
+
+def test_run_is_delegation_gated_only_for_unconfirmed_surface_requests():
+    from api.services.agent_processing.lifecycle.execution_graph.agent_graph_nodes import _run_is_delegation_gated
+
+    surface = {"surface": "pensieve", "surface_instance_id": "s1"}
+
+    def context(**options):
+        return {"execution_options": {"surface_context": surface, **options}}
+
+    assert _run_is_delegation_gated(context(confirm_before_delegating=True)) is True
+    assert _run_is_delegation_gated(context(confirm_before_delegating=True, delegation_confirmed=True)) is False
+    assert _run_is_delegation_gated(context(confirm_before_delegating=False)) is False
+    assert _run_is_delegation_gated({}) is False
+    assert _run_is_delegation_gated(None) is False

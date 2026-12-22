@@ -37,7 +37,7 @@ describe('AppearanceColorField', () => {
       trigger.click()
     })
 
-    expect(onRequestPicker).toHaveBeenCalledWith({ fieldId: 'primary', red: 0, green: 0.188, blue: 0.529 })
+    expect(onRequestPicker).toHaveBeenCalledWith({ fieldId: 'primary', red: 0, green: 0.188, blue: 0.529 }, trigger)
 
     act(() => {
       root.unmount()

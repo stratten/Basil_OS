@@ -68,6 +68,27 @@ def test_models_system_info_route_preserves_legacy_response_shape():
     }
 
 
+def test_models_system_info_route_answers_when_the_machine_has_no_gpu_backend():
+    app.dependency_overrides[get_hardware_capability_service] = lambda: StubHardwareService(
+        _hardware_profile(
+            platform="Linux",
+            machine="aarch64",
+            is_apple_silicon=False,
+            chip_label=None,
+            gpu_available=False,
+            gpu_backend=None,
+        )
+    )
+    try:
+        response = TestClient(app).get("/models/system-info")
+    finally:
+        app.dependency_overrides.pop(get_hardware_capability_service, None)
+
+    assert response.status_code == 200
+    assert response.json()["gpuAvailable"] is False
+    assert response.json()["gpuBackend"] is None
+
+
 def test_system_info_reports_darwin_arm64_memory_and_gpu():
     service = ModelRecommendationService(
         hardware_service=StubHardwareService(_hardware_profile())

@@ -10,6 +10,52 @@ from .root_summary import recompute_root_summary
 logger = logging.getLogger(__name__)
 
 
+def _remove_graph_entities_of_chain(conn: sqlite3.Connection, agent_task_ids: list, owned_sessions_sql: str) -> int:
+    """Remove the Pensieve nodes that mirror a deleted chain: its task node and the nodes of its checklist items.
+
+    Deleting only the task rows left those nodes on the map, pointing at records that no longer exist. This runs inside the delete transaction, before the checklist items are removed, so the item ids can still be read. A database without the graph tables has nothing to remove.
+    """
+    has_graph = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'graph_entities'").fetchone()
+    if has_graph is None:
+        return 0
+    placeholders = ",".join("?" * len(agent_task_ids))
+    entity_ids = {
+        row[0]
+        for row in conn.execute(
+            f"SELECT id FROM graph_entities WHERE source_table = 'agent_tasks' AND source_record_id IN ({placeholders})",
+            agent_task_ids,
+        ).fetchall()
+    }
+    if owned_sessions_sql:
+        entity_ids.update(
+            row[0]
+            for row in conn.execute(
+                f"""
+                SELECT id FROM graph_entities
+                WHERE source_table = 'agent_checklist_items'
+                  AND source_record_id IN (SELECT id FROM agent_checklist_items WHERE session_id IN ({owned_sessions_sql}))
+                """,
+                agent_task_ids,
+            ).fetchall()
+        )
+    if not entity_ids:
+        return 0
+    ids = sorted(entity_ids)
+    marks = ",".join("?" * len(ids))
+    for table, column in (
+        ("graph_edges", "from_entity_id"),
+        ("graph_edges", "to_entity_id"),
+        ("entity_aliases", "entity_id"),
+        ("entity_attributes", "entity_id"),
+        ("entity_work_state", "entity_id"),
+    ):
+        exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+        if exists is not None:
+            conn.execute(f"DELETE FROM {table} WHERE {column} IN ({marks})", ids)
+    conn.execute(f"DELETE FROM graph_entities WHERE id IN ({marks})", ids)
+    return len(ids)
+
+
 async def delete_agent_task(
     db_path: str,
     agent_task_id: str,
@@ -80,6 +126,11 @@ async def delete_agent_task(
                 agent_task_ids,
             )
 
+        owned_sessions_sql = ""
+        if table_exists("agent_checklists") and table_exists("agent_work_sessions"):
+            owned_sessions_sql = f"SELECT id FROM agent_work_sessions WHERE root_task_id IN ({placeholders})"
+        graph_nodes_removed = _remove_graph_entities_of_chain(conn, agent_task_ids, owned_sessions_sql)
+
         if table_exists("agent_checklists") and table_exists("agent_work_sessions"):
             # Checklist items, references, step logs, and notes can hold email content, so they leave with the chain they belong to. Captured work evidence is deliberately left alone.
             owned_sessions = f"SELECT id FROM agent_work_sessions WHERE root_task_id IN ({placeholders})"
@@ -95,10 +146,11 @@ async def delete_agent_task(
             recompute_root_summary(conn, root_task_id)
 
         logger.info(
-            "Deleted agent_task %s and %s related task(s) (cascade=%s)",
+            "Deleted agent_task %s and %s related task(s) (cascade=%s) and %s graph node(s)",
             agent_task_id,
             len(agent_task_ids) - 1,
             cascade,
+            graph_nodes_removed,
         )
         return True
 

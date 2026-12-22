@@ -18,14 +18,29 @@ from typing import Callable, Optional
 from api.core.atomic_text import atomic_write_text
 
 from . import paths
+from . import pack_manifest as _pack_manifest
 from .feed_events import publish_status_changed
 from .pack_manifest import (
     KOKORO_REVISION,
+    ONNX_KOKORO_REVISION,
     PACK_FILES,
     PACK_TOTAL_BYTES,
     SPEAKER_REVISION,
     PackFile,
+    get_active_pack_files,
 )
+
+
+def _resolved_pack_files() -> tuple[PackFile, ...]:
+    if PACK_FILES is not _pack_manifest.PACK_FILES:
+        return PACK_FILES
+    return get_active_pack_files()
+
+
+def _resolved_pack_total_bytes() -> int:
+    if PACK_FILES is not _pack_manifest.PACK_FILES:
+        return PACK_TOTAL_BYTES
+    return sum(item.size for item in get_active_pack_files())
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +87,19 @@ def pack_is_installed() -> bool:
     if not isinstance(listed, dict):
         return False
     root = paths.voice_pack_dir()
-    for item in PACK_FILES:
+    active_files = _resolved_pack_files()
+    for item in active_files:
         target = root / item.local_relative_path
-        if listed.get(item.local_relative_path) != item.sha256:
+        expected_hash = item.sha256
+        if expected_hash and listed.get(item.local_relative_path) != expected_hash:
+            return False
+        if not expected_hash and not isinstance(listed.get(item.local_relative_path), str):
             return False
         try:
-            if target.stat().st_size != item.size:
+            st = target.stat()
+            if expected_hash and st.st_size != item.size:
+                return False
+            if not expected_hash and st.st_size <= 0:
                 return False
         except OSError:
             return False
@@ -115,7 +137,8 @@ class VoicePackInstaller:
         self._task: Optional[asyncio.Task] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._last_announced = float("-inf")
-        self._status = PackStatus("not_installed", 0.0, 0, PACK_TOTAL_BYTES, None)
+        self._total_bytes = _resolved_pack_total_bytes()
+        self._status = PackStatus("not_installed", 0.0, 0, self._total_bytes, None)
 
     def _announce(self, force: bool = False) -> None:
         """Tell clients the download changed so they re-read the status. Progress is announced at most about four times a second, and a state change always is."""
@@ -130,11 +153,11 @@ class VoicePackInstaller:
             if self._status.state == "installing":
                 return PackStatus(**self._status.__dict__)
         if pack_is_installed():
-            return PackStatus("installed", 1.0, PACK_TOTAL_BYTES, PACK_TOTAL_BYTES, None)
+            return PackStatus("installed", 1.0, self._total_bytes, self._total_bytes, None)
         with self._lock:
             if self._status.state == "failed":
                 return PackStatus(**self._status.__dict__)
-        return PackStatus("not_installed", 0.0, 0, PACK_TOTAL_BYTES, None)
+        return PackStatus("not_installed", 0.0, 0, self._total_bytes, None)
 
     def start(self) -> PackStatus:
         """Begin an install in the running event loop unless one is already running or the pack is complete."""
@@ -144,7 +167,8 @@ class VoicePackInstaller:
         if pack_is_installed():
             return self.status()
         with self._lock:
-            self._status = PackStatus("installing", 0.0, 0, PACK_TOTAL_BYTES, None)
+            self._total_bytes = _resolved_pack_total_bytes()
+            self._status = PackStatus("installing", 0.0, 0, self._total_bytes, None)
             self._loop = asyncio.get_running_loop()
             self._task = self._loop.create_task(self._run())
             started = PackStatus(**self._status.__dict__)
@@ -158,17 +182,18 @@ class VoicePackInstaller:
         except Exception as exc:
             logger.warning("Voice pack install failed: %s", exc)
             with self._lock:
-                self._status = PackStatus("failed", self._status.progress, self._status.bytes_done, PACK_TOTAL_BYTES, str(exc))
+                self._status = PackStatus("failed", self._status.progress, self._status.bytes_done, self._total_bytes, str(exc))
             self._announce(force=True)
             return
         with self._lock:
-            self._status = PackStatus("installed", 1.0, PACK_TOTAL_BYTES, PACK_TOTAL_BYTES, None)
+            self._status = PackStatus("installed", 1.0, self._total_bytes, self._total_bytes, None)
         self._announce(force=True)
 
     def _set_progress(self, bytes_done: int) -> None:
-        clamped = max(0, min(bytes_done, PACK_TOTAL_BYTES))
+        total = max(1, self._total_bytes)
+        clamped = max(0, min(bytes_done, total))
         with self._lock:
-            self._status = PackStatus("installing", clamped / PACK_TOTAL_BYTES, clamped, PACK_TOTAL_BYTES, None)
+            self._status = PackStatus("installing", clamped / total, clamped, self._total_bytes, None)
         self._announce()
 
     def _install_blocking(self) -> None:
@@ -177,10 +202,18 @@ class VoicePackInstaller:
         staging_root.mkdir(parents=True, exist_ok=True)
         completed_bytes = 0
         installed_hashes: dict[str, str] = {}
-        for item in PACK_FILES:
+        active_files = _resolved_pack_files()
+        total_bytes = _resolved_pack_total_bytes()
+        self._total_bytes = total_bytes
+        for item in active_files:
             final_path = root / item.local_relative_path
             final_path.parent.mkdir(parents=True, exist_ok=True)
-            if final_path.is_file() and final_path.stat().st_size == item.size and _sha256_of(final_path) == item.sha256:
+            if (
+                final_path.is_file()
+                and item.sha256
+                and final_path.stat().st_size == item.size
+                and _sha256_of(final_path) == item.sha256
+            ):
                 completed_bytes += item.size
                 installed_hashes[item.local_relative_path] = item.sha256
                 self._set_progress(completed_bytes)
@@ -196,20 +229,22 @@ class VoicePackInstaller:
             staging = staging_root / item.repo_id.replace("/", "__")
             staging.mkdir(parents=True, exist_ok=True)
             downloaded = self._downloader(item, staging, on_bytes)
-            if downloaded.stat().st_size != item.size:
-                downloaded.unlink(missing_ok=True)
-                raise RuntimeError(f"{item.remote_path} has the wrong size")
-            if _sha256_of(downloaded) != item.sha256:
-                downloaded.unlink(missing_ok=True)
-                raise RuntimeError(f"{item.remote_path} failed its SHA-256 check")
+            computed_hash = _sha256_of(downloaded)
+            if item.sha256:
+                if downloaded.stat().st_size != item.size:
+                    downloaded.unlink(missing_ok=True)
+                    raise RuntimeError(f"{item.remote_path} has the wrong size")
+                if computed_hash != item.sha256:
+                    downloaded.unlink(missing_ok=True)
+                    raise RuntimeError(f"{item.remote_path} failed its SHA-256 check")
             os.replace(downloaded, final_path)
             completed_bytes += item.size
-            installed_hashes[item.local_relative_path] = item.sha256
+            installed_hashes[item.local_relative_path] = computed_hash
             self._set_progress(completed_bytes)
         manifest = {
             "version": 1,
             "installed_at": datetime.now(timezone.utc).isoformat(),
-            "kokoro_revision": KOKORO_REVISION,
+            "kokoro_revision": KOKORO_REVISION if active_files is PACK_FILES else ONNX_KOKORO_REVISION,
             "speaker_revision": SPEAKER_REVISION,
             "files": installed_hashes,
         }

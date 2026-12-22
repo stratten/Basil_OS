@@ -10,8 +10,8 @@
   justify-content: center;
   padding: var(--padding-xl);
   background: var(--modal-scrim-background);
+  /* Only the standard property: the CSS minifier adds the -webkit- copy for WebKit, and a hand-written -webkit- line after this one makes it drop this line, which Chromium needs. */
   backdrop-filter: var(--modal-scrim-blur);
-  -webkit-backdrop-filter: var(--modal-scrim-blur);
 }
 
 /* Inside a Basil window the title bar stays clear, so the window controls remain usable while a modal is open. The surface already clips to the window's rounded corners. */

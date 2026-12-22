@@ -1,0 +1,117 @@
+/* The review of what "Send drafts" will send. Rows are plain bordered cards with an even hairline on every side; a draft that will not go out carries its reason in text and a stronger border color. */
+.reply-drafts-review .basil-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-m);
+  min-height: 0;
+}
+
+.reply-drafts-review__summary,
+.reply-drafts-review__empty {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+}
+
+.reply-drafts-review__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-m);
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.reply-drafts-review__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+}
+
+.reply-drafts-review__task {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-bold);
+  font-size: var(--font-size-callout);
+}
+
+.reply-drafts-review__note,
+.reply-drafts-review__delivery {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote);
+}
+
+.reply-drafts-review__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reply-drafts-review__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+}
+
+.reply-drafts-review__row.has-problem {
+  border-color: var(--warning-base);
+}
+
+.reply-drafts-review__row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-s);
+}
+
+.reply-drafts-review__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-body);
+}
+
+.reply-drafts-review__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--padding-xs);
+}
+
+.reply-drafts-review__prompt,
+.reply-drafts-review__answer,
+.reply-drafts-review__words {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+  overflow-wrap: anywhere;
+}
+
+.reply-drafts-review__words {
+  max-height: 9em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.reply-drafts-review__label {
+  font-family: var(--font-family-medium);
+}
+
+.reply-drafts-review__problem {
+  margin: 0;
+  color: var(--warning-text, var(--text-primary));
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+}

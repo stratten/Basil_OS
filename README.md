@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Basil: an AI assistant that lives on your Mac, not in a browser tab. Agents, transcription, meeting notes, call detection, context-aware help, and a lot more. Free and open source, for Apple Silicon Macs on macOS 13 or later." width="900" />
+  <img src="docs/banner.png" alt="Basil: an AI assistant that lives on your Mac, not in a browser tab. Agents, transcription, meeting notes, call detection, context-aware help, and a lot more. Free and open source, for Apple Silicon Macs on macOS 14 or later." width="900" />
 </p>
 
 # Basil
@@ -32,12 +32,12 @@ The [tap](https://github.com/stratten/homebrew-tap) follows each stable release 
 
 ## What Basil does not do
 
-- **Run anywhere else.** Basil is for Apple Silicon Macs on macOS 13 or later. There is no Windows, Linux, or iPhone version.
+- **Run anywhere else.** Basil is for Apple Silicon Macs on macOS 14 or later. There is no Windows, Linux, or iPhone version.
 - **Require that your content leave your Mac.** Local-model inference stays on your Mac. Content goes to a provider, a custom endpoint, or Basil Cloud only if you choose one of them.
 - **Act without asking.** A request to an agent is not authorization to send a message, change a record, or run a command. Basil asks for approval before it takes an action.
 - **Reach into your Mac on its own.** Recording audio, reading the screen, and using Calendar or Contacts each need the matching macOS permission.
 
-Under the hood, Basil combines a native Swift client, a local Python/FastAPI service, and focused WebKit application surfaces so that assistance, capture, transcription, meetings, automation, and personal context can live in one desktop workflow. You can use downloaded local models, models reached through your own provider key, custom model endpoints, or Basil Cloud where available.
+Under the hood, Basil combines an Electron desktop host with a small native helper for macOS-specific work, a local Python/FastAPI service, and focused web application surfaces so that assistance, capture, transcription, meetings, automation, and personal context can live in one desktop workflow. You can use downloaded local models, models reached through your own provider key, custom model endpoints, or Basil Cloud where available.
 
 ## What Basil does
 
@@ -79,7 +79,7 @@ Open **Notetaker** from the Basil menu to create a manual recording of a meeting
 
 
 <p align="center">
-  <img width="600" alt="Meeting Analysis listing To-Do candidates that Basil identified, each with Start now, Add to To-Dos, Edit, and Dismiss" src="https://github.com/user-attachments/assets/a4627980-b7cf-4850-96bc-dd5d7bb18552" />
+  <img width="600" alt="Meeting Analysis listing To-Do suggestions that Basil identified, each with Start now, Add to To-Dos, Edit, and Dismiss" src="https://github.com/user-attachments/assets/a4627980-b7cf-4850-96bc-dd5d7bb18552" />
 </p>
 
 
@@ -113,7 +113,7 @@ Choose model paths independently for supported reasoning and transcription work:
 
 ## Quick start for development
 
-Basil currently supports macOS. Install Xcode or the Swift toolchain, Python 3.11, [Poetry](https://python-poetry.org/), Node.js with npm, and Homebrew. The backend and packaged application require LLVM, Tesseract, TBB, libsndfile, PortAudio, and coreutils; packaging also requires CMake and Homebrew's Bash.
+Basil currently supports macOS. Install Xcode or the Swift toolchain (for the native macOS helper), Python 3.11, [Poetry](https://python-poetry.org/), Node.js with npm, and Homebrew. The backend and packaged application require LLVM, Tesseract, TBB, libsndfile, PortAudio, and coreutils; packaging also requires CMake and Homebrew's Bash.
 
 ```bash
 git clone git@github.com:stratten/Basil_OS.git basil
@@ -144,11 +144,11 @@ Capabilities that record microphone audio, inspect screen or window content, use
 
 ## Development and release
 
-The canonical source surfaces are `client/` for the native macOS application, `backend/` for the FastAPI service, and `web-components/` for embedded React/Vite renderers. Build the shipped WebKit resources with the canonical scripts under `scripts/`; staged bundles and local runtime data are not source files.
+The canonical source surfaces are `desktop/` for the Electron application host, `native-helpers/` for the platform-specific helpers, `backend/` for the FastAPI service, and `web-components/` for embedded React/Vite renderers. Build the shipped web resources with the canonical scripts under `scripts/`, which stage them under `shared-assets/`; staged bundles and local runtime data are not source files.
 
-Run the narrowest relevant validation for a change, such as `poetry run pytest`, `swift test --package-path client`, `swift build --package-path client`, or a package-local `npm test` and `npm run build`. Use [Development](docs/development.md) for the source boundaries, builders, and validation workflow.
+Run the narrowest relevant validation for a change, such as `poetry run pytest`, `swift test --package-path native-helpers/macos`, `swift build --package-path native-helpers/macos`, or a package-local `npm test` and `npm run build`. Use [Development](docs/development.md) for the source boundaries, builders, and validation workflow.
 
-Community builds use `build/scripts/build_app.sh --ad-hoc`. Signing, notarization, update feeds, artifact upload, and DMG publication require release-owner credentials and can change external systems; they are not routine contributor operations.
+Community builds use `build/scripts/build_electron_app.sh --backend <backend folder> --ad-hoc`. Signing, notarization, update feeds, artifact upload, and DMG publication require release-owner credentials and can change external systems; they are not routine contributor operations.
 
 Every push to `main` that changes more than the README also produces a signed, notarized build with a GitHub build-provenance attestation. The release owner promotes a chosen build by hand, either to the `main-latest` pre-release or to a numbered stable release; stable releases update themselves through Sparkle from this repository's `update-feed` release. [Verifying repository builds](docs/verifying-builds.md) explains how to confirm that a download matches the code in this repository.
 

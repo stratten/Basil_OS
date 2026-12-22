@@ -71,6 +71,8 @@ class FinalizeInputs:
     model_declined: Optional[Dict[str, Any]] = None
     agent_final_answer: Optional[str] = None
     is_local_model: bool = False
+    # The run came from a surface where the user asked to approve before Basil starts agents, and has not approved. Such a run may only offer an agent, so nothing that would start more agent work may be scheduled from its verdict.
+    delegation_gated: bool = False
 
 
 def cancel_pending_verifications() -> int:
@@ -264,6 +266,9 @@ async def _run_outcome_verification(
     if inputs.model_declined is not None:
         # A turn that started again would send the same conversation to the same model and be declined the same way
         logger.info("Not scheduling a follow-up or continuation for %s: the model declined to continue", agent_task_id)
+    elif inputs.delegation_gated:
+        # The outcome check calls a run that only offered an agent incomplete, and a continuation or follow-up would then do the work the user has not approved.
+        logger.info("Not scheduling a follow-up or continuation for %s: the user has not approved starting agents from this view", agent_task_id)
     elif isinstance(pending_work, dict):
         follow_up = await schedule_follow_up_for_pending_work(
             root_task_id=root_task_id,

@@ -44,6 +44,7 @@ import { diffLines, type DiffLine } from './artifacts/diffLines';
 import { DiffView } from './artifacts/DiffView';
 import { deriveAgentTaskArtifacts, findArtifactForPath, type DerivedAgentTaskArtifact } from './artifacts/artifactDerivation';
 import { ArtifactReviewWorkspace, isTextReviewable } from './artifacts/ArtifactReviewWorkspace';
+import { PdfArtifactViewer } from './artifacts/PdfArtifactViewer';
 
 type PreviewStatus = 'waiting' | 'loading' | 'ready' | 'error';
 type PreviewMode = 'render' | 'source' | 'diff';
@@ -377,6 +378,13 @@ export default function FilePreviewApp() {
           <MarkdownRenderer content={displayedContent} />
         ) : mode === 'render' && presentation.renderMode === 'table' && displayedContent !== undefined ? (
           <CsvTable content={displayedContent} path={path} label={`Table of ${name}`} />
+        ) : presentation.renderMode === 'native_pdf' && state.payload?.dataUrl ? (
+          <PdfArtifactViewer
+            source={state.payload.dataUrl}
+            displayName={name}
+            localPath={path}
+            onOpenFile={openFile}
+          />
         ) : presentation.renderMode === 'native_pdf' ? (
           <div className="file-preview-window-pdf-placeholder" aria-hidden="true" />
         ) : presentation.renderMode === 'image' && state.payload?.dataUrl ? (

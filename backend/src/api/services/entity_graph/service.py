@@ -52,6 +52,7 @@ class EntityGraphService:
         *,
         entity_id: Optional[str] = None,
         root_task_id: Optional[str] = None,
+        entity_type: Optional[str] = None,
         kind: str = "graph_changed",
     ) -> None:
         try:
@@ -64,6 +65,7 @@ class EntityGraphService:
                     "event_type": GRAPH_UPDATED_EVENT,
                     "kind": kind,
                     "entity_id": entity_id,
+                    "entity_type": entity_type,
                     "root_task_id": root_task_id,
                 }
             )

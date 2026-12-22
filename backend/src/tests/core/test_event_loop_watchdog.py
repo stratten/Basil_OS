@@ -203,3 +203,33 @@ async def test_the_signal_handler_is_removed_when_the_watchdog_stops(tmp_path):
 
     assert watchdog._stack_dump_signal is None
     assert faulthandler.unregister(signal.SIGUSR1) is False
+
+
+def test_the_default_stall_threshold_is_two_seconds():
+    assert EventLoopWatchdog().stall_dump_seconds == 2.0
+
+
+@pytest.mark.asyncio
+async def test_a_short_stall_is_reported_without_taking_a_native_sample(tmp_path, monkeypatch):
+    watchdog = EventLoopWatchdog(
+        heartbeat_interval=0.05,
+        stall_dump_seconds=0.3,
+        check_interval=0.05,
+        publish_interval=60.0,
+        diagnostics_dir=tmp_path,
+        publisher=None,
+        capture_native_sample=True,
+        sample_sidecar=False,
+        sampler_stale_seconds=30.0,
+    )
+    samples = []
+    monkeypatch.setattr(watchdog, "_capture_sample", lambda: samples.append(True))
+    await watchdog.start()
+    try:
+        time.sleep(0.8)
+        await asyncio.sleep(0.3)
+    finally:
+        await watchdog.stop()
+
+    assert "Event loop has not advanced" in _wait_for_text(tmp_path / "loop_stalls.log", "Event loop has not advanced")
+    assert samples == []

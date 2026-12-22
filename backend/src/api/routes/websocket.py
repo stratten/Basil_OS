@@ -16,7 +16,6 @@ import tempfile
 from pathlib import Path
 from ..services.transcription import HuggingFaceTranscriptionService
 from ..core.models.preferences import Preferences
-from pynput.keyboard import Key, Controller as KeyboardController
 import stat
 from ..models.websocket_events import WebSocketEventType, HistoryChatEvent
 import uuid

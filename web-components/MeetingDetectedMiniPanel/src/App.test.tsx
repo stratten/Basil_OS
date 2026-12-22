@@ -115,6 +115,16 @@ describe('meeting detected panel', () => {
     expect(container.querySelector('.mini-panel-header-title')?.textContent).toBe('3 meetings/calls detected')
   })
 
+  it('offers only Dismiss on a calendar meeting with no call link, and Join call on every other card', () => {
+    show([
+      meeting('evt-a@1', { displayTitle: 'In person', calendarEventID: 'evt-a@1', canJoinMeeting: false }),
+      meeting('evt-b@1', { displayTitle: 'Linked', calendarEventID: 'evt-b@1', canJoinMeeting: true }),
+      meeting('audio:us.zoom.xos:1'),
+    ])
+    const labels = cards().map((card) => Array.from(card.querySelectorAll('button')).map((button) => button.textContent))
+    expect(labels).toEqual([['Dismiss'], ['Join call', 'Dismiss'], ['Join call', 'Dismiss']])
+  })
+
   it('joins and dismisses the card that was clicked, not the others', () => {
     show([meeting('evt-a@1', { displayTitle: 'Design review' }), meeting('evt-b@1', { displayTitle: 'Standup' })])
     const [first, second] = cards()

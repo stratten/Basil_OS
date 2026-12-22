@@ -35,8 +35,9 @@ describe('Transcription Widget theme contract', () => {
       preferredFontName: 'Basil-Contract-Single',
     } as TranscriptionThemePayload);
     const style = document.documentElement.style;
-    expect(style.getPropertyValue('--font-family')).toBe('Basil-Contract-Single');
-    expect(style.getPropertyValue('--font-family-medium')).toBe('Basil-Contract-Single');
-    expect(style.getPropertyValue('--font-family-bold')).toBe('Basil-Contract-Single');
+    const stack = "'Basil-Contract-Single', 'Inter Variable', 'Inter', sans-serif";
+    expect(style.getPropertyValue('--font-family')).toBe(stack);
+    expect(style.getPropertyValue('--font-family-medium')).toBe(stack);
+    expect(style.getPropertyValue('--font-family-bold')).toBe(stack);
   });
 });

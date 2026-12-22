@@ -4,8 +4,10 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from starlette.websockets import WebSocketState
 
 from api.routes.meetings import analysis_routes
+from api.routes.meetings.status_socket import close_status_socket
 from api.services.whisper_live_core.post_processing import (
     meeting_analyzer as analyzer_module,
 )
@@ -15,15 +17,21 @@ class _FakeWebSocket:
     def __init__(self):
         self.sent = []
         self.accepted = False
+        self.close_count = 0
+        self.application_state = WebSocketState.CONNECTING
+        self.client_state = WebSocketState.CONNECTED
 
     async def accept(self):
         self.accepted = True
+        self.application_state = WebSocketState.CONNECTED
 
     async def send_json(self, payload):
         self.sent.append(payload)
 
     async def close(self):
-        return None
+        self.close_count += 1
+        self.application_state = WebSocketState.DISCONNECTED
+        self.client_state = WebSocketState.DISCONNECTED
 
 
 @pytest.mark.asyncio
@@ -66,3 +74,15 @@ async def test_event_callback_frames_are_sent_before_the_complete_frame(monkeypa
     ]
     assert websocket.sent[-1]["analysis"] == {"meeting_id": "meeting-ws"}
     assert "meeting-ws" not in analysis_routes.active_analysis
+    assert websocket.close_count == 1
+
+
+@pytest.mark.asyncio
+async def test_close_status_socket_skips_a_socket_the_client_already_closed():
+    websocket = _FakeWebSocket()
+    await websocket.accept()
+    websocket.client_state = WebSocketState.DISCONNECTED
+
+    await close_status_socket(websocket)
+
+    assert websocket.close_count == 0

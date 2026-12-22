@@ -24,7 +24,7 @@ from .investigator.coordinator import InvestigationCoordinator, InvestigationHos
 from .investigator.models import InvestigationRejected
 from .investigator.runner import CompanionInvestigator
 from .investigator.triggers import parse_investigation_request
-from .item_actions import ItemActionResult, actionable_item, run_item_action, shape_evaluation_proposals
+from .item_actions import USER_ACTIONS, ItemActionResult, actionable_item, run_item_action, shape_evaluation_proposals
 from .investigator.models import ProposedAction
 from .models import (
     CapacityState,
@@ -978,6 +978,7 @@ class CompanionSession:
             model_id=self.settings.model_id,
             focus=self.settings.focus,
             research_enabled=self.settings.investigate,
+            proposal_actions=tuple(action for action in self._proposal_policy().capabilities if action in USER_ACTIONS),
         )
 
         async def on_delta(piece: str) -> None:
@@ -988,7 +989,25 @@ class CompanionSession:
         reply = result.display_text()
         if result.needs_research and self.settings.investigate:
             reply = self._escalate_chat_answer(reply, question=text, user_id=user_id)
+        proposed = result.proposal
+        card = self._shape_chat_proposal(proposed) if proposed is not None else None
+        if proposed is not None and card is None:
+            reply = f"{reply}\n\nI could not add that as a proposal. It may repeat an earlier one, or this meeting has reached its limit of proposals."
         self._record_assistant_message(assistant_id, reply, truncated=result.truncated, status=result.status)
+        if card is not None:
+            self._append("item", card.transcript_range.end, {"item": card.model_dump(mode="json")})
+
+    def _shape_chat_proposal(self, proposed: ProposedAction) -> Optional[CompanionItem]:
+        """The review card for a follow-up the user asked for in chat; ``None`` when policy, the duplicate check or the meeting cap rejects it. It never starts without a click."""
+        cards = shape_evaluation_proposals(
+            [proposed],
+            policy=self._proposal_policy(),
+            existing=self._get_derived().items,
+            transcript_range=self._range_of(self._gate.window(60.0, 6)),
+            trigger="chat",
+            confidence=1.0,
+        )
+        return cards[0] if cards else None
 
     def _escalate_chat_answer(self, answer: str, *, question: str, user_id: str) -> str:
         """Hand an answer the model could not ground to the investigator and return the reply with a closing line saying what happened.

@@ -8,6 +8,7 @@ import {
   FULL_THEME_TOKENS,
   assertAppliesThemeTokens,
 } from '@shared/theme/webThemeContractSuite';
+import { resolveHostFontStack } from '@shared/theme/webTheme';
 
 const NON_DERIVED_TOKENS = FULL_THEME_TOKENS.filter((token) => token !== 'separatorColor');
 
@@ -35,8 +36,10 @@ describe('Assistant Session theme contract', () => {
       preferredFontName: 'Basil-Contract-Single',
     } as AssistantSessionThemePayload);
     const style = document.documentElement.style;
-    expect(style.getPropertyValue('--font-family')).toBe('Basil-Contract-Single');
-    expect(style.getPropertyValue('--font-family-medium')).toBe('Basil-Contract-Single');
-    expect(style.getPropertyValue('--font-family-bold')).toBe('Basil-Contract-Single');
+    const stack = resolveHostFontStack('Basil-Contract-Single');
+    expect(stack.startsWith("'Basil-Contract-Single'")).toBe(true);
+    expect(style.getPropertyValue('--font-family')).toBe(stack);
+    expect(style.getPropertyValue('--font-family-medium')).toBe(stack);
+    expect(style.getPropertyValue('--font-family-bold')).toBe(stack);
   });
 });

@@ -7,14 +7,17 @@ import { MeetingMarkdown } from '../lib/markdown';
 import { ANALYSIS_MODE_ORDER, formatModeResult, type AnalysisModeId } from '../lib/analysisModes';
 import { describeAnalysisFailure } from '../lib/analysisFailures';
 import SuggestedActionWorkspace from './SuggestedActionWorkspace';
+import type { CombineSelectionState } from '../state/useCombineSelection';
 
 interface AnalysisResultsProps {
   result: MeetingAnalysisResultDTO;
   mode: AnalysisModeId;
   proposals: MeetingActionProposalDTO[];
+  /** Combining choices owned by the analysis window so they survive moving to another tab. */
+  combineSelection?: CombineSelectionState;
 }
 
-export default function AnalysisResults({ result, mode, proposals }: AnalysisResultsProps) {
+export default function AnalysisResults({ result, mode, proposals, combineSelection }: AnalysisResultsProps) {
   const [sectionCopied, flashSectionCopied] = useCopiedFlag();
   const definition = ANALYSIS_MODE_ORDER.find((entry) => entry.id === mode);
   const failedModeIds = (result.failedModes ?? []).filter((failure) => failure.retryable).map((failure) => failure.mode);
@@ -96,7 +99,7 @@ export default function AnalysisResults({ result, mode, proposals }: AnalysisRes
         </button>
       </header>
 
-      {renderModeContent(result, mode, proposals)}
+      {renderModeContent(result, mode, proposals, combineSelection)}
     </div>
   );
 }
@@ -105,6 +108,7 @@ function renderModeContent(
   result: MeetingAnalysisResultDTO,
   mode: AnalysisModeId,
   proposals: MeetingActionProposalDTO[],
+  combineSelection: CombineSelectionState | undefined,
 ) {
   switch (mode) {
     case 'action_items':
@@ -124,7 +128,7 @@ function renderModeContent(
         </div>
       );
     case 'suggested_actions':
-      return <SuggestedActionWorkspace proposals={proposals} />;
+      return <SuggestedActionWorkspace proposals={proposals} combineSelection={combineSelection} />;
     case 'summary':
       return result.summary ? <MeetingMarkdown content={result.summary} /> : <EmptyMode />;
     case 'decisions':

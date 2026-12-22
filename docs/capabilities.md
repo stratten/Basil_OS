@@ -92,7 +92,7 @@ Replacements apply before Basil inserts newly transcribed text. Editing a rule a
 
 Open **Notetaker** from the Basil menu to create a manual recording of a meeting or call. Before recording, set a meeting name, purpose, participants, and the available microphone or system-audio source. During recording, the Notetaker shows source meters, recording state, and the live transcript.
 
-After recording, meeting history lets you reopen, resume, search, filter, and delete stored meeting records. You can search the transcript, copy all transcript text, improve a transcript with a selected post-processing model, add speaker labels, and run analysis. Available analysis modes include summaries, action items, to-do candidates, key decisions, questions and answers, sentiment, and custom instructions. Analysis output can be reopened, copied, and exported as Markdown.
+After recording, meeting history lets you reopen, resume, search, filter, and delete stored meeting records. You can search the transcript, copy all transcript text, improve a transcript with a selected post-processing model, add speaker labels, and run analysis. Available analysis modes include summaries, action items, to-do suggestions, key decisions, questions and answers, sentiment, and custom instructions. Analysis output can be reopened, copied, and exported as Markdown.
 
 While a recording runs, a small advice chip in the Notetaker appears when your Mac is running hot, low on memory, or working at its limit, or when transcription falls behind, so you can act before the recording suffers.
 

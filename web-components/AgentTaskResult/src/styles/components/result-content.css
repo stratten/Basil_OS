@@ -4,6 +4,8 @@
 /* Content area wrapper — constrains height so .main-content scrolls.
    `overflow: clip` instead of `hidden`: a clipped box cannot be scrolled by script, focus, or scrollIntoView, so nothing can leave the result surface offset sideways. */
 .content-area {
+  /* The vertical inset every card docked at the foot of the task shares (the activity and checking-again cards, the decisions dock, the background jobs tray, the question reminder and notices), so they stack as one family and none looks puffier than the next. */
+  --bottom-dock-padding-y: calc(var(--padding-xs) + 2px);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -400,6 +402,28 @@
   border-radius: 3px;
 }
 
+/* A checklist item the agent named by its id, shown as the item's title. It opens the item in the checklist. */
+.result-section .checklist-item-ref {
+  display: inline;
+  margin: 0;
+  padding: 0 var(--padding-xs, 4px);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
+  color: var(--text-primary);
+  font: inherit;
+  font-family: var(--font-family-medium);
+  line-height: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.result-section .checklist-item-ref:hover,
+.result-section .checklist-item-ref:focus-visible {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
 /* Action buttons row — matches Swift's actionButtonsSection layout */
 .result-actions {
   display: flex;
@@ -624,6 +648,18 @@
 .suggested-follow-up-chip--picked {
   background: var(--primary);
   color: var(--text-on-primary, var(--background-primary));
+}
+
+/* A suggestion is one line. Anything longer is cut with an ellipsis and read in full on hover, so a pill never grows into a block of text. */
+.suggested-follow-up-chip {
+  min-width: 0;
+}
+
+.suggested-follow-up-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The check mark sits in the pill's own left padding and only fades in, so picking a chip changes its color but never its size or position. */

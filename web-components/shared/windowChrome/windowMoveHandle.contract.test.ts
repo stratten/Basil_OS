@@ -54,7 +54,7 @@ const SURFACES_WITH_THE_GRIP = [
 describe('window-move-handle.css', () => {
   it('is invisible until the header is hovered or holds focus, the way Pause and Stop are', () => {
     expect(rule('.window-move-handle')).toContain('opacity: 0')
-    expect(css).toMatch(/\.window-move-host:hover > \.window-move-handle,\s*\.window-move-host:focus-within > \.window-move-handle\s*\{[^}]*opacity: 1/)
+    expect(css).toMatch(/\.window-move-host:hover > \.window-move-handle,\s*(?:\.window-move-host\.is-pointer-over > \.window-move-handle,\s*)?\.window-move-host:focus-within > \.window-move-handle\s*\{[^}]*opacity: 1/)
   })
 
   it('only advertises the drag area: no pointer events, and it keeps its space so the title does not shift', () => {

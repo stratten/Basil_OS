@@ -65,7 +65,7 @@ describe('files dropped while one surface replaces another', () => {
     });
     const outgoing = container.querySelector('[data-presence-phase="exiting"]') as HTMLElement;
     act(() => {
-      outgoing.dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'opacity' }));
+      outgoing.dispatchEvent(new Event('animationend', { bubbles: true }));
     });
     expect(container.querySelector('[data-presence-phase="exiting"]')).toBeNull();
 

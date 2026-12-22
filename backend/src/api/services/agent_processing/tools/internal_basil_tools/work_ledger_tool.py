@@ -31,12 +31,14 @@ SLIM_DESCRIPTION = (
     "upsert_external_record (project up to 30 Gmail/Linear/Slack/Salesforce items with last_synced_at & links), "
     "link (resolve/create entities and link them), set_attribute, annotate, propose_handoff, "
     "query_view, save_view (save/pin a Constellation or tracker with refresh_recipe & render_rules), "
-    "steer_view (update the active Graph Lens view live for the user, including declarative render_rules)."
+    "steer_view (update the active Pensieve view live for the user, including declarative render_rules), "
+    "propose_delegation (offer the user a one-click agent for work the view cannot do), "
+    "draft_reply (draft an answer to a waiting agent task or checklist item for the user to edit and send)."
 )
 
 _FULL_DESCRIPTION = """Shared Work Ledger and Extensible Global Entity Graph tool.
 
-Use this tool to coordinate work across sessions, build Day-1 Constellations from local history or connected systems, create extensible multi-entity trackers (e.g., Clients <-> Projects <-> Deliverables), and steer the user's active Graph Lens view live.
+Use this tool to coordinate work across sessions, build Day-1 Constellations from local history or connected systems, create extensible multi-entity trackers (e.g., Clients <-> Projects <-> Deliverables), and steer the user's active Pensieve view live.
 
 Write & schema policy:
 - Check `list_schema` before minting a new custom entity type so you reuse existing types cleanly when appropriate.
@@ -47,7 +49,7 @@ Write & schema policy:
 - Conceptual links (`belongs_to`, `about`, `relates_to`, `derived_from`, `touches`) and attributes activate immediately as `agent_auto` with one-click user Undo. Pass `suggested=true` when uncertain.
 - User-authored links and attributes (`last_actor == 'user'`) are protected and cannot be overwritten by an agent.
 - Never mutate another session's checklist status directly; use `annotate` or `propose_handoff`.
-- Declarative `render_rules` on `view_spec` (in `steer_view`, `save_view`, or `query_view`) let you style nodes dynamically based on entity fields (`entity_types`, `work_states`, `waiting_on_user`, `overdue`, `priority_gte`, `severity_gte`, `effort_gte`, `attribute_matches`) or view-derived context (`hop_distance_eq`, `hop_distance_lte`, `degree_gte`, `has_local_work_links`, `is_stale_external`, `linked_to_entity_ids`), setting `style: { color: 'danger|warning|success|primary|secondary|muted', glow: 'none|soft|pulse', scale: 0.6..2.0, opacity: 0.15..1.0, ring_override: 1|2|3 }` plus a short `label` that automatically appears in the Map Key.
+- Declarative `render_rules` on `view_spec` (in `steer_view`, `save_view`, or `query_view`) let you style nodes dynamically based on entity fields (`entity_types`, `work_states`, `waiting_on_user`, `decision_pending`, `overdue`, `priority_gte`, `severity_gte`, `effort_gte`, `attribute_matches`) or view-derived context (`hop_distance_eq`, `hop_distance_lte`, `degree_gte`, `has_local_work_links`, `is_stale_external`, `linked_to_entity_ids`), setting `style: { color: 'danger|warning|success|primary|secondary|muted', glow: 'none|soft|pulse', scale: 0.6..2.0, opacity: 0.15..1.0, ring_override: 1|2|3 }` plus a short `label` that automatically appears in the Map Key. By default the Constellation draws the attention ring only on items that have an open structured decision for the user (`decision_pending`) and on other items waiting on the user, such as an agent task waiting for approval; priority and severity do not ring by default. When the user wants a ring for any other condition, such as priority 3 or above, add a rule whose `when` describes it (for example `{ priority_gte: 3 }`) and whose `style` sets `glow: 'soft'` (or `'pulse'` for an urgent ring); `glow` is what draws the ring, while `ring_override` only moves the item to a different orbit.
 
 Actions:
 - find_related_work: pass `external_refs`, `entity_ids`, or `query`.
@@ -63,7 +65,9 @@ Actions:
 - propose_handoff: propose `handoff`, `merge`, or `supersede` targeting `target_entity_id`.
 - query_view: run a declarative `view_spec` dict and return `{ nodes, edges, groups, stats, freshness }`.
 - save_view: save/pin a Constellation or tracker with `view_name`, `view_spec`, `pinned?`, `refresh_recipe?`, `refresh_kind?` (`none|local_derived|external_sync`), `stale_after_hours?`, `view_id?`.
-- steer_view: apply `view_spec` (including optional `render_rules`) live to the user's open Graph Lens surface (`surface_instance_id` auto-filled from surface context if omitted) with a concise `reason` summary.
+- steer_view: apply `view_spec` (including optional `render_rules`; filters such as `work_states`, `hide_finished`, `active_within_days` for recency, `min_priority` and `min_severity` thresholds, `decision_pending_only` for open decisions, `sort_by` with `sort_dir` to order by one field such as `activity`, `created`, `priority`, or `attr:<attribute key>`, and `keep_finished_on_open_tasks` with `hide_finished` to keep finished items that belong to still-open tasks) live to the user's open Pensieve surface (`surface_instance_id` auto-filled from surface context if omitted) with a concise `reason` summary.
+- propose_delegation: show the user a card offering to start an agent. Pass a complete, self-contained `delegation_prompt` (up to 8000 characters) and a one-sentence `reason`. Nothing runs until the user presses Start.
+- draft_reply: show the user an editable draft answer for a waiting item. Pass `target_entity_id` (an agent_task or checklist_item entity), `draft_text` (up to 4000 characters), and an optional `reason`. The user edits and sends it; never send a reply yourself.
 """
 
 
@@ -83,6 +87,8 @@ class WorkLedgerInput(BaseModel):
         "query_view",
         "save_view",
         "steer_view",
+        "propose_delegation",
+        "draft_reply",
     ] = Field(description="Shared work ledger / entity graph operation to execute.")
     query: Optional[str] = Field(default=None, description="Search term for conceptual entities or related work.")
     external_refs: Optional[List[Dict[str, str]]] = Field(
@@ -144,11 +150,13 @@ class WorkLedgerInput(BaseModel):
     view_spec: Optional[Dict[str, Any]] = Field(default=None, description="Declarative GraphViewSpec payload for query_view, save_view, or steer_view.")
     view_id: Optional[str] = Field(default=None, description="Existing saved view ID when updating via save_view.")
     view_name: Optional[str] = Field(default=None, description="Saved view title for save_view.")
-    pinned: bool = Field(default=True, description="Whether to pin the saved view in Graph Lens quick-switch strip.")
+    pinned: bool = Field(default=True, description="Whether to pin the saved view in Pensieve quick-switch strip.")
     refresh_recipe: Optional[Dict[str, Any]] = Field(default=None, description="Replayable connector/synthesis recipe for save_view.")
     refresh_kind: Optional[Literal["none", "local_derived", "external_sync"]] = Field(default="none", description="Freshness tier for save_view.")
     stale_after_hours: int = Field(default=24, ge=1, le=24 * 90, description="Hours before saved view freshness triggers a refresh offer.")
-    surface_instance_id: Optional[str] = Field(default=None, description="Target Graph Lens instance ID for steer_view.")
+    surface_instance_id: Optional[str] = Field(default=None, description="Target Pensieve instance ID for steer_view, propose_delegation, or draft_reply.")
+    delegation_prompt: Optional[str] = Field(default=None, description="Complete, self-contained instruction for the agent the user may start, for propose_delegation.")
+    draft_text: Optional[str] = Field(default=None, description="Draft reply text for draft_reply.")
 
 
 async def _work_ledger_impl(
@@ -195,6 +203,8 @@ async def _work_ledger_impl(
     refresh_kind: Optional[str] = "none",
     stale_after_hours: int = 24,
     surface_instance_id: Optional[str] = None,
+    delegation_prompt: Optional[str] = None,
+    draft_text: Optional[str] = None,
 ) -> str:
     from api.dependencies import get_sqlite_knowledge_service
     from api.services.agent_processing.shared import get_current_agent_context
@@ -484,7 +494,7 @@ async def _work_ledger_impl(
                 {
                     "success": True,
                     "view": saved,
-                    "deep_link": f"basil://graph-lens/view/{saved['id']}",
+                    "deep_link": f"basil://pensieve/view/{saved['id']}",
                 },
                 ensure_ascii=False,
             )
@@ -540,6 +550,29 @@ async def _work_ledger_impl(
                     "spec": result["spec"],
                 },
                 ensure_ascii=False,
+            )
+
+        if action in ("propose_delegation", "draft_reply"):
+            from .work_ledger_surface_actions import draft_reply_action, propose_delegation_action
+
+            if action == "propose_delegation":
+                return await propose_delegation_action(
+                    delegation_prompt=delegation_prompt,
+                    reason=reason,
+                    surface_instance_id=surface_instance_id,
+                    surface_ctx=surface_ctx,
+                    agent_task_id=agent_task_id,
+                    root_task_id=root_task_id,
+                )
+            return await draft_reply_action(
+                repository=ks.entity_graph_repository,
+                target_entity_id=target_entity_id,
+                draft_text=draft_text,
+                reason=reason,
+                surface_instance_id=surface_instance_id,
+                surface_ctx=surface_ctx,
+                agent_task_id=agent_task_id,
+                root_task_id=root_task_id,
             )
 
         return json.dumps({"success": False, "error": f"Unknown work_ledger action: {action}"})

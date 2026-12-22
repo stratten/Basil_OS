@@ -237,6 +237,11 @@ class AgentTaskProcessingService:
                     if isinstance(artifacts, dict)
                     else None
                 ),
+                execution_options=(
+                    artifacts.get("execution_options")
+                    if isinstance(artifacts, dict)
+                    else None
+                ),
                 retry_context=(
                     agent_task_record.result_data.get("retry_context")
                     if isinstance(agent_task_record.result_data, dict)

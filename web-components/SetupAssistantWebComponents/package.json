@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React setup assistant experience for Basil onboarding",
   "private": true,
+  "basilWebBundle": { "assetsDir": "SetupAssistantWebAssets", "dedicatedBuilder": "scripts/build-setup-assistant-assets.sh" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

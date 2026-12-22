@@ -12,6 +12,7 @@ from api.core.models.model_download.disk_space import (
     parse_registry_size_gb,
 )
 from api.core.runtime.live_memory import LiveMemory, read_live_memory
+from api.core.runtime.machine_name import a_machine_this_size, this_machine, this_machines_possessive
 
 from .catalog import (
     CATALOG,
@@ -102,16 +103,16 @@ def cloud_route_note(route: ExistingCloudRoute) -> str:
 
 
 def cloud_advisory_for(device: DeviceSummary, live: Optional[LiveMemory], thinking_size_gb: Optional[float]) -> Optional[str]:
-    """Advice that an API model suits this Mac better, from its memory size and how much is free right now. None when a local model fits comfortably."""
+    """Advice that an API model suits this machine better, from its memory size and how much is free right now. None when a local model fits comfortably."""
     if thinking_size_gb is not None and live is not None and live.available_gb < thinking_size_gb + _LIVE_MEMORY_HEADROOM_GB:
         return (
             f"Only {live.available_gb:.1f} GB of memory is free right now, and the local thinking model needs about "
             f"{thinking_size_gb + _LIVE_MEMORY_HEADROOM_GB:.0f} GB, so it may be slow or fail to load while your other apps are open. "
-            "A cloud model runs better under these conditions because it does not use this Mac's memory."
+            f"A cloud model runs better under these conditions because it does not use {this_machines_possessive()} memory."
         )
     if device.memory_tier == "low":
         return (
-            f"This Mac has {device.total_ram_gb} GB of memory. A cloud model usually runs better on a Mac this size "
+            f"{this_machine().capitalize()} has {device.total_ram_gb} GB of memory. A cloud model usually runs better on {a_machine_this_size()} "
             "because it does not use your memory, and you can still add a local model later."
         )
     return None

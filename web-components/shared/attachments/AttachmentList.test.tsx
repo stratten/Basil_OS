@@ -10,7 +10,11 @@ describe('AttachmentList', () => {
   let container: HTMLDivElement;
   let root: Root;
 
+  let platformSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
+    // jsdom reports no platform, so the labels that name the file manager are pinned to macOS unless a test says otherwise.
+    platformSpy = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -19,6 +23,7 @@ describe('AttachmentList', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    platformSpy.mockRestore();
   });
 
   const entries = [
@@ -70,6 +75,15 @@ describe('AttachmentList', () => {
     act(() => (container.querySelector('[aria-label="Reveal brief.pdf in Finder"]') as HTMLButtonElement).click());
     expect(onOpen).toHaveBeenCalledWith(entries[0]);
     expect(onReveal).toHaveBeenCalledWith(entries[0]);
+  });
+
+  it('names the reveal button for the platform file manager', () => {
+    platformSpy.mockReturnValue('Linux x86_64');
+    act(() => root.render(<AttachmentList entries={entries.slice(0, 1)} onReveal={vi.fn()} />));
+    expect(container.querySelector('[aria-label="Reveal brief.pdf in Files"]')?.getAttribute('title')).toBe('Reveal in Files');
+    platformSpy.mockReturnValue('Win32');
+    act(() => root.render(<AttachmentList entries={entries.slice(0, 1)} onReveal={vi.fn()} />));
+    expect(container.querySelector('[aria-label="Reveal brief.pdf in File Explorer"]')).not.toBeNull();
   });
 
   it('draws a connection with the first icon source on a tile, then the next after a failure, then the plain glyph', () => {

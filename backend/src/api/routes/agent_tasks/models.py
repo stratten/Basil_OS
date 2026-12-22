@@ -26,6 +26,10 @@ class AgentExecutionOptionsPayload(BaseModel):
     skip_standing_rules: bool = False
     ephemeral_if_read_only: bool = False
     surface_context: Optional[Dict[str, Any]] = None
+    # When set on a surface request, the run may steer and query the view but may not start agents or use other tools until the user confirms.
+    confirm_before_delegating: bool = False
+    # Set when the user approved a delegation proposal, which lifts the gate for this run.
+    delegation_confirmed: bool = False
 
 
 class AgentTaskRequest(BaseModel):

@@ -29,7 +29,7 @@ describe('basilContentSecurityPolicy', () => {
     const policy = directives();
 
     expect(policy.get('default-src')).toEqual(["'none'"]);
-    expect(policy.get('script-src')).toEqual(["'self'", 'file:']);
+    expect(policy.get('script-src')).toEqual(["'self'", 'file:', 'basil-app:']);
     expect(BASIL_CONTENT_SECURITY_POLICY).not.toContain("'unsafe-eval'");
     expect(policy.get('script-src')).not.toContain("'unsafe-inline'");
     expect(policy.get('object-src')).toEqual(["'none'"]);
@@ -41,13 +41,13 @@ describe('basilContentSecurityPolicy', () => {
     const policy = directives();
 
     expect(policy.get('connect-src')).toEqual([
-      "'self'", 'file:', 'data:', 'blob:',
+      "'self'", 'file:', 'basil-app:', 'data:', 'blob:',
       'http://127.0.0.1:*', 'http://localhost:*', 'ws://127.0.0.1:*', 'ws://localhost:*',
     ]);
     expect(policy.get('frame-src')).toEqual([
-      'basil-inline-preview:', 'basil-preview-file:', 'http://127.0.0.1:*', 'http://localhost:*',
+      'basil-inline-preview:', 'basil-preview-file:', 'basil-app:', 'http://127.0.0.1:*', 'http://localhost:*',
     ]);
-    expect(policy.get('img-src')).toEqual(["'self'", 'file:', 'data:', 'blob:']);
+    expect(policy.get('img-src')).toEqual(["'self'", 'file:', 'basil-app:', 'data:', 'blob:']);
     expect(BASIL_CONTENT_SECURITY_POLICY).not.toContain('https:');
     expect(Array.from(policy.values()).flat()).not.toContain('*');
   });

@@ -26,6 +26,8 @@ _SURFACE_STEERING_TASK_IDS: Set[str] = set()
 _SURFACE_STEERING_PASSTHROUGH_EVENTS = frozenset({
     "graph_view_steered",
     "entity_graph_updated",
+    "graph_delegation_proposed",
+    "graph_reply_drafted",
 })
 
 
@@ -62,8 +64,8 @@ def prepare_surface_steering_broadcast(message_data: Dict[str, Any]) -> Optional
     """Tag WebSocket payloads belonging to active surface_steering runs without suppressing them.
 
     Returns:
-        - message_data unchanged for non-steering tasks and surface-owned events (`graph_view_steered`, `entity_graph_updated`);
-        - a shallow copy tagged with `session_type='surface_steering'` for every task lifecycle/progress/result event so the originating UI surface (e.g. Work Map) can display live granular progress while unrelated task boards naturally ignore non-board tasks.
+        - message_data unchanged for non-steering tasks and surface-owned events (`graph_view_steered`, `entity_graph_updated`, `graph_delegation_proposed`, `graph_reply_drafted`);
+        - a shallow copy tagged with `session_type='surface_steering'` for every task lifecycle/progress/result event so the originating UI surface (e.g. Pensieve) can display live granular progress while unrelated task boards naturally ignore non-board tasks.
     """
     if not isinstance(message_data, dict):
         return message_data
@@ -153,6 +155,7 @@ async def decide_surface_steering_escalation(
     system_message = (
         "You decide whether a user request submitted from an interactive Basil UI surface can be completely satisfied by lightweight, read-only view steering, OR whether it must escalate to Basil's full agent pipeline (saved skills, standing rules, durable task visibility, external connectors, and mutations).\n\n"
         "Choose escalate=false ONLY when the request is purely read-only reshaping or inspection of the existing data in this UI view—for example: filtering, focusing on an existing item, changing layout (table, cards, 2D, 3D), grouping, sorting, resetting the view, or answering a quick question strictly from what is already in the graph.\n\n"
+        "What this view can already do without any agent: filter by item type, work state, waiting-on-the-user, archived tasks, and search text; focus on one item and its linked neighborhood; keep only items linked to a named item; change layout, grouping, and sorting; style items conditionally with render rules (color, glow, size, opacity); save the view; and answer questions from what the view contains. A request that asks to see a STATE or condition of existing items (for example what is waiting on the user, overdue, stale, or done) is satisfied by those capabilities and must not escalate. The deliverable of a request made from a view is the view itself, not files or documents.\n\n"
         "Choose escalate=true whenever the request requires or implies anything beyond pure read-only view reshaping, including: creating/defining/editing/linking/merging entities or attributes, scanning historical tasks/meetings/transcripts to discover and connect unlinked items, fetching or refreshing external systems (email, calendar, CRM, Linear, Slack, web, etc.), drafting or sending messages, creating tasks/to-dos/reminders, delegating or running follow-up work, or whenever you are uncertain whether read-only view steering is sufficient.\n\n"
         "Judge intent semantically using the request and recent turns. Respond with ONLY a JSON object and no other text:\n"
         '{"escalate": true or false, "reason": "<one short sentence>"}'
@@ -193,8 +196,8 @@ async def decide_surface_steering_escalation(
     return SurfaceSteeringDecision(escalate=escalate_raw, reason=reason)
 
 
-def build_surface_context_prompt_section(surface_context: Optional[Dict[str, Any]]) -> str:
-    """Build a compact prompt block describing the user's active UI surface (e.g. Graph Lens Constellation/Tracker)."""
+def build_surface_context_prompt_section(surface_context: Optional[Dict[str, Any]], *, delegation_gated: bool = False) -> str:
+    """Build a compact prompt block describing the user's active UI surface (e.g. Pensieve Constellation/Tracker)."""
     if not isinstance(surface_context, dict) or not surface_context:
         return ""
     surface = str(surface_context.get("surface") or "ui_surface").strip()
@@ -214,7 +217,29 @@ def build_surface_context_prompt_section(surface_context: Optional[Dict[str, Any
     if saved_view_id:
         lines.append(f"- saved_view_id: {saved_view_id}")
     if isinstance(current_spec, dict):
+        # The scope fields are listed separately because the spec below is truncated and they are usually its last keys.
+        visible_scope = {
+            key: current_spec[key]
+            for key in (
+                "focus_entity_id",
+                "max_hops",
+                "filter_linked_entity_ids",
+                "search_query",
+                "entity_types",
+                "work_states",
+                "hide_finished",
+                "active_within_days",
+                "waiting_on_user_only",
+                "include_archived_tasks",
+            )
+            if current_spec.get(key)
+        }
+        if visible_scope:
+            lines.append(f"- visible_scope: {_json.dumps(visible_scope, ensure_ascii=False, default=str)[:600]}")
         lines.append(f"- current_view_spec: {_json.dumps(current_spec, ensure_ascii=False, default=str)[:1400]}")
+        lines.append(
+            "- current_view_spec describes exactly what is on screen right now, including any focused solar system (focus_entity_id with max_hops) and any linked-item filter (filter_linked_entity_ids), as summarized in visible_scope. When the user asks about what is visible, shown, or filtered (for example, to summarize the open items in this view), call work_ledger(action='query_view', view_spec=current_view_spec) and answer from that result instead of querying the whole graph. Steering this view changes what is shown; answering a question about it does not require steer_view."
+        )
     if isinstance(recent_turns, list) and recent_turns:
         compact_turns = recent_turns[-4:]
         lines.append(f"- recent_surface_turns: {_json.dumps(compact_turns, ensure_ascii=False, default=str)[:700]}")
@@ -222,8 +247,25 @@ def build_surface_context_prompt_section(surface_context: Optional[Dict[str, Any
         "- The user is looking directly at this Basil UI view (not an external browser or desktop app). If the user wants to reshape, filter, focus, group, apply conditional visual styling (via view_spec.render_rules for color, glow, scale, or opacity), or change layout on this view, resolve any named entity via work_ledger(action='find_related_work' or 'query_view') if needed, call work_ledger(action='steer_view', view_spec=..., reason='1-sentence summary') so the view updates live immediately, and STOP right after steer_view succeeds with a brief 1-sentence confirmation. Do NOT inspect desktop windows, open browsers, or run AppleScript or shell commands to locate this view."
     )
     lines.append(
-        "- If the user asks to graph or map a client, project, topic, or subject that does not exist yet or is sparsely linked, check work_ledger(action='list_schema'), reuse or define a hub entity type, create/resolve the entity, run work_ledger(action='sweep_entity_links') once to link matching local history automatically, and then steer_view (and optionally save_view with refresh_kind='local_derived'). If they ask to refresh external data, create/edit entities, or kick off follow-up actions/delegation, use your full Basil tools and connectors normally."
+        "- A state or condition of existing items (waiting on the user, overdue, open, done, stale) is a filter or render rule on the view (work_states, hide_finished to leave out done and canceled items while keeping people and topics, active_within_days for recency such as tasks with a turn in the last four days, waiting_on_user_only, render_rules), never an entity. The view spec can already filter by state and by recency, so those requests are steer_view or query_view calls, never an agent to delegate. Do not create entities, hub types, or attributes to represent a state."
     )
+    lines.append(
+        "- Create a hub entity only for a real-world subject that items should be grouped around and that does not exist yet, such as a client, project, person, or topic. If the user asks to graph or map such a subject that does not exist or is sparsely linked, check work_ledger(action='list_schema'), reuse or define a hub entity type, create/resolve the entity, run work_ledger(action='sweep_entity_links') once to link matching local history automatically, and then steer_view (and optionally save_view with refresh_kind='local_derived')."
+    )
+    lines.append(
+        "- The deliverable of a request made from this view is the view itself. Do not create files, CSV exports, documents, or reports to answer it: steer or query the view and answer in chat."
+    )
+    lines.append(
+        "- If the user wants to answer an item that is waiting on them (an agent task or checklist item), call work_ledger(action='draft_reply', target_entity_id=<the item's entity id>, draft_text=<the reply>) so the user can edit and send it from the view. Never send a reply yourself."
+    )
+    if delegation_gated:
+        lines.append(
+            "- The user asked to approve before Basil starts agents or uses other tools from this view, so you may only use work_ledger. If the request needs an agent, external systems, or other tools, call work_ledger(action='propose_delegation', delegation_prompt=<a complete, self-contained instruction for the agent>, reason=<one sentence>) and tell the user in one sentence that you offered to start it. Do not attempt the work yourself."
+        )
+    else:
+        lines.append(
+            "- If the user asks to refresh external data, create or edit entities, or kick off follow-up actions or delegation, use your full Basil tools and connectors normally."
+        )
     return "\n".join(lines) + "\n"
 
 

@@ -1,9 +1,9 @@
 // AUTO-GENERATED. Do not edit by hand.
 //
-// Generated from `client/Sources/Support/AestheticSystem.swift` by
+// Generated from `scripts/data/processing_color_defaults.json` by
 // `scripts/generate_processing_color_defaults.py`.
-// Edit the Swift `defaultProcessingBase` / `defaultProcessingAccent`
-// constants and re-run the canonical asset builders to regenerate.
+// Edit `processing_base` / `processing_accent` in that file and re-run
+// the canonical asset builders to regenerate.
 
 export const DEFAULT_PROCESSING_BASE_RGB: readonly [number, number, number] = [
   0.486000,

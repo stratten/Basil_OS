@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import TokenizedSelect, { type TokenizedSelectOption } from '../inputs/TokenizedSelect';
+import { SettingsSubTabs } from '../inputs/SettingsSubTabs';
 import { Switch } from '../inputs/Switch';
 import '../inputs/switch.css';
 import {
@@ -13,13 +14,14 @@ import {
   sweepEntityLinks,
   updateEntityType,
 } from './entityGraphApi';
+import EntityRecordsTable from './EntityRecordsTable';
 import type { AttributeDefinition, EntityTypeDefinition } from './types';
 import './entity-schema-manager.css';
 
 export interface EntitySchemaManagerProps {
-  /** Compact height constraints for modal embedding inside Work Map. */
+  /** Compact height constraints for modal embedding inside Pensieve. */
   compact?: boolean;
-  /** Host surface framing so Settings and Work Map modals match their native chrome. */
+  /** Host surface framing so Settings and Pensieve modals match their native chrome. */
   surface?: 'modal' | 'settings';
   /** Optional callback fired whenever types, fields, entities, or links are mutated. */
   onSchemaChanged?: () => void;
@@ -49,6 +51,13 @@ function slugifyKey(raw: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
+type TypeDetailTab = 'definition' | 'records';
+
+const TYPE_DETAIL_TABS = [
+  { id: 'definition', label: 'Definition' },
+  { id: 'records', label: 'Records' },
+] as const;
+
 export default function EntitySchemaManager({
   compact = false,
   surface = 'modal',
@@ -57,6 +66,7 @@ export default function EntitySchemaManager({
   const [types, setTypes] = useState<EntityTypeDefinition[]>([]);
   const [attributes, setAttributes] = useState<AttributeDefinition[]>([]);
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  const [detailTab, setDetailTab] = useState<TypeDetailTab>('definition');
   const [selectedTypeKey, setSelectedTypeKey] = useState<string | null>(null);
   const [creatingNewType, setCreatingNewType] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
@@ -342,6 +352,17 @@ export default function EntitySchemaManager({
     }
   };
 
+  const typeDetailTabs = (
+    <SettingsSubTabs<TypeDetailTab>
+      tabs={TYPE_DETAIL_TABS}
+      selected={detailTab}
+      onSelect={setDetailTab}
+      ariaLabel="Entity type sections"
+      getTabId={(id) => `entity-type-tab-${id}`}
+      getPanelId={(id) => `entity-type-panel-${id}`}
+    />
+  );
+
   return (
     <div
       className={[
@@ -435,7 +456,7 @@ export default function EntitySchemaManager({
                 <h3 className="entity-schema-manager__section-title">New entity type</h3>
               </div>
               <p className="entity-schema-manager__section-hint">
-                Define a custom hub or work record type (such as Client, Deliverable, Opportunity, or Vendor) to organize Work Map views and custom fields.
+                Define a custom hub or work record type (such as Client, Deliverable, Opportunity, or Vendor) to organize Pensieve views and custom fields.
               </p>
               <div className="entity-schema-manager__grid">
                 <label className="entity-schema-manager__field">
@@ -515,8 +536,27 @@ export default function EntitySchemaManager({
                 </button>
               </div>
             </div>
+          ) : selectedType && detailTab === 'records' ? (
+            <>
+              {typeDetailTabs}
+              <div
+                id="entity-type-panel-records"
+                role="tabpanel"
+                aria-labelledby="entity-type-tab-records"
+                className="entity-schema-manager__records-panel"
+              >
+                <EntityRecordsTable
+                  entityType={selectedType.type_key}
+                  typeLabel={selectedType.label.toLowerCase()}
+                  attributeDefinitions={attributes.filter(
+                    (definition) => definition.entity_type === selectedType.type_key || !definition.entity_type,
+                  )}
+                />
+              </div>
+            </>
           ) : selectedType ? (
             <>
+              {typeDetailTabs}
               <div className="entity-schema-manager__section">
                 <div className="entity-schema-manager__section-header">
                   <h3 className="entity-schema-manager__section-title">{selectedType.label}</h3>

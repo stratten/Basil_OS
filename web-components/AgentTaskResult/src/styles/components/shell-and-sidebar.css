@@ -22,6 +22,11 @@
   flex: 0 0 52px;
 }
 
+/* Embedded in the Board, the header is only the 36px title toolbar (the Board owns the window header), so the task area starts right below it, where the root's transparent band ends. */
+.widget-root--embedded > .agent-task-header-shell {
+  flex-basis: 36px;
+}
+
 /* Header — matches Swift's AgentTaskWidgetHeader padding */
 .widget-header {
   position: relative;
@@ -265,21 +270,25 @@
   flex-shrink: 0;
 }
 
-.header-right.has-stop-action {
+.header-right.has-stop-action,
+.header-right.has-removal-actions {
   width: 44px;
   transition: width var(--motion-quick) var(--motion-ease);
 }
 
-/* Room for the bubble (44px), one 24px round action, and a 6px gap; Pause and Resume add another 24px action and a 4px gap. */
-.widget-header:hover .header-right.has-stop-action,
+/* The header is a window-drag area, and Chromium sends the page no pointer events over a drag area, so `:hover` only works on the few controls cut out of it. The window host reports where the pointer is, and Header.tsx adds `is-pointer-over` while it is anywhere over the header. Every reveal below answers to either. */
+/* Room for the bubble (44px), one 24px round action, and a 6px gap; Pause and Resume add another 24px action and a 4px gap. A task that is not running offers Archive and Delete instead, which take the same room as Pause and Stop. */
+.widget-header:is(:hover, .is-pointer-over) .header-right.has-stop-action,
 .header-right.has-stop-action:focus-within,
 .header-right.has-stop-action.is-stopping {
   width: 74px;
 }
 
-.widget-header:hover .header-right.has-stop-action.has-pause-action,
+.widget-header:is(:hover, .is-pointer-over) .header-right.has-stop-action.has-pause-action,
 .header-right.has-stop-action.has-pause-action:focus-within,
-.header-right.has-stop-action.has-pause-action.is-stopping {
+.header-right.has-stop-action.has-pause-action.is-stopping,
+.widget-header:is(:hover, .is-pointer-over) .header-right.has-removal-actions,
+.header-right.has-removal-actions:focus-within {
   width: 102px;
 }
 
@@ -297,7 +306,7 @@
   transition: opacity var(--motion-quick) var(--motion-ease);
 }
 
-.widget-header:hover .header-run-actions,
+.widget-header:is(:hover, .is-pointer-over) .header-run-actions,
 .header-run-actions:focus-within,
 .header-right.is-stopping .header-run-actions {
   opacity: 1;
@@ -306,6 +315,45 @@
 
 .header-run-actions .agent-task-stop-action {
   position: static;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The delete question and a failed archive or delete take the title's place in the header. */
+.header-removal-confirm {
+  width: 100%;
+}
+
+.header-removal-error {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--padding-xs);
+  min-width: 0;
+  color: var(--error-text, var(--text-primary));
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+}
+
+.header-removal-error__close {
+  appearance: none;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.embedded-task-toolbar .header-removal-confirm {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* In the narrow embedded pane there is no header to hover, so the two actions stay in view beside the title. */
+.embedded-task-toolbar .header-run-actions--embedded {
+  position: static;
+  flex: 0 0 auto;
+  margin-left: var(--padding-s);
   opacity: 1;
   pointer-events: auto;
 }
@@ -340,7 +388,7 @@
   transition: opacity var(--motion-quick) var(--motion-ease);
 }
 
-.widget-header:hover .agent-task-stop-action,
+.widget-header:is(:hover, .is-pointer-over) .agent-task-stop-action,
 .header-right.is-stopping .agent-task-stop-action,
 .embedded-task-toolbar:hover .agent-task-stop-action,
 .embedded-task-toolbar:focus-within .agent-task-stop-action {
@@ -416,6 +464,19 @@
   opacity: 0;
   transform: translateY(-4px);
   pointer-events: none;
+  animation: agent-task-surface-exit var(--motion-quick) var(--motion-ease);
+}
+
+@keyframes agent-task-surface-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .missed-run-toast-stack {

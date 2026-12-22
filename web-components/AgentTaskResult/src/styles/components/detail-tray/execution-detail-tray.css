@@ -43,6 +43,11 @@
   transition: opacity var(--motion-quick) var(--motion-ease) 100ms, transform var(--motion-quick) var(--motion-ease) 100ms;
 }
 
+/* A collapsible region in the tray (the pinned checklist) keeps its own height animation alongside the tray's fade; replacing it made the region jump and could leave it at a stale height. */
+.execution-detail-tray > .basil-collapsible-region:not(.detail-tray-resize-handle) {
+  transition: height var(--motion-move) var(--motion-ease), opacity var(--motion-quick) var(--motion-ease) 100ms, transform var(--motion-quick) var(--motion-ease) 100ms;
+}
+
 .execution-detail-tray--resizing {
   transition: opacity var(--motion-quick) var(--motion-ease);
 }

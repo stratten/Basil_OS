@@ -4,7 +4,7 @@ This repository contains the source and build inputs for the supported macOS app
 
 ## Primary source surfaces
 
-- `client/` is the Swift package for the native Basil client. It contains native application lifecycle and presentation code, menu and permission integrations, audio and screen capture, WebKit hosts, packaged resources, and client-side tests.
+- `desktop/` is the Electron application host: window management, the menu bar item, settings and capture bridges, and packaging. `native-helpers/` holds the platform-specific helpers the host drives for audio and screen capture, hotkeys, text insertion, and permissions. `shared-assets/` holds the generated web bundles and shared icons that are staged into the Electron package. `client/` no longer holds a Swift package: the original Swift host is archived outside the repository, and `client/` keeps only a `package.json` that pins ESLint.
 - `backend/` is the local Python/FastAPI service. Its source contains route registration, domain services, model orchestration, persistence-facing code, WebSocket coordination, configuration, and backend tests.
 - `web-components/` contains the React/Vite source for embedded interactive surfaces. Packages are grouped by shipped surface, such as the Basil Board, Notetaker (the `MeetingAssistant` package), Assistant Session, transcription, Settings, Setup Assistant, and skill reconciliation.
 - `.github/workflows/` contains the three workflows: `validate.yml` runs the tests on every pull request and every push to `main` and, on a push, makes the signed build; `promote-build.yml` is the manual workflow that publishes a build; `dco.yml` checks the sign-off on pull requests. [Development](development.md#packaging-and-release-boundaries) describes the release path.
@@ -15,7 +15,7 @@ All source and build inputs use these directories. Compatibility aliases are not
 
 ## Source, staged resources, and build output
 
-Web component source lives in `web-components/`, not in the corresponding Swift resource directory. A canonical script builds each renderer and stages its generated output under `client/Sources/Resources/`, where the Swift package can include it in an application bundle. The staged output is a package input, but the web component source remains authoritative.
+Web component source lives in `web-components/`, not in the staging directory. A canonical script builds each renderer and stages its generated output under `shared-assets/`, and `scripts/stage-desktop-resources.sh` copies it into `desktop/resources/` for the Electron package. The staged output is a package input, but the web component source remains authoritative.
 
 `dev.sh` coordinates the complete local development launch and calls the canonical builders. For a narrow WebKit change, use the relevant builder in `scripts/`; see [Generated files](generated-files.md) for the builder inventory and the rule that generated output must not be committed.
 

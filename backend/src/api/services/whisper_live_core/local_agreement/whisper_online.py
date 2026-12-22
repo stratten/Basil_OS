@@ -39,14 +39,14 @@ def create_tokenizer(lan):
 
         return UkrainianTokenizer()
 
-    # supported by fast-mosestokenizer
+    # Cross-platform pure-Python splitter (no Perl / GNU stdbuf / coreutils dependency).
     if (
         lan
-        in "as bn ca cs de el en es et fi fr ga gu hi hu is it kn lt lv ml mni mr nl or pa pl pt ro ru sk sl sv ta te yue zh".split()
+        in "as bn ca cs de el en es et fi fr ga gu hi hu is it kn lt lv ml mni mr nl or pa pl pt ro ru sk sl sv ta te yue zh ja ko uk".split()
     ):
-        from mosestokenizer import MosesSentenceSplitter        
+        from .sentence_splitter import CrossPlatformSentenceSplitter
 
-        return MosesSentenceSplitter(lan)
+        return CrossPlatformSentenceSplitter(lan)
 
     # the following languages are in Whisper, but not in wtpsplit:
     if (

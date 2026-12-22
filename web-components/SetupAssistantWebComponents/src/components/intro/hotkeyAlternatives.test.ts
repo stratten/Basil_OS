@@ -48,6 +48,12 @@ describe('parseRows and parseEvaluation', () => {
     expect(rows).toEqual([{ id: 'agent_task', binding: OPTION_SPACE, conflicts: [SIRI_CONFLICT], alternative: null }])
   })
 
+  it('keeps a conflict with a Linux desktop shortcut instead of dropping it as an unknown kind', () => {
+    const desktopConflict = { ...SIRI_CONFLICT, kind: 'desktop_shortcut', source: 'the GNOME shortcut "activate window menu"' }
+    const rows = parseRows([{ id: 'agent_task', binding: OPTION_SPACE, conflicts: [desktopConflict], alternative: null }])
+    expect(rows?.[0].conflicts).toEqual([desktopConflict])
+  })
+
   it('returns null when there is nothing usable', () => {
     expect(parseRows(undefined)).toBeNull()
     expect(parseRows('rows')).toBeNull()

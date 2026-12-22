@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Basil Browser Bridge",
+  "version": "1.0.0",
+  "description": "Optional cross-platform native messaging bridge letting Basil inspect and interact with browser tabs on macOS, Windows, and Linux under Basil's approval and read-only policy engine.",
+  "permissions": ["tabs", "activeTab", "scripting", "nativeMessaging"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

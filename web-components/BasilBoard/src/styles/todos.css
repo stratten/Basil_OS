@@ -40,6 +40,12 @@
   min-width: 0;
 }
 
+/* The detail pane scrolls, so the modal host (see PaneModalHost) is a box around it: a linked-work modal fills the detail pane and leaves the To-Do list beside it usable. */
+.todo-detail-host {
+  display: flex;
+  flex: 1 1 auto;
+}
+
 .todo-workspace-pane {
   position: relative;
   flex: 0 0 var(--todo-workspace-pane-width, 360px);
@@ -536,6 +542,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.todo-detail-linked-work {
+  display: inline-flex;
+  margin-left: auto;
 }
 
 /* The status is a TokenizedSelect (shared themed menu) restyled as the original pill. */

@@ -3,6 +3,8 @@ import type {
   BulkEntityUpsertItem,
   BulkEntityUpsertResult,
   EntityMergeResult,
+  EntityRecord,
+  EntityRecordsPage,
   EntityTypeDefinition,
   GraphAttribute,
   GraphEdge,
@@ -358,4 +360,51 @@ export function navigateGraphEntity(
     }
   }
   return false;
+}
+
+interface RecordsQueryResponse {
+  nodes?: Array<{
+    id: string;
+    entity_type: string;
+    display_name: string;
+    summary?: string;
+    work_state?: string | null;
+    waiting_on_user?: boolean;
+    attributes?: Record<string, unknown>;
+  }>;
+  stats?: { total_matching_count?: number; has_more?: boolean; offset?: number };
+}
+
+/** Lists the entities of one type through the same view query the Pensieve table uses, newest first. */
+export async function queryEntityRecords(
+  entityType: string,
+  options: { search?: string; limit?: number; offset?: number } = {},
+): Promise<EntityRecordsPage> {
+  const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
+  const offset = Math.max(options.offset ?? 0, 0);
+  const search = options.search?.trim();
+  const data = await graphRequest<RecordsQueryResponse>('POST', '/api/v1/graph/views/query', {
+    title: `${entityType} records`,
+    layout: 'table',
+    entity_types: [entityType],
+    work_states: null,
+    include_archived_tasks: true,
+    include_edges: false,
+    include_suggested: false,
+    sort_mode: 'recent',
+    ...(search ? { search_query: search } : {}),
+    limit,
+    offset,
+  });
+  const records: EntityRecord[] = (data.nodes ?? []).map((node) => ({
+    id: node.id,
+    entity_type: node.entity_type,
+    display_name: node.display_name,
+    summary: node.summary ?? '',
+    work_state: node.work_state ?? null,
+    waiting_on_user: Boolean(node.waiting_on_user),
+    attributes: node.attributes ?? {},
+  }));
+  const total = data.stats?.total_matching_count ?? offset + records.length;
+  return { records, total, offset: data.stats?.offset ?? offset, hasMore: data.stats?.has_more ?? offset + records.length < total };
 }

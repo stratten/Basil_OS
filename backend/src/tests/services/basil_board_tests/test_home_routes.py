@@ -52,7 +52,7 @@ def test_hydrate_returns_home_and_capability_tabs(tmp_path: Path, monkeypatch: p
     assert response.status_code == 200
     payload = response.json()
     tab_ids = {tab["id"] for tab in payload["tabs"]}
-    assert tab_ids == {"home", "todos", "chats", "meetings", "agent_tasks", "work_map"}
+    assert tab_ids == {"home", "todos", "chats", "meetings", "agent_tasks", "pensieve"}
     assert payload["recent_inquiries"] == []
 
 

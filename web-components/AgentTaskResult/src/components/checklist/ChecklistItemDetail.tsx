@@ -6,6 +6,16 @@ import type { ChecklistActions } from '../../store/checklistStore';
 import { useTaskGraphContext } from '../../store/entityGraphStore';
 import { openDetachedAgentTask } from '../../services/bridge';
 import {
+  ApproveCircleIcon,
+  ArchiveCircleIcon,
+  BackCircleIcon,
+  ContinueCircleIcon,
+  PopOutCircleIcon,
+  RetryCircleIcon,
+  WorkLogCircleIcon,
+} from '../../../../shared/windowChrome/CircleControlIcons';
+import { DecisionActions, DecisionButton } from '../interaction/DecisionButton';
+import {
   CHECKLIST_STATUS_LABEL,
   CHECKLIST_TITLE_MAX_CHARS,
   CHECKLIST_STATUS_OPTIONS,
@@ -117,6 +127,8 @@ export default function ChecklistItemDetail({ rootTaskId, item, actions, onNavig
             value={item.status}
             options={STATUS_OPTIONS}
             ariaLabel={`Status of ${item.title}`}
+            className="checklist-status-select"
+            menuClassName="checklist-status-select__menu"
             disabled={busy}
             onValueChange={status => void run(() => actions.updateItem(item.id, { status, expected_revision: item.revision }))}
           />
@@ -153,57 +165,65 @@ export default function ChecklistItemDetail({ rootTaskId, item, actions, onNavig
         </div>
       )}
 
-      <div className="checklist-detail__actions">
-        <button type="button" className="checklist-button" aria-expanded={showMore} onClick={() => setShowMore(!showMore)}>
-          {showMore ? 'Hide details and history' : 'Edit details and history'}
-        </button>
+      <DecisionActions className="checklist-detail__actions">
+        <DecisionButton
+          tone="neutral"
+          icon={<WorkLogCircleIcon />}
+          label={showMore ? 'Hide details and history' : 'Edit details and history'}
+          title={showMore ? 'close the fields and the step log' : 'edit this item\'s step, details and note, and read its step log'}
+          pressed={showMore}
+          onClick={() => setShowMore(!showMore)}
+        />
         {item.updated_by_task_id && onNavigateRun && (
-          <button type="button" className="checklist-button" onClick={() => onNavigateRun(item.updated_by_task_id!)}>
-            Go to the run that last changed this
-          </button>
+          <DecisionButton
+            tone="neutral"
+            icon={<PopOutCircleIcon />}
+            label="Go to the run that last changed this"
+            onClick={() => onNavigateRun(item.updated_by_task_id!)}
+          />
         )}
         {isInferredDone(item) && (
           <>
-            <button
-              type="button"
-              className="checklist-button"
+            <DecisionButton
+              tone="approve"
+              icon={<ApproveCircleIcon />}
+              label="Confirm done"
+              title="keep this item done"
               disabled={busy}
               onClick={() => void run(() => actions.updateItem(item.id, { status: 'done', expected_revision: item.revision }))}
-            >
-              Confirm done
-            </button>
-            <button
-              type="button"
-              className="checklist-button"
+            />
+            <DecisionButton
+              tone="neutral"
+              icon={<RetryCircleIcon />}
+              label="Reopen"
+              title="put this item back to pending"
               disabled={busy}
               onClick={() => void run(() => actions.updateItem(item.id, { status: 'pending', expected_revision: item.revision }))}
-            >
-              Reopen
-            </button>
+            />
           </>
         )}
         {item.status === 'waiting_user' && (
-          <button
-            type="button"
-            className="checklist-button"
+          <DecisionButton
+            tone="neutral"
+            icon={<ContinueCircleIcon />}
+            label="Offer as a To-Do"
+            title="offer this item in your To-Dos"
             disabled={busy || todoNotice !== null}
             onClick={() => void run(async () => {
               await actions.offerAsTodo(item.id);
               setTodoNotice('Offered as a To-Do. Accept it in your To-Dos to keep it.');
             })}
-          >
-            Offer as a To-Do
-          </button>
+          />
         )}
-        <button
-          type="button"
-          className="checklist-button"
+        <DecisionButton
+          tone="neutral"
+          icon={item.archived_at ? <BackCircleIcon /> : <ArchiveCircleIcon />}
+          label={item.archived_at ? 'Restore' : 'Archive'}
+          title={item.archived_at ? 'bring this item back onto the checklist' : 'put this item away without deleting it'}
           disabled={busy}
           onClick={() => void run(() => actions.archiveItem(item.id, !item.archived_at))}
-        >
-          {item.archived_at ? 'Restore' : 'Archive'}
-        </button>
-      </div>
+        />
+      </DecisionActions>
       {isInferredDone(item) && <p className="checklist-detail__quiet">Basil marked this done from what it could see, not from a confirmed result. The step log says what it relied on.</p>}
       {todoNotice && <p className="checklist-detail__quiet" role="status">{todoNotice}</p>}
       {(sharedPeers.length > 0 || itemAnnotations.length > 0) && (

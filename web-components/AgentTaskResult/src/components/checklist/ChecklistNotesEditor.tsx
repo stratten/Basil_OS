@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as checklistApi from '../../services/checklistApi';
 import type { ChecklistNotes } from '../../services/checklistApi';
 import type { ChecklistActions } from '../../store/checklistStore';
+import { ApproveCircleIcon } from '../../../../shared/windowChrome/CircleControlIcons';
+import { DecisionButton } from '../interaction/DecisionButton';
 
 interface Props {
   notes: ChecklistNotes;
@@ -66,9 +68,14 @@ export default function ChecklistNotesEditor({ notes, maxChars, actions }: Props
         <span id="checklist-notes-count" className={`checklist-notes__count${overLimit ? ' is-over' : ''}`}>
           {overLimit ? `${-remaining} characters over the ${maxChars} limit. Condense the notes to save.` : `${remaining} characters left`}
         </span>
-        <button type="button" className="checklist-button checklist-button--primary" disabled={!dirty || saving || overLimit} onClick={() => void save()}>
-          {saving ? 'Saving...' : 'Save notes'}
-        </button>
+        <DecisionButton
+          tone="approve"
+          icon={<ApproveCircleIcon />}
+          label={saving ? 'Saving...' : 'Save notes'}
+          title="keep these notes for Basil to read on its next turn"
+          disabled={!dirty || saving || overLimit}
+          onClick={() => void save()}
+        />
       </div>
       {message && <p className="checklist-notes__message" role="alert">{message}</p>}
     </div>

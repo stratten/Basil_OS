@@ -5,6 +5,7 @@ import type { AgentTaskRowProps } from './AgentTaskRow';
 import { plainSidebarText, stripStepMarkers, truncateTitle } from './sidebarUtils';
 import { formatTimestampForDisplay } from '../../app/display/dateDisplay';
 import { getDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { parseBackendTimestamp } from '@shared/format/timestampDisplay';
 
 /** The backend grades `completed_with_warnings` as success, but the turn label shows it as a partial result, so the sidebar icon follows the label. */
 export function sidebarResultSeverity(resultSeverity: string | undefined, outcome: string | undefined): string | undefined {
@@ -270,7 +271,8 @@ export function buildScheduledItems({
       title: plainSidebarText(item.title || '') || 'Scheduled task',
       status: rowStatus,
       preview: scheduleText,
-      timestamp: item.updated_at,
+      // `updated_at` is SQLite's CURRENT_TIMESTAMP, which is UTC written as "YYYY-MM-DD HH:MM:SS" with no offset. Reading it as plain text would take it for local time, so it is turned into an exact instant first.
+      timestamp: parseBackendTimestamp(item.updated_at)?.toISOString() ?? item.updated_at,
       fileCount: item.run_count || 0,
       followUpCount: 0,
       hasUnreadResult: false,

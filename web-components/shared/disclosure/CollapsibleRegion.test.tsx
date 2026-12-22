@@ -2,7 +2,7 @@
 
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CollapsibleRegion from './CollapsibleRegion'
 
@@ -59,5 +59,53 @@ describe('CollapsibleRegion', () => {
     expect(frame.hasAttribute('inert')).toBe(true)
     expect(container.querySelector('input')).toBe(input)
     expect(input.value).toBe('edited while closed')
+  })
+
+  it('releases its animated height when the expand transition never reports its end', async () => {
+    vi.useFakeTimers()
+    try {
+      const frame = renderRegion(false)
+      frame.style.transitionDuration = '200ms'
+      await act(async () => {
+        renderRegion(true)
+      })
+      expect(frame.style.height).not.toBe('')
+
+      await act(async () => {
+        vi.advanceTimersByTime(260)
+      })
+      expect(frame.style.height).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits only for its own height transition, not for a fade it shares with its container', async () => {
+    vi.useFakeTimers()
+    try {
+      const frame = renderRegion(false)
+      frame.style.transitionDuration = '200ms'
+      const running: Array<{ transitionProperty: string; playState: string }> = [
+        { transitionProperty: 'opacity', playState: 'running' },
+        { transitionProperty: 'height', playState: 'running' },
+      ]
+      Object.assign(frame, { getAnimations: () => running })
+      await act(async () => {
+        renderRegion(true)
+      })
+
+      await act(async () => {
+        vi.advanceTimersByTime(260)
+      })
+      expect(frame.style.height).not.toBe('')
+
+      running.splice(1, 1)
+      await act(async () => {
+        vi.advanceTimersByTime(60)
+      })
+      expect(frame.style.height).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

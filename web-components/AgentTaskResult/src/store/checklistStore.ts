@@ -70,7 +70,55 @@ function rememberCounts(rootId: string, counts: ChecklistCounts | undefined, clo
 
 function setEntry(rootId: string, entry: ChecklistEntry): void {
   entries.set(rootId, entry);
+  itemIndexCache = null;
   emit();
+}
+
+/** How many leading characters of an item's id the agent is shown; the same width the backend uses for the short id. */
+export const CHECKLIST_SHORT_ID_CHARS = 8;
+
+/** What an id the agent wrote resolves to: the item's title and status, and the chain that owns it. */
+export interface ChecklistItemRef {
+  rootId: string;
+  itemId: string;
+  title: string;
+  status: string;
+}
+
+/** Short id to item. A short id that two cached items share is left out, so a reference is never resolved to the wrong item. */
+export type ChecklistItemIndex = ReadonlyMap<string, ChecklistItemRef>;
+
+const EMPTY_ITEM_INDEX: ChecklistItemIndex = new Map();
+let itemIndexCache: ChecklistItemIndex | null = null;
+
+function buildItemIndex(): ChecklistItemIndex {
+  const found = new Map<string, ChecklistItemRef>();
+  const ambiguous = new Set<string>();
+  entries.forEach((entry, rootId) => {
+    for (const item of entry.snapshot?.items ?? []) {
+      const key = item.id.slice(0, CHECKLIST_SHORT_ID_CHARS).toLowerCase();
+      if (key.length < CHECKLIST_SHORT_ID_CHARS || !item.title.trim()) continue;
+      const existing = found.get(key);
+      if (existing && existing.itemId !== item.id) {
+        ambiguous.add(key);
+        continue;
+      }
+      found.set(key, { rootId, itemId: item.id, title: item.title.trim(), status: item.status });
+    }
+  });
+  ambiguous.forEach(key => found.delete(key));
+  return found.size ? found : EMPTY_ITEM_INDEX;
+}
+
+/** The items of every checklist this page has loaded, by short id. The same object is returned until a checklist changes. */
+export function getChecklistItemIndex(): ChecklistItemIndex {
+  if (!itemIndexCache) itemIndexCache = buildItemIndex();
+  return itemIndexCache;
+}
+
+/** Lets text that mentions an item by its short id show the title instead. Reads only what is already loaded and never fetches. */
+export function useChecklistItemIndex(): ChecklistItemIndex {
+  return useSyncExternalStore(subscribe, getChecklistItemIndex, () => EMPTY_ITEM_INDEX);
 }
 
 /** Reload one chain's checklist. The latest request wins, so a slow reply can never overwrite a newer one. */
@@ -147,6 +195,7 @@ function watch(rootId: string): () => void {
     while (unwatchedOrder.length > MAX_UNWATCHED_ENTRIES) {
       const evicted = unwatchedOrder.shift()!;
       entries.delete(evicted);
+      itemIndexCache = null;
       requestSeq.delete(evicted);
     }
   };
@@ -235,6 +284,7 @@ export function checklistActions(rootId: string): ChecklistActions {
 /** Test helper: drop all cached state. */
 export function resetChecklistStoreForTests() {
   entries.clear();
+  itemIndexCache = null;
   interest.clear();
   requestSeq.clear();
   liveCounts.clear();

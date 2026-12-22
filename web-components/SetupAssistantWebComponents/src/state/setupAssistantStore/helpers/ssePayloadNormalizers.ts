@@ -160,7 +160,7 @@ const BUNDLED_IMAGE_PATH_PREFIX = `${PATH_SEPARATOR}images${PATH_SEPARATOR}`
  * from the setup assistant's WKWebView entry point.
  *
  * The web bundle is loaded as a file:// URL from
- * client/Sources/Resources/SetupAssistantWebAssets/src/entries/
+ * shared-assets/SetupAssistantWebAssets/src/entries/
  * setup-assistant.html, so an absolute `src="/images/..."` resolves
  * to filesystem root and 404s. The PNGs actually live two levels up
  * at SetupAssistantWebAssets/images/setup/*.png. This mirrors the

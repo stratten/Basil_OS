@@ -15,9 +15,18 @@ export interface RgbTransition {
 
 export const BUBBLE_COLOR_TRANSITION_MS = 500;
 
+/** What the bubble means when a surface supplies nothing more specific; surfaces with richer state (paused, needs attention, a named microphone) pass their own `title`. */
+export const BUBBLE_MODE_TITLES: Record<BubbleMode, string> = {
+  ambient: 'Ready',
+  audioResponsive: 'Listening: the microphone is open',
+  processing: 'Working on it',
+};
+
 interface Props {
   size: number;
   mode: BubbleMode;
+  /** Hover tooltip describing the bubble's current state. Omit for the default for the mode; pass an empty string to show none, for example where a visible label already sits beside the bubble. */
+  title?: string;
   baseColor: string;
   accentColor: string;
   /** Fraction from zero to one used to blend the resolved accent toward the base in RGB before screen blending; zero leaves the accent unchanged. */
@@ -60,7 +69,7 @@ function parseRgb(value: string): RgbColor {
   return [Number(m[0]) / scale, Number(m[1]) / scale, Number(m[2]) / scale];
 }
 
-export default function AnimatedBubble({ size, mode, baseColor, accentColor, accentDeepen = 0, audioLevel = 0 }: Props) {
+export default function AnimatedBubble({ size, mode, title, baseColor, accentColor, accentDeepen = 0, audioLevel = 0 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const modeRef = useRef<BubbleMode>(mode);
   const audioRef = useRef(audioLevel);
@@ -152,6 +161,7 @@ export default function AnimatedBubble({ size, mode, baseColor, accentColor, acc
   return (
     <canvas
       ref={canvasRef}
+      title={(title ?? BUBBLE_MODE_TITLES[mode]) || undefined}
       // The canvas is square but the shader clips what it draws to a circle, so the blueprint reveal traces a circle rather than the canvas's box.
       data-blueprint-shape="circle"
       width={size}

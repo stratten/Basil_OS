@@ -119,6 +119,10 @@ class SuggestedActionDraft(AnalysisContractModel):
     requires_user_confirmation: bool = True
     disposition: Literal["todo_candidate", "completed_or_resolved", "non_actionable"]
     execution_mode: Literal["todo_only", "agent_assisted"] = "agent_assisted"
+    related_group_label: Optional[str] = Field(
+        default=None,
+        description="Short label shared by candidates that belong to one conversation, counterparty, or workstream but were kept separate; null when the candidate stands alone",
+    )
 
 
 class MeetingActionProposal(BaseModel):
@@ -180,6 +184,18 @@ class MeetingActionProposal(BaseModel):
     todo_id: Optional[str] = Field(
         default=None,
         description="Durable To-Do id after this proposal is promoted via /api/v1/todos/meeting-proposals/promote"
+    )
+    related_group_label: Optional[str] = Field(
+        default=None,
+        description="Label the analysis model gave to candidates that belong together, so the UI can offer to combine them",
+    )
+    combined_from_ids: List[str] = Field(
+        default_factory=list,
+        description="Ids of the proposals the user combined into this one; empty for an ordinary proposal",
+    )
+    combined_into_id: Optional[str] = Field(
+        default=None,
+        description="Id of the combined proposal that now stands in for this one; set while it is combined",
     )
 
 

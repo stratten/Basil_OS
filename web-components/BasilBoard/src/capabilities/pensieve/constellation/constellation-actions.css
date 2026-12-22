@@ -1,0 +1,187 @@
+.constellation-node-menu,
+.constellation-triage {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text-primary) 22%, transparent);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  overflow-y: auto;
+}
+
+.constellation-node-menu {
+  width: 320px;
+  max-width: calc(100% - 16px);
+}
+
+.constellation-triage {
+  left: 12px;
+  bottom: 12px;
+  width: 340px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+}
+
+.constellation-triage__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.constellation-triage__name {
+  font-family: var(--font-family-bold);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* The menu's header is two rows: the item type on the left with the open and close controls on the right, then the name across the full width, so the type label never squeezes the name into a narrow column. */
+.constellation-node-menu__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+
+.constellation-node-menu__type {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-family-medium);
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+.constellation-node-menu__header-controls {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.constellation-node-menu__title {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  font-family: var(--font-family-bold);
+  font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
+  font-weight: normal;
+  line-height: 1.3;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.constellation-node-menu__open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.constellation-node-menu__open:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.constellation-node-menu__open:focus-visible,
+.constellation-node-menu__close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.constellation-node-menu__close {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.constellation-triage__type,
+.constellation-triage__progress {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.constellation-triage__progress {
+  font-family: var(--font-family-medium);
+  color: var(--text-primary);
+}
+
+.constellation-node-menu__actions,
+.constellation-triage__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.constellation-triage__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.constellation-triage__note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.constellation-node-menu__reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: var(--border-thin, 1px) solid var(--separator-color, color-mix(in srgb, var(--secondary) 26%, transparent));
+}
+
+.constellation-node-menu__reply-title {
+  margin: 0;
+  font-family: var(--font-family-medium);
+  font-size: inherit;
+}
+
+.constellation-triage__send-all {
+  margin-left: auto;
+}
+
+.constellation-removal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.constellation-removal__confirm {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+
+.constellation-removal__error {
+  flex: 1 1 100%;
+  margin: 0;
+}

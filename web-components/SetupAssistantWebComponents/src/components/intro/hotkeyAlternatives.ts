@@ -4,7 +4,7 @@ import { describeHotkeyBinding, SETUP_HOTKEY_ROWS } from './hotkeyDisplay'
 
 export type NativeHotkeyBinding = SetupHotkeyBindingPayload
 
-export type HotkeyConflictKind = 'mac_shortcut' | 'media_key' | 'basil_duplicate'
+export type HotkeyConflictKind = 'mac_shortcut' | 'desktop_shortcut' | 'media_key' | 'basil_duplicate'
 
 export interface HotkeyConflict {
   hotkeyId: string
@@ -48,7 +48,7 @@ export interface HotkeyResolution {
 
 type Payload = Record<string, unknown> | undefined
 
-const CONFLICT_KINDS: readonly string[] = ['mac_shortcut', 'media_key', 'basil_duplicate']
+const CONFLICT_KINDS: readonly string[] = ['mac_shortcut', 'desktop_shortcut', 'media_key', 'basil_duplicate']
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

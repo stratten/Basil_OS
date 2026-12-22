@@ -101,6 +101,8 @@ describe('AttachedFilesDisplay', () => {
   });
 
   it('shows the shared heading, opens a file from its name, reveals it, and offers no remove button', () => {
+    // jsdom reports no platform, so the file manager's name is pinned to macOS here.
+    const platformSpy = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
     act(() => root.render(<AttachedFilesDisplay paths={['/a/one.txt', '/b/two/']} />));
     expect(container.textContent).toContain('Attachments / References');
     const names = Array.from(container.querySelectorAll('.attachment-list__row-name')).map((node) => node.textContent);
@@ -112,5 +114,6 @@ describe('AttachedFilesDisplay', () => {
     act(() => reveal.click());
     expect(mocks.openContainingFolder).toHaveBeenCalledWith('/a/one.txt');
     expect(container.querySelector('.attachment-list__row-remove')).toBeNull();
+    platformSpy.mockRestore();
   });
 });

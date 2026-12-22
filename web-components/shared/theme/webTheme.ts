@@ -172,18 +172,49 @@ export function applyHostTheme(theme?: ThemeConfig): void {
   markHostThemeApplied();
 }
 
+const CANONICAL_FONT_STACKS: Readonly<Record<string, string>> = {
+  'Helvetica-Light': "'Helvetica-Light', 'Helvetica Neue', 'Inter Variable', 'Inter', Arial, sans-serif",
+  'Helvetica': "'Helvetica', 'Helvetica Neue', 'Inter Variable', 'Inter', Arial, sans-serif",
+  'Helvetica-Bold': "'Helvetica-Bold', 'Helvetica Neue', 'Inter Variable', 'Inter', Arial, sans-serif",
+  'Avenir-Light': "'Avenir-Light', 'Avenir Next', 'Inter Variable', 'Inter', sans-serif",
+  'SF Pro Text': "'-apple-system', 'BlinkMacSystemFont', 'Inter Variable', 'Inter', 'Segoe UI', sans-serif",
+  'Menlo': "'Menlo', 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace",
+  'Arial': "'Arial', 'Inter Variable', 'Inter', sans-serif",
+  'Inter': "'Inter Variable', 'Inter', -apple-system, 'Segoe UI', sans-serif",
+};
+
+/**
+ * Expands a single host font family name into a cross-platform CSS font stack with bundled OFL fallbacks (`Inter Variable` / `JetBrains Mono`) while keeping macOS PostScript faces first so macOS rendering stays identical.
+ */
+export function resolveHostFontStack(fontName: string): string {
+  const trimmed = fontName.trim();
+  if (!trimmed) return CANONICAL_FONT_STACKS.Inter;
+  const known = CANONICAL_FONT_STACKS[trimmed];
+  if (known) return known;
+  if (trimmed.includes(',')) return trimmed;
+  const isMono = /mono|menlo|consolas|courier|code/i.test(trimmed);
+  const quoted = /^['"]/.test(trimmed) ? trimmed : `'${trimmed.replace(/'/g, "\\'")}'`;
+  return isMono
+    ? `${quoted}, 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace`
+    : `${quoted}, 'Inter Variable', 'Inter', sans-serif`;
+}
+
 export function applyHostFonts(fonts?: FontConfig): void {
   if (!fonts || typeof document === 'undefined') return;
 
   const root = document.documentElement;
   if (fonts.fontFamily) {
-    root.style.setProperty('--font-family', fonts.fontFamily);
-    root.style.setProperty('--font-family-light', fonts.fontFamily);
+    const stack = resolveHostFontStack(fonts.fontFamily);
+    root.style.setProperty('--font-family', stack);
+    root.style.setProperty('--font-family-light', stack);
   }
-  if (fonts.fontFamilyMedium) root.style.setProperty('--font-family-medium', fonts.fontFamilyMedium);
+  if (fonts.fontFamilyMedium) {
+    root.style.setProperty('--font-family-medium', resolveHostFontStack(fonts.fontFamilyMedium));
+  }
   if (fonts.fontFamilyBold) {
-    root.style.setProperty('--font-family-bold', fonts.fontFamilyBold);
-    root.style.setProperty('--font-family-semibold', fonts.fontFamilyBold);
+    const boldStack = resolveHostFontStack(fonts.fontFamilyBold);
+    root.style.setProperty('--font-family-bold', boldStack);
+    root.style.setProperty('--font-family-semibold', boldStack);
   }
 }
 

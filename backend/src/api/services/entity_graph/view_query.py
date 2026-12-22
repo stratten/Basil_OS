@@ -9,6 +9,9 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Set
 
 from pydantic import BaseModel, Field
 
+from .view_follow_ups import follow_up_field, load_next_follow_ups
+from .view_sort import build_sort_clause, build_sortable_fields, collect_sort_counts, load_last_activity
+
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.infrastructure.connection import (
     get_sync_connection,
 )
@@ -33,6 +36,7 @@ class GraphRenderPredicate(BaseModel):
     entity_ids: Optional[List[str]] = None
     work_states: Optional[List[str]] = None
     waiting_on_user: Optional[bool] = None
+    decision_pending: Optional[bool] = Field(default=None, description="True matches items with an open structured decision the user has not yet sent; false matches the rest.")
     overdue: Optional[bool] = None
     priority_gte: Optional[int] = None
     severity_gte: Optional[int] = None
@@ -66,6 +70,10 @@ class GraphRenderRule(BaseModel):
     style: GraphRenderStyle = Field(default_factory=GraphRenderStyle)
 
 
+# Work states that mean an item no longer needs doing.
+FINISHED_WORK_STATES = ("done", "canceled", "archived")
+
+
 class GraphViewSpec(BaseModel):
     """Declarative view specification evaluated deterministically against SQLite entity graph tables."""
 
@@ -76,7 +84,33 @@ class GraphViewSpec(BaseModel):
         default_factory=lambda: ["agent_task", "checklist_item", "todo", "meeting"]
     )
     work_states: Optional[List[str]] = None
+    # Leaves out items that are done, canceled, or archived. Unlike work_states, items with no work state at all (people, topics, places) stay, so the context around the open work is not lost.
+    hide_finished: bool = Field(default=False, description="Leave out items that are done, canceled, or archived while keeping items that have no work state, such as people, topics, and places.")
+    keep_finished_on_open_tasks: bool = Field(default=False, description="Used with hide_finished: keep a finished item when the task that owns it is still open, so finished steps of live work stay visible while finished tasks and their finished records are hidden.")
+    active_within_days: Optional[float] = Field(
+        default=None,
+        gt=0,
+        le=3650,
+        description="Keep only items with activity in the last N days (fractions allowed): an agent task with a turn in that time, a checklist item or other record under such a task, or any item that changed in that time. Relative, so a saved view keeps meaning 'the last N days'.",
+    )
     waiting_on_user_only: bool = False
+    decision_pending_only: bool = Field(
+        default=False,
+        description="Keep only checklist items that hold an open structured decision the user has not yet sent: waiting on the user, with a pending decision, and no answer already sent to the agent. This is the same set that gets the amber ring in the Constellation.",
+    )
+    min_priority: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=10,
+        description="Keep only items whose priority number is at least this value. Items with no priority number are left out.",
+    )
+    min_severity: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=10,
+        description="Keep only items whose severity number is at least this value. Items with no severity number are left out.",
+    )
+    include_archived_tasks: bool = False
     search_query: Optional[str] = None
     attribute_filters: List[AttributeFilter] = Field(default_factory=list)
     focus_entity_id: Optional[str] = None
@@ -88,6 +122,8 @@ class GraphViewSpec(BaseModel):
     group_by: Optional[str] = None
     group_by_mode: Literal["entity_ref", "attribute", "entity_type", "work_state"] = "entity_type"
     sort_mode: Literal["balanced", "recent", "attention_first"] = "balanced"
+    sort_by: Optional[str] = Field(default=None, max_length=80, description="Order the result by one field instead of the sort_mode ordering. One of activity, created, name, priority, severity, effort, due, or attr:<attribute key>. Items with no value for the field come last. The result's sortable_fields lists which fields apply to the items in view.")
+    sort_dir: Literal["asc", "desc"] = "desc"
     include_edges: bool = True
     edge_types: Optional[List[str]] = None
     include_suggested: bool = True
@@ -218,9 +254,12 @@ class GraphViewQueryEngine:
                             "has_more": False,
                             "edge_count": 0,
                             "waiting_on_user_count": 0,
+                            "waiting_on_user_total": 0,
+                            "hidden_archived_count": 0,
                             "group_count": 0,
                         },
                         "coverage_warnings": [],
+                        "sortable_fields": [],
                         "type_definitions": type_defs,
                         "attribute_definitions": attr_defs,
                         "freshness": freshness,
@@ -240,13 +279,76 @@ class GraphViewQueryEngine:
                     clauses.append(f"e.entity_type IN ({ph})")
                     params.extend(spec.entity_types)
 
+            # An explicitly focused entity is always kept, the way it is for entity_types, so narrowing a solar system by state never empties it.
             if spec.work_states:
                 ph = ",".join("?" for _ in spec.work_states)
-                clauses.append(f"ws.work_state IN ({ph})")
-                params.extend(spec.work_states)
+                if focal_id:
+                    clauses.append(f"(ws.work_state IN ({ph}) OR e.id = ?)")
+                    params.extend(spec.work_states)
+                    params.append(focal_id)
+                else:
+                    clauses.append(f"ws.work_state IN ({ph})")
+                    params.extend(spec.work_states)
+
+            if spec.active_within_days:
+                cutoff = (datetime.now(timezone.utc) - timedelta(days=spec.active_within_days)).strftime("%Y-%m-%d %H:%M:%S")
+                # datetime() puts every stored timestamp format, with or without a T and a zone, on one scale so the strings compare correctly.
+                last_activity_sql = (
+                    "MAX("
+                    "COALESCE(datetime(e.updated_at), ''), "
+                    "COALESCE(datetime(ot.last_turn_timestamp), ''), "
+                    "COALESCE((SELECT datetime(st.last_turn_timestamp) FROM agent_tasks st WHERE e.source_table = 'agent_tasks' AND st.id = e.source_record_id), '')"
+                    ")"
+                )
+                if focal_id:
+                    clauses.append(f"({last_activity_sql} >= ? OR e.id = ?)")
+                    params.extend([cutoff, focal_id])
+                else:
+                    clauses.append(f"{last_activity_sql} >= ?")
+                    params.append(cutoff)
+
+            if spec.hide_finished:
+                finished_ph = ",".join("?" for _ in FINISHED_WORK_STATES)
+                finished_clause = f"(ws.work_state IS NULL OR ws.work_state NOT IN ({finished_ph})"
+                if spec.keep_finished_on_open_tasks:
+                    finished_clause += (
+                        " OR (ot.id IS NOT NULL AND ot.archived_at IS NULL"
+                        " AND COALESCE(NULLIF(ot.latest_status, ''), ot.status, 'in_progress')"
+                        " NOT IN ('completed', 'done', 'failed', 'canceled', 'archived'))"
+                    )
+                if focal_id:
+                    clauses.append(finished_clause + " OR e.id = ?)")
+                    params.extend(FINISHED_WORK_STATES)
+                    params.append(focal_id)
+                else:
+                    clauses.append(finished_clause + ")")
+                    params.extend(FINISHED_WORK_STATES)
 
             if spec.waiting_on_user_only:
                 clauses.append("ws.waiting_on_user = 1")
+
+            def _keep_focal(clause: str, *clause_params: Any) -> None:
+                """Adds a clause, but never drops the focused item itself, matching the other filters."""
+                if focal_id:
+                    clauses.append(f"({clause} OR e.id = ?)")
+                    params.extend(clause_params)
+                    params.append(focal_id)
+                else:
+                    clauses.append(clause)
+                    params.extend(clause_params)
+
+            if spec.decision_pending_only:
+                # Mirrors the node flag emitted below: an open decision on an item still waiting on the user, with no answer already sent.
+                _keep_focal(
+                    "(ws.work_state = 'waiting_user'"
+                    " AND COALESCE(CASE WHEN json_valid(e.metadata_json) THEN json_extract(e.metadata_json, '$.decision_pending') END, 0) = 1"
+                    " AND COALESCE(CASE WHEN json_valid(e.metadata_json) THEN json_extract(e.metadata_json, '$.pending_agent_action') END, 0) = 0"
+                    " AND COALESCE(CASE WHEN json_valid(e.metadata_json) THEN json_extract(e.metadata_json, '$.decision_submitted') END, 0) = 0)"
+                )
+            if spec.min_priority is not None:
+                _keep_focal("COALESCE(ws.priority_num, -1) >= ?", spec.min_priority)
+            if spec.min_severity is not None:
+                _keep_focal("COALESCE(ws.severity_num, -1) >= ?", spec.min_severity)
 
             if spec.search_query and spec.search_query.strip():
                 like = f"%{spec.search_query.strip().lower()}%"
@@ -266,10 +368,22 @@ class GraphViewQueryEngine:
                 clauses.append(sub_clause)
                 params.extend(sub_params)
 
+            # Records owned by an archived task stay hidden unless the view opts in; an explicitly focused entity is always kept.
+            hidden_archived_count = 0
+            if not spec.include_archived_tasks:
+                where_with_archived = " AND ".join(clauses)
+                params_with_archived = list(params)
+                if focal_id:
+                    clauses.append("(ot.id IS NULL OR ot.archived_at IS NULL OR e.id = ?)")
+                    params.append(focal_id)
+                else:
+                    clauses.append("(ot.id IS NULL OR ot.archived_at IS NULL)")
+
             where = " AND ".join(clauses)
             total_matching_row = conn.execute(
                 f"""
-                SELECT COUNT(*) AS cnt
+                SELECT COUNT(*) AS cnt,
+                       COALESCE(SUM(CASE WHEN ws.waiting_on_user = 1 THEN 1 ELSE 0 END), 0) AS waiting_cnt
                 FROM graph_entities e
                 LEFT JOIN entity_work_state ws ON ws.entity_id = e.id
                 LEFT JOIN agent_tasks ot ON ot.id = ws.owner_session_id
@@ -278,14 +392,31 @@ class GraphViewQueryEngine:
                 tuple(params),
             ).fetchone()
             total_matching_count = int(total_matching_row["cnt"]) if total_matching_row else 0
+            waiting_on_user_total = int(total_matching_row["waiting_cnt"]) if total_matching_row else 0
+            sort_counts = collect_sort_counts(conn, where, params)
+            if not spec.include_archived_tasks:
+                with_archived_row = conn.execute(
+                    f"""
+                    SELECT COUNT(*) AS cnt
+                    FROM graph_entities e
+                    LEFT JOIN entity_work_state ws ON ws.entity_id = e.id
+                    LEFT JOIN agent_tasks ot ON ot.id = ws.owner_session_id
+                    WHERE {where_with_archived}
+                    """,
+                    tuple(params_with_archived),
+                ).fetchone()
+                with_archived_count = int(with_archived_row["cnt"]) if with_archived_row else 0
+                hidden_archived_count = max(0, with_archived_count - total_matching_count)
 
             now_iso_cutoff = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
             overdue_rank_sql = (
                 "CASE WHEN ws.due_at IS NOT NULL AND ws.due_at != '' AND ws.due_at < ? "
                 "AND COALESCE(ws.work_state, '') NOT IN ('done', 'canceled', 'archived') THEN 1 ELSE 0 END"
             )
+            custom_sort = build_sort_clause(spec.sort_by, spec.sort_dir)
             use_balanced = (
-                spec.sort_mode == "balanced"
+                custom_sort is None
+                and spec.sort_mode == "balanced"
                 and not spec.waiting_on_user_only
                 and spec.group_by_mode in ("entity_type", "work_state")
             )
@@ -323,7 +454,23 @@ class GraphViewQueryEngine:
                     (now_iso_cutoff, now_iso_cutoff, *params, spec.limit, spec.offset),
                 ).fetchall()
             else:
-                if spec.sort_mode == "recent":
+                if custom_sort is not None:
+                    rows = conn.execute(
+                        f"""
+                        SELECT e.*, ws.work_state, ws.waiting_on_user, ws.owner_session_id,
+                               ws.severity_num, ws.priority_num, ws.effort_num, ws.due_at,
+                               COALESCE(NULLIF(ot.title, ''), NULLIF(ot.original_prompt, '')) AS owner_task_title
+                        FROM graph_entities e
+                        LEFT JOIN entity_work_state ws ON ws.entity_id = e.id
+                        LEFT JOIN agent_tasks ot ON ot.id = ws.owner_session_id
+                        {custom_sort.joins_sql}
+                        WHERE {where}
+                        ORDER BY {custom_sort.order_sql}
+                        LIMIT ? OFFSET ?
+                        """,
+                        (*params, *custom_sort.order_params, spec.limit, spec.offset),
+                    ).fetchall()
+                elif spec.sort_mode == "recent":
                     rows = conn.execute(
                         f"""
                         SELECT e.*, ws.work_state, ws.waiting_on_user, ws.owner_session_id,
@@ -362,6 +509,19 @@ class GraphViewQueryEngine:
             node_ids: List[str] = []
             for r in rows:
                 node_ids.append(r["id"])
+                meta: Dict[str, Any] = {}
+                raw_meta = r["metadata_json"] if "metadata_json" in r.keys() else None
+                if raw_meta:
+                    try:
+                        parsed_meta = json.loads(raw_meta) if isinstance(raw_meta, str) else raw_meta
+                        if isinstance(parsed_meta, dict):
+                            meta = parsed_meta
+                    except Exception:
+                        meta = {}
+                pending_agent_action = bool(
+                    meta.get("pending_agent_action")
+                    or (r["work_state"] == "waiting_user" and meta.get("decision_submitted"))
+                )
                 nodes.append(
                     {
                         "id": r["id"],
@@ -373,6 +533,9 @@ class GraphViewQueryEngine:
                         "summary": r["summary"],
                         "work_state": r["work_state"],
                         "waiting_on_user": bool(r["waiting_on_user"]) if r["waiting_on_user"] is not None else False,
+                        "pending_agent_action": pending_agent_action,
+                        "decision_staged": bool(meta.get("decision_staged")) and r["work_state"] == "waiting_user" and not pending_agent_action,
+                        "decision_pending": bool(meta.get("decision_pending")) and r["work_state"] == "waiting_user" and not pending_agent_action,
                         "owner_session_id": r["owner_session_id"],
                         "owner_task_title": r["owner_task_title"],
                         "severity_num": r["severity_num"],
@@ -380,6 +543,8 @@ class GraphViewQueryEngine:
                         "effort_num": r["effort_num"],
                         "due_at": r["due_at"],
                         "last_synced_at": r["last_synced_at"] if "last_synced_at" in r.keys() else None,
+                        "last_activity_at": None,
+                        "next_follow_up_at": None,
                         "open_url": r["open_url"] if "open_url" in r.keys() else None,
                         "attributes": {},
                         "group_keys": [],
@@ -402,15 +567,26 @@ class GraphViewQueryEngine:
                         "has_more": False,
                         "edge_count": 0,
                         "waiting_on_user_count": 0,
+                        "waiting_on_user_total": waiting_on_user_total,
+                        "hidden_archived_count": hidden_archived_count,
                         "group_count": 0,
                     },
                     "coverage_warnings": [],
+                    "sortable_fields": build_sortable_fields(
+                        sort_counts, total_matching_count, {d["key"]: d["label"] for d in attr_defs}
+                    ),
                     "type_definitions": type_defs,
                     "attribute_definitions": attr_defs,
                     "freshness": freshness,
                 }
 
             node_by_id = {n["id"]: n for n in nodes}
+            for entity_id, last_activity_at in load_last_activity(conn, node_ids).items():
+                if entity_id in node_by_id:
+                    node_by_id[entity_id]["last_activity_at"] = last_activity_at
+            for entity_id, next_follow_up_at in load_next_follow_ups(conn, node_ids).items():
+                if entity_id in node_by_id:
+                    node_by_id[entity_id]["next_follow_up_at"] = next_follow_up_at
             ph = ",".join("?" for _ in node_ids)
             attr_states = ("active", "suggested") if spec.include_suggested else ("active",)
             st_ph = ",".join("?" for _ in attr_states)
@@ -430,9 +606,11 @@ class GraphViewQueryEngine:
                     et_ph = ",".join("?" for _ in spec.edge_types)
                     edge_clauses.append(f"edge_type IN ({et_ph})")
                     edge_params.extend(spec.edge_types)
+                # Scale the edge budget with the page so larger pages do not lose links to busy hubs.
+                edge_limit = min(4000, max(600, spec.limit * 8))
                 raw_edges = conn.execute(
-                    f"SELECT * FROM graph_edges WHERE {' AND '.join(edge_clauses)} ORDER BY updated_at DESC LIMIT 600",
-                    tuple(edge_params),
+                    f"SELECT * FROM graph_edges WHERE {' AND '.join(edge_clauses)} ORDER BY updated_at DESC LIMIT ?",
+                    (*edge_params, edge_limit),
                 ).fetchall()
                 external_neighbor_ids = set()
                 for er in raw_edges:
@@ -449,27 +627,40 @@ class GraphViewQueryEngine:
                         "source_record_id": n["source_record_id"],
                         "canonical_key": n["canonical_key"],
                         "owner_session_id": n["owner_session_id"],
+                        "work_state": n["work_state"],
+                        "waiting_on_user": n["waiting_on_user"],
+                        "next_follow_up_at": n.get("next_follow_up_at"),
                     }
                     for nid, n in node_by_id.items()
                 }
                 if external_neighbor_ids:
                     n_list = list(external_neighbor_ids)
                     n_ph = ",".join("?" for _ in n_list)
+                    archived_neighbor_clause = (
+                        "" if spec.include_archived_tasks else " AND (nt.id IS NULL OR nt.archived_at IS NULL)"
+                    )
                     for nr in conn.execute(
                         f"""
                         SELECT ge.id, ge.entity_type, ge.display_name, ge.source_record_id,
-                               ge.canonical_key, ws.owner_session_id
+                               ge.canonical_key, ws.owner_session_id, ws.work_state, ws.waiting_on_user
                         FROM graph_entities ge
                         LEFT JOIN entity_work_state ws ON ws.entity_id = ge.id
-                        WHERE ge.id IN ({n_ph}) AND ge.status = 'active'
+                        LEFT JOIN agent_tasks nt ON nt.id = ws.owner_session_id
+                        WHERE ge.id IN ({n_ph}) AND ge.status = 'active'{archived_neighbor_clause}
                         """,
                         tuple(n_list),
                     ).fetchall():
                         neighbor_lookup[nr["id"]] = dict(nr)
+                    # A task the view did not return itself (a filter excluded it) is still drawn from the link, so its follow-up clock has to come along with the link.
+                    for entity_id, next_follow_up_at in load_next_follow_ups(conn, list(external_neighbor_ids)).items():
+                        if entity_id in neighbor_lookup:
+                            neighbor_lookup[entity_id]["next_follow_up_at"] = next_follow_up_at
 
                 for er in raw_edges:
                     from_id = er["from_entity_id"]
                     to_id = er["to_entity_id"]
+                    if from_id not in neighbor_lookup or to_id not in neighbor_lookup:
+                        continue
                     edges.append(
                         {
                             "id": er["id"],
@@ -498,7 +689,10 @@ class GraphViewQueryEngine:
                                     "source_record_id": target.get("source_record_id"),
                                     "canonical_key": target.get("canonical_key"),
                                     "owner_session_id": target.get("owner_session_id"),
+                                    "work_state": target.get("work_state"),
+                                    "waiting_on_user": bool(target.get("waiting_on_user")),
                                     "reason": er["reason"],
+                                    **follow_up_field(target),
                                 }
                             )
                     if to_id in degree_map:
@@ -517,12 +711,17 @@ class GraphViewQueryEngine:
                                     "source_record_id": source.get("source_record_id"),
                                     "canonical_key": source.get("canonical_key"),
                                     "owner_session_id": source.get("owner_session_id"),
+                                    "work_state": source.get("work_state"),
+                                    "waiting_on_user": bool(source.get("waiting_on_user")),
                                     "reason": er["reason"],
+                                    **follow_up_field(source),
                                 }
                             )
 
             groups_map: Dict[str, Dict[str, Any]] = {}
             coverage_warnings: List[str] = []
+            if spec.sort_by and custom_sort is None:
+                coverage_warnings.append(f"Sort field '{spec.sort_by}' is not available and was ignored.")
             untagged_group_count = 0
 
             ref_targets: Dict[str, List[Dict[str, str]]] = {}
@@ -659,9 +858,14 @@ class GraphViewQueryEngine:
                     "has_more": (spec.offset + len(nodes)) < total_matching_count,
                     "edge_count": len(edges),
                     "waiting_on_user_count": waiting_total,
+                    "waiting_on_user_total": waiting_on_user_total,
+                    "hidden_archived_count": hidden_archived_count,
                     "group_count": len(groups),
                 },
                 "coverage_warnings": coverage_warnings,
+                "sortable_fields": build_sortable_fields(
+                    sort_counts, total_matching_count, {d["key"]: d["label"] for d in attr_defs}
+                ),
                 "type_definitions": type_defs,
                 "attribute_definitions": attr_defs,
                 "freshness": freshness,

@@ -98,6 +98,17 @@ export function hasSuggestion(proposal: ChecklistProposal): boolean {
   return proposal.suggested.selected.length > 0 || proposal.suggested.text.trim().length > 0;
 }
 
+/**
+ * True while Basil's suggestion is still the live offer: the card is empty, or holds only part of what Basil suggested. Picking anything else, or typing a different answer, ends the offer, so the card stops marking the suggestion. Accepting the whole suggestion leaves it live, so the marked option shows as chosen.
+ */
+export function isSuggestionLive(proposal: ChecklistProposal, answer: ChecklistAnswer): boolean {
+  if (!hasSuggestion(proposal)) return false;
+  const suggestedText = proposal.suggested.text.trim();
+  const typed = answer.text.trim();
+  if (typed && typed !== suggestedText) return false;
+  return answer.selected.every(option => proposal.suggested.selected.includes(option));
+}
+
 /** True when the answer can be sent for this proposal. Every proposal accepts typed text, so an option proposal is answered by a choice, by text, or by both. */
 export function isAnswerComplete(_proposal: ChecklistProposal, answer: ChecklistAnswer): boolean {
   return answer.selected.length > 0 || answer.text.trim().length > 0;

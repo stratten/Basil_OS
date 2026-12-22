@@ -238,3 +238,22 @@ export interface BulkEntityUpsertResult {
   entities: GraphEntity[];
   edges_created: number;
 }
+
+/** One entity of a given type, as the records table lists it. */
+export interface EntityRecord {
+  id: string;
+  entity_type: string;
+  display_name: string;
+  summary: string;
+  work_state: string | null;
+  waiting_on_user: boolean;
+  attributes: Record<string, unknown>;
+}
+
+export interface EntityRecordsPage {
+  records: EntityRecord[];
+  /** Every record of this type that matches the search, not only this page. */
+  total: number;
+  offset: number;
+  hasMore: boolean;
+}

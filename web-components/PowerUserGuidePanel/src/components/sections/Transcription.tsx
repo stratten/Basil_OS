@@ -1,14 +1,16 @@
 import { Bullet, SectionGroup, SectionHeader } from '../Bullet'
 import { Hotkey, useHotkey } from '../../hotkeys'
+import { machineName } from '../../platformText'
 
 export default function Transcription() {
   const hotkey = useHotkey('transcription')
+  const machine = machineName()
   return (
     <div className="pug-section">
       <SectionHeader
         icon="transcription"
         title="Voice Transcription"
-        subtitle="Transform your voice into text instantly, anywhere on your Mac"
+        subtitle={`Transform your voice into text instantly, anywhere on your ${machine}`}
       />
 
       <SectionGroup title="Here's how it works">
@@ -20,7 +22,7 @@ export default function Transcription() {
       </SectionGroup>
 
       <SectionGroup title="Why we need microphone access" badge="Required">
-        <Bullet>Your voice stays private — everything happens on your Mac</Bullet>
+        <Bullet>Your voice stays private — everything happens on your {machine}</Bullet>
         <Bullet>We can't transcribe without hearing you speak</Bullet>
         <Bullet>You control exactly when recording starts and stops</Bullet>
       </SectionGroup>

@@ -1,5 +1,7 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { ChecklistActions } from '../../store/checklistStore';
+import { ApproveCircleIcon } from '../../../../shared/windowChrome/CircleControlIcons';
+import { DecisionButton } from '../interaction/DecisionButton';
 import { CHECKLIST_TITLE_MAX_CHARS } from './checklistPresentation';
 
 interface Props {
@@ -54,9 +56,14 @@ export default function ChecklistAddForm({ actions }: Props) {
           <input type="checkbox" checked={required} onChange={event => setRequired(event.target.checked)} />
           <span>Required before the run is finished</span>
         </label>
-        <button type="submit" className="checklist-button checklist-button--primary" disabled={!trimmed || saving} title="Add the step (Command-Return)">
-          {saving ? 'Adding...' : 'Add'}
-        </button>
+        <DecisionButton
+          submit
+          tone="approve"
+          icon={<ApproveCircleIcon />}
+          label={saving ? 'Adding...' : 'Add'}
+          title="Add the step (Command-Return)"
+          disabled={!trimmed || saving}
+        />
       </div>
       {error && <p className="checklist-add__error" role="alert">{error}</p>}
     </form>

@@ -99,19 +99,25 @@ describe('webTheme', () => {
     expect(deriveSeparatorColor('  ')).toBe('color-mix(in srgb, var(--secondary) 18%, transparent)');
   });
 
-  it('maps regular, medium, semibold, and bold font tokens', () => {
+  it('maps regular, medium, semibold, and bold font tokens with bundled cross-platform fallbacks', () => {
     applyHostFonts({
-      fontFamily: 'Helvetica Neue',
-      fontFamilyMedium: 'HelveticaNeue-Medium',
-      fontFamilyBold: 'HelveticaNeue-Bold',
+      fontFamily: 'Helvetica-Light',
+      fontFamilyMedium: 'Helvetica',
+      fontFamilyBold: 'Helvetica-Bold',
     });
 
     const style = document.documentElement.style;
-    expect(style.getPropertyValue('--font-family')).toBe('Helvetica Neue');
-    expect(style.getPropertyValue('--font-family-light')).toBe('Helvetica Neue');
-    expect(style.getPropertyValue('--font-family-medium')).toBe('HelveticaNeue-Medium');
-    expect(style.getPropertyValue('--font-family-semibold')).toBe('HelveticaNeue-Bold');
-    expect(style.getPropertyValue('--font-family-bold')).toBe('HelveticaNeue-Bold');
+    expect(style.getPropertyValue('--font-family')).toContain("'Helvetica-Light'");
+    expect(style.getPropertyValue('--font-family')).toContain("'Inter Variable'");
+    expect(style.getPropertyValue('--font-family-light')).toBe(style.getPropertyValue('--font-family'));
+    expect(style.getPropertyValue('--font-family-medium')).toContain("'Helvetica'");
+    expect(style.getPropertyValue('--font-family-medium')).toContain("'Inter Variable'");
+    expect(style.getPropertyValue('--font-family-bold')).toContain("'Helvetica-Bold'");
+    expect(style.getPropertyValue('--font-family-semibold')).toBe(style.getPropertyValue('--font-family-bold'));
+
+    applyHostFonts({ fontFamily: 'Custom Display Font', fontFamilyMedium: 'Menlo' });
+    expect(style.getPropertyValue('--font-family')).toBe("'Custom Display Font', 'Inter Variable', 'Inter', sans-serif");
+    expect(style.getPropertyValue('--font-family-medium')).toContain("'JetBrains Mono'");
   });
 
   it('defaults surface finish to flat and updates it without duplicating its style element', () => {

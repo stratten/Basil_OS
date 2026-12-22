@@ -13,7 +13,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: var(--padding-xs) var(--padding-m);
+  padding: 0 var(--padding-m);
   border: var(--border-thin) solid var(--primary);
   border-radius: var(--corner-radius-medium);
   background: var(--background-primary);
@@ -31,7 +31,7 @@
   min-width: 0;
   align-items: center;
   gap: var(--padding-s);
-  padding: var(--padding-xs) 0;
+  padding: var(--bottom-dock-padding-y, calc(var(--padding-xs) + 2px)) 0;
   border: none;
   background: none;
   color: var(--text-primary);
@@ -83,7 +83,7 @@
   gap: var(--padding-xs);
   max-height: 220px;
   margin: 0;
-  padding: 0 0 var(--padding-xs);
+  padding: 0 0 var(--bottom-dock-padding-y, calc(var(--padding-xs) + 2px));
   overflow-y: auto;
   list-style: none;
 }

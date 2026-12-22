@@ -4,6 +4,7 @@ import { notifyProfileSettingsReady, onProfileEvent, requestClearProfile, savePr
 import type { ProfileFields, ProfileFormality, ProfileTone } from '../../types'
 import { MacContactsSettingsCard } from '../../components/MacContactsSettingsCard'
 import { GlobalStandingRulesCard } from '../../components/GlobalStandingRulesCard'
+import { useSystemCapabilities } from '../../services/systemCapabilitiesClient'
 
 const EMPTY_FIELDS: ProfileFields = {
   fullName: null,
@@ -35,6 +36,7 @@ const TONE_OPTIONS: { value: ProfileTone; label: string }[] = [
 type PendingKind = 'save' | 'clear'
 
 export function ProfileSettingsApp() {
+  const systemCapabilities = useSystemCapabilities()
   const [fields, setFields] = useState<ProfileFields | null>(null)
   const [draft, setDraft] = useState<ProfileFields>(EMPTY_FIELDS)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -150,7 +152,7 @@ export function ProfileSettingsApp() {
         </section>
       </div>
 
-      <MacContactsSettingsCard />
+      {systemCapabilities.supports_mac_contacts && <MacContactsSettingsCard />}
 
       <section className="profile-settings-section" aria-labelledby="profile-communication-heading">
         <h2 id="profile-communication-heading">Communication Preferences</h2>

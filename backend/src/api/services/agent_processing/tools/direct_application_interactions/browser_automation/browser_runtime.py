@@ -471,3 +471,58 @@ def dumps_permission_or_error(
         "action": action,
         "error": f"{fallback_prefix}: {error_text}",
     }, ensure_ascii=False)
+
+
+_CROSS_OS_BROWSER_RUNTIME: Optional[object] = None
+
+
+def _get_or_create_cross_os_runtime():
+    global _CROSS_OS_BROWSER_RUNTIME
+    if _CROSS_OS_BROWSER_RUNTIME is None:
+        from .basil_automation_browser_runtime import (
+            BasilAutomationBrowserRuntime,
+            get_default_basil_automation_browser_profile,
+        )
+
+        _CROSS_OS_BROWSER_RUNTIME = BasilAutomationBrowserRuntime(
+            get_default_basil_automation_browser_profile()
+        )
+    return _CROSS_OS_BROWSER_RUNTIME
+
+
+async def execute_browser_javascript(
+    browser: str,
+    js_code: str,
+    *,
+    window_index: Optional[int] = None,
+    tab_index: Optional[int] = None,
+    window_id: Optional[int] = None,
+    timeout_s: float = 30.0,
+    platform_name: Optional[str] = None,
+) -> tuple[bool, str, str]:
+    """Execute JavaScript in the target browser: AppleScript on macOS, Playwright/CDP on Windows/Linux."""
+    import sys
+
+    plat = sys.platform if platform_name is None else platform_name
+    if plat == "darwin":
+        script = build_browser_applescript(
+            browser,
+            js_code,
+            window_index=window_index,
+            tab_index=tab_index,
+            window_id=window_id,
+        )
+        return await run_applescript(script, timeout_s=timeout_s)
+
+    try:
+        runtime = _get_or_create_cross_os_runtime()
+        await runtime.start()
+        page = runtime._require_page()
+        result = await asyncio.wait_for(
+            page.evaluate(f"() => {{ {js_code} }}"),
+            timeout=timeout_s,
+        )
+        payload = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+        return True, payload, ""
+    except Exception as exc:
+        return False, "", str(exc)

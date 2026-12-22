@@ -1,5 +1,5 @@
 import asyncio
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, Depends
 from pydantic import BaseModel
 import json
@@ -48,7 +48,7 @@ class SystemInfoResponse(BaseModel):
     totalRamGB: int
     isAppleSilicon: bool
     gpuAvailable: bool
-    gpuBackend: str = None
+    gpuBackend: Optional[str] = None
     platform: str
     machine: str
 

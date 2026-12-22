@@ -47,6 +47,7 @@ class AgentTaskWorkflowResultService:
             previous_task_id = getattr(request, "previous_task_id", None)
             retry_context = getattr(request, "retry_context", None)
             todo_worker_context = getattr(request, "todo_worker_context", None)
+            execution_options = getattr(request, "execution_options", None)
             origin_type = None
 
             if getattr(request, "agent_task_id", None):
@@ -60,6 +61,8 @@ class AgentTaskWorkflowResultService:
                             artifacts = await with_chain_history(self.db_service, agent_task_record, artifacts)
                             if "todo_worker_context" in artifacts:
                                 todo_worker_context = artifacts["todo_worker_context"]
+                            if execution_options is None and isinstance(artifacts.get("execution_options"), dict):
+                                execution_options = artifacts["execution_options"]
                             chain_context = artifacts
                             self.logger.info(
                                 "🔗 Retrieved chain context for agent task %s: %s keys",
@@ -98,6 +101,12 @@ class AgentTaskWorkflowResultService:
                 "origin_type": origin_type,
                 "conversation_id": getattr(request, "conversation_id", None),
                 "todo_worker_context": todo_worker_context,
+                "execution_options": execution_options,
+                "surface_context": (
+                    execution_options.get("surface_context")
+                    if isinstance(execution_options, dict) and isinstance(execution_options.get("surface_context"), dict)
+                    else None
+                ),
                 "cancel_event": getattr(request, "cancel_event", None),
             }
             try:

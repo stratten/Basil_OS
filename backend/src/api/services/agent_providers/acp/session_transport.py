@@ -298,16 +298,20 @@ class AcpSessionTransport:
         return self._process
 
     def _terminate_process_tree(self, process: asyncio.subprocess.Process) -> None:
+        from api.core.runtime.process_control import terminate_process_group
+
         with contextlib.suppress(ProcessLookupError):
             if self._start_new_session:
-                os.killpg(process.pid, signal.SIGTERM)
+                terminate_process_group(process.pid)
             else:
                 process.terminate()
 
     def _kill_process_tree(self, process: asyncio.subprocess.Process) -> None:
+        from api.core.runtime.process_control import kill_process_group
+
         with contextlib.suppress(ProcessLookupError):
             if self._start_new_session:
-                os.killpg(process.pid, signal.SIGKILL)
+                kill_process_group(process.pid)
             else:
                 process.kill()
 

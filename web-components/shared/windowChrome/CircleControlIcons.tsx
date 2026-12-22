@@ -92,3 +92,13 @@ export function MicrophoneMutedCircleIcon() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><rect x="6.9" y="4.7" width="2.2" height="3.9" rx="1.1" fill="currentColor" stroke="none" /><path d="M5.9 8.2a2.1 2.1 0 0 0 4.2 0M8 10.3v1" strokeLinecap="round" /><path d="M4.3 11.7 11.7 4.3" strokeLinecap="round" strokeWidth="1.6" /></svg>;
 }
 
+
+/** The archive circle: a lidded box inside the ring, the same shape the sidebar uses for Archive, for putting a finished task away without losing it. */
+export function ArchiveCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M5.1 5.9h5.8v1.5H5.1z" strokeLinejoin="round" /><path d="M5.7 7.4v2.9h4.6V7.4M7.2 8.7h1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+/** The trash circle, the same can the sidebar uses for Delete, for removing a task for good. It is drawn in the error color by its button, so it never reads as the stop circle. */
+export function DeleteCircleIcon() {
+  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.7" /><path d="M5.5 6.1h5M7.2 6.1v-.8h1.6v.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M6.1 6.1l.3 4.1h3.2l.3-4.1" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}

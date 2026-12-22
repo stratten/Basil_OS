@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional
 
 from api.core.runtime.live_memory import LiveMemory, MemoryReader, read_live_memory
+from api.core.runtime.machine_name import this_machines_possessive
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +136,7 @@ def memory_use_note(pressure: Optional[MemoryPressure], smaller_model_name: str,
     if pressure is None or not pressure.is_limiting:
         return None
     return (
-        f"Your other apps are using about {pressure.other_use_gb:.0f} GB of this Mac's {pressure.total_gb:.0f} GB right now, "
+        f"Your other apps are using about {pressure.other_use_gb:.0f} GB of {this_machines_possessive()} {pressure.total_gb:.0f} GB right now, "
         f"so I'm offering {smaller_model_name} instead of {larger_model_name}. "
-        "You can add the larger one later in Settings once other apps are closed, and a cloud model avoids the question because it does not use this Mac's memory."
+        f"You can add the larger one later in Settings once other apps are closed, and a cloud model avoids the question because it does not use {this_machines_possessive()} memory."
     )

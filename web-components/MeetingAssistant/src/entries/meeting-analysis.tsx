@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import MeetingAnalysisApp from '../MeetingAnalysisApp';
 import '../styles/meeting-analysis.css';
 import '../styles/meeting-proposal-motion.css';
+import '../styles/meeting-combine-proposals.css';
 import '../styles/meeting-analysis-surface-finish.css';
 import { installBlueprintReveal } from '@shared/blueprint/blueprintController';
 import { enableBackdropSurfaceFinish } from '@shared/theme/surfaceFinish';

@@ -33,9 +33,72 @@ def _is_valid_token(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and len(value) == _TOKEN_HEX_LENGTH and set(value) <= _HEX_DIGITS
 
 
-def _is_private_to_current_user(stat_result: os.stat_result, platform_name: str = os.name) -> bool:
-    if platform_name == "nt":
+def _apply_windows_private_dacl(path: Path) -> None:
+    """Restrict a Windows credentials file DACL to the current user SID and SYSTEM."""
+    try:
+        import ntsecuritycon as con
+        import win32api
+        import win32security
+
+        user_name = win32api.GetUserNameEx(win32api.NameSamCompatible)
+        user_sid, _, _ = win32security.LookupAccountName(None, user_name)
+        system_sid, _, _ = win32security.LookupAccountName(None, "SYSTEM")
+        sd = win32security.GetFileSecurity(str(path), win32security.DACL_SECURITY_INFORMATION)
+        dacl = win32security.ACL()
+        dacl.AddAccessAllowedAce(win32security.ACL_REVISION, con.FILE_ALL_ACCESS, user_sid)
+        dacl.AddAccessAllowedAce(win32security.ACL_REVISION, con.FILE_ALL_ACCESS, system_sid)
+        sd.SetSecurityDescriptorDacl(1, dacl, 0)
+        sd.SetSecurityDescriptorControl(
+            win32security.SE_DACL_PROTECTED,
+            win32security.SE_DACL_PROTECTED,
+        )
+        win32security.SetFileSecurity(str(path), win32security.DACL_SECURITY_INFORMATION, sd)
+    except ImportError:
+        import subprocess
+
+        user = os.environ.get("USERNAME", "")
+        if user:
+            subprocess.run(
+                ["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:(F)", "SYSTEM:(F)"],
+                check=False,
+                capture_output=True,
+            )
+
+
+def _is_windows_dacl_private(path: Path) -> bool:
+    """Verify a Windows credentials file grants access only to the current user / SYSTEM."""
+    try:
+        import win32api
+        import win32security
+
+        user_name = win32api.GetUserNameEx(win32api.NameSamCompatible)
+        user_sid, _, _ = win32security.LookupAccountName(None, user_name)
+        system_sid, _, _ = win32security.LookupAccountName(None, "SYSTEM")
+        # pywin32's PySID objects do not hash or compare by value across separate lookups, so set membership never matches. Compare the text form of each SID instead.
+        allowed_sids = {win32security.ConvertSidToStringSid(user_sid), win32security.ConvertSidToStringSid(system_sid)}
+        sd = win32security.GetFileSecurity(str(path), win32security.DACL_SECURITY_INFORMATION)
+        dacl = sd.GetSecurityDescriptorDacl()
+        if dacl is None:
+            return False
+        for i in range(dacl.GetAceCount()):
+            ace = dacl.GetAce(i)
+            ace_sid = ace[2]
+            if win32security.ConvertSidToStringSid(ace_sid) not in allowed_sids:
+                return False
+        return dacl.GetAceCount() > 0
+    except ImportError:
         return True
+    except Exception:
+        return False
+
+
+def _is_private_to_current_user(
+    stat_result: os.stat_result,
+    platform_name: str = os.name,
+    path: Optional[Path] = None,
+) -> bool:
+    if platform_name == "nt":
+        return _is_windows_dacl_private(path) if path is not None else True
     return stat_result.st_uid == os.getuid() and not stat.S_IMODE(stat_result.st_mode) & 0o077
 
 
@@ -137,7 +200,7 @@ class BackendCredentialStore:
             return self._cached
         self._cached = None
         self._cached_signature = None
-        if not _is_private_to_current_user(stat_result):
+        if not _is_private_to_current_user(stat_result, path=self._path):
             return None
         try:
             raw = self._path.read_bytes()
@@ -161,13 +224,17 @@ class BackendCredentialStore:
                 handle.write(BackendCredentials.generate().serialize())
                 handle.flush()
                 os.fsync(handle.fileno())
-            if replace_existing:
+            if os.name == "nt":
+                _apply_windows_private_dacl(temporary_path)
+            if replace_existing or os.name == "nt":
                 os.replace(temporary_path, self._path)
             else:
                 try:
                     os.link(temporary_path, self._path)
                 except FileExistsError:
                     pass
+            if os.name == "nt":
+                _apply_windows_private_dacl(self._path)
         finally:
             temporary_path.unlink(missing_ok=True)
 

@@ -261,6 +261,14 @@ export function promoteAllProposalsToTodos() {
   postToSwift({ type: 'promoteAllProposalsToTodos' });
 }
 
+export function combineProposals(proposalIds: string[], title?: string) {
+  postToSwift({ type: 'combineProposals', proposalIds, ...(title ? { title } : {}) });
+}
+
+export function splitProposal(proposalId: string) {
+  postToSwift({ type: 'splitProposal', proposalId });
+}
+
 export function dismissProposal(proposalId: string) {
   postToSwift({ type: 'dismissProposal', proposalId });
 }

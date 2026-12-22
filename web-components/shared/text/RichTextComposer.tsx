@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -20,6 +21,7 @@ import {
 } from './richTextCodeBlock';
 import { listTabAction, selectionListItem } from './richTextListIndent';
 import { applyListShortcut, listShortcutBeforeCaret } from './richTextListShortcut';
+import { formatPrimaryShortcut, hasPrimaryModifier } from '../input/platformShortcuts';
 
 export interface RichTextComposerProps {
   editorRef: RefObject<HTMLDivElement>;
@@ -56,6 +58,10 @@ const NO_ACTIVE_FORMATS: Record<FormatName, boolean> = {
   insertOrderedList: false,
 };
 
+function sameFormats(a: Record<FormatName, boolean>, b: Record<FormatName, boolean>): boolean {
+  return (Object.keys(a) as FormatName[]).every(format => a[format] === b[format]);
+}
+
 function computeActiveFormats(editorRef: RefObject<HTMLDivElement>): Record<FormatName, boolean> {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || !editorRef.current?.contains(selection.anchorNode)) {
@@ -85,19 +91,19 @@ type FormatShortcutAction =
 
 // One shortcut for each button in the formatting bar, using the keys other editors share. They are shown in the button tooltips.
 const FORMAT_SHORTCUT_LABELS: Record<FormatShortcutAction, string> = {
-  bold: '⌘B',
-  italic: '⌘I',
-  underline: '⌘U',
-  inlineCode: '⌘⇧E',
-  codeBlock: '⌘⌥C',
-  bulletList: '⌘⇧8',
-  numberedList: '⌘⇧7',
-  clearFormatting: '⌘\\',
+  bold: formatPrimaryShortcut('B'),
+  italic: formatPrimaryShortcut('I'),
+  underline: formatPrimaryShortcut('U'),
+  inlineCode: formatPrimaryShortcut('E', { shift: true }),
+  codeBlock: formatPrimaryShortcut('C', { alt: true }),
+  bulletList: formatPrimaryShortcut('8', { shift: true }),
+  numberedList: formatPrimaryShortcut('7', { shift: true }),
+  clearFormatting: formatPrimaryShortcut('\\'),
 };
 
-// Letters follow the typed character so other keyboard layouts keep their usual shortcuts; the symbol keys follow the physical key, since Option and Shift change what they type. Control is never used: on a Mac it moves the caret.
+// Letters follow the typed character so other keyboard layouts keep their usual shortcuts; the symbol keys follow the physical key, since Option/Alt and Shift change what they type. On macOS, Control moves the caret and is never used; on Windows and Linux, Ctrl is the primary command modifier.
 function formatShortcutAction(event: KeyboardEvent<HTMLDivElement>): FormatShortcutAction | null {
-  if (!event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return null;
+  if (!hasPrimaryModifier(event) || event.nativeEvent.isComposing) return null;
   if (!event.altKey && !event.shiftKey) {
     switch (event.key.toLowerCase()) {
       case 'b': return 'bold';
@@ -219,15 +225,21 @@ export default function RichTextComposer({
   const [resizedEditorHeight, setResizedEditorHeight] = useState<number>();
   const resizeStateRef = useRef<{ pointerId: number; startY: number; startHeight: number }>();
 
+  // Every keystroke moves the selection, so the toolbar state is kept as it was unless a format actually changed. A new object each time would render the composer again on every key.
+  const refreshActiveFormats = useCallback(() => {
+    const next = computeActiveFormats(editorRef);
+    setActiveFormats(previous => (sameFormats(previous, next) ? previous : next));
+  }, [editorRef]);
+
   useEffect(() => {
     const updateActiveFormats = () => {
       reconcilePhantomTypingStyle(editorRef);
-      setActiveFormats(computeActiveFormats(editorRef));
+      refreshActiveFormats();
       setInCodeBlock(caretCodeBlock() !== null);
     };
     document.addEventListener('selectionchange', updateActiveFormats);
     return () => document.removeEventListener('selectionchange', updateActiveFormats);
-  }, [editorRef]);
+  }, [editorRef, refreshActiveFormats]);
 
   const composerClassName = useMemo(
     () => ['rich-text-composer', className].filter(Boolean).join(' '),
@@ -312,7 +324,7 @@ export default function RichTextComposer({
   }
 
   function notifyEditorChanged(): void {
-    setActiveFormats(computeActiveFormats(editorRef));
+    refreshActiveFormats();
     setInCodeBlock(caretCodeBlock() !== null);
     onDraftChange(editorText(editorRef));
     onHtmlChange?.(editorRef.current?.innerHTML ?? '');

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import re
 from contextlib import contextmanager
@@ -13,6 +12,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from api.core.atomic_text import atomic_write_text
 from api.core.config.api_settings import settings
+from api.core.runtime.file_lock import exclusive_file_lock
 
 
 SKILL_BODY_CAP_BYTES = 2 * 1024
@@ -317,13 +317,8 @@ class SkillStore:
 
     @contextmanager
     def _exclusive_lock(self) -> Iterator[None]:
-        lock_path = self.skills_dir / ".skill-store.lock"
-        with lock_path.open("a+", encoding="utf-8") as lock_file:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        with exclusive_file_lock(self.skills_dir / ".skill-store.lock"):
+            yield
 
     def _write_json_atomic(self, path: Path, payload: Dict[str, Any]) -> None:
         self._write_file_atomic(path, json.dumps(payload, indent=2, sort_keys=True))

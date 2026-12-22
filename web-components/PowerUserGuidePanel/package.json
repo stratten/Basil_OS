@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React renderer for Basil's native Power User Guide.",
   "private": true,
+  "basilWebBundle": { "assetsDir": "PowerUserGuidePanelAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

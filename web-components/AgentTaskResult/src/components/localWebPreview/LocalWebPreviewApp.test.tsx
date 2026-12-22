@@ -188,7 +188,7 @@ describe('LocalWebPreviewApp live appearance', () => {
     try {
       const style = document.documentElement.style;
       expect(style.getPropertyValue('--text-scale')).toBe('1.1');
-      expect(style.getPropertyValue('--font-family-light')).toBe('Menlo');
+      expect(style.getPropertyValue('--font-family-light')).toContain("'Menlo'");
 
       expect(bridgeMocks.themeHandler).toBeDefined();
       act(() => {
@@ -198,7 +198,7 @@ describe('LocalWebPreviewApp live appearance', () => {
         );
       });
       expect(style.getPropertyValue('--text-scale')).toBe('1.4');
-      expect(style.getPropertyValue('--font-family-light')).toBe('Avenir-Light');
+      expect(style.getPropertyValue('--font-family-light')).toContain("'Avenir-Light'");
     } finally {
       view.cleanup();
     }

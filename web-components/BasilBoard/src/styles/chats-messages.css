@@ -460,28 +460,8 @@
   }
 }
 
+/* The conversation list stays beside the messages at every width; it is never stacked above them. */
 @media (max-width: 560px) {
-  .chats-tab {
-    flex-direction: column;
-  }
-
-  .chats-sidebar {
-    --basil-sidebar-expanded-width: 100%;
-    flex: 0 0 200px;
-    min-width: 0;
-    border-right: 0;
-    border-bottom: 1px solid var(--separator-color, rgba(0, 32, 77, 0.14));
-  }
-
-  .chats-tab > .chats-sidebar.is-expanded {
-    width: 100%;
-    transition: none;
-  }
-
-  .chats-main {
-    min-height: 320px;
-  }
-
   .conversation-message {
     width: 100%;
   }

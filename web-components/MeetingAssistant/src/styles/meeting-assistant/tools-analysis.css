@@ -199,6 +199,29 @@
   font-size: var(--font-size-status-small);
 }
 
+.meeting-analysis-collapsed-progress {
+  display: inline-flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--padding-xs);
+  margin-left: var(--padding-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-status-small);
+}
+
+.meeting-analysis-collapsed-progress-bar {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 48px;
+  max-width: 180px;
+}
+
+.meeting-analysis-collapsed-progress-bar > .meeting-progress-bar-fill {
+  display: block;
+  transition: width 0.3s ease;
+}
+
 .meeting-analysis-configuration {
   display: flex;
   flex-direction: column;

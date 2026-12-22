@@ -6,6 +6,7 @@
 @import '../../../shared/disclosure/collapsible-region.css';
 @import '../../../shared/disclosure/disclosure-section.css';
 @import '../../../shared/status/new-items-pill.css';
+@import '../../../shared/status/jump-to-latest.css';
 @import '../../../shared/text/markdown-table.css';
 @import '../../../shared/dialogs/undo-notice.css';
 @import './meeting-assistant/foundation.css';

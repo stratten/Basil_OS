@@ -1,0 +1,190 @@
+.graph-entity-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.graph-entity-reply--compact {
+  gap: 6px;
+}
+
+.graph-entity-reply__hint {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.graph-entity-reply__question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+}
+
+.graph-entity-reply__prompt {
+  margin: 0;
+  font-family: var(--font-family-medium);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* The details are a quiet inset box of their own, in the same type size as the question above them, so they read as supporting text and not as a second question. A hairline and a soft fade at whichever edge has more to scroll show that the box scrolls. */
+.graph-entity-reply__details {
+  --reply-details-bg: color-mix(in srgb, var(--text-primary) 4%, var(--background-primary));
+  max-height: 140px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  color: var(--text-secondary);
+  background-color: var(--reply-details-bg);
+  background-image:
+    linear-gradient(var(--reply-details-bg) 30%, transparent),
+    linear-gradient(transparent, var(--reply-details-bg) 70%),
+    radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--text-primary) 22%, transparent), transparent),
+    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--text-primary) 22%, transparent), transparent);
+  background-position: 0 0, 0 100%, 0 0, 0 100%;
+  background-repeat: no-repeat;
+  background-size: 100% 28px, 100% 28px, 100% 10px, 100% 10px;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.graph-entity-reply__details:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.graph-entity-reply__details .home-markdown {
+  font-size: inherit;
+  line-height: 1.4;
+  color: inherit;
+}
+
+.graph-entity-reply__details .home-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.08em;
+}
+
+.graph-entity-reply__options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.graph-entity-reply__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: var(--border-thin, 1px) solid transparent;
+  border-radius: var(--corner-radius-small, 6px);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.graph-entity-reply__option input {
+  accent-color: var(--primary);
+}
+
+.graph-entity-reply__option.is-selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.graph-entity-reply__composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The text field is the bordered box. The composer around it only holds the field and the buttons beneath it, so the buttons sit outside the outline and the field has a complete border of its own, bottom edge included. */
+.graph-entity-reply .rich-text-composer {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.graph-entity-reply .rich-text-composer-editor-shell {
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  overflow: hidden;
+}
+
+.graph-entity-reply .rich-text-composer-editor-shell:focus-within {
+  border-color: var(--primary);
+}
+
+.graph-entity-reply .graph-entity-reply__textarea {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  max-height: 220px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  caret-color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.graph-entity-reply .graph-entity-reply__textarea::placeholder {
+  color: var(--text-tertiary, var(--text-secondary));
+}
+
+.graph-entity-reply .graph-entity-reply__textarea:disabled {
+  opacity: 0.6;
+}
+
+.graph-entity-reply__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  padding: 2px 2px 0;
+}
+
+.graph-entity-reply__staged,
+.graph-entity-reply__kept {
+  margin-right: auto;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+}
+
+.graph-entity-reply__staged {
+  padding: 1px 8px;
+  border: var(--border-thin, 1px) solid var(--primary);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.graph-entity-reply__kept {
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+}
+
+.graph-entity-reply__status {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.graph-entity-reply__status--error {
+  color: var(--error-text);
+}
+
+.graph-entity-reply__status--sent {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+}

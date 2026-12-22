@@ -31,6 +31,21 @@ describe('meetingBridge', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'selectMeeting', meetingId: 'meeting-123' });
   });
 
+  it('posts combine and split intents, sending a title only when one is given', async () => {
+    const postMessage = vi.fn();
+    (window as any).webkit = { messageHandlers: { meetingBridge: { postMessage } } };
+    const bridge = await import('./meetingBridge');
+
+    bridge.combineProposals(['a', 'b'], 'Acme');
+    expect(postMessage).toHaveBeenLastCalledWith({ type: 'combineProposals', proposalIds: ['a', 'b'], title: 'Acme' });
+
+    bridge.combineProposals(['a', 'b']);
+    expect(postMessage).toHaveBeenLastCalledWith({ type: 'combineProposals', proposalIds: ['a', 'b'] });
+
+    bridge.splitProposal('combined-1');
+    expect(postMessage).toHaveBeenLastCalledWith({ type: 'splitProposal', proposalId: 'combined-1' });
+  });
+
   it('posts the owning meeting with a view-analysis intent only when one is given', async () => {
     const postMessage = vi.fn();
     (window as any).webkit = { messageHandlers: { meetingBridge: { postMessage } } };

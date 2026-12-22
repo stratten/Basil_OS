@@ -8,6 +8,7 @@ import type { HomeSettingsFields } from '../types'
 let container: HTMLElement
 let root: Root
 let postMessage: ReturnType<typeof vi.fn>
+let platformSpy: ReturnType<typeof vi.spyOn>
 let onNavigate: ReturnType<typeof vi.fn<(tab: HomeNavigationTarget) => void>>
 
 const FIXTURE_FIELDS: HomeSettingsFields = {
@@ -41,6 +42,8 @@ const FIXTURE_FIELDS: HomeSettingsFields = {
 }
 
 beforeEach(() => {
+  // jsdom reports no platform, so the labels that name the file manager are pinned to macOS.
+  platformSpy = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel')
   postMessage = vi.fn()
   onNavigate = vi.fn<(tab: HomeNavigationTarget) => void>()
   window.webkit = { messageHandlers: { basilHomeSettingsBridge: { postMessage } } }
@@ -54,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => { root.unmount() })
   container.remove()
+  platformSpy.mockRestore()
 })
 
 describe('HomeSettingsApp', () => {

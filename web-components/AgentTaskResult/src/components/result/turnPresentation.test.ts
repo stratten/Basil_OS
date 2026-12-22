@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveTurnStatus } from './turnPresentation';
+import { resolveTurnStatus, TURN_STATUS_LABELS } from './turnPresentation';
 
 describe('resolveTurnStatus', () => {
   it('maps live statuses to active', () => {
@@ -41,5 +41,12 @@ describe('resolveTurnStatus', () => {
       status: 'canceled',
       verificationStatus: 'pending',
     })).toBe('failed');
+  });
+
+  it('shows a turn the reader replaced with a newer follow-up as superseded, not failed', () => {
+    expect(resolveTurnStatus({ status: 'canceled', outcome: 'superseded' })).toBe('superseded');
+    expect(TURN_STATUS_LABELS.superseded).toBe('Superseded');
+    expect(resolveTurnStatus({ status: 'canceled' })).toBe('failed');
+    expect(resolveTurnStatus({ status: 'processing', outcome: 'superseded' })).toBe('active');
   });
 });

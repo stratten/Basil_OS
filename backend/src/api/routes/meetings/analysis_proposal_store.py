@@ -1,6 +1,6 @@
 """In-place persistence for suggested-action proposal outcomes.
 
-The suggested-actions ("To-Do Candidates") analysis mode writes a list of
+The suggested-actions ("To-Do Suggestions") analysis mode writes a list of
 proposals into each saved analysis JSON. When the user starts, dismisses, or
 restores a proposal we mutate just that proposal's outcome fields in place so a
 reopened analysis reflects what was already handled.

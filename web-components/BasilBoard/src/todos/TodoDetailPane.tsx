@@ -13,7 +13,8 @@ import {
   setBoardFileDropTarget,
 } from '../services/bridge';
 import { basilBoardWebSocket } from '../services/websocket';
-import EntityGraphPanel from '@shared/graph/EntityGraphPanel';
+import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
+import { PaneModalHost } from '@shared/dialogs/PaneModalHost';
 import AttachmentArea from '../../../shared/attachments/AttachmentArea';
 import { pastedImageFiles } from '../../../shared/attachments/pastedImages';
 import { useBoardPastedImages } from '../services/useBoardPastedImages';
@@ -261,6 +262,7 @@ export default function TodoDetailPane({
   }
 
   return (
+    <PaneModalHost className="todo-detail-host">
     <div className="todo-detail-pane">
       <header className="todo-detail-header">
         <div className="todo-detail-header-main">
@@ -286,6 +288,20 @@ export default function TodoDetailPane({
             />
             <span className="todo-detail-save-status" role="status" aria-live="polite" data-state={saveStatus}>
               {SAVE_STATUS_LABELS[saveStatus]}
+            </span>
+            <span className="todo-detail-linked-work">
+              <EntityGraphTriggerChip
+                entityType="todo"
+                sourceRecordId={item.id}
+                refreshToken={graphRefreshToken}
+                navigation={{
+                  openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+                  openTodo: (todoId) => enqueueAgentTaskOriginNavigation({ originType: 'todo', originId: todoId }),
+                  openMeeting: (meetingId) => openMeetingWorkspace(meetingId),
+                  openConversation: (conversationId) => openConversationThreadWindow(conversationId),
+                  openExternalUrl: (url) => openExternalUrl(url),
+                }}
+              />
             </span>
           </div>
         </div>
@@ -425,20 +441,6 @@ export default function TodoDetailPane({
           </ul>
         )}
       </section>
-      <EntityGraphPanel
-        entityType="todo"
-        sourceRecordId={item.id}
-        compact
-        quietWhenEmpty
-        refreshToken={graphRefreshToken}
-        navigation={{
-          openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
-              openTodo: (todoId) => enqueueAgentTaskOriginNavigation({ originType: 'todo', originId: todoId }),
-          openMeeting: (meetingId) => openMeetingWorkspace(meetingId),
-          openConversation: (conversationId) => openConversationThreadWindow(conversationId),
-          openExternalUrl: (url) => openExternalUrl(url),
-        }}
-      />
       <section className="todo-detail-work-history">
         <h3>Work history</h3>
         {item.worker_attempts.length === 0 ? (
@@ -512,5 +514,6 @@ export default function TodoDetailPane({
         />
       )}
     </div>
+    </PaneModalHost>
   );
 }

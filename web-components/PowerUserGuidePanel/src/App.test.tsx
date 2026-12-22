@@ -36,7 +36,11 @@ const config: InitMessage = {
   fonts: { fontFamily: 'Arial', fontFamilyMedium: 'Arial', fontFamilyBold: 'Arial' },
 }
 
+let platformSpy: ReturnType<typeof vi.spyOn>
+
 beforeEach(() => {
+  // The guide's wording and keycaps follow the platform, so these macOS expectations pin it.
+  platformSpy = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel')
   state.dismissPanel.mockClear()
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -47,6 +51,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => { root.unmount() })
   container.remove()
+  platformSpy.mockRestore()
 })
 
 describe('PowerUserGuidePanel App', () => {

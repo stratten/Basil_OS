@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Floating WKWebView mini panel that tracks in-flight scheduled agent task runs (cross-platform-ready React/TS bundle, hosted in Swift NSPanel on macOS).",
   "private": true,
+  "basilWebBundle": { "assetsDir": "ScheduledRunMiniPanelAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

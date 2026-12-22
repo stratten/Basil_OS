@@ -87,7 +87,7 @@ _PROTECTED_PATH_PATTERNS = tuple(re.compile(pattern) for pattern in (
     r"(^|/)\.venv/",
     r"(^|/)vendor/",
     r"(^|/)__pycache__/",
-    r"^client/Sources/Resources/[^/]+Assets/",
+    r"^shared-assets/[^/]+Assets/",
     r"\.lock$",
     r"(^|/)package-lock\.json$",
     r"(^|/)(LICENSE|LICENCE|NOTICE|COPYING)[^/]*$",
@@ -133,13 +133,6 @@ _PROTECTED_LINE_ANCHORS = {
     # "disc" here abbreviates "discussion", not the British spelling of "disk".
     "backend/src/api/services/agent_processing/lifecycle/submission/agent_task_submission_service.py": (
         'f"disc_{root_task_id[:8]}_',
-    ),
-    "client/Sources/App/LiveTranscription/Capture/LiveTranscriptionViewModel+ErrorHandling.swift": (
-        'normalizedError.contains("operation cancelled")',
-        'normalizedError.contains("cancelled")',
-    ),
-    "client/Sources/Services/APIClient/APIClient.swift": (
-        'as "cancelled" (its own spelling, not ours)',
     ),
 }
 

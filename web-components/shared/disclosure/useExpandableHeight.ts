@@ -1,6 +1,4 @@
 import { useLayoutEffect, useRef, useState, type RefObject, type TransitionEvent } from 'react';
-import { settleWhenUntransitioned } from '../motion/presenceTransitionSettle';
-
 export interface ExpandableHeightOptions {
   expanded: boolean;
   /** Height of the content when collapsed, measured from the live content element. Capped at the full content height. */
@@ -21,8 +19,65 @@ function animateFrameHeight(frame: HTMLElement, startHeight: number, targetHeigh
   // Reading layout commits the starting height so the next assignment transitions instead of jumping.
   void frame.offsetHeight;
   frame.style.height = `${targetHeight}px`;
-  // transitionend never fires when there is no transition (reduced motion, or no height change), so settle those cases directly.
-  return settleWhenUntransitioned(frame, onSettled);
+  const heightMs = heightTransitionMs(frame);
+  // transitionend never fires when there is no height transition (reduced motion, or a rule that replaced it), so settle those cases directly.
+  if (heightMs <= 0) {
+    onSettled();
+    return () => undefined;
+  }
+  let frameId = 0;
+  let timer = 0;
+  const stop = () => {
+    window.cancelAnimationFrame(frameId);
+    window.clearTimeout(timer);
+    frame.removeEventListener('transitionend', settleOnHeightEnd);
+  };
+  const settle = () => {
+    stop();
+    onSettled();
+  };
+  function settleOnHeightEnd(event: Event) {
+    if (event.target === frame && (event as globalThis.TransitionEvent).propertyName === 'height') settle();
+  }
+  frame.addEventListener('transitionend', settleOnHeightEnd);
+  // Chromium also skips transitionend for a height transition that was canceled, never started, or ran while the page was hidden, which would leave the frame pinned at a stale pixel height. Only a running height transition holds the frame; the frame's other transitions (a fade it shares with its container) do not. Where the browser cannot list its animations, the frame waits for transitionend or the transition's own duration instead.
+  const canListAnimations = typeof frame.getAnimations === 'function';
+  if (canListAnimations) {
+    frameId = window.requestAnimationFrame(() => {
+      if (!hasRunningHeightTransition(frame)) settle();
+    });
+  }
+  const checkAfter = (delayMs: number) => {
+    timer = window.setTimeout(() => {
+      if (canListAnimations && hasRunningHeightTransition(frame)) checkAfter(50);
+      else settle();
+    }, delayMs);
+  };
+  checkAfter(heightMs + 50);
+  return stop;
+}
+
+function hasRunningHeightTransition(frame: HTMLElement): boolean {
+  return frame.getAnimations().some(animation => (
+    (animation as Animation & { transitionProperty?: string }).transitionProperty === 'height' && animation.playState === 'running'
+  ));
+}
+
+function heightTransitionMs(frame: HTMLElement): number {
+  const style = window.getComputedStyle(frame);
+  const toMs = (value: string | undefined) => {
+    const amount = Number.parseFloat(value ?? '');
+    if (!Number.isFinite(amount)) return 0;
+    return value!.trim().endsWith('ms') ? amount : amount * 1000;
+  };
+  const properties = (style.transitionProperty || 'all').split(',').map(property => property.trim());
+  const durations = (style.transitionDuration || '0s').split(',');
+  const delays = (style.transitionDelay || '0s').split(',');
+  return properties.reduce((longest, property, index) => (
+    property === 'height' || property === 'all'
+      ? Math.max(longest, toMs(durations[index % durations.length]) + toMs(delays[index % delays.length]))
+      : longest
+  ), 0);
 }
 
 export interface ExpandableHeight {

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Floating WKWebView panel for context-aware Basil suggestions.",
   "private": true,
+  "basilWebBundle": { "assetsDir": "AmbientSuggestionsPanelAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

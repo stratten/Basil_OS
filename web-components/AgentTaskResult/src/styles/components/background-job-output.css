@@ -22,17 +22,12 @@
   color: var(--text-primary);
 }
 
-/* Stop is the one action that ends something, so it is the error color, as the tray's Stop is. */
-.job-output .job-output__stop {
-  background: var(--error-base);
-  color: var(--background-primary);
-}
-
 .job-output .job-output__stop,
 .job-output .job-output__action {
   margin-left: auto;
 }
 
+/* Stop is the shared round icon button (shared/windowChrome/stop-action.css), the same Stop as the task window's header, so only its place in the row is set here. */
 /* The log and its empty and loading states share one inset box: the secondary background and a separator hairline, like the file preview's text box. A fixed share of the window height keeps it a readable size, and the log scrolls inside it. */
 .job-output__text,
 .job-output__empty {
@@ -46,13 +41,45 @@
 }
 
 .job-output__text {
-  padding: var(--padding-s);
   overflow: auto;
   font-family: var(--font-family-mono);
   font-size: var(--font-size-footnote);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
   user-select: text;
+}
+
+/* Every line of the log is its own row with a hairline under it, so one line never runs into the next. The line number, when there is one, sits in a fixed-width column, and the text always starts at the same place; a line that wraps continues under its own text, not under its number. Spaces at the start of a line are kept, because they are what shows nesting in a stack trace or a JSON dump. */
+.job-output__line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--padding-s);
+  min-height: 1.6em;
+  padding: 2px var(--padding-s);
+  border-bottom: var(--border-thin) solid color-mix(in srgb, var(--separator-color) 60%, transparent);
+  line-height: 1.5;
+}
+
+.job-output__line:last-child {
+  border-bottom: 0;
+}
+
+.job-output__line:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.job-output__line-number {
+  flex: 0 0 5ch;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.job-output__line-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  white-space: pre-wrap;
 }
 
 .job-output__text:focus-visible {

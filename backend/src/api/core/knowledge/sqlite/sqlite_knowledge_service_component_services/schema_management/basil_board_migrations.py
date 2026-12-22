@@ -46,12 +46,12 @@ _BASIL_BOARD_SEED_TABS = (
         '{"capability_id": "agent_tasks.history", "detach_behavior": "useNativeWindow"}',
     ),
     (
-        "work_map",
-        "Work Map",
+        "pensieve",
+        "Pensieve",
         "graph",
         5,
         "capability",
-        '{"capability_id": "graph.lens", "detach_behavior": "useBoardWindow"}',
+        '{"capability_id": "pensieve", "detach_behavior": "useBoardWindow"}',
     ),
 )
 
@@ -71,6 +71,7 @@ def migrate_basil_board_tables(conn: sqlite3.Connection) -> None:
             conn.execute(statement)
 
     _migrate_basil_board_tabs_capability_kind(conn)
+    _migrate_legacy_work_map_tab_to_pensieve(conn)
     _seed_basil_board_tabs(conn)
     _import_legacy_home_inquiry(conn)
 
@@ -113,6 +114,59 @@ def _migrate_basil_board_tabs_capability_kind(conn: sqlite3.Connection) -> None:
             conn.execute(statement)
 
     logger.info("Migrated basil_board_tabs to accept the 'capability' tab_kind")
+
+
+_LEGACY_WORK_MAP_TAB_ID = "work_map"
+_PENSIEVE_TAB_ID = "pensieve"
+
+
+def _migrate_legacy_work_map_tab_to_pensieve(conn: sqlite3.Connection) -> None:
+    """Rename the legacy 'work_map' tab to 'pensieve' without losing its artifacts.
+
+    basil_board_artifacts.tab_id references basil_board_tabs(id) with ON DELETE CASCADE, so
+    the new tab row must exist before artifacts move and the old row must be deleted last.
+    The new row inherits the legacy row's position and status; the seed that runs next
+    refreshes its title and configuration. Idempotent, and a no-op for databases that never
+    had the legacy tab. Runs inside the caller's transaction, so it must not commit."""
+    legacy = conn.execute(
+        "SELECT 1 FROM basil_board_tabs WHERE id = ?", (_LEGACY_WORK_MAP_TAB_ID,)
+    ).fetchone()
+    if legacy is None:
+        return
+    conn.execute(
+        """
+        INSERT INTO basil_board_tabs (
+            id, title, icon_key, position, tab_kind, status, configuration_json,
+            created_by_kind, created_by_id, created_at, updated_at
+        )
+        SELECT
+            ?, title, icon_key, position, tab_kind, status, configuration_json,
+            created_by_kind, created_by_id, created_at, updated_at
+        FROM basil_board_tabs
+        WHERE id = ?
+          AND NOT EXISTS (SELECT 1 FROM basil_board_tabs WHERE id = ?)
+        """,
+        (_PENSIEVE_TAB_ID, _LEGACY_WORK_MAP_TAB_ID, _PENSIEVE_TAB_ID),
+    )
+    conn.execute("SAVEPOINT pensieve_tab_rename")
+    try:
+        conn.execute(
+            "UPDATE basil_board_artifacts SET tab_id = ? WHERE tab_id = ?",
+            (_PENSIEVE_TAB_ID, _LEGACY_WORK_MAP_TAB_ID),
+        )
+        conn.execute("DELETE FROM basil_board_tabs WHERE id = ?", (_LEGACY_WORK_MAP_TAB_ID,))
+    except sqlite3.OperationalError as exc:
+        # Databases that went through the tab_kind rebuild above can carry an artifacts foreign key that
+        # points at the dropped basil_board_tabs_legacy table, which makes child writes fail. Keep the
+        # artifacts on the legacy row and hide that row rather than failing startup.
+        conn.execute("ROLLBACK TO pensieve_tab_rename")
+        conn.execute(
+            "UPDATE basil_board_tabs SET status = 'archived' WHERE id = ?", (_LEGACY_WORK_MAP_TAB_ID,)
+        )
+        logger.warning("Could not move artifacts from the legacy 'work_map' tab to 'pensieve': %s", exc)
+    finally:
+        conn.execute("RELEASE pensieve_tab_rename")
+    logger.info("Renamed the legacy BasilBoard 'work_map' tab to 'pensieve'")
 
 
 def _seed_basil_board_tabs(conn: sqlite3.Connection) -> None:

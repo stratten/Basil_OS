@@ -125,6 +125,12 @@ export interface MeetingActionProposalDTO {
   isEditingDraft: boolean;
   draftPrompt: string;
   liveAgentStatus: string | null;
+  /** The label the analysis model gave suggestions that belong together. */
+  relatedGroupLabel?: string | null;
+  /** The ids of the proposals a combined proposal stands in for; absent or empty for an ordinary proposal. */
+  combinedFromIds?: string[];
+  /** The combined proposal that stands in for this one while it is combined. */
+  combinedIntoId?: string | null;
 }
 
 export interface DecisionDTO {
@@ -471,6 +477,8 @@ export type MeetingBridgeIntent =
   | { type: 'openProposalTodo'; todoId: string }
   | { type: 'openProposalAgentTask'; agentTaskId: string }
   | { type: 'promoteAllProposalsToTodos' }
+  | { type: 'combineProposals'; proposalIds: string[]; title?: string }
+  | { type: 'splitProposal'; proposalId: string }
   | { type: 'dismissProposal'; proposalId: string }
   | { type: 'restoreProposal'; proposalId: string }
   | { type: 'pickCompanionFolder' }

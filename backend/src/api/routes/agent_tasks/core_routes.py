@@ -15,6 +15,7 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.infra
 )
 from api.core.security.backend_request_guard import current_credential_type
 from api.dependencies import get_agent_task_submission_service, get_sqlite_knowledge_service
+from api.services.agent_follow_ups.agent_task_list_events import notify_agent_tasks_changed
 from api.services.agent_follow_ups.archive_follow_ups import cancel_scheduled_follow_ups_for_archived_chain
 from api.services.agent_processing.lifecycle.submission import AgentTaskSubmissionService
 from api.services.skills.skill_service import get_skill_service
@@ -641,6 +642,15 @@ async def retry_agent_task(
         raise HTTPException(status_code=500, detail=f"Error retrying agent_task: {str(e)}")
 
 
+async def _chain_root_id(knowledge_service: SQLiteKnowledgeService, agent_task_id: str) -> str:
+    """The root of the chain a task belongs to, or the id itself when it cannot be read. Read before a delete, because the row is gone afterwards."""
+    try:
+        task = await knowledge_service.agent_task_service.get_agent_task(agent_task_id)
+    except Exception:
+        return agent_task_id
+    return str(getattr(task, "root_task_id", None) or agent_task_id)
+
+
 @router.post("/{agent_task_id}/archive", response_model=ArchiveAgentTaskResponse, summary="Archive AgentTask chain")
 async def archive_agent_task(
     agent_task_id: str,
@@ -648,12 +658,15 @@ async def archive_agent_task(
 ) -> ArchiveAgentTaskResponse:
     """Archive the whole chain containing this task; running or awaiting-input chains are refused with 409."""
     try:
+        root_id = await _chain_root_id(knowledge_service, agent_task_id)
         outcome = await knowledge_service.agent_task_service.archive_agent_task_chain(agent_task_id)
         if outcome == "not_found":
             raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
         if outcome == "active":
             raise HTTPException(status_code=409, detail="Stop the task before archiving it.")
         await cancel_scheduled_follow_ups_for_archived_chain(knowledge_service, agent_task_id)
+        # Every open window and the Pensieve map learn of it, so a task archived from its own window leaves the list and the map at once.
+        await notify_agent_tasks_changed("archive", [root_id], [agent_task_id])
         return ArchiveAgentTaskResponse(success=True, message="Task archived")
     except HTTPException:
         raise
@@ -669,9 +682,11 @@ async def unarchive_agent_task(
 ) -> ArchiveAgentTaskResponse:
     """Return the whole chain containing this task to the main list."""
     try:
+        root_id = await _chain_root_id(knowledge_service, agent_task_id)
         outcome = await knowledge_service.agent_task_service.unarchive_agent_task_chain(agent_task_id)
         if outcome == "not_found":
             raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
+        await notify_agent_tasks_changed("unarchive", [root_id], [agent_task_id])
         return ArchiveAgentTaskResponse(success=True, message="Task unarchived")
     except HTTPException:
         raise
@@ -693,6 +708,7 @@ async def delete_agent_task(
     By default, also deletes all follow-up agent tasks in the chain (cascade=True).
     """
     try:
+        root_id = await _chain_root_id(knowledge_service, agent_task_id)
         # First, cancel any active processing for this agent task
         try:
             await service.cancel_current_agent_task(agent_task_id=agent_task_id)
@@ -711,6 +727,7 @@ async def delete_agent_task(
             raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
 
         logger.info(f"Deleted agent_task {agent_task_id} (cascade={cascade})")
+        await notify_agent_tasks_changed("delete", [root_id], [agent_task_id])
 
         return DeleteAgentTaskResponse(
             success=True,

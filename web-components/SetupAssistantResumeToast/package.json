@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React renderer for Basil's native setup-assistant resume toast.",
   "private": true,
+  "basilWebBundle": { "assetsDir": "SetupAssistantResumeToastAssets" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

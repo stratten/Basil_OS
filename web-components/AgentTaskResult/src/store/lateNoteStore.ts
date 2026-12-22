@@ -12,6 +12,8 @@ export interface NoteForRun {
   modelId?: string;
   /** The reader pressed a button to send exactly this, such as submitting checklist decisions, so it is sent as a follow-up even when the task ended in failure or was stopped. Without it a note typed while the run worked goes back into the follow-up box in that case, because the reader never asked for a new turn. */
   explicit?: boolean;
+  /** The checklist items whose decisions this note carries. */
+  decisionItemIds?: string[];
 }
 
 interface SentNote {

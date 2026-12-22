@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Body
 from pydantic import BaseModel
 
-from api.core.models.preferences import Preferences, HotkeyBinding
+from api.core.models.preferences import Preferences, HotkeyBinding, HotkeySettings
 from api.services.window_capture.window_capture_service import WindowCaptureService
 from api.services.image_processing import ImageProcessor
 from api.dependencies import get_sqlite_knowledge_service
@@ -110,14 +110,7 @@ class HotkeyRouter:
             try:
                 # Load fresh preferences to ensure we have the latest
                 self.preferences = Preferences.load()
-                return {
-                    "transcribe_audio": self.preferences.hotkeys.transcribe_audio.dict(),
-                    "capture_screen": self.preferences.hotkeys.capture_screen.dict(),
-                    "conversation_toggle": self.preferences.hotkeys.conversation_toggle.dict(),
-                    "insert_assistant_output": self.preferences.hotkeys.insert_assistant_output.dict(),
-                    "streaming_transcription": self.preferences.hotkeys.streaming_transcription.dict(),
-                    "assistant_session": self.preferences.hotkeys.assistant_session.dict(),
-                }
+                return {name: binding.model_dump() for name, binding in self.preferences.hotkeys.items()}
             except Exception as e:
                 logger.error(f"Error getting bindings: {e}")
                 raise HTTPException(status_code=500, detail=str(e))
@@ -129,13 +122,14 @@ class HotkeyRouter:
                 # Load fresh preferences
                 self.preferences = Preferences.load()
                 
-                # Update the specified binding
-                if hasattr(self.preferences.hotkeys, operation):
-                    setattr(self.preferences.hotkeys, operation, binding)
-                    self.preferences.save()
-                    return {"status": "success", "message": f"Updated binding for {operation}"}
-                else:
+                # `Preferences.hotkeys` is a dict keyed by the `HotkeySettings` field names, so the key is the operation.
+                if operation not in HotkeySettings.model_fields:
                     raise HTTPException(status_code=404, detail=f"Invalid operation: {operation}")
+                self.preferences.hotkeys[operation] = binding
+                self.preferences.save()
+                return {"status": "success", "message": f"Updated binding for {operation}"}
+            except HTTPException:
+                raise
             except Exception as e:
                 logger.error(f"Error updating binding: {e}")
                 raise HTTPException(status_code=500, detail=str(e))

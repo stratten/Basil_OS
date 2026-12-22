@@ -4,6 +4,7 @@ import platform
 import os
 import subprocess
 from api.core.runtime import safe_spawn
+from api.core.runtime.llama_cpp_variant import selected_gpu_from_environment, variant_summary_from_environment
 import logging
 from typing import Dict, Any, Optional, List
 
@@ -15,6 +16,9 @@ class GPUManager:
     def __init__(self):
         """Initialize the GPU manager."""
         self.capabilities = self.detect_gpu_capabilities()
+        variant_summary = variant_summary_from_environment()
+        if variant_summary:
+            logger.info("llama.cpp build chosen at startup: %s", variant_summary)
         logger.info(f"Initialized GPU manager with capabilities: {self.capabilities}")
         
     def detect_gpu_capabilities(self) -> Dict[str, Any]:
@@ -34,6 +38,12 @@ class GPUManager:
         if self._is_apple_silicon():
             gpu_capabilities = self._get_metal_capabilities()
             
+        # On Windows and Linux the backend chose its llama.cpp build at startup (see llama_cpp_variant), so a graphics processor is available exactly when the Vulkan build was chosen for one.
+        else:
+            vulkan_capabilities = self._get_vulkan_capabilities()
+            if vulkan_capabilities is not None:
+                gpu_capabilities = vulkan_capabilities
+
         # Future platform checks would go here (CUDA, ROCm, DirectML, etc.)
         
         # Log detection results
@@ -51,6 +61,25 @@ class GPUManager:
         logger.info(f"Apple Silicon detection: {is_apple} (system={platform.system()}, machine={platform.machine()})")
         return is_apple
     
+    def _get_vulkan_capabilities(self) -> Optional[Dict[str, Any]]:
+        """The Vulkan graphics processor the backend selected at startup, or ``None`` when the CPU build is in use.
+
+        ``n_gpu_layers`` is -1 because how many layers fit depends on the model, which the load plan decides from ``memory_bytes``.
+        """
+        gpu = selected_gpu_from_environment()
+        if gpu is None:
+            return None
+        logger.info("Vulkan acceleration is available on %s with %.1f GiB of memory", gpu.description, gpu.memory_bytes / (1 << 30))
+        return {
+            "available": True,
+            "backend": "vulkan",
+            "n_gpu_layers": -1,
+            "memory_optimizations": {},
+            "device_name": gpu.description,
+            "memory_bytes": gpu.memory_bytes,
+            "integrated": gpu.integrated,
+        }
+
     def _get_metal_capabilities(self) -> Dict[str, Any]:
         """Get Metal-specific capabilities for Apple Silicon.
         

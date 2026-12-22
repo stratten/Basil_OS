@@ -4,35 +4,31 @@ The setup agent walks new users through "what's in the menu bar"
 during the literacy_menu_bar_item agenda item. Before this module
 existed, the inventory was a hand-typed list embedded directly in
 the setup agent system prompt, and the agent had no guardrail
-against the prompt drifting away from the actual Swift menu source
-of truth at
-``client/Sources/Services/StatusBar/StatusBarMenuBuilder.swift``.
+against the prompt drifting away from the actual tray menu in
+``desktop/src/main/tray/trayController.ts``.
 
 This module centralizes the structured inventory; the system prompt
 renders it dynamically via ``menu_bar_inventory_for_prompt``. A
 companion script at ``backend/scripts/check_menu_bar_inventory.py`` is
 run from ``scripts/build-setup-assistant-assets.sh`` on every dev
 and release build to compare ``canonical_menu_titles`` against the
-titles parsed out of the Swift source. Drift fails the build loudly
-so a developer who touches the Swift menu gets a clear instruction
+labels read out of the tray menu source. Drift fails the build loudly
+so a developer who touches the tray menu gets a clear instruction
 to update this catalog before they merge.
 
-This is the Option A + Option B halfway point: not a single source
-of truth across the Swift/Python boundary (that would require a
-shared manifest and a Swift refactor — see Option C in the planning
-discussion), but a single source of truth on the Python side plus a
-build-time consistency check against the Swift source.
+This is a single source of truth on the Python side plus a build-time
+consistency check against the tray menu source.
 
 Updating this catalog: edit ``MENU_BAR_INVENTORY`` in place, keep
 ``canonical_menu_titles`` in display order, and re-run the drift
 check (``python3 backend/scripts/check_menu_bar_inventory.py``) to
-confirm parity with the Swift source before committing.
+confirm parity with the tray menu before committing.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import List, Literal, Optional, Tuple
 
 
 MenuBarItemVisibility = Literal["always", "conditional"]
@@ -43,7 +39,7 @@ class MenuBarItem:
     """One row in the Basil menu bar dropdown.
 
     ``title`` is the user-visible primary title with any leading
-    whitespace stripped — the Swift source uses a literal indent
+    whitespace stripped — the tray menu source uses a literal indent
     prefix (e.g. ``"   Transcription History"``) for visual nesting
     under another item; that rendering concern is captured separately
     on ``indent`` rather than embedded into the canonical title we
@@ -74,7 +70,7 @@ class MenuBarItem:
     user has enabled activity capture in Settings.
 
     ``indent`` is ``True`` for items rendered with a leading
-    whitespace prefix in the Swift source so the menu visually nests
+    whitespace prefix in the tray menu source so the menu visually nests
     them under the prior item (today: Transcription History under
     Transcription).
     """
@@ -90,9 +86,9 @@ class MenuBarItem:
 
 # --- The canonical inventory ------------------------------------------------
 #
-# Display order must match StatusBarMenuBuilder.buildMenu() — the drift
-# check compares the ordered title list, not just the set. When the Swift
-# source reorders items, this list must be updated in lockstep.
+# Display order must match ``rebuildMenu`` in ``trayController.ts`` — the drift
+# check compares the ordered title list, not just the set. When the tray
+# menu reorders items, this list must be updated in lockstep.
 MENU_BAR_INVENTORY: List[MenuBarItem] = [
     MenuBarItem(
         title="Basil is still starting up. Hotkeys and voice turn on when it is ready.",
@@ -239,6 +235,15 @@ MENU_BAR_INVENTORY: List[MenuBarItem] = [
         ),
     ),
     MenuBarItem(
+        title="Check for Updates\u2026",
+        description=(
+            "Asks the update service whether a newer version of Basil is "
+            "available and offers to install it."
+        ),
+        visibility="conditional",
+        visibility_note="Only shown when this build of Basil can check for updates.",
+    ),
+    MenuBarItem(
         title="Report a Problem\u2026",
         description=(
             "Asks whether to report by email or on GitHub, saves a diagnostics "
@@ -255,36 +260,14 @@ MENU_BAR_INVENTORY: List[MenuBarItem] = [
 ]
 
 
-# --- Swift interpolation substitutions --------------------------------------
-#
-# A handful of menu titles in the Swift source are constructed via string
-# interpolation against ``BasilTeamIdentity`` rather than literal strings —
-# e.g. ``NSMenuItem(title: "Open \(BasilTeamIdentity.assistantSession.displayName)", ...)``.
-# The drift check resolves those interpolations against this table before
-# comparing against ``canonical_menu_titles``.
-#
-# Keys are the exact Swift expression as it appears inside the ``\(...)``,
-# without surrounding whitespace. Values are the resolved display name as
-# it actually renders to the user. When the Dill/Paprika display names
-# change in BasilTeamIdentity.swift, update both sides here AND in the
-# matching MENU_BAR_INVENTORY entry above — the drift check will fail
-# loudly if only one half is updated.
-SWIFT_DISPLAY_NAME_SUBSTITUTIONS: Dict[str, str] = {
-    "BasilTeamIdentity.assistantSession.displayName": "Dill",
-    "BasilTeamIdentity.agentTask.displayName": "Paprika",
-    "BasilTeamIdentity.assistantSession.pairedName": "Dill (Quick Assist)",
-    "BasilTeamIdentity.agentTask.pairedName": "Paprika (Agent)",
-}
-
-
 # --- Public API -------------------------------------------------------------
 
 
 def canonical_menu_titles() -> List[str]:
     """Ordered title list the drift check compares against.
 
-    Order matches Swift ``StatusBarMenuBuilder.buildMenu()`` declaration
-    order; reordering on either side without matching the other is
+    Order matches the ``rebuildMenu`` declaration order in
+    ``trayController.ts``; reordering on either side without matching the other is
     treated as drift.
     """
 

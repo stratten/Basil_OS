@@ -19,6 +19,7 @@ import {
   requestUpdateReasoningFallback,
 } from '../services/models/modelsBridge'
 import type { ModelProviderGroup, ModelSummary } from '../types'
+import { filterModelGroupsByCapabilities, useSystemCapabilities } from '../services/systemCapabilitiesClient'
 import { modelFacts, type ModelFact } from './modelFacts'
 
 export type ModelsSubTab = 'reasoning' | 'transcription'
@@ -52,6 +53,7 @@ export function ModelsSettingsApp({
   requestedSubTab?: ModelsSubTab
   onSubTabChange?: (subTab: ModelsSubTab) => void
 } = {}) {
+  const systemCapabilities = useSystemCapabilities()
   const [hasLoaded, setHasLoaded] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [capabilityFilter, setCapabilityFilter] = useState<ModelsSubTab>(requestedSubTab ?? 'reasoning')
@@ -216,7 +218,10 @@ export function ModelsSettingsApp({
     )
   }
 
-  const activeGroups = capabilityFilter === 'reasoning' ? reasoningGroups : transcriptionGroups
+  const activeGroups = filterModelGroupsByCapabilities(
+    capabilityFilter === 'reasoning' ? reasoningGroups : transcriptionGroups,
+    systemCapabilities,
+  )
   return (
     <div className="models-settings-shell">
       <div className="models-settings-filter-row" role="tablist" aria-label="Model Capability">

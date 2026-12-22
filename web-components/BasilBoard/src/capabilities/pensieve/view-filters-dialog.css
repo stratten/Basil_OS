@@ -1,0 +1,118 @@
+/* The Filters dialog. Rows are plain bordered cards with an even hairline on every side. */
+.view-filters .basil-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-m);
+  min-height: 0;
+}
+
+.view-filters__intro,
+.view-filters__hint,
+.view-filters__empty {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-callout);
+}
+
+.view-filters__hint {
+  font-size: var(--font-size-footnote);
+}
+
+.view-filters__empty {
+  font-family: var(--font-family-medium);
+}
+
+.view-filters__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-m);
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.view-filters__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  margin: 0;
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+}
+
+.view-filters__legend {
+  padding: 0 var(--padding-xs);
+  color: var(--text-primary);
+  font-family: var(--font-family-bold);
+  font-size: var(--font-size-callout);
+}
+
+.view-filters__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--padding-xs);
+}
+
+.view-filters__switches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+}
+
+.view-filters__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--padding-m);
+}
+
+.view-filters__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  min-width: 0;
+}
+
+.view-filters__field-label {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+}
+
+.view-filters__rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.view-filters__rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s);
+  padding: var(--padding-s) var(--padding-m);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+}
+
+.view-filters__rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-s);
+}
+
+.view-filters__rule-row .view-filters__field-label {
+  min-width: 3em;
+}
+
+.view-filters__problem {
+  margin: 0;
+  color: var(--warning-text, var(--text-primary));
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-callout);
+}

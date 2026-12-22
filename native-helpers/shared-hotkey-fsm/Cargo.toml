@@ -1,0 +1,9 @@
+[package]
+name = "basil-hotkey-fsm"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "basil_hotkey_fsm"
+path = "src/lib.rs"

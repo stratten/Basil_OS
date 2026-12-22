@@ -156,7 +156,8 @@ describe('BoardChrome rail detach button', () => {
     expect(shellCss).toMatch(/\.basil-board-tabs \{[^}]*flex: 0 0 52px;/);
   });
 
-  it('keeps the rail orb steady, with no animation, for people who ask for reduced motion', () => {
-    expect(shellCss).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.basil-board-tab-activity \{\s*animation: none;/);
+  it('keeps the rail orb steady: the orb and its ring are the whole signal, with no pulse', () => {
+    expect(shellCss).not.toMatch(/\.basil-board-tab-activity[^{]*\{[^}]*animation:/);
+    expect(shellCss).not.toMatch(/@keyframes basil-board-tab-activity/);
   });
 });

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "React editor for Basil memory and skills review surfaces",
   "private": true,
+  "basilWebBundle": { "assetsDir": "ProfileMemorySkillsEditorWebAssets", "dedicatedBuilder": "scripts/build-profile-editor-assets.sh" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

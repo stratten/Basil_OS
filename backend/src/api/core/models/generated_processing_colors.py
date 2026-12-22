@@ -1,8 +1,8 @@
 """AUTO-GENERATED. Do not edit by hand.
 
-Generated from `client/Sources/Support/AestheticSystem.swift` by `scripts/generate_processing_color_defaults.py`.
-Edit the Swift `defaultProcessingBase` / `defaultProcessingAccent`
-constants and re-run the canonical asset builders to regenerate.
+Generated from `scripts/data/processing_color_defaults.json` by `scripts/generate_processing_color_defaults.py`.
+Edit `processing_base` / `processing_accent` in that file and re-run
+the canonical asset builders to regenerate.
 """
 
 from typing import Tuple

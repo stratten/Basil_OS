@@ -1,11 +1,11 @@
 import type { DisplayableAgentTask, StepDetailEntry } from '../../types';
 import MarkdownRenderer from '../MarkdownRenderer';
-import { useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback, useLayoutEffect, type ReactNode } from 'react';
 import { ResultCard } from './ResultCard';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
 import { ProgressStepsSection } from './ExecutionTimeline';
 import { FilesDisplay, ReferencePathsList } from './ResultAttachments';
-import { HistoryCard } from './HistoryCard';
+import { HistoryTurnBlock } from './HistoryTurnBlock';
 import { ThinkingSection } from './ThinkingSections';
 import { InteractionExchanges } from '../interaction/InteractionExchange';
 import CurrentTurnWork from '../interaction/CurrentTurnWork';
@@ -230,6 +230,16 @@ export default function ResultContent({
   );
   const expansionMode = useChainExpansionMode();
   const { expandedIds, toggleTurn, revealRun, expandAll, collapseAll } = useExpandedTurns(expansionMode, priorRunIds);
+  // Earlier turns are memoized, so what they call back is passed with one identity for the life of the view and reaches the latest handler through a ref.
+  const turnHandlersRef = useRef({ onSelectDetail, onFocusRun });
+  useLayoutEffect(() => {
+    turnHandlersRef.current = { onSelectDetail, onFocusRun };
+  });
+  const selectEarlierTurnDetail = useCallback(
+    (ownerTaskId: string, detail: StepDetailEntry, isLatest: boolean) => turnHandlersRef.current.onSelectDetail?.(ownerTaskId, detail, isLatest),
+    [],
+  );
+  const focusEarlierTurn = useCallback((runId: string) => turnHandlersRef.current.onFocusRun?.(runId), []);
   // Expand all and collapse all are drawn by the run rail, so the open turns are published for it to read, and withdrawn when this view leaves.
   const priorTurnCount = priorRunIds.length;
   const expandedTurnCount = expandedIds.length;
@@ -364,30 +374,27 @@ export default function ResultContent({
         onPointerDown={releaseLanding}
         onKeyDown={releaseLanding}
       >
-      {agentTask.agentTaskHistory.map((item, index) => (
-        <div className="turn-block" key={item.id}>
-          <TurnLabel
-            runId={item.id}
-            label={runLabels[index]}
-            status={resolveTurnStatus(item)}
-            isFocused={focusedRunId === item.id}
-            onFocusRun={onFocusRun}
-          />
-          <HistoryCard
+      {agentTask.agentTaskHistory.map((item, index) => {
+        const revealsHere = navigationRequest && navigationRequest.runId === item.id && navigationRequest.target.kind === 'interaction'
+          ? navigationRequest
+          : null;
+        return (
+          <HistoryTurnBlock
+            key={item.id}
             item={item}
+            label={runLabels[index]}
             rootTaskId={agentTask.rootTaskId || agentTask.agentTaskId}
+            isFocused={focusedRunId === item.id}
             isExpanded={expandedIds.includes(item.id) || findRevealedIds.has(item.id)}
-            onToggle={() => toggleTurn(item.id)}
-            selectedDetailId={selectedDetailOwnerId === item.id ? selectedDetailId : null}
-            onSelectDetail={(detail, isLatest) => onSelectDetail?.(item.id, detail, isLatest)}
-            revealInteraction={
-              navigationRequest && navigationRequest.runId === item.id && navigationRequest.target.kind === 'interaction'
-                ? { nonce: navigationRequest.nonce, entryId: navigationRequest.target.entryId }
-                : null
-            }
+            selectedDetailId={selectedDetailOwnerId === item.id ? selectedDetailId ?? null : null}
+            revealNonce={revealsHere?.nonce}
+            revealEntryId={revealsHere?.target.kind === 'interaction' ? revealsHere.target.entryId : undefined}
+            onFocusRun={onFocusRun ? focusEarlierTurn : undefined}
+            onToggleTurn={toggleTurn}
+            onSelectDetail={selectEarlierTurnDetail}
           />
-        </div>
-      ))}
+        );
+      })}
 
       {hasTurnChain && (
         <TurnLabel

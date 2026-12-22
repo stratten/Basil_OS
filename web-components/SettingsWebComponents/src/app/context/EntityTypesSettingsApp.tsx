@@ -19,7 +19,7 @@ export function EntityTypesSettingsApp() {
   return (
     <div className="entity-types-settings-shell">
       <p className="profile-settings-intro">
-        Define custom entity types, fields, and hub categories shared across your Work Map, tasks, meetings, and conversations.
+        Define custom entity types, fields, and hub categories shared across your Pensieve, tasks, meetings, and conversations.
       </p>
       <EntitySchemaManager surface="settings" />
     </div>

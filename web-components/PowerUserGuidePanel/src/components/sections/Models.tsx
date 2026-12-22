@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { GuideIcon, type GuideIconName } from '../GuideIcon'
 import { SectionHeader } from '../Bullet'
+import { machineName } from '../../platformText'
 
 interface ModelCardProps {
   icon: GuideIconName
@@ -38,12 +39,13 @@ function PrivacyNote({ children }: { children: ReactNode }) {
 }
 
 export default function Models() {
+  const machine = machineName()
   return (
     <div className="pug-section">
       <SectionHeader
         icon="models"
         title="Models"
-        subtitle="Basil can think locally on your Mac or use faster cloud models. The choice mostly comes down to privacy, speed, and cost."
+        subtitle={`Basil can think locally on your ${machine} or use faster cloud models. The choice mostly comes down to privacy, speed, and cost.`}
       />
 
       <div className="pug-model-grid">
@@ -60,7 +62,7 @@ export default function Models() {
           icon="thinkingModels"
           title="Thinking models"
           bullets={[
-            'Local models are free, private, offline, and run on your Mac.',
+            `Local models are free, private, offline, and run on your ${machine}.`,
             'Cloud models are faster and better at hard requests, but each request costs money.',
             'Basil does not track or store request contents.',
           ]}
@@ -90,7 +92,7 @@ export default function Models() {
       </div>
 
       <PrivacyNote>
-        Privacy note: local models stay on your Mac. Cloud requests are sent only to the model provider needed to
+        Privacy note: local models stay on your {machine}. Cloud requests are sent only to the model provider needed to
         answer.
       </PrivacyNote>
     </div>

@@ -182,6 +182,7 @@ function BubbleSequenceVisual({ caption }: { caption: string }) {
               <AnimatedBubble
                 size={72}
                 mode={state.mode}
+                title=""
                 baseColor={state.baseColor}
                 accentColor={state.accentColor}
                 audioLevel={'audioLevel' in state ? state.audioLevel : undefined}

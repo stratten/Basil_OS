@@ -44,7 +44,7 @@ class WaitBeforeCheckingAgainInput(BaseModel):
 
 
 class ScheduleAgentFollowUpInput(BaseModel):
-    delay_minutes: int = Field(description="Minutes from now until the follow-up check, from 1 to 10080 (7 days). Prefer the shorter delay: a check that finds the work not done yet costs almost nothing, while a delay longer than the work needs leaves the task idle for the difference. Base it on how long comparable steps took earlier in this task, and take about that long or slightly less. With no such evidence, start at 1 to 5 minutes and lengthen the delay only after a check finds the work still running. Use an hour or more only when the other party's turnaround is known to be that long, such as a person who must reply or a job with a stated schedule.")
+    delay_minutes: int = Field(description="Minutes from now until the follow-up check, from 1 to 10080 (7 days). Decide how long you think the work will take, then book half of that, rounded up: work you expect to take 10 minutes gets a check in 5. A check that finds the work not done yet costs almost nothing, while a delay longer than the work needs leaves the person waiting for the difference, so never round up to a comfortable number. Base the estimate on how long comparable steps took earlier in this task. With no such evidence, use 2 or 3 minutes. When the user states a time, such as 'check in an hour' or 'every 30 minutes', use exactly that. Use an hour or more only when the other party's turnaround is known to be that long, such as a person who must reply or a job with a stated schedule, and even then book half of it for the first check.")
     check_instructions: str = Field(description="Exactly what to check when the follow-up runs, written so a later turn can act on it without guessing.")
     reason: str = Field(default="", description="Why a later check is needed.")
 
@@ -266,8 +266,8 @@ def create_agent_follow_up_tools(
                     "It survives restarts. Use it when a result will take longer than a few minutes, and also when the user asks "
                     "you to keep checking on something for this task every so often (for example every 30 minutes): schedule one "
                     "check, and in each check schedule the next before finishing. Each call books one check; it does not repeat by "
-                    "itself. Choose the delay by how long the work is likely to take, and lean toward checking early: an early check that finds nothing new is cheap, but a late one leaves the task idle for the difference. "
-                    "When a check finds the work still running, book the next one at a similar or slightly longer delay, not a much longer one. Do not use it for work the user should do themselves, and do not use it for standalone recurring jobs "
+                    "itself. Estimate how long the work is likely to take and book half of that, rounded up: an early check that finds nothing new is cheap, but a late one leaves the person waiting for the difference. "
+                    "When the user states a timing, use exactly that. When a check finds the work still running, book the next one at a similar delay, or half of the time you now expect to remain, never a much longer one. Do not use it for work the user should do themselves, and do not use it for standalone recurring jobs "
                     "that do not depend on this task, such as a daily digest (use create_scheduled_agent_task_from_prompt)."
                 ),
                 args_schema=ScheduleAgentFollowUpInput,

@@ -144,6 +144,17 @@ export function boardBubblePresentation(kind: BoardActivityKind): BoardBubblePre
   }
 }
 
+/** The hover tooltip on the header bubble for each kind. */
+export function boardBubbleTitle(kind: BoardActivityKind): string {
+  switch (kind) {
+    case 'recording': return 'Recording: your microphone is open';
+    case 'attention': return 'Needs your input';
+    case 'processing': return 'Working on it';
+    case 'paused': return 'Paused';
+    case 'ready': return 'Ready';
+  }
+}
+
 /** The words a screen reader gets for a rail item's activity. */
 export function activityLabel(kind: BoardActivityKind): string {
   switch (kind) {

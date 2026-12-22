@@ -43,6 +43,7 @@ export default function ConversationTaskCard({ lifecycle, needsAttention = false
           <AnimatedBubble
             size={LIVE_BUBBLE_SIZE}
             mode="processing"
+            title={needsAttention ? 'Needs your input' : 'Working on it'}
             baseColor={needsAttention ? 'var(--warning-base)' : 'var(--processing-base)'}
             accentColor={needsAttention ? '#FFFFFF' : 'var(--processing-accent)'}
             accentDeepen={0.55}

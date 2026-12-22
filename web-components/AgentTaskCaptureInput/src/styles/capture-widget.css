@@ -212,13 +212,6 @@
   text-align: center;
 }
 
-.voice-capture-body__recording-note {
-  font-family: var(--font-family);
-  font-size: var(--font-size-status-small);
-  color: var(--text-secondary);
-  text-align: center;
-}
-
 .voice-capture-body__hotkey {
   font-family: var(--font-family);
   font-size: var(--font-size-status-tiny);

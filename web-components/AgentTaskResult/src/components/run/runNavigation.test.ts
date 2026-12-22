@@ -111,6 +111,25 @@ describe('computeLocationRunId', () => {
   it('returns the fallback when no anchors exist', () => {
     expect(computeLocationRunId(buildAnchors([]), 'fallback')).toBe('fallback');
   });
+
+  it('reads an earlier turn by its turn block, never by the label inside it', () => {
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 400 });
+    mockTop(container, 0);
+    [0, 120, 300].forEach((top, index) => {
+      const block = document.createElement('div');
+      block.className = 'turn-block';
+      mockTop(block, top);
+      const label = document.createElement('div');
+      label.dataset.runAnchor = `run-${index}`;
+      label.getBoundingClientRect = () => {
+        throw new Error('the label of a skipped turn was measured');
+      };
+      block.appendChild(label);
+      container.appendChild(block);
+    });
+    expect(computeLocationRunId(container, 'fallback')).toBe('run-1');
+  });
 });
 
 describe('resolveScrollLocationRunId', () => {
