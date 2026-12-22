@@ -31,11 +31,11 @@ jobs:
         with:
           node-version-file: web-components/.nvmrc
 
-      # cmake, glslc, libvulkan-dev, and spirv-headers build the Vulkan llama.cpp library; nasm speeds up FFmpeg on x86-64; patchelf points the bundled FFmpeg at its own libraries; the rest are the libraries the native helper and the packaged app need.
+      # cmake, glslc, libvulkan-dev, and spirv-headers build the Vulkan llama.cpp library; nasm speeds up FFmpeg on x86-64; patchelf points the bundled FFmpeg at its own libraries; the rest are the libraries the native helper and the packaged app need, including PipeWire's headers and clang for the helper's `libspa-sys` bindings.
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake build-essential pkg-config nasm patchelf libvulkan-dev glslc spirv-headers libasound2-dev libx11-dev libxtst-dev libxkbcommon-dev libdbus-1-dev libssl-dev dpkg fakeroot rpm
+          sudo apt-get install -y --no-install-recommends cmake build-essential pkg-config nasm patchelf libvulkan-dev glslc spirv-headers libasound2-dev libpipewire-0.3-dev libspa-0.2-dev clang libclang-dev libx11-dev libxtst-dev libxkbcommon-dev libdbus-1-dev libssl-dev dpkg fakeroot rpm
           python -m pip install packaging
 
       # electron-builder's own fpm is an x86 program, so the arm64 deb needs the system one.
