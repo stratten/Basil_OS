@@ -87,6 +87,8 @@ jobs:
 
       # Starts the bundled backend several times the way the desktop app does and sends the requests the app's windows send in their first seconds. One healthy start is not enough: the bundled interpreter has been seen to crash in a thread it started in a small share of launches on an emulated x64 machine, so this step is also the check that settles whether native x64 Windows has the same fault. A failed cycle prints the Python fault handler's dump.
       - name: Check that the bundled backend starts
+        id: smoke
+        continue-on-error: true
         shell: pwsh
         run: python build/scripts/smoke_windows_backend_bundle.py --bundle desktop/resources/backend --cycles 8
 
@@ -104,3 +106,11 @@ jobs:
           name: basil-windows-x64-${{ github.sha }}
           path: desktop/release/*.exe
           if-no-files-found: error
+
+      # The installer above is uploaded even when the smoke check failed, so it can be tried on a real Windows machine, but the run still ends red so a crash in the bundled backend is not mistaken for a good build.
+      - name: Fail the run when the backend check failed
+        if: steps.smoke.outcome == 'failure'
+        shell: pwsh
+        run: |
+          Write-Error "The bundled backend crashed in at least one start cycle. The installer was uploaded for testing but is not a good build."
+          exit 1

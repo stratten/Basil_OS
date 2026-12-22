@@ -126,7 +126,10 @@ def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float) -> b
         process.wait()
     if failure:
         print(f"cycle {number}: FAILED, {failure}")
-        print(output_path.read_text(encoding="utf-8", errors="replace")[-6000:])
+        captured = output_path.read_text(encoding="utf-8", errors="replace")
+        fault_start = captured.find("Windows fatal exception")
+        # The fault handler's dump names the faulting thread first, and the nested frames after it can fill the tail, so print from the dump's first line when there is one.
+        print(captured[fault_start:fault_start + 20000] if fault_start >= 0 else captured[-6000:])
     shutil.rmtree(root, ignore_errors=True)
     return not failure
 
