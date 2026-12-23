@@ -7,6 +7,10 @@ on:
       package_run_id:
         description: The Package Basil for Windows run whose installer artifact is tested
         required: true
+      variants:
+        description: Which variants to run, as words from shipped, malloc, debug and official
+        required: false
+        default: "shipped official"
       cycles_per_variant:
         description: How many times each variant starts the backend on each machine
         required: false
@@ -71,6 +75,7 @@ jobs:
 
       # The same site-packages on the official python.org interpreter that setup-python installed, to tell a fault in the bundled python-build-standalone interpreter from a fault in the packages.
       - name: Build a copy that uses the official interpreter
+        if: contains(inputs.variants, 'official')
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -82,6 +87,7 @@ jobs:
           C:\variant-official\python\python.exe -c "import sys; print('official interpreter', sys.version)"
 
       - name: "Variant 1: the bundle as shipped"
+        if: contains(inputs.variants, 'shipped')
         continue-on-error: true
         shell: pwsh
         env:
@@ -89,6 +95,7 @@ jobs:
         run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\shipped
 
       - name: "Variant 2: the bundle with PYTHONMALLOC=malloc"
+        if: contains(inputs.variants, 'malloc')
         continue-on-error: true
         shell: pwsh
         env:
@@ -96,6 +103,7 @@ jobs:
         run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\malloc --env PYTHONMALLOC=malloc
 
       - name: "Variant 3: the bundle with PYTHONMALLOC=debug"
+        if: contains(inputs.variants, 'debug')
         continue-on-error: true
         shell: pwsh
         env:
@@ -103,6 +111,7 @@ jobs:
         run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\debug --env PYTHONMALLOC=debug
 
       - name: "Variant 4: the bundle's packages on the official interpreter"
+        if: contains(inputs.variants, 'official')
         continue-on-error: true
         shell: pwsh
         env:
