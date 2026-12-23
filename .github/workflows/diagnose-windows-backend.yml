@@ -1,0 +1,68 @@
+name: Diagnose the Windows backend
+
+# Starts the bundled backend many times on several fresh Windows machines, using the installer that a "Package Basil for Windows" run already uploaded, so the crash that shows up in a small share of starts can be counted per machine type and Windows version without rebuilding the bundle. It extracts the backend from the installer with 7-Zip instead of installing it, so Basil is never launched. It publishes nothing, and it is started by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      package_run_id:
+        description: The Package Basil for Windows run whose installer artifact is tested
+        required: true
+      cycles_per_machine:
+        description: How many times each machine starts the backend
+        required: false
+        default: "40"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        shard: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Record the machine
+        shell: pwsh
+        run: |
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "MACHINE os=${{ matrix.os }} shard=${{ matrix.shard }} cpu='$($cpu.Name)' cores=$($cpu.NumberOfLogicalProcessors) build=$($os.BuildNumber) memoryGB=$([math]::Round($os.TotalVisibleMemorySize / 1MB, 1))"
+
+      - name: Download the installer from the package run
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_RUN_ID: ${{ inputs.package_run_id }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh run download $env:PACKAGE_RUN_ID --repo ${{ github.repository }} --pattern "basil-windows-x64-*" --dir C:\basil-installer
+          Get-ChildItem C:\basil-installer -Recurse -Filter *.exe | Select-Object FullName, Length
+
+      - name: Extract the backend from the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Get-ChildItem C:\basil-installer -Recurse -Filter "Basil Setup*.exe" | Select-Object -First 1
+          7z x $installer.FullName "-oC:\basil-extract" -y | Out-Null
+          $appArchive = Get-ChildItem C:\basil-extract -Recurse -Filter "app-64.7z" | Select-Object -First 1
+          7z x $appArchive.FullName "-oC:\basil-app" -y | Out-Null
+          if (-not (Test-Path C:\basil-app\resources\backend\python\python.exe)) { throw "The installer has no resources\backend\python\python.exe" }
+
+      - name: Start the backend repeatedly
+        shell: pwsh
+        env:
+          CYCLES: ${{ inputs.cycles_per_machine }}
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES
