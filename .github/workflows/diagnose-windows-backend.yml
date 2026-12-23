@@ -8,7 +8,7 @@ on:
         description: The Package Basil for Windows run whose installer artifact is tested
         required: true
       variants:
-        description: Which variants to run, as words from shipped, malloc, debug and official
+        description: Which variants to run, as words from shipped, malloc, debug, official and nodump
         required: false
         default: "shipped official"
       cycles_per_variant:
@@ -117,6 +117,19 @@ jobs:
         env:
           CYCLES: ${{ inputs.cycles_per_variant }}
         run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\variant-official --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\official
+
+      # The backend's event-loop watchdog arms faulthandler.dump_traceback_later, whose timer thread walks every Python thread's frames without holding the GIL. This variant turns that call into a no-op, to see whether the crash goes away with it.
+      - name: "Variant 5: the bundle with the stall traceback timer disabled"
+        if: contains(inputs.variants, 'nodump')
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CYCLES: ${{ inputs.cycles_per_variant }}
+        run: |
+          New-Item -ItemType Directory -Force C:\nodump | Out-Null
+          Set-Content -Path C:\nodump\sitecustomize.py -Value "import faulthandler`nfaulthandler.dump_traceback_later = lambda *args, **kwargs: None"
+          $bundle = "C:\basil-app\resources\backend"
+          python build/scripts/smoke_windows_backend_bundle.py --bundle $bundle --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\nodump --env "PYTHONPATH=C:\nodump;$bundle\src;$bundle\python\Lib\site-packages"
 
       - name: Upload the crash dumps
         if: always()
