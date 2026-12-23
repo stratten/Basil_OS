@@ -1,16 +1,16 @@
 name: Diagnose the Windows backend
 
-# Starts the bundled backend many times on several fresh Windows machines, using the installer that a "Package Basil for Windows" run already uploaded, so the crash that shows up in a small share of starts can be counted per machine type and Windows version without rebuilding the bundle. It extracts the backend from the installer with 7-Zip instead of installing it, so Basil is never launched. It publishes nothing, and it is started by hand.
+# Starts the bundled backend many times on several fresh Windows machines, using the installer that a "Package Basil for Windows" run already uploaded, so the crash that shows up in a share of starts can be counted per machine type and Windows version without rebuilding the bundle. It extracts the backend from the installer with 7-Zip instead of installing it, so Basil is never launched. Each machine runs the same bundle four ways (on C:, on D:, on C: with Defender excluding the folder, and on C: again as a control for order effects) and keeps Windows crash dumps of python.exe as an artifact. It publishes nothing, and it is started by hand.
 on:
   workflow_dispatch:
     inputs:
       package_run_id:
         description: The Package Basil for Windows run whose installer artifact is tested
         required: true
-      cycles_per_machine:
-        description: How many times each machine starts the backend
+      cycles_per_variant:
+        description: How many times each variant starts the backend
         required: false
-        default: "40"
+        default: "25"
 
 permissions:
   contents: read
@@ -22,9 +22,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        shard: [1, 2, 3]
+        shard: [1, 2]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
+    env:
+      CYCLES: ${{ inputs.cycles_per_variant }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -39,7 +41,21 @@ jobs:
         run: |
           $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
           $os = Get-CimInstance Win32_OperatingSystem
-          Write-Host "MACHINE os=${{ matrix.os }} shard=${{ matrix.shard }} cpu='$($cpu.Name)' cores=$($cpu.NumberOfLogicalProcessors) build=$($os.BuildNumber) memoryGB=$([math]::Round($os.TotalVisibleMemorySize / 1MB, 1))"
+          Write-Host "MACHINE os=${{ matrix.os }} shard=${{ matrix.shard }} cpu='$($cpu.Name.Trim())' cores=$($cpu.NumberOfLogicalProcessors) build=$($os.BuildNumber)"
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+
+      # Windows writes a minidump to C:\dumps when python.exe dies of an unhandled exception.
+      - name: Keep crash dumps of python.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force C:\dumps | Out-Null
+          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\python.exe"
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value "C:\dumps" -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -Value 40 -PropertyType DWord -Force | Out-Null
+          Get-Service WerSvc | Format-Table Name, Status, StartType
 
       - name: Download the installer from the package run
         shell: pwsh
@@ -51,18 +67,55 @@ jobs:
           gh run download $env:PACKAGE_RUN_ID --repo ${{ github.repository }} --pattern "basil-windows-x64-*" --dir C:\basil-installer
           Get-ChildItem C:\basil-installer -Recurse -Filter *.exe | Select-Object FullName, Length
 
-      - name: Extract the backend from the installer
+      - name: Extract the backend to C
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $installer = Get-ChildItem C:\basil-installer -Recurse -Filter "Basil Setup*.exe" | Select-Object -First 1
           7z x $installer.FullName "-oC:\basil-extract" -y | Out-Null
           $appArchive = Get-ChildItem C:\basil-extract -Recurse -Filter "app-64.7z" | Select-Object -First 1
-          7z x $appArchive.FullName "-oC:\basil-app" -y | Out-Null
-          if (-not (Test-Path C:\basil-app\resources\backend\python\python.exe)) { throw "The installer has no resources\backend\python\python.exe" }
+          7z x $appArchive.FullName "-oC:\variant-c" -y | Out-Null
+          if (-not (Test-Path C:\variant-c\resources\backend\python\python.exe)) { throw "The installer has no resources\backend\python\python.exe" }
 
-      - name: Start the backend repeatedly
+      - name: "Variant 1: the backend on C"
+        continue-on-error: true
         shell: pwsh
-        env:
-          CYCLES: ${{ inputs.cycles_per_machine }}
-        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\variant-c\resources\backend --cycles $env:CYCLES
+
+      - name: "Variant 2: the same backend copied to D"
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          robocopy C:\variant-c D:\variant-d /E /NFL /NDL /NJH /NJS /NP | Out-Null
+          python build/scripts/smoke_windows_backend_bundle.py --bundle D:\variant-d\resources\backend --cycles $env:CYCLES
+
+      - name: "Variant 3: a fresh extraction on C with Defender excluding the folder"
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath C:\variant-excluded -ErrorAction Stop
+            Add-MpPreference -ExclusionProcess python.exe -ErrorAction Stop
+            Write-Host "DEFENDER exclusion added"
+          } catch {
+            Write-Host "DEFENDER exclusion could not be added: $($_.Exception.Message)"
+          }
+          $appArchive = Get-ChildItem C:\basil-extract -Recurse -Filter "app-64.7z" | Select-Object -First 1
+          7z x $appArchive.FullName "-oC:\variant-excluded" -y | Out-Null
+          python build/scripts/smoke_windows_backend_bundle.py --bundle C:\variant-excluded\resources\backend --cycles $env:CYCLES
+
+      - name: "Variant 4: a fresh extraction on C again, as a control"
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $appArchive = Get-ChildItem C:\basil-extract -Recurse -Filter "app-64.7z" | Select-Object -First 1
+          7z x $appArchive.FullName "-oC:\variant-control" -y | Out-Null
+          python build/scripts/smoke_windows_backend_bundle.py --bundle C:\variant-control\resources\backend --cycles $env:CYCLES
+
+      - name: Upload the crash dumps
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crash-dumps-${{ matrix.os }}-${{ matrix.shard }}
+          path: C:\dumps\*.dmp
+          if-no-files-found: warn
