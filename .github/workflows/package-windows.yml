@@ -8,6 +8,10 @@ on:
         description: How many times the backend check starts the bundled backend
         required: false
         default: "8"
+      smoke_affinity_mask:
+        description: Run the backend on only the CPU cores in this bit mask during the check (1 is one core), or 0 for no limit
+        required: false
+        default: "0"
 
 permissions:
   contents: read
@@ -97,7 +101,8 @@ jobs:
         shell: pwsh
         env:
           SMOKE_CYCLES: ${{ inputs.smoke_cycles }}
-        run: python build/scripts/smoke_windows_backend_bundle.py --bundle desktop/resources/backend --cycles $env:SMOKE_CYCLES
+          SMOKE_AFFINITY_MASK: ${{ inputs.smoke_affinity_mask }}
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle desktop/resources/backend --cycles $env:SMOKE_CYCLES --affinity-mask $env:SMOKE_AFFINITY_MASK
 
       - name: Package the desktop app
         working-directory: desktop

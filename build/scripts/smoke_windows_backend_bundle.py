@@ -2,7 +2,7 @@
 
 A single healthy start is not enough evidence on Windows: the bundled interpreter has been seen to fault in a thread it started, in a small share of launches, so this runs a number of cycles and keeps the process output (which includes the Python fault handler's dump) when one fails.
 
-Usage: python smoke_windows_backend_bundle.py --bundle <backend folder> [--cycles 6] [--port 18766] [--startup-timeout 300]
+Usage: python smoke_windows_backend_bundle.py --bundle <backend folder> [--cycles 6] [--port 18766] [--startup-timeout 300] [--affinity-mask 1]
 """
 
 from __future__ import annotations
@@ -91,7 +91,15 @@ def read_webview_token(root: Path) -> str | None:
     return None
 
 
-def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float) -> bool:
+def pin_to_cores(process: subprocess.Popen, mask: int) -> None:
+    """Limits the process to the CPU cores in `mask` (bit 0 is core 0), which makes a thread-timing fault easier to hit."""
+    import ctypes
+
+    if not ctypes.windll.kernel32.SetProcessAffinityMask(int(process._handle), mask):  # noqa: SLF001 - the handle is the only way to reach the process by object.
+        print(f"Could not set the CPU affinity mask {mask}: error {ctypes.GetLastError()}", file=sys.stderr)
+
+
+def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float, affinity_mask: int = 0) -> bool:
     root = Path(tempfile.mkdtemp(prefix="basil-smoke-"))
     (root / "home").mkdir()
     (root / "support").mkdir()
@@ -102,6 +110,8 @@ def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float) -> b
             [str(bundle / "python" / "python.exe"), "-m", "api.main", "--host", "127.0.0.1", "--port", str(port), "--port-file", str(root / "port.txt"), "--log-level", "info"],
             cwd=str(bundle), env=launch_environment(bundle, root), stdout=output, stderr=subprocess.STDOUT,
         )
+        if affinity_mask:
+            pin_to_cores(process, affinity_mask)
         failure = ""
         while not is_listening(port):
             if process.poll() is not None:
@@ -140,12 +150,13 @@ def main() -> int:
     parser.add_argument("--cycles", type=int, default=6)
     parser.add_argument("--port", type=int, default=18766)
     parser.add_argument("--startup-timeout", type=float, default=300)
+    parser.add_argument("--affinity-mask", type=int, default=0, help="Run the backend on only the CPU cores in this bit mask (1 is core 0 alone); 0 leaves it unrestricted.")
     arguments = parser.parse_args()
     bundle = arguments.bundle.resolve()
     if not (bundle / "python" / "python.exe").exists():
         print(f"No python.exe under {bundle}", file=sys.stderr)
         return 2
-    failures = sum(0 if run_cycle(number, bundle, arguments.port, arguments.startup_timeout) else 1 for number in range(1, arguments.cycles + 1))
+    failures = sum(0 if run_cycle(number, bundle, arguments.port, arguments.startup_timeout, arguments.affinity_mask) else 1 for number in range(1, arguments.cycles + 1))
     print(f"{arguments.cycles - failures} of {arguments.cycles} cycles passed")
     return 1 if failures else 0
 
