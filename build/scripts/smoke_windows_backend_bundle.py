@@ -2,7 +2,7 @@
 
 A single healthy start is not enough evidence on Windows: the bundled interpreter has been seen to fault in a thread it started, in a small share of launches, so this runs a number of cycles and keeps the process output (which includes the Python fault handler's dump) when one fails.
 
-Usage: python smoke_windows_backend_bundle.py --bundle <backend folder> [--cycles 6] [--port 18766] [--startup-timeout 300] [--affinity-mask 1]
+Usage: python smoke_windows_backend_bundle.py --bundle <backend folder> [--cycles 6] [--port 18766] [--startup-timeout 300] [--affinity-mask 1] [--procdump procdump.exe --dump-dir dumps]
 """
 
 from __future__ import annotations
@@ -99,17 +99,24 @@ def pin_to_cores(process: subprocess.Popen, mask: int) -> None:
         print(f"Could not set the CPU affinity mask {mask}: error {ctypes.GetLastError()}", file=sys.stderr)
 
 
-def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float, affinity_mask: int = 0) -> bool:
+def stop(process: subprocess.Popen) -> None:
+    """Ends the process and everything it started, because a ProcDump wrapper leaves its child running when only the wrapper is killed."""
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False)
+    process.wait()
+
+
+def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float, affinity_mask: int = 0, procdump: Path | None = None, dump_dir: Path | None = None) -> bool:
     root = Path(tempfile.mkdtemp(prefix="basil-smoke-"))
     (root / "home").mkdir()
     (root / "support").mkdir()
     output_path = root / "output.txt"
     started = time.time()
     with output_path.open("wb") as output:
-        process = subprocess.Popen(
-            [str(bundle / "python" / "python.exe"), "-m", "api.main", "--host", "127.0.0.1", "--port", str(port), "--port-file", str(root / "port.txt"), "--log-level", "info"],
-            cwd=str(bundle), env=launch_environment(bundle, root), stdout=output, stderr=subprocess.STDOUT,
-        )
+        backend_command = [str(bundle / "python" / "python.exe"), "-m", "api.main", "--host", "127.0.0.1", "--port", str(port), "--port-file", str(root / "port.txt"), "--log-level", "info"]
+        if procdump and dump_dir:
+            # ProcDump starts the backend as its child and writes a minidump of it when it dies of an unhandled exception.
+            backend_command = [str(procdump), "-accepteula", "-mm", "-e", "-x", str(dump_dir), *backend_command]
+        process = subprocess.Popen(backend_command, cwd=str(bundle), env=launch_environment(bundle, root), stdout=output, stderr=subprocess.STDOUT)
         if affinity_mask:
             pin_to_cores(process, affinity_mask)
         failure = ""
@@ -131,9 +138,7 @@ def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float, affi
                 failure = f"died after startup with code {process.returncode}"
             else:
                 print(f"cycle {number}: listened after {listened:.1f}s and stayed up ({len(set(results))} distinct results)")
-        if process.poll() is None:
-            process.kill()
-        process.wait()
+        stop(process)
     if failure:
         print(f"cycle {number}: FAILED, {failure}")
         captured = output_path.read_text(encoding="utf-8", errors="replace")
@@ -150,13 +155,19 @@ def main() -> int:
     parser.add_argument("--cycles", type=int, default=6)
     parser.add_argument("--port", type=int, default=18766)
     parser.add_argument("--startup-timeout", type=float, default=300)
+    parser.add_argument("--procdump", type=Path, help="Path to Sysinternals procdump.exe, which runs the backend and writes a minidump into --dump-dir if it crashes.")
+    parser.add_argument("--dump-dir", type=Path)
     parser.add_argument("--affinity-mask", type=int, default=0, help="Run the backend on only the CPU cores in this bit mask (1 is core 0 alone); 0 leaves it unrestricted.")
     arguments = parser.parse_args()
+    # The backend's banner contains characters the Windows console's default encoding cannot print, and a crash report must not die on one.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if arguments.dump_dir:
+        arguments.dump_dir.mkdir(parents=True, exist_ok=True)
     bundle = arguments.bundle.resolve()
     if not (bundle / "python" / "python.exe").exists():
         print(f"No python.exe under {bundle}", file=sys.stderr)
         return 2
-    failures = sum(0 if run_cycle(number, bundle, arguments.port, arguments.startup_timeout, arguments.affinity_mask) else 1 for number in range(1, arguments.cycles + 1))
+    failures = sum(0 if run_cycle(number, bundle, arguments.port, arguments.startup_timeout, arguments.affinity_mask, arguments.procdump, arguments.dump_dir) else 1 for number in range(1, arguments.cycles + 1))
     print(f"{arguments.cycles - failures} of {arguments.cycles} cycles passed")
     return 1 if failures else 0
 
