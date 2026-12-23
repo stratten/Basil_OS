@@ -3,6 +3,11 @@ name: Package Basil for Windows
 # Builds the Windows x64 installer and uploads it as a workflow artifact. It never publishes a release, an update feed, or a package repository, and it is started by hand because the backend bundle compiles llama.cpp twice (CPU and Vulkan) and installs every Python dependency. The installer is not signed: Windows signing (Azure Trusted Signing) is not configured yet.
 on:
   workflow_dispatch:
+    inputs:
+      smoke_cycles:
+        description: How many times the backend check starts the bundled backend
+        required: false
+        default: "8"
 
 permissions:
   contents: read
@@ -90,7 +95,9 @@ jobs:
         id: smoke
         continue-on-error: true
         shell: pwsh
-        run: python build/scripts/smoke_windows_backend_bundle.py --bundle desktop/resources/backend --cycles 8
+        env:
+          SMOKE_CYCLES: ${{ inputs.smoke_cycles }}
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle desktop/resources/backend --cycles $env:SMOKE_CYCLES
 
       - name: Package the desktop app
         working-directory: desktop
