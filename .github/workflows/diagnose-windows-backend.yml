@@ -7,10 +7,10 @@ on:
       package_run_id:
         description: The Package Basil for Windows run whose installer artifact is tested
         required: true
-      cycles_per_machine:
-        description: How many times each machine starts the backend
+      cycles_per_variant:
+        description: How many times each variant starts the backend on each machine
         required: false
-        default: "40"
+        default: "30"
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
         os: [windows-2022, windows-2025]
         shard: [1, 2]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -69,17 +69,50 @@ jobs:
           7z x $appArchive.FullName "-oC:\basil-app" -y | Out-Null
           if (-not (Test-Path C:\basil-app\resources\backend\python\python.exe)) { throw "The installer has no resources\backend\python\python.exe" }
 
-      - name: Start the backend repeatedly under ProcDump
+      # The same site-packages on the official python.org interpreter that setup-python installed, to tell a fault in the bundled python-build-standalone interpreter from a fault in the packages.
+      - name: Build a copy that uses the official interpreter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          robocopy C:\basil-app\resources\backend C:\variant-official /E /NFL /NDL /NJH /NJS /NP | Out-Null
+          Move-Item C:\variant-official\python\Lib\site-packages C:\kept-site-packages
+          Remove-Item C:\variant-official\python -Recurse -Force
+          robocopy $env:pythonLocation C:\variant-official\python /E /XD site-packages /NFL /NDL /NJH /NJS /NP | Out-Null
+          Move-Item C:\kept-site-packages C:\variant-official\python\Lib\site-packages
+          C:\variant-official\python\python.exe -c "import sys; print('official interpreter', sys.version)"
+
+      - name: "Variant 1: the bundle as shipped"
         continue-on-error: true
         shell: pwsh
         env:
-          CYCLES: ${{ inputs.cycles_per_machine }}
-        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps
+          CYCLES: ${{ inputs.cycles_per_variant }}
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\shipped
+
+      - name: "Variant 2: the bundle with PYTHONMALLOC=malloc"
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CYCLES: ${{ inputs.cycles_per_variant }}
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\malloc --env PYTHONMALLOC=malloc
+
+      - name: "Variant 3: the bundle with PYTHONMALLOC=debug"
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CYCLES: ${{ inputs.cycles_per_variant }}
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\basil-app\resources\backend --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\debug --env PYTHONMALLOC=debug
+
+      - name: "Variant 4: the bundle's packages on the official interpreter"
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CYCLES: ${{ inputs.cycles_per_variant }}
+        run: python build/scripts/smoke_windows_backend_bundle.py --bundle C:\variant-official --cycles $env:CYCLES --procdump C:\procdump\procdump64.exe --dump-dir C:\dumps\official
 
       - name: Upload the crash dumps
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: crash-dumps-${{ matrix.os }}-${{ matrix.shard }}
-          path: C:\dumps\*.dmp
+          path: C:\dumps\**\*.dmp
           if-no-files-found: warn

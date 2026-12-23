@@ -2,7 +2,7 @@
 
 A single healthy start is not enough evidence on Windows: the bundled interpreter has been seen to fault in a thread it started, in a small share of launches, so this runs a number of cycles and keeps the process output (which includes the Python fault handler's dump) when one fails.
 
-Usage: python smoke_windows_backend_bundle.py --bundle <backend folder> [--cycles 6] [--port 18766] [--startup-timeout 300] [--affinity-mask 1] [--procdump procdump.exe --dump-dir dumps]
+Usage: python smoke_windows_backend_bundle.py --bundle <backend folder> [--cycles 6] [--port 18766] [--startup-timeout 300] [--affinity-mask 1] [--procdump procdump.exe --dump-dir dumps] [--env NAME=VALUE]
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ def fetch(port: int, path: str, token: str | None) -> str:
         return f"{path}={type(error).__name__}"
 
 
-def launch_environment(bundle: Path, root: Path) -> dict[str, str]:
+def launch_environment(bundle: Path, root: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
     site_packages = bundle / "python" / "Lib" / "site-packages"
     system_root = os.environ["SystemRoot"]
     environment = dict(os.environ)
@@ -76,6 +76,7 @@ def launch_environment(bundle: Path, root: Path) -> dict[str, str]:
         BASIL_ROTATE_BACKEND_CREDENTIALS="1",
         PATH=os.pathsep.join([str(bundle / "python"), str(bundle / "bin"), str(bundle / "dependencies" / "libs"), str(site_packages / "torch" / "lib"), system_root + r"\System32", system_root]),
     )
+    environment.update(extra or {})
     return environment
 
 
@@ -105,7 +106,7 @@ def stop(process: subprocess.Popen) -> None:
     process.wait()
 
 
-def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float, affinity_mask: int = 0, procdump: Path | None = None, dump_dir: Path | None = None) -> bool:
+def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float, affinity_mask: int = 0, procdump: Path | None = None, dump_dir: Path | None = None, extra_environment: dict[str, str] | None = None) -> bool:
     root = Path(tempfile.mkdtemp(prefix="basil-smoke-"))
     (root / "home").mkdir()
     (root / "support").mkdir()
@@ -116,7 +117,7 @@ def run_cycle(number: int, bundle: Path, port: int, startup_timeout: float, affi
         if procdump and dump_dir:
             # ProcDump starts the backend as its child and writes a minidump of it when it dies of an unhandled exception.
             backend_command = [str(procdump), "-accepteula", "-mm", "-e", "-x", str(dump_dir), *backend_command]
-        process = subprocess.Popen(backend_command, cwd=str(bundle), env=launch_environment(bundle, root), stdout=output, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(backend_command, cwd=str(bundle), env=launch_environment(bundle, root, extra_environment), stdout=output, stderr=subprocess.STDOUT)
         if affinity_mask:
             pin_to_cores(process, affinity_mask)
         failure = ""
@@ -157,6 +158,7 @@ def main() -> int:
     parser.add_argument("--startup-timeout", type=float, default=300)
     parser.add_argument("--procdump", type=Path, help="Path to Sysinternals procdump.exe, which runs the backend and writes a minidump into --dump-dir if it crashes.")
     parser.add_argument("--dump-dir", type=Path)
+    parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="An extra environment variable for the backend, for example PYTHONMALLOC=debug. May be repeated.")
     parser.add_argument("--affinity-mask", type=int, default=0, help="Run the backend on only the CPU cores in this bit mask (1 is core 0 alone); 0 leaves it unrestricted.")
     arguments = parser.parse_args()
     # The backend's banner contains characters the Windows console's default encoding cannot print, and a crash report must not die on one.
@@ -167,7 +169,7 @@ def main() -> int:
     if not (bundle / "python" / "python.exe").exists():
         print(f"No python.exe under {bundle}", file=sys.stderr)
         return 2
-    failures = sum(0 if run_cycle(number, bundle, arguments.port, arguments.startup_timeout, arguments.affinity_mask, arguments.procdump, arguments.dump_dir) else 1 for number in range(1, arguments.cycles + 1))
+    failures = sum(0 if run_cycle(number, bundle, arguments.port, arguments.startup_timeout, arguments.affinity_mask, arguments.procdump, arguments.dump_dir, dict(item.split("=", 1) for item in arguments.env)) else 1 for number in range(1, arguments.cycles + 1))
     print(f"{arguments.cycles - failures} of {arguments.cycles} cycles passed")
     return 1 if failures else 0
 
