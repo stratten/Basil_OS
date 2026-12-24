@@ -5,6 +5,7 @@ Three cooperating parts:
 * A beat task on the event loop re-arms ``faulthandler.dump_traceback_later``. The default is 2 seconds, because a gap that long on a healthy loop means something is blocking it, and the Python stacks written at that moment name the blocking call.
   The faulthandler timer runs on its own C thread and needs neither the GIL nor the loop, so if the loop stops beating, every thread's Python stack is written to ``loop_stalls.log`` after ``stall_dump_seconds``.
   There is only one faulthandler timer per process; re-arming replaces the previous one.
+  The timer is used on macOS only. It reads other threads' frames without the GIL, which crashed the backend on Windows when a slow start stalled the loop, so elsewhere the watch thread writes the stacks itself while it holds the GIL (it cannot do that for a thread that holds the GIL forever, which is the cost of avoiding the crash).
 * A publish task broadcasts ``backend_heartbeat`` events so clients can tell a frozen backend (open socket, no heartbeats) from a healthy one.
 * A daemon thread notices a stalled beat, logs it, and on macOS captures native stacks with ``/usr/bin/sample``.
   ``sample`` is started with ``os.posix_spawn`` because ``subprocess`` can itself hang in a process that is already wedged.
@@ -22,6 +23,7 @@ import signal
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, Optional, TextIO
 
@@ -63,7 +65,10 @@ class EventLoopWatchdog:
         capture_native_sample: bool = True,
         sample_sidecar: Optional[bool] = None,
         sampler_stale_seconds: float = SAMPLER_STALE_SECONDS,
+        native_stall_timer: Optional[bool] = None,
     ) -> None:
+        # faulthandler's timer thread reads other threads' frames without the GIL. On a slow Windows start it fires during startup and can read a frame whose code object was just released, which killed the backend with an access violation in python311.dll. Only macOS keeps it, where it also covers a thread that holds the GIL for good; elsewhere the watch thread writes the stacks while it holds the GIL.
+        self._use_native_stall_timer = (sys.platform == "darwin") if native_stall_timer is None else native_stall_timer
         self.heartbeat_interval = heartbeat_interval
         self.stall_dump_seconds = stall_dump_seconds
         self.publish_interval = publish_interval
@@ -228,7 +233,7 @@ class EventLoopWatchdog:
             logger.debug("Stall sampler sidecar shutdown skipped: %s", exc)
 
     def _arm_dump_timer(self) -> None:
-        if self._stall_log is not None:
+        if self._use_native_stall_timer and self._stall_log is not None:
             faulthandler.dump_traceback_later(self.stall_dump_seconds, repeat=False, file=self._stall_log)
 
     async def _beat_loop(self) -> None:
@@ -287,6 +292,27 @@ class EventLoopWatchdog:
                 self._stall_log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
             except Exception:
                 pass
+            if not self._use_native_stall_timer:
+                self._write_python_stacks()
+
+    def _write_python_stacks(self) -> None:
+        """Write every other thread's Python stack, most recent call first, in the format faulthandler uses.
+
+        This runs on the watch thread while it holds the GIL, so the frames cannot change underneath it. It reads only code object names and line numbers and never opens a source file, because a stalled process is the wrong place to do file work.
+        """
+        names = {thread.ident: thread.name for thread in threading.enumerate()}
+        own_ident = threading.get_ident()
+        lines = []
+        try:
+            for ident, frame in sys._current_frames().items():
+                if ident == own_ident:
+                    continue
+                lines.append(f"\nThread 0x{ident:08x} ({names.get(ident, 'unnamed')}) (most recent call first):\n")
+                for stack_frame, line_number in traceback.walk_stack(frame):
+                    lines.append(f'  File "{stack_frame.f_code.co_filename}", line {line_number} in {stack_frame.f_code.co_name}\n')
+            self._stall_log.write("".join(lines))
+        except Exception as exc:
+            logger.debug("Thread stacks could not be written: %s", exc)
 
     def _capture_sample(self) -> None:
         if self._sidecar_running():

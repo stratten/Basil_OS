@@ -76,7 +76,8 @@ async def test_a_failing_or_slow_publisher_does_not_stop_the_beat(tmp_path, monk
     assert beat_age < 0.3
 
 
-def test_a_blocked_loop_writes_the_blocking_frame_to_the_stall_log(tmp_path):
+@pytest.mark.parametrize("native_stall_timer", [True, False], ids=["faulthandler_timer", "watch_thread_dump"])
+def test_a_blocked_loop_writes_the_blocking_frame_to_the_stall_log(tmp_path, native_stall_timer):
     script = textwrap.dedent(
         f"""
         import asyncio, sys, time
@@ -96,6 +97,7 @@ def test_a_blocked_loop_writes_the_blocking_frame_to_the_stall_log(tmp_path):
                 diagnostics_dir=Path({str(tmp_path)!r}),
                 publisher=None,
                 capture_native_sample=False,
+                native_stall_timer={native_stall_timer!r},
             )
             await watchdog.start()
             await asyncio.sleep(0.6)
@@ -233,3 +235,114 @@ async def test_a_short_stall_is_reported_without_taking_a_native_sample(tmp_path
 
     assert "Event loop has not advanced" in _wait_for_text(tmp_path / "loop_stalls.log", "Event loop has not advanced")
     assert samples == []
+
+
+def test_the_faulthandler_timer_is_on_only_for_macos():
+    assert EventLoopWatchdog()._use_native_stall_timer is (sys.platform == "darwin")
+    assert EventLoopWatchdog(native_stall_timer=True)._use_native_stall_timer is True
+    assert EventLoopWatchdog(native_stall_timer=False)._use_native_stall_timer is False
+
+
+@pytest.mark.asyncio
+async def test_without_the_native_timer_faulthandler_is_never_armed(tmp_path, monkeypatch):
+    armed = []
+    monkeypatch.setattr(faulthandler, "dump_traceback_later", lambda *args, **kwargs: armed.append(args))
+    watchdog = EventLoopWatchdog(
+        heartbeat_interval=0.05,
+        stall_dump_seconds=30.0,
+        publish_interval=60.0,
+        diagnostics_dir=tmp_path,
+        publisher=None,
+        capture_native_sample=False,
+        native_stall_timer=False,
+    )
+    await watchdog.start()
+    try:
+        await asyncio.sleep(0.4)
+    finally:
+        await watchdog.stop()
+
+    assert armed == []
+
+
+@pytest.mark.asyncio
+async def test_with_the_native_timer_faulthandler_is_armed_on_every_beat(tmp_path, monkeypatch):
+    armed = []
+    monkeypatch.setattr(faulthandler, "dump_traceback_later", lambda *args, **kwargs: armed.append(args))
+    watchdog = EventLoopWatchdog(
+        heartbeat_interval=0.05,
+        stall_dump_seconds=30.0,
+        publish_interval=60.0,
+        diagnostics_dir=tmp_path,
+        publisher=None,
+        capture_native_sample=False,
+        native_stall_timer=True,
+    )
+    await watchdog.start()
+    try:
+        await asyncio.sleep(0.4)
+    finally:
+        await watchdog.stop()
+
+    assert len(armed) >= 3
+
+
+@pytest.mark.asyncio
+async def test_the_watch_thread_dump_names_the_other_threads_and_skips_its_own(tmp_path):
+    import threading
+
+    release = threading.Event()
+    started = threading.Event()
+
+    def parked_in_a_named_function_for_the_dump_test():
+        started.set()
+        release.wait(10.0)
+
+    worker = threading.Thread(target=parked_in_a_named_function_for_the_dump_test, name="parked-worker", daemon=True)
+    worker.start()
+    assert started.wait(2.0)
+
+    watchdog = EventLoopWatchdog(
+        heartbeat_interval=0.05,
+        stall_dump_seconds=0.3,
+        check_interval=0.05,
+        publish_interval=60.0,
+        diagnostics_dir=tmp_path,
+        publisher=None,
+        capture_native_sample=False,
+        native_stall_timer=False,
+    )
+    await watchdog.start()
+    try:
+        time.sleep(0.8)
+        await asyncio.sleep(0.3)
+        text = _wait_for_text(tmp_path / "loop_stalls.log", "parked_in_a_named_function_for_the_dump_test")
+    finally:
+        await watchdog.stop()
+        release.set()
+        worker.join(timeout=2.0)
+
+    assert "(parked-worker) (most recent call first):" in text
+    assert "parked_in_a_named_function_for_the_dump_test" in text
+    assert "(event-loop-watchdog)" not in text
+
+
+@pytest.mark.asyncio
+async def test_a_healthy_loop_writes_no_thread_dump_without_the_native_timer(tmp_path):
+    watchdog = EventLoopWatchdog(
+        heartbeat_interval=0.05,
+        stall_dump_seconds=1.0,
+        check_interval=0.1,
+        publish_interval=60.0,
+        diagnostics_dir=tmp_path,
+        publisher=None,
+        capture_native_sample=False,
+        native_stall_timer=False,
+    )
+    await watchdog.start()
+    try:
+        await asyncio.sleep(1.5)
+    finally:
+        await watchdog.stop()
+
+    assert (tmp_path / "loop_stalls.log").read_text(encoding="utf-8") == ""
