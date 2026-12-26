@@ -78,6 +78,33 @@ describe('BackendSupervisor', () => {
     vi.unstubAllEnvs();
   });
 
+  it('reads the tokens again when a backend this host did not start replaces the file', () => {
+    vi.stubEnv('BASIL_RUNTIME_DIR', dir);
+    const credentialsPath = path.join(dir, 'backend_credentials.json');
+    const tokens = (host: string, webview: string) => JSON.stringify({ host_token: host, webview_token: webview, pid: 1 });
+    fs.writeFileSync(credentialsPath, tokens('a'.repeat(64), 'c'.repeat(64)));
+    const first = new Date(Date.now() - 60_000);
+    fs.utimesSync(credentialsPath, first, first);
+    const supervisor = new BackendSupervisor({ launch: async () => launch });
+    expect(supervisor.getHostToken()).toBe('a'.repeat(64));
+    expect(supervisor.getWebviewToken()).toBe('c'.repeat(64));
+    // The same file is not read again, so a half-written replacement cannot be seen without a new modified time.
+    fs.writeFileSync(credentialsPath, tokens('b'.repeat(64), 'd'.repeat(64)));
+    fs.utimesSync(credentialsPath, first, first);
+    expect(supervisor.getHostToken()).toBe('a'.repeat(64));
+    // A restart that rotates the tokens changes the file, and both getters follow it.
+    const later = new Date(Date.now() - 30_000);
+    fs.utimesSync(credentialsPath, later, later);
+    expect(supervisor.getHostToken()).toBe('b'.repeat(64));
+    expect(supervisor.getWebviewToken()).toBe('d'.repeat(64));
+    // An unreadable replacement keeps the last good tokens.
+    fs.writeFileSync(credentialsPath, '{not json');
+    const latest = new Date(Date.now() - 10_000);
+    fs.utimesSync(credentialsPath, latest, latest);
+    expect(supervisor.getHostToken()).toBe('b'.repeat(64));
+    vi.unstubAllEnvs();
+  });
+
   it('keeps the backend output in a per-launch log', async () => {
     const supervisor = new BackendSupervisor({ launch: async () => launch, logsDir: () => dir });
     supervisor.start();

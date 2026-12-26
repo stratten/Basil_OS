@@ -237,6 +237,12 @@ describe('buildConstellationScene', () => {
     expect(spotlight?.nodeIds.has('meeting-1')).toBe(false);
   });
 
+  it('marks no item focal in the global cluster layout, so no top-ranked hub keeps a pinned, emphasized label', () => {
+    const scene = buildConstellationScene(makeSampleResult(), { mode: 'clusters' });
+    expect(scene.nodes.some((node) => node.tone === 'hub')).toBe(true);
+    expect(scene.nodes.filter((node) => node.isFocal)).toEqual([]);
+  });
+
   it('keeps Focus Solar System strictly within 1-hop and 2-hop neighbors while Global Clusters renders >6 separate task hubs', () => {
     const bigTaskNodes: GraphViewResult['nodes'] = [
       {

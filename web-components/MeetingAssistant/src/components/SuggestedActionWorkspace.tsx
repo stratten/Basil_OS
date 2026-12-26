@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import DisclosureSection from '@shared/disclosure/DisclosureSection';
+import { Chevron } from '@shared/icons/Chevron';
 import { prefersReducedMotion } from '@shared/motion/reducedMotion';
 import { plainMarkdownText } from '@shared/text/plainMarkdownText';
 import { formatClockSeconds } from '@shared/format/formatClockSeconds';
@@ -242,17 +243,7 @@ function ProposalCard({
           aria-expanded={!isCollapsed}
           onClick={() => setManualCollapsed(!isCollapsed)}
         >
-          <svg
-            className={`meeting-proposal-card-chevron${isCollapsed ? ' is-collapsed' : ''}`}
-            width="12"
-            height="12"
-            viewBox="0 0 22 22"
-            fill="none"
-            style={{ transformBox: 'view-box', transformOrigin: 'center' }}
-            aria-hidden="true"
-          >
-            <path d="M7 9l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <Chevron className="meeting-proposal-card-chevron" direction={isCollapsed ? 'right' : 'down'} size={12} />
           <CapabilityIcon capabilityType={proposal.capabilityType} />
           <span className="meeting-proposal-source-task">{plainMarkdownText(proposal.sourceTask)}</span>
           {departing

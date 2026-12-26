@@ -220,8 +220,12 @@ body,
 
 .audio-upload-actions__upload {
   border: var(--border-thin, 1px) solid var(--primary);
-  background: var(--primary);
-  color: var(--text-on-primary, var(--background-primary));
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.audio-upload-actions__upload:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 18%, var(--background-primary));
 }
 
 .audio-upload-actions button:disabled {

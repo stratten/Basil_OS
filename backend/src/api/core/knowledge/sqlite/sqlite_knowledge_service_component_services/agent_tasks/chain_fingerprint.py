@@ -5,9 +5,9 @@ Opening a long chain rebuilds tens of megabytes of detail, so the detail route k
 
 import hashlib
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Dict, FrozenSet, Optional, Tuple
 
 TERMINAL_CHAIN_STATUSES = frozenset({"completed", "failed", "canceled"})
 
@@ -22,6 +22,10 @@ class AgentTaskChainFingerprint:
     version: str
     all_terminal: bool
     newest_update_age_seconds: Optional[float]
+    # The same description for each turn on its own, so a long chain with one turn still working can reuse what it built for every finished turn. `turn_order` is the turns by chain sequence, and `settled_turn_ids` are the turns that have finished and were last written long enough ago that no later write can share the clock second.
+    turn_order: Tuple[str, ...] = ()
+    turn_versions: Dict[str, str] = field(default_factory=dict)
+    settled_turn_ids: FrozenSet[str] = frozenset()
 
     @property
     def is_settled(self) -> bool:
@@ -69,12 +73,22 @@ def read_chain_fingerprint(
     all_terminal = True
     newest: Optional[datetime] = None
     newest_is_unknown = False
+    reference_time = now or datetime.now(timezone.utc)
+    turn_order = []
+    turn_versions: Dict[str, str] = {}
+    settled_turn_ids = set()
     for row in rows:
         row_id, status, sequence, updated_at, title = row[0], row[1], row[2], row[3], row[4]
-        digest.update(repr((row_id, status, sequence, str(updated_at), title)).encode("utf-8"))
-        if (status or "").strip().lower() not in TERMINAL_CHAIN_STATUSES:
+        described = repr((row_id, status, sequence, str(updated_at), title)).encode("utf-8")
+        digest.update(described)
+        is_terminal = (status or "").strip().lower() in TERMINAL_CHAIN_STATUSES
+        if not is_terminal:
             all_terminal = False
         parsed = _parse_updated_at(updated_at)
+        turn_order.append(row_id)
+        turn_versions[row_id] = hashlib.sha1(described, usedforsecurity=False).hexdigest()
+        if is_terminal and parsed is not None and (reference_time - parsed).total_seconds() >= SETTLE_SECONDS:
+            settled_turn_ids.add(row_id)
         if parsed is None:
             newest_is_unknown = True
         elif newest is None or parsed > newest:
@@ -82,9 +96,12 @@ def read_chain_fingerprint(
 
     age: Optional[float] = None
     if newest is not None and not newest_is_unknown:
-        age = ((now or datetime.now(timezone.utc)) - newest).total_seconds()
+        age = (reference_time - newest).total_seconds()
     return AgentTaskChainFingerprint(
         version=digest.hexdigest(),
         all_terminal=all_terminal,
         newest_update_age_seconds=age,
+        turn_order=tuple(turn_order),
+        turn_versions=turn_versions,
+        settled_turn_ids=frozenset(settled_turn_ids),
     )

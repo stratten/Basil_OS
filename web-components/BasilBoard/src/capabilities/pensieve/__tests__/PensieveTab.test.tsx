@@ -412,15 +412,12 @@ describe('PensieveTab', () => {
     await waitFor(() => expect(screen.getByText('Items: 2 of 200')).toBeTruthy());
 
     // Toggle Inspect Spec JSON
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    fireEvent.click(screen.getByRole('button', { name: /Inspect Spec JSON/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByRole('button', { name: /Hide Spec JSON/ })).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect spec JSON' }));
+    expect(screen.getByRole('button', { name: 'Hide spec JSON' })).toBeTruthy();
     expect(document.querySelector('.pensieve-spec-preview')?.textContent).toContain('"All Open Work"');
 
     // Entity type filter chip passes narrowed entity_types to backend query
-    fireEvent.click(screen.getByRole('button', { name: 'To-dos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'To-Dos' }));
     await waitFor(() => {
       const lastCall = queryMock.mock.calls[queryMock.mock.calls.length - 1][0];
       expect(lastCall.entity_types).toEqual(['todo']);

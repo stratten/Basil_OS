@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { MeetingUIStateDTO } from '../bridge/types';
 import { setAudioSource } from '../bridge/meetingBridge';
+import { Chevron } from '@shared/icons/Chevron';
 import CompanionToggle, { type CompanionToggleProps } from '../companion/components/CompanionToggle';
 
 export interface AudioSourceCompanionProps extends CompanionToggleProps {
@@ -231,11 +232,7 @@ function ApplicationIcon() {
 }
 
 function ChevronIcon() {
-  return (
-    <svg className="meeting-audio-source-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m3.5 4.75 2.5 2.5 2.5-2.5" />
-    </svg>
-  );
+  return <Chevron className="meeting-audio-source-chevron" direction="down" size={12} />;
 }
 
 function CheckmarkIcon() {

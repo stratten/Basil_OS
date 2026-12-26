@@ -6,7 +6,7 @@ A long chain takes seconds to read and shape, and the person reopens it over and
 import asyncio
 import time
 from collections import OrderedDict
-from typing import Awaitable, Callable, Dict, Hashable, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, Hashable, Optional, Tuple
 
 from .models import AgentTaskDetailResponse
 
@@ -102,3 +102,53 @@ class AgentTaskDetailCache:
 
 
 DETAIL_CACHE = AgentTaskDetailCache()
+
+# Enough for the turns of the longest chains a person keeps open at once, since each turn is one entry.
+DEFAULT_MAX_TURN_ENTRIES = 2500
+# Longer than the whole-chain limit, because a turn is reused across many requests while a chain is still working. It is still a backstop for what the version cannot see, such as delegated provider report cards.
+DEFAULT_TURN_TTL_SECONDS = 1800.0
+
+
+class AgentTurnShapeCache:
+    """Least-recently-used cache of one finished turn's shaped detail, valid for one version of that turn.
+
+    The whole-chain cache cannot help while a chain is still working, because the working turn changes the chain's version on every write. A finished turn does not change, so its shaped result is kept here and only the turns that are new or changed are read and shaped again.
+    """
+
+    def __init__(
+        self,
+        max_entries: int = DEFAULT_MAX_TURN_ENTRIES,
+        ttl_seconds: float = DEFAULT_TURN_TTL_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._max_entries = max_entries
+        self._ttl_seconds = ttl_seconds
+        self._clock = clock
+        self._entries: "OrderedDict[Hashable, Tuple[str, float, Any]]" = OrderedDict()
+
+    def clear(self) -> None:
+        self._entries.clear()
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def get(self, key: Hashable, version: str) -> Optional[Any]:
+        """The kept value for `key` when it was shaped from `version` and has not outlived its time limit."""
+        stored = self._entries.get(key)
+        if stored is None:
+            return None
+        stored_version, stored_at, value = stored
+        if stored_version != version or self._clock() - stored_at > self._ttl_seconds:
+            del self._entries[key]
+            return None
+        self._entries.move_to_end(key)
+        return value
+
+    def put(self, key: Hashable, version: str, value: Any) -> None:
+        self._entries[key] = (version, self._clock(), value)
+        self._entries.move_to_end(key)
+        while len(self._entries) > self._max_entries:
+            self._entries.popitem(last=False)
+
+
+TURN_CACHE = AgentTurnShapeCache()

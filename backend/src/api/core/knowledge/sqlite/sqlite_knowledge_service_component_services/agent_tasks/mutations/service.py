@@ -13,6 +13,7 @@ from . import context_updates, create_update, revision_repository
 from .archive_operations import ArchiveOutcome, set_chain_archived_async
 from .composer_drafts import ComposerDraftOutcome, read_composer_drafts_sync, write_composer_draft_async
 from .delete_operations import delete_agent_task
+from .viewed_operations import ViewedOutcome, mark_chain_viewed_async
 from .rename_operations import RenameOutcome, rename_chain_async
 from .mappers import (
     build_agent_task_data_dict,
@@ -324,6 +325,10 @@ class AgentTaskMutations:
     async def unarchive_agent_task_chain(self, agent_task_id: str) -> ArchiveOutcome:
         """Un-archive the chain containing the task; returns "ok" or "not_found"."""
         return await set_chain_archived_async(self.db_path, agent_task_id, False)
+
+    async def mark_agent_task_chain_viewed(self, agent_task_id: str) -> ViewedOutcome:
+        """Record that the chain containing the task was just viewed; returns "ok" or "not_found"."""
+        return await mark_chain_viewed_async(self.db_path, agent_task_id)
 
     async def get_composer_drafts(self, agent_task_id: str) -> Optional[Dict[str, Dict[str, Any]]]:
         """The unsent drafts for the chain containing the task, keyed by kind, or None when the task does not exist."""

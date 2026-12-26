@@ -4,22 +4,20 @@ import type { WindowManager } from '../windows/windowManager';
 
 /**
  * Port of `TranscriptionDragAreaView`. In the compact widget the whole window drags except the corner controls, which stay clickable even while hidden, and hovering the widget reveals them through `basilTranscriptionNativeHover`. The expanded widget's header already drags through `.window-move-host`.
- * The window frame's `::before` and `::after` decoration layers cover the whole widget and, being generated content, come after the controls in document order. Left as drag regions they are applied after the controls' `no-drag` cut-outs and put the drag area back over every control, so clicks did nothing and a double-click zoomed the window to the bottom left. They are switched to `none` so they take no part in drag-region resolution.
+ * The drag region sits on the frame's `.basil-webkit-window-surface`, not on `html` or `body`. Chromium does not cut a `no-drag` control out of a drag region declared on an ancestor of that overflow-clipped surface, so a region on `html` or `body` swallows every click on the controls. The frame's `::before` and `::after` decoration layers must never be given an `-webkit-app-region` of any kind, including `none`: declaring one on them stops Chromium from starting a drag from anywhere in the window, which is why the compact widget could not be moved.
  */
 export const TRANSCRIPTION_DRAG_AREA_CSS = `
   html:has(.transcription-widget--minimized),
   html:has(.transcription-widget--minimized) body {
-    -webkit-app-region: drag;
     user-select: none;
+  }
+  .transcription-widget-window-frame--minimized .basil-webkit-window-surface {
+    -webkit-app-region: drag;
   }
   .transcription-widget--minimized button,
   .transcription-widget--minimized .transcription-widget__mini-picker,
   .transcription-widget--minimized .transcription-widget__error-badge {
     -webkit-app-region: no-drag;
-  }
-  html:has(.transcription-widget--minimized) .basil-webkit-window-frame::before,
-  html:has(.transcription-widget--minimized) .basil-webkit-window-frame::after {
-    -webkit-app-region: none;
   }
 `;
 
@@ -33,7 +31,7 @@ export function isCompactWidgetHovered(bounds: Rect, pointer: { x: number; y: nu
 }
 
 /**
- * Chromium delivers no mouse events to the page over a `-webkit-app-region: drag` area, which is the whole compact widget, so the page cannot see the pointer anywhere but the controls. Like Swift's tracking area, the host watches the pointer against the window and tells the page, so hovering anywhere on the compact widget reveals its controls.
+ * Like Swift's tracking area, the host watches the pointer against the window and tells the page, so hovering anywhere on the compact widget reveals its controls, including over the parts of the widget that hold no control.
  */
 export function installTranscriptionDragArea(windowManager: WindowManager): void {
   const trackers = new Map<string, NodeJS.Timeout>();
@@ -41,6 +39,8 @@ export function installTranscriptionDragArea(windowManager: WindowManager): void
     if (windowManager.getWindowKind(windowId) !== 'transcriptionWidget') return;
     const win = windowManager.getRecord(windowId)?.browserWindow;
     if (!win || win.isDestroyed()) return;
+    // A double-click on a drag region zooms the window, which sends this fixed-size widget to the bottom left of the screen. macOS does not zoom a window that cannot go full screen, and a floating widget never should.
+    win.setFullScreenable(false);
     void win.webContents.insertCSS(TRANSCRIPTION_DRAG_AREA_CSS).catch(() => {});
     if (trackers.has(windowId)) return;
     let hovered = false;

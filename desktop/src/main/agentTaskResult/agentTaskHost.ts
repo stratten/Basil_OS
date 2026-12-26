@@ -23,6 +23,8 @@ import { RISK_CONFIRMATION_HEADER, riskConfirmationPrompt } from './executionApp
 
 const AGENT_TASK_WINDOW_KINDS = new Set(['agentTaskResult', 'detachedAgentTaskResult']);
 const AUTO_APPROVE_FAILURE_MESSAGE = 'Auto-approve could not be changed.';
+const INDEPENDENCE_FAILURE_MESSAGE = 'The independence setting could not be changed.';
+const INDEPENDENCE_LEVELS: ReadonlySet<string> = new Set(['careful', 'balanced', 'independent']);
 const MAX_PASTED_IMAGES = 10;
 const MAX_PASTED_IMAGE_BYTES = 20 * 1024 * 1024;
 
@@ -74,6 +76,12 @@ export function writePastedImageDataUrls(dataUrls: string[], filenamePrefix: str
     writeFileSync(filePath, png);
     return filePath;
   });
+}
+
+/** The route that reads and sets one task chain's independence level; the id is one path segment. */
+export function taskIndependenceEndpoint(rootTaskId: string): string | null {
+  const trimmed = rootTaskId.trim();
+  return trimmed ? `/api/v1/agent-tasks/independence/${encodeURIComponent(trimmed)}` : null;
 }
 
 /** Same encoding as `APIClient.taskAutoApproveEndpoint`: the id is one path segment. */
@@ -394,6 +402,11 @@ export class AgentTaskHost {
           void this.setTaskAutoApprove(windowId, str('requestId'), str('rootTaskId'), body.enabled);
         }
         return true;
+      case 'setTaskIndependence':
+        if (str('requestId') && str('rootTaskId') && INDEPENDENCE_LEVELS.has(str('level'))) {
+          void this.setTaskIndependence(windowId, str('requestId'), str('rootTaskId'), str('level'));
+        }
+        return true;
       case 'confirmTaskAutoApprove': {
         const resolve = this.pendingAutoApproveConfirmations.get(str('requestId'));
         if (resolve && typeof body.allow === 'boolean') {
@@ -541,6 +554,33 @@ export class AgentTaskHost {
       // eslint-disable-next-line no-console
       console.error(`[TaskAutoApprove] Could not change a task's auto-approve switch: ${String(error)}`);
       report('failed', !enabled, 0, AUTO_APPROVE_FAILURE_MESSAGE);
+    }
+  }
+
+  /** Saves a chain's independence level through the backend with the host credential, which the task window does not hold. The level only changes what the agent is told, so nothing asks the user to confirm. */
+  private async setTaskIndependence(windowId: string, requestId: string, rootTaskId: string, level: string): Promise<void> {
+    const report = (status: 'applied' | 'failed', message?: string, applied?: { level: string; source: string; defaultLevel: string }) =>
+      this.deps.windowManager.callWindowGlobal(windowId, 'window.basilAgentTask.onTaskIndependenceResult', [
+        { requestId, rootTaskId, status, ...(applied ? { level: applied.level, source: applied.source, defaultLevel: applied.defaultLevel } : {}), ...(message ? { message } : {}) },
+      ]);
+    const endpoint = taskIndependenceEndpoint(rootTaskId);
+    if (!endpoint) {
+      report('failed', INDEPENDENCE_FAILURE_MESSAGE);
+      return;
+    }
+    try {
+      const response = await this.deps.api.requestRaw('PUT', endpoint, { level }, {}, 30_000);
+      const data = response.data as { level?: unknown; source?: unknown; default_level?: unknown } | null;
+      if (response.status >= 400 || typeof data?.level !== 'string' || !INDEPENDENCE_LEVELS.has(data.level)) throw new Error(`HTTP ${response.status}`);
+      report('applied', undefined, {
+        level: data.level,
+        source: typeof data.source === 'string' ? data.source : 'chain',
+        defaultLevel: typeof data.default_level === 'string' && INDEPENDENCE_LEVELS.has(data.default_level) ? data.default_level : 'balanced',
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error(`[TaskIndependence] Could not change a task's independence level: ${String(error)}`);
+      report('failed', INDEPENDENCE_FAILURE_MESSAGE);
     }
   }
 

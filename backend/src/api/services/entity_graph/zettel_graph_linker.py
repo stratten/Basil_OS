@@ -449,6 +449,29 @@ def _existing_edge_protection(
     return (str(row["state"]), str(row["origin"]), str(row["last_actor"]))
 
 
+def _linked_by_other_edge_type(
+    conn: sqlite3.Connection,
+    *,
+    from_entity_id: str,
+    to_entity_id: str,
+    edge_type: str,
+) -> bool:
+    """Whether the pair is already joined by an edge of a different type, in any state.
+
+    Two conceptual edges of different types between the same two entities say the same thing twice: an "about" next to a "relates_to" for one topic is noise, and it is how a re-run of the enrichment kept adding a second link under another label. An undone or dismissed edge counts too, so a link the reader removed does not come back under a different type.
+    """
+    row = conn.execute(
+        """
+        SELECT 1
+        FROM graph_edges
+        WHERE from_entity_id = ? AND to_entity_id = ? AND edge_type != ?
+        LIMIT 1
+        """,
+        (from_entity_id, to_entity_id, edge_type),
+    ).fetchone()
+    return row is not None
+
+
 def _existing_attr_protection(
     conn: sqlite3.Connection,
     *,
@@ -549,6 +572,12 @@ async def apply_zettel_graph_links(
             return True
         return False
 
+    def _linked_other_type(to_id: str, edge_type: str) -> bool:
+        with get_sync_connection(db_path) as conn:
+            return _linked_by_other_edge_type(
+                conn, from_entity_id=source_entity_id, to_entity_id=to_id, edge_type=edge_type
+            )
+
     def _check_attr_skip(attr_key: str, suggested: bool) -> bool:
         with get_sync_connection(db_path) as conn:
             prot = _existing_attr_protection(conn, entity_id=source_entity_id, attr_key=attr_key)
@@ -597,6 +626,9 @@ async def apply_zettel_graph_links(
             continue
         role = item.entity_type if item.edge_type == "belongs_to" else ""
         if await asyncio.to_thread(_check_edge_skip, target_entity_id, item.edge_type, role, suggested):
+            stats["skipped"] += 1
+            continue
+        if await asyncio.to_thread(_linked_other_type, target_entity_id, item.edge_type):
             stats["skipped"] += 1
             continue
         try:

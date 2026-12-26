@@ -39,6 +39,10 @@ export interface ConstellationNode {
   workState?: string | null;
   waitingOnUser: boolean;
   pendingAgentAction?: boolean;
+  /** The agent task is paused. It draws the running ring in gray. */
+  paused?: boolean;
+  /** The agent task has an update that has not been viewed. It wears a blue dot. */
+  unread?: boolean;
   /** The user has staged an answer on this item that has not been sent yet. */
   decisionStaged?: boolean;
   /** The item has an open structured decision the user has not yet sent. */
@@ -50,6 +54,10 @@ export interface ConstellationNode {
   lastSyncedAt?: string | null;
   /** When the item last had activity, in milliseconds. An item known only through a link takes the time of the newest item that links to it. Null when nothing gives a time. */
   lastActivityMs?: number | null;
+  /** When the item was created, in milliseconds. Null or absent when nothing gives a time. */
+  createdMs?: number | null;
+  /** The item's position in the result when the user has chosen a sort (0 is first). Absent when no sort is chosen, and for an item known only through a link. The layouts choose what to draw by this position, so a sort decides which items appear and not only how a list is ordered. */
+  sortRank?: number | null;
   /** When the task's soonest scheduled follow-up check is due, in milliseconds. Null or absent when none is scheduled. */
   nextFollowUpMs?: number | null;
   /** Not finished. An agent task also counts as open while any item that belongs to it is still open, even if the task itself is marked finished. */
@@ -85,6 +93,8 @@ export interface ConstellationEdge {
   edgeType: string;
   state: string;
   reason: string;
+  /** The link is the record's own relationship, so the inspector offers no Remove link for it. */
+  recordBacked?: boolean;
 }
 
 export interface ConstellationRingSpec {
@@ -121,4 +131,6 @@ export interface ConstellationLayoutInput {
   caps?: ConstellationDetailCaps;
   /** The previous Global Clusters layout. The new one starts from it, so existing nodes stay where they were unless the data moved them. */
   previousLayout?: ForceLayoutMemory | null;
+  /** How strongly Global Clusters pulls clusters together; see constellationGravity. Defaults to the layout's own spacing. */
+  gravity?: number;
 }

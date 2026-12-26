@@ -64,9 +64,12 @@ describe('a turn snapshotted into history while the chain stays on screen', () =
       render();
       expect(container.querySelectorAll('.history-card')).toHaveLength(2);
 
+      // Both earlier turns start open, since the newest two always do, and the snapshotted one answers to a click at once.
+      expect(expandedRunIds(container)).toEqual(['root-1', 'turn-2']);
       act(() => { container.querySelector<HTMLElement>('[data-run-content="turn-2"]')!.click(); });
-
-      expect(expandedRunIds(container)).toEqual(['turn-2']);
+      expect(expandedRunIds(container)).toEqual(['root-1']);
+      act(() => { container.querySelector<HTMLElement>('[data-run-content="turn-2"]')!.click(); });
+      expect(expandedRunIds(container)).toEqual(['root-1', 'turn-2']);
     } finally {
       act(() => { root.unmount(); });
       container.remove();

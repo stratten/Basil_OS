@@ -844,6 +844,7 @@ export type SwiftMessage =
   | { type: 'requestTokenConnectCancel'; requestId: string }
   | { type: 'setTaskAutoApprove'; requestId: string; rootTaskId: string; enabled: boolean }
   | { type: 'confirmTaskAutoApprove'; requestId: string; allow: boolean }
+  | { type: 'setTaskIndependence'; requestId: string; rootTaskId: string; level: 'careful' | 'balanced' | 'independent' }
   | { type: 'reportProblem'; source: string; detail?: string }
   | { type: 'showDiagnosticLogs'; source: string; detail?: string };
 
@@ -880,6 +881,17 @@ export interface TaskAutoApproveConfirmationRequest {
   requestId: string;
   title: string;
   message: string;
+}
+
+/** Native's answer to a request to change a task's independence level. On `applied`, `level` is the saved level, `source` says whether it is the task's own or the Settings default, and `defaultLevel` is what Settings gives a task with none of its own. */
+export interface TaskIndependenceResult {
+  requestId: string;
+  rootTaskId: string;
+  status: 'applied' | 'failed';
+  level?: 'careful' | 'balanced' | 'independent';
+  source?: 'chain' | 'default';
+  defaultLevel?: 'careful' | 'balanced' | 'independent';
+  message?: string;
 }
 
 // WebSocket event types from the backend

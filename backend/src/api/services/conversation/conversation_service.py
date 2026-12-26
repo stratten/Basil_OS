@@ -19,7 +19,8 @@ from ...core.knowledge.sqlite.conversation_list_filters import ConversationListF
 from ...core.knowledge.sqlite.sqlite_knowledge_service import SQLiteKnowledgeService
 from ...settings import Settings, get_settings
 from ...core.models.preferences import Preferences
-from ..model_usage_service import ModelUsageService
+from ..model_usage_service import ModelUsageService, take_model_substitution
+from .conversation_model_substitution import describe_model_substitution, with_answering_model
 from .conversation_models import (
     Message, 
     MessageRole, 
@@ -303,6 +304,19 @@ class ConversationService:
         
         return message
     
+    async def _store_model_substitution(self, message_id: str, substitution_metadata: Dict[str, Any]) -> None:
+        """Keep the note that the selected model was unavailable with the reply, so history can show it later."""
+        if not substitution_metadata:
+            return
+        try:
+            await self.conversation_repository.merge_message_metadata(
+                message_id,
+                substitution_metadata,
+                touch_conversation=False,
+            )
+        except Exception as store_error:
+            self.logger.warning(f"Could not store the model substitution note for message {message_id}: {store_error}")
+
     async def _call_model_with_fallback(
         self,
         model: BaseAIModel,
@@ -384,6 +398,7 @@ class ConversationService:
             self._schedule_background_task(self._auto_title_conversation(conversation_id, content), f"conversation-auto-title-{conversation_id}")
         
         model = await self._get_model_for_task([ModelCapability.REASONING], model_id)
+        answering_model_id, substitution_metadata = describe_model_substitution(model, take_model_substitution())
         if not model:
             error_message = await self.add_message(
                 conversation_id,
@@ -412,12 +427,14 @@ class ConversationService:
                             prompt=processed["content"],
                             file_contents=processed["file_contents"]
                         )
-                        assistant_message = await self.add_message(conversation_id, "assistant", response_text, model_id=model_id)
+                        assistant_message = await self.add_message(conversation_id, "assistant", response_text, model_id=answering_model_id or model_id)
+                        await self._store_model_substitution(assistant_message.id, substitution_metadata)
                         self._request_turn_summaries(conversation_id)
                         return ConversationResponse(
                             message=assistant_message,
                             conversation_id=conversation_id,
                             user_message_id=user_message_id,
+                            metadata=dict(substitution_metadata),
                         )
                     else:
                         newest_content_override = processed["content"]
@@ -429,7 +446,7 @@ class ConversationService:
             formatted_messages = build_fitted_conversation_messages(
                 conversation.messages,
                 llm_model=model,
-                requested_model_id=model_id,
+                requested_model_id=answering_model_id or model_id,
                 conversation_metadata=conversation.metadata,
                 newest_content_override=newest_content_override,
             )
@@ -440,16 +457,20 @@ class ConversationService:
             response_metadata = dict(response.get("metadata", {}))
             if fallback_model_id:
                 response_metadata["answered_by_fallback_model"] = fallback_model_id
+                if substitution_metadata:
+                    substitution_metadata = with_answering_model(substitution_metadata, fallback_model_id)
+            response_metadata.update(substitution_metadata)
 
             assistant_message = await self.add_message(
                 conversation_id, "assistant", assistant_content,
-                model_id=fallback_model_id or model_id,
+                model_id=fallback_model_id or answering_model_id or model_id,
             )
+            await self._store_model_substitution(assistant_message.id, substitution_metadata)
             inline_summary = build_inline_turn_summary(
                 note_split.note,
                 user_text=user_message_model_content(user_message),
                 reply_text=assistant_content,
-                model_id=fallback_model_id or model_id,
+                model_id=fallback_model_id or answering_model_id or model_id,
             )
             if inline_summary is not None:
                 try:
@@ -541,6 +562,8 @@ class ConversationService:
 
         full_content = ""
         response_metadata: Dict[str, Any] = {}
+        answering_model_id: Optional[str] = None
+        substitution_metadata: Dict[str, Any] = {}
 
         try:
             await self.conversation_repository.merge_message_metadata(
@@ -558,8 +581,20 @@ class ConversationService:
                 [ModelCapability.REASONING],
                 explicit_model_id=model_id,
             )
+            answering_model_id, substitution_metadata = describe_model_substitution(model, take_model_substitution())
             if not model:
                 raise ModelNotAvailableError("No suitable model available for conversation")
+            if substitution_metadata:
+                # The selected model could not be used. Record the model that really answers now, so the stored row, the live notice and the prompt all name it.
+                response_metadata.update(substitution_metadata)
+                await self.conversation_repository.update_message(
+                    message_id=pair.assistant_message_id,
+                    model_id=answering_model_id,
+                )
+                await self.conversation_repository.merge_message_metadata(
+                    pair.assistant_message_id,
+                    substitution_metadata,
+                )
 
             newest_content_override: Any = None
             use_anthropic_file_streaming = False
@@ -587,7 +622,7 @@ class ConversationService:
             formatted_messages = build_fitted_conversation_messages(
                 conversation.messages,
                 llm_model=model,
-                requested_model_id=model_id,
+                requested_model_id=answering_model_id or model_id,
                 conversation_metadata=conversation.metadata,
                 newest_content_override=newest_content_override,
             )
@@ -643,6 +678,8 @@ class ConversationService:
 
             if fallback_model_id:
                 response_metadata["answered_by_fallback_model"] = fallback_model_id
+                if substitution_metadata:
+                    response_metadata.update(with_answering_model(substitution_metadata, fallback_model_id))
 
             import re
 
@@ -659,7 +696,7 @@ class ConversationService:
             await self.conversation_repository.update_message(
                 message_id=pair.assistant_message_id,
                 content=content_without_thinking,
-                model_id=fallback_model_id,
+                model_id=fallback_model_id or answering_model_id,
             )
             completion_patch: Dict[str, Any] = {
                 CONVERSATION_TURN_METADATA_KEY: {
@@ -671,7 +708,7 @@ class ConversationService:
                 note_outcome.note,
                 user_text=user_message_model_content(user_message),
                 reply_text=content_without_thinking,
-                model_id=fallback_model_id or model_id,
+                model_id=fallback_model_id or answering_model_id or model_id,
             )
             if inline_summary is not None:
                 completion_patch[TURN_SUMMARY_METADATA_KEY] = inline_summary
@@ -734,7 +771,7 @@ class ConversationService:
         except Exception as exc:
             self.logger.exception(f"Error getting streaming response from model: {exc}")
             # A refused provider request (no credit, a rejected key, a rate limit) is explained in plain words; any other failure keeps its raw text.
-            error_content = plain_model_failure_message(exc, model_id) or f"Error: {str(exc)}"
+            error_content = plain_model_failure_message(exc, answering_model_id or model_id) or f"Error: {str(exc)}"
             await self.conversation_repository.update_message(
                 message_id=pair.assistant_message_id,
                 content=error_content,

@@ -59,6 +59,7 @@ from .preference_models.persistence import (
     load_preferences_model,
     save_preferences_model,
 )
+from .preference_models.substrate import SubstrateSettings
 from .preference_models.transcription import (
     ModelPersistenceDuration,
     TranscriptionModelUnloadDelay,
@@ -103,6 +104,7 @@ class Preferences(BaseModel):
     zettel: ZettelSettings = Field(default_factory=ZettelSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     connections: ConnectionsSettings = Field(default_factory=ConnectionsSettings)
+    substrate: SubstrateSettings = Field(default_factory=SubstrateSettings)
     hotkeys: Dict[str, HotkeyBinding] = Field(default_factory=dict)
     window_position: Optional[Tuple[int, int]] = Field(default=None, description="Last known window position")
 

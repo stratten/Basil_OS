@@ -168,12 +168,16 @@ def build_runtime_context(
     standing_rules_section: str = "",
     work_ledger_section: str = "",
     surface_context_section: str = "",
+    authority_section: str = "",
+    independence_section: str = "",
 ) -> str:
-    """The per-turn block (clock, communication context, preselected skill, standing rules, task checklist, passive work overlaps, active UI surface context) that stays out of the cached system prompt."""
+    """The per-turn block (clock, communication context, preselected skill, standing rules, what the user already authorized, the independence setting, task checklist, passive work overlaps, active UI surface context) that stays out of the cached system prompt."""
     return build_turn_runtime_context(
         communication_context_section=request.communication_context_section,
         preloaded_skill_section=request.selected_skill_section,
         standing_rules_section=standing_rules_section or request.standing_rules_section,
+        authority_section=authority_section,
+        independence_section=independence_section,
         checklist_section=checklist_section,
         work_ledger_section=work_ledger_section,
         surface_context_section=surface_context_section,
@@ -421,6 +425,36 @@ async def _checklist_section(context: Optional[dict[str, Any]], budget_tokens: O
         return ""
 
 
+async def _authority_section(context: Optional[dict[str, Any]], budget_tokens: Optional[int]) -> str:
+    """What the user already told the agent on this chain, for a turn that a schedule or the agent started; empty for every other turn or when the store is unavailable."""
+    if context is None:
+        return ""
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+
+        from ..runtime.agent_authority_prompt import authority_section
+
+        return await authority_section(get_sqlite_knowledge_service(), context, prompt_budget_tokens=budget_tokens)
+    except Exception as authority_error:
+        logger.debug("Skipping the authority block: %s", authority_error)
+        return ""
+
+
+async def _independence_section(context: Optional[dict[str, Any]], budget_tokens: Optional[int]) -> str:
+    """The user's independence setting for this chain; empty for Balanced or when the store is unavailable."""
+    if context is None:
+        return ""
+    try:
+        from api.dependencies import get_sqlite_knowledge_service
+
+        from ..runtime.agent_independence_prompt import independence_section
+
+        return await independence_section(get_sqlite_knowledge_service(), context, prompt_budget_tokens=budget_tokens)
+    except Exception as independence_error:
+        logger.debug("Skipping the independence section: %s", independence_error)
+        return ""
+
+
 async def _work_ledger_section(state: Any, context: Optional[dict[str, Any]]) -> str:
     """Passive, bounded cross-session overlap summary; returns '' when no active work in other sessions overlaps."""
     if context is None:
@@ -487,6 +521,8 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
         except Exception:
             standing_rules_section, standing_rules_fingerprint = "", None
     checklist_section = await _checklist_section(context, budget_tokens)
+    authority_section = await _authority_section(context, budget_tokens)
+    independence_section = await _independence_section(context, budget_tokens)
     work_ledger_section = await _work_ledger_section(state, context)
     delegation_gated = is_delegation_gated(exec_opts)
     surface_context_section = build_surface_context_prompt_section(
@@ -502,6 +538,8 @@ async def run_agent_loop(request: AgentRunRequest) -> AgentRunResult:
             standing_rules_section,
             work_ledger_section,
             surface_context_section,
+            authority_section=authority_section,
+            independence_section=independence_section,
         ),
         history_budget=history_budget_tokens(budget_tokens, scheduled=from_schedule),
     )

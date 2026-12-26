@@ -13,6 +13,8 @@ export interface EntityRecordsTableProps {
   typeLabel: string;
   /** The fields defined for this type, in the order they should appear as columns. */
   attributeDefinitions: readonly AttributeDefinition[];
+  /** Changing this number reloads the list, for a host that changes what the list holds, such as restoring a removed item. */
+  reloadSignal?: number;
 }
 
 function formatState(value: string | null): string {
@@ -29,7 +31,7 @@ function formatCell(value: unknown): string {
 }
 
 /** Lists every entity of one type with its field values. Read-only: it answers "what do I actually have of this type" next to the type's definition. */
-export default function EntityRecordsTable({ entityType, typeLabel, attributeDefinitions }: EntityRecordsTableProps) {
+export default function EntityRecordsTable({ entityType, typeLabel, attributeDefinitions, reloadSignal = 0 }: EntityRecordsTableProps) {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
@@ -69,7 +71,7 @@ export default function EntityRecordsTable({ entityType, typeLabel, attributeDef
     return () => {
       canceled = true;
     };
-  }, [entityType, search, offset, reloadToken]);
+  }, [entityType, search, offset, reloadToken, reloadSignal]);
 
   const retry = useCallback(() => setReloadToken((token) => token + 1), []);
   const columns = attributeDefinitions.slice(0, MAX_ATTRIBUTE_COLUMNS);

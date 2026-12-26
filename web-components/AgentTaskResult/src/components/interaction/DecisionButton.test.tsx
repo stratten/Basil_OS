@@ -90,13 +90,19 @@ describe('decision button stylesheet', () => {
     expect(rule).toContain('flex: 0 0 auto');
   });
 
-  it('draws icons at 17px on outlined and tinted buttons and 16px on the solid Continue button, so the rings look the same size and fit inside the 28px button', () => {
+  it('draws icons at 17px on every button, with no smaller size for any of them, so the rings look the same size and fit inside the 28px button', () => {
     const outlined = css.match(/\.decision-btn__icon svg \{[^}]*\}/)?.[0] ?? '';
     expect(outlined).toContain('width: 17px');
     expect(outlined).toContain('height: 17px');
-    const solid = css.match(/\.decision-btn--primary \.decision-btn__icon svg \{[^}]*\}/)?.[0] ?? '';
-    expect(solid).toContain('width: 16px');
-    expect(solid).toContain('height: 16px');
+    expect(css).not.toMatch(/\.decision-btn--primary \.decision-btn__icon svg/);
+  });
+
+  it('draws Continue and Submit now outlined with a light tint, never as a solid fill', () => {
+    const primary = css.match(/\.decision-btn--primary \{[^}]*\}/)?.[0] ?? '';
+    expect(primary).toContain('background: color-mix(in srgb, var(--secondary) 12%, var(--background-primary))');
+    expect(primary).toContain('color: var(--secondary)');
+    expect(primary).not.toMatch(/background:\s*var\(--secondary\)/);
+    expect(css).toMatch(/\.decision-btn \{[^}]*border: var\(--border-thin\) solid var\(--secondary\)/);
   });
 
   it('draws Approve and Deny as soft tints with a matching border and glyph, like Pause and Stop, never as solid fills', () => {

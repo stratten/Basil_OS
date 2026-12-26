@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional
 
+from .agent_checklist_ids import ITEM_ID_PREFIX
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import (
     answer_summary,
     has_unacted_submitted_decision,
@@ -44,7 +45,7 @@ _CARRIED_NOTES_LABEL = "carried from the previous run, verify before relying on 
 
 
 def short_id(item_id: str) -> str:
-    return str(item_id)[:SHORT_ID_CHARS]
+    return f"{ITEM_ID_PREFIX}{str(item_id)[:SHORT_ID_CHARS]}"
 
 
 def build_ledger_hint() -> str:
@@ -187,7 +188,7 @@ def _advisory_lines(unacted_items: List[Dict[str, Any]], quiet_items: List[Dict[
     if quiet_items:
         lines.append(
             f"QUIET OPEN ITEMS ({len(quiet_items)} untouched in recent turns): silence does not close items. "
-            "While working, check them with checklist list, positively confirm whether any are already done, drop items that no longer apply, and refocus stale titles or details if scope shifted."
+            "While working, check them with checklist list, positively confirm whether any are already done, drop items that no longer apply, and refocus stale titles or details if scope shifted (a title names the current outcome in one short phrase; progress goes in note, never in the title)."
         )
     return lines
 

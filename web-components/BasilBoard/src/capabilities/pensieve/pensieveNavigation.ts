@@ -5,6 +5,7 @@ import {
   openExternalUrl,
   openMeetingWorkspace,
 } from '../../services/bridge';
+import type { GraphNavigationAdapter } from '@shared/graph/types';
 
 export interface NavigableTarget {
   entity_type: string;
@@ -63,3 +64,12 @@ export function openTargetRecord(target: NavigableTarget): boolean {
   }
   return false;
 }
+
+/** How Pensieve opens an item's own record in a separate window. The map, the grouped cards and the table all use this one adapter. */
+export const PENSIEVE_NAVIGATION: GraphNavigationAdapter = {
+  openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
+  openTodo: (todoId) => enqueueAgentTaskOriginNavigation({ originType: 'todo', originId: todoId }),
+  openMeeting: (meetingId) => openMeetingWorkspace(meetingId),
+  openConversation: (conversationId) => openConversationThreadWindow(conversationId),
+  openExternalUrl: (url) => openExternalUrl(url),
+};

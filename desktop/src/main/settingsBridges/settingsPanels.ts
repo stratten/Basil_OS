@@ -9,6 +9,7 @@ import { BrowserAutomationSettingsPanel } from './browserAutomationPanel';
 import { HomeSettingsPanel, type DiagnosticLoggingControl } from './homeSettingsPanel';
 import { MacContactsSettingsPanel } from './macContactsPanel';
 import { CommandSecuritySettingsPanel } from './commandSecurityPanel';
+import { PhoneControlSettingsPanel } from './phoneControlPanel';
 import { CustomModelsSettingsPanel } from './customModelsPanel';
 import { AccountSettingsPanel } from './accountPanel';
 import { ConnectionsSettingsPanel } from './connectionsPanel';
@@ -44,6 +45,11 @@ async function pickLocalModelPath(choosesMlxFolder: boolean): Promise<string | n
   const result = choosesMlxFolder
     ? await dialog.showOpenDialog({ title: 'Select MLX Model Folder', buttonLabel: 'Choose Folder', properties: ['openDirectory'] })
     : await dialog.showOpenDialog({ title: 'Select Model File', properties: ['openFile'], filters: [{ name: 'GGUF', extensions: ['gguf'] }] });
+  return result.canceled ? null : result.filePaths[0] ?? null;
+}
+
+async function pickSharedFolder(): Promise<string | null> {
+  const result = await dialog.showOpenDialog({ title: 'Choose Shared Folder', message: 'Choose a folder your cloud storage app already syncs.', buttonLabel: 'Choose Folder', properties: ['openDirectory', 'createDirectory'] });
   return result.canceled ? null : result.filePaths[0] ?? null;
 }
 
@@ -119,6 +125,7 @@ export function createSettingsPanels(ctx: SettingsPanelsContext): SettingsPanelM
     new SkillsSettingsPanel({ ...base, reasoning, confirmDestructive, openProfileEditor: ctx.openProfileEditor, reconciliation: ctx.reconciliation }),
     new MemoryIntelligenceSettingsPanel({ ...base, openProfileEditor: ctx.openProfileEditor }),
     new CommandSecuritySettingsPanel({ ...base, confirmDestructive }),
+    new PhoneControlSettingsPanel({ ...base, confirmDestructive, pickFolder: pickSharedFolder, openExternal: ctx.openExternalUrl }),
     new ModelsSettingsPanel({ ...base, confirmDestructive }),
     new MemoriesSettingsPanel(base),
     new CustomModelsSettingsPanel({ ...base, pickLocalPath: pickLocalModelPath }),

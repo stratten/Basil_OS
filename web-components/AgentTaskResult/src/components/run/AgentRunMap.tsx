@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
+import { Chevron } from '@shared/icons/Chevron';
 import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import type { DerivedAgentTaskArtifacts } from '../artifacts/artifactDerivation';
 import type { AgentRunOverviewPresentation } from './agentRunPresentation';
@@ -93,10 +94,12 @@ export function AgentRunMap({
                     aria-label={`${isPeeked ? 'Collapse' : 'Expand'} ${turn.run.label} run history`}
                     onClick={() => onTogglePeekRun(runId)}
                   >
-                    <span aria-hidden="true">{isPeeked ? '⌄' : '›'}</span>
+                    <Chevron direction={isPeeked ? 'down' : 'right'} />
                   </button>
                 ) : (
-                  <span className="agent-run-map-turn-toggle agent-run-map-turn-toggle--static" aria-hidden="true">⌄</span>
+                  <span className="agent-run-map-turn-toggle agent-run-map-turn-toggle--static" aria-hidden="true">
+                    <Chevron direction="down" />
+                  </span>
                 )}
                 <button
                   type="button"

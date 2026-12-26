@@ -4,7 +4,7 @@ import { selectTranscriptionModel, showTranscriptionModelMenu } from '../bridge/
 import ReasoningModelPicker from '../../../shared/inputs/ReasoningModelPicker';
 import type { SharedReasoningModel } from '../../../shared/inputs/ReasoningModelPicker';
 import type { TranscriptionState } from '../state/transcriptionReducer';
-import { TranscriptionSymbol } from './TranscriptionSymbol';
+import { Chevron } from '../../../shared/icons/Chevron';
 
 export function TranscriptionModelPickerMenu({
   state,
@@ -37,7 +37,7 @@ export function TranscriptionModelPickerMenu({
           showTranscriptionModelMenu(state.availableTranscriptionModels, state.currentTranscriptionModelId, { x, y, width, height });
         }}
       >
-        <TranscriptionSymbol name="chevronDown" size={9} />
+        <Chevron size={11} />
       </button>
     );
   }

@@ -102,7 +102,10 @@ export default function DecisionCard({
         <span className="decision-card__title">{item.title}</span>
         <span className={`decision-card__tag decision-card__tag--${state}`}>{stateTag(item, state)}</span>
       </header>
-      <p className="decision-card__prompt" id={`${groupId}-prompt`}>{proposal.prompt}</p>
+      <div className="decision-card__ask">
+        <p className="decision-card__prompt" id={`${groupId}-prompt`}>{proposal.prompt}</p>
+        {proposal.why_user_decides && <p className="decision-card__reason">{proposal.why_user_decides}</p>}
+      </div>
       {state === 'replaced' && (
         <p className="decision-card__notice" role="status">Basil replaced this proposal, so the answer you staged no longer applies. Answer it again.</p>
       )}

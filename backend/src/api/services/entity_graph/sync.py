@@ -752,6 +752,49 @@ def purge_orphaned_agent_task_entities_in_tx(conn: sqlite3.Connection) -> int:
     return len(orphan_ids)
 
 
+def delete_graph_entity_rows_in_tx(conn: sqlite3.Connection, entity_id: str) -> int:
+    """Delete one graph entity with its edges, aliases, attributes, and work state. Returns how many edges were removed."""
+    edges_removed = conn.execute(
+        "DELETE FROM graph_edges WHERE from_entity_id = ? OR to_entity_id = ?", (entity_id, entity_id)
+    ).rowcount
+    conn.execute("DELETE FROM entity_aliases WHERE entity_id = ?", (entity_id,))
+    conn.execute("DELETE FROM entity_attributes WHERE entity_id = ?", (entity_id,))
+    conn.execute("DELETE FROM entity_work_state WHERE entity_id = ?", (entity_id,))
+    conn.execute("DELETE FROM graph_entities WHERE id = ?", (entity_id,))
+    return int(edges_removed or 0)
+
+
+def remove_record_graph_entity_in_tx(conn: sqlite3.Connection, *, source_table: str, source_record_id: str) -> Optional[Dict[str, Any]]:
+    """Delete the graph entity that mirrors a record that is being deleted, so no one-sided node is left behind. Returns the removed entity id and its link count, or None when the record had no node."""
+    if not source_table or not source_record_id or not _graph_tables_ready(conn):
+        return None
+    row = conn.execute(
+        "SELECT id FROM graph_entities WHERE source_table = ? AND source_record_id = ?",
+        (source_table, source_record_id),
+    ).fetchone()
+    if row is None:
+        return None
+    entity_id = str(row[0])
+    return {"entity_id": entity_id, "links_removed": delete_graph_entity_rows_in_tx(conn, entity_id)}
+
+
+def refresh_checklist_owner_task_in_tx(conn: sqlite3.Connection, *, session_id: str) -> Optional[Dict[str, Any]]:
+    """Recompute the owning task's graph state after a checklist item was deleted, because an open item keeps its task open."""
+    if not session_id or not _graph_tables_ready(conn):
+        return None
+    ws_row = conn.execute("SELECT root_task_id FROM agent_work_sessions WHERE id = ?", (session_id,)).fetchone()
+    owner_root_id = str(ws_row["root_task_id"]) if ws_row and ws_row["root_task_id"] else session_id
+    task_row = conn.execute(
+        "SELECT id, COALESCE(NULLIF(title, ''), NULLIF(original_prompt, ''), id) AS label FROM agent_tasks WHERE id = ?",
+        (owner_root_id,),
+    ).fetchone()
+    return sync_agent_task_in_tx(
+        conn,
+        root_task_id=owner_root_id,
+        title=task_row["label"] if task_row else f"Task {owner_root_id[:8]}",
+    )
+
+
 def backfill_active_work_ledger(conn: sqlite3.Connection, *, limit: int = 250) -> Dict[str, int]:
     """Idempotent backfill of recent root agent tasks, open checklist items, active To-Dos, their sources/refs, indexed meetings, contacts, and conversations, plus every open task and checklist item still missing from the graph."""
     counts = {

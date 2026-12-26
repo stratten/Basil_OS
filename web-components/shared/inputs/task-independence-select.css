@@ -1,0 +1,13 @@
+.tokenized-select__trigger.task-independence-select {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-tiny);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tokenized-select__trigger.task-independence-select.has-error {
+  border-color: var(--error-base);
+}

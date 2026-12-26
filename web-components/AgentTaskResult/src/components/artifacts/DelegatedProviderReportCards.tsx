@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
+import { Chevron } from '@shared/icons/Chevron';
 import type { DelegatedProviderReportCard } from '../../artifacts/artifactContract';
 import { plainMarkdownText } from '../../../../shared/text/plainMarkdownText';
 
@@ -71,7 +72,7 @@ export function DelegatedProviderReportCards({ cards }: DelegatedProviderReportC
         <span className="delegated-provider-work-chip-label">Delegated work</span>
         <span className="delegated-provider-work-chip-count">{countLabel}</span>
         <span className="delegated-provider-work-chip-state">{delegatedWorkLabel(state)}</span>
-        <span className="delegated-provider-work-chip-disclosure" aria-hidden="true">{expanded ? '⌃' : '⌄'}</span>
+        <Chevron className="delegated-provider-work-chip-disclosure" direction={expanded ? 'down' : 'right'} />
       </button>
       <CollapsiblePresence visible={expanded}>
         <ul id={detailsId} className="delegated-provider-work-details" aria-label="Delegated run details">

@@ -1,0 +1,75 @@
+/* Three fixed columns: the field's name, its switches, and the delete slot. The slot is there even when the field cannot be deleted, so the switches line up from row to row. */
+.entity-schema-manager__attr-row.attribute-definition-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 28px;
+  align-items: start;
+  gap: 4px 10px;
+}
+
+.attribute-definition-row__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  color: var(--text-primary);
+}
+
+.attribute-definition-row__delete-slot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  min-height: 28px;
+}
+
+.attribute-definition-row__delete {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--error-base) 55%, var(--field-border));
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--error-text, var(--error-base));
+  cursor: pointer;
+}
+
+.attribute-definition-row__delete:hover:not(:disabled) {
+  border-color: var(--error-base);
+  background: color-mix(in srgb, var(--error-base) 10%, var(--background-primary));
+}
+
+.attribute-definition-row__delete:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.attribute-definition-row__delete:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.attribute-definition-row__confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: var(--border-thin, 1px) solid var(--error-base);
+  border-radius: var(--corner-radius-small, 6px);
+  background: color-mix(in srgb, var(--error-base) 8%, var(--background-primary));
+  color: var(--text-primary);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.attribute-definition-row__confirm-actions {
+  display: inline-flex;
+  gap: 6px;
+}

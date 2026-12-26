@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode
 import {
   entityNeedsAnswer,
   getSpotlightSets,
+  isPausedAgentTask,
   isRunningAgentTask,
   taskAwaitsUser,
   nodeNeedsAttention,
@@ -9,7 +10,9 @@ import {
   type ConstellationNode,
   type ConstellationScene,
 } from './constellationScene';
+import { nodeStateRing } from './constellationNodeModel';
 import type { ConstellationContextPoint } from './constellationTypes';
+import { formatEntityTypeLabel } from '../pensieveEntityTypeLabels';
 import ConstellationFollowUpBadge from './ConstellationFollowUpBadge';
 import ConstellationLegend from './ConstellationLegend';
 import ConstellationNodeGlass, { CONSTELLATION_GLASS_GRADIENT_ID } from './ConstellationNodeGlass';
@@ -35,21 +38,11 @@ export interface ConstellationSvgCanvasProps {
   onSelectNode: (node: ConstellationNode) => void;
   onFocusNode: (node: ConstellationNode) => void;
   onConnectTarget: (target: ConstellationNode) => void;
+  /** A single click on empty space, which is not a drag to pan the view. */
+  onClickEmptySpace?: () => void;
   /** A right-click on an item. The browser's own menu is suppressed when this is provided. */
   onNodeContextMenu?: (node: ConstellationNode, point: ConstellationContextPoint) => void;
 }
-
-const ENTITY_TYPE_LABELS: Record<string, string> = {
-  agent_task: 'Agent task',
-  checklist_item: 'Checklist item',
-  todo: 'To-do',
-  meeting: 'Meeting',
-  conversation: 'Conversation',
-  contact: 'Contact',
-  external_record: 'External link',
-  topic: 'Topic',
-  concept: 'Concept',
-};
 
 const EDGE_TYPE_LABELS: Record<string, string> = {
   belongs_to: 'Belongs to',
@@ -62,12 +55,6 @@ const EDGE_TYPE_LABELS: Record<string, string> = {
   about: 'About',
   mentions: 'Mentions',
 };
-
-function formatEntityLabel(raw: string): string {
-  if (ENTITY_TYPE_LABELS[raw]) return ENTITY_TYPE_LABELS[raw];
-  const clean = raw.replace(/_/g, ' ').trim();
-  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : raw;
-}
 
 function formatEdgeLabel(raw: string): string {
   if (EDGE_TYPE_LABELS[raw]) return EDGE_TYPE_LABELS[raw];
@@ -98,7 +85,7 @@ const LABEL_HEIGHT_PX = 28;
 
 function labelText(node: ConstellationNode): { shortName: string; subLabel: string; pillWidth: number } {
   const shortName = truncateLabel(node.displayName, node.isFocal ? 28 : 21);
-  const subLabel = formatEntityLabel(node.entityType);
+  const subLabel = formatEntityTypeLabel(node.entityType);
   const pillWidth = Math.max(shortName.length * 6.3, subLabel.length * 5.5) + 16;
   return { shortName, subLabel, pillWidth };
 }
@@ -133,6 +120,7 @@ export default function ConstellationSvgCanvas({
   onSelectNode,
   onFocusNode,
   onConnectTarget,
+  onClickEmptySpace,
   onNodeContextMenu,
 }: ConstellationSvgCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -296,8 +284,18 @@ export default function ConstellationSvgCanvas({
     setPan({ x: dragRef.current.origX + dx, y: dragRef.current.origY + dy });
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    const press = dragRef.current;
     dragRef.current = null;
+    // A left press that began on empty space and barely moved is a click there, not a pan.
+    if (
+      press
+      && event.type === 'pointerup'
+      && event.button === 0
+      && Math.hypot(event.clientX - press.startX, event.clientY - press.startY) <= 6
+    ) {
+      onClickEmptySpace?.();
+    }
   };
 
   const resetCamera = () => {
@@ -511,8 +509,13 @@ export default function ConstellationSvgCanvas({
             : undefined;
           const squareHalf = Math.max(4, node.radius * 0.86);
           const isRunning = isRunningAgentTask(node);
+          // A paused task wears the running ring and glow in gray.
+          const isPaused = isPausedAgentTask(node);
+          const isActiveRing = isRunning || isPaused;
+          // An open question whose answer is staged but not sent wears a green ring instead of the amber needs-you ring.
+          const isAnswerStaged = nodeStateRing(node) === 'staged';
           const showHalo = Boolean(
-            node.pendingAgentAction || isRunning || entityNeedsAnswer(node) || isSelected || isConnectSource
+            node.pendingAgentAction || isActiveRing || entityNeedsAnswer(node) || isSelected || isConnectSource
             || (node.renderStyle && node.renderStyle.glow !== 'none'),
           );
 
@@ -524,7 +527,7 @@ export default function ConstellationSvgCanvas({
               className={`constellation-node constellation-node--${node.tone}${node.isFinished ? ' is-finished' : ''}${node.isFocal ? ' is-focal' : ''}${isSelected ? ' is-selected' : ''}${isConnectSource ? ' is-connect-source' : ''}${highlighted ? '' : ' is-dimmed'}`}
               tabIndex={0}
               role="button"
-              aria-label={`${node.displayName} (${subLabel})${node.decisionStaged ? ', answer staged' : ''}${node.nextFollowUpMs != null ? ', follow-up check scheduled' : ''}`}
+              aria-label={`${node.displayName} (${subLabel})${node.decisionStaged ? ', answer staged' : ''}${node.nextFollowUpMs != null ? ', follow-up check scheduled' : ''}${node.unread ? ', unread update' : ''}`}
               onMouseEnter={() => setHoveredId(node.id)}
               onMouseLeave={() => setHoveredId((prev) => (prev === node.id ? null : prev))}
               onClick={() => {
@@ -558,7 +561,7 @@ export default function ConstellationSvgCanvas({
                   cx={0}
                   cy={0}
                   r={node.radius + 11}
-                  className={`constellation-node__running-glow${isRunning ? ' is-running' : ''}`}
+                  className={`constellation-node__running-glow${isActiveRing ? ' is-running' : ''}${isPaused ? ' is-paused' : ''}`}
                 />
               )}
               {/* Always mounted, so the ring fades out when an item stops needing you instead of popping. */}
@@ -569,9 +572,9 @@ export default function ConstellationSvgCanvas({
                 className={`constellation-node__halo${showHalo ? '' : ' is-hidden'}${
                   node.renderStyle?.color
                     ? ` constellation-node__halo--${node.renderStyle.color}`
-                    : (isRunning ? ' constellation-node__halo--running' : (node.pendingAgentAction ? ' constellation-node__halo--submitted' : ''))
+                    : (isRunning ? ' constellation-node__halo--running' : (isPaused ? ' constellation-node__halo--paused' : (node.pendingAgentAction ? ' constellation-node__halo--submitted' : (isAnswerStaged ? ' constellation-node__halo--staged' : ''))))
                 }${
-                  showHalo && (node.renderStyle?.glow === 'pulse' || ((node.pendingAgentAction || isRunning) && (!node.renderStyle || node.renderStyle.glow === 'none')))
+                  showHalo && (node.renderStyle?.glow === 'pulse' || ((node.pendingAgentAction || isActiveRing) && (!node.renderStyle || node.renderStyle.glow === 'none')))
                     ? ' is-pulsing'
                     : ''
                 }`}
@@ -667,6 +670,16 @@ export default function ConstellationSvgCanvas({
                 square={node.form === 'todo'}
                 active={taskAwaitsUser(node) || (node.effortNum !== null && node.effortNum > 0) || node.decisionStaged === true || node.nextFollowUpMs != null}
               />
+              {/* A blue dot on the surface, outside the glass, marks an agent task with an update not yet viewed. */}
+              {node.unread && (
+                <circle
+                  cx={-node.radius * 0.72}
+                  cy={-node.radius * 0.72}
+                  r={Math.max(3.5, node.radius * 0.26)}
+                  className="constellation-node__unread-dot"
+                  data-testid="constellation-node-unread-dot"
+                />
+              )}
               {showLabel && (
                 <g transform={`translate(0, ${(node.radius + 8 / screenScale).toFixed(2)}) scale(${labelScale})`}>
                   <rect

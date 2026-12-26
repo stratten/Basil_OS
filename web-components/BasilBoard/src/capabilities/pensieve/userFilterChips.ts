@@ -1,3 +1,4 @@
+import { describeSelection, removeSelection } from '@shared/graph/attributeFilters';
 import { formatWorkState } from './pensieveFormat';
 import {
   EMPTY_USER_SCOPE,
@@ -13,6 +14,7 @@ export interface UserFilterChip {
 }
 
 export const HIGHLIGHT_CHIP_PREFIX = 'highlight:';
+export const ATTRIBUTE_CHIP_PREFIX = 'attr:';
 
 const COLOR_NAMES: Record<string, string> = {
   danger: 'red',
@@ -54,6 +56,9 @@ export function userFilterChips(controls: UserViewControls): UserFilterChip[] {
   if (scope.minSeverity !== null) chips.push({ id: 'minSeverity', label: `Severity ${scope.minSeverity} or above` });
   if (scope.activeWithinDays !== null) chips.push({ id: 'activeWithinDays', label: activeWithinLabel(scope.activeWithinDays) });
   if (scope.keepFinishedOnOpenTasks) chips.push({ id: 'keepFinishedOnOpenTasks', label: 'Finished items kept on open tasks' });
+  for (const selection of scope.attributeFilters) {
+    chips.push({ id: `${ATTRIBUTE_CHIP_PREFIX}${selection.key}`, label: describeSelection(selection) });
+  }
   for (const draft of highlights) {
     chips.push({
       id: `${HIGHLIGHT_CHIP_PREFIX}${draft.id}`,
@@ -69,6 +74,11 @@ export function removeUserFilterChip(controls: UserViewControls, chipId: string)
     const highlightId = chipId.slice(HIGHLIGHT_CHIP_PREFIX.length);
     if (!controls.highlights.some((draft) => draft.id === highlightId)) return controls;
     return { ...controls, highlights: controls.highlights.filter((draft) => draft.id !== highlightId) };
+  }
+  if (chipId.startsWith(ATTRIBUTE_CHIP_PREFIX)) {
+    const key = chipId.slice(ATTRIBUTE_CHIP_PREFIX.length);
+    if (!controls.scope.attributeFilters.some((selection) => selection.key === key)) return controls;
+    return { ...controls, scope: { ...controls.scope, attributeFilters: removeSelection(controls.scope.attributeFilters, key) } };
   }
   const scope = { ...controls.scope };
   switch (chipId) {

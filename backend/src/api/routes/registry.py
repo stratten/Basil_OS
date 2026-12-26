@@ -51,6 +51,7 @@ from api.routes.personalization import router as personalization_router
 from api.routes.provider_profiles import router as provider_profiles_router
 from api.routes.setup_assistant import router as setup_assistant_router
 from api.routes.settings_routes import router as settings_router
+from api.routes.substrate_routes import router as substrate_router
 from api.routes.startup_status_router import router as startup_status_router
 from api.routes.transcription import router as transcription_router
 from api.routes.voice_listener_routes import router as voice_listener_router
@@ -115,6 +116,7 @@ def build_ordered_application_routers() -> list[APIRouter]:
         provider_profiles_router,
         activity_capture_router,
         hotkey_router.router,
+        substrate_router,
     ]
 
 

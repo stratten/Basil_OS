@@ -132,7 +132,7 @@ describe('ConstellationView map controls', () => {
     );
     const group = screen.getByRole('group', { name: 'Map zoom controls' });
     const labels = Array.from(group.querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
-    expect(labels).toEqual(['Show less', 'Show more', 'Zoom out', 'Zoom in', 'Links', 'View all', 'Reset']);
+    expect(labels).toEqual(['G: 1.00', 'Show less', 'Show more', 'Zoom out', 'Zoom in', 'Links', 'View all', 'Reset']);
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     expect(onChange).toHaveBeenCalledWith(1);
   });
@@ -190,5 +190,50 @@ describe('ConstellationView narrowing and fitting', () => {
       expect(nodeY).toBeGreaterThanOrEqual(y);
       expect(nodeY).toBeLessThanOrEqual(y + height);
     }
+  });
+});
+
+describe('ConstellationView gravity control', () => {
+  const sparse = {
+    spec: { title: 'Tasks', layout: 'constellation_3d', entity_types: ['agent_task'], group_by_mode: 'work_state', include_edges: true },
+    nodes: Array.from({ length: 24 }, (_unused, index) => task(`task-${String(index).padStart(2, '0')}`)),
+    edges: [],
+    groups: [],
+    stats: { node_count: 24, edge_count: 0, waiting_on_user_count: 0, group_count: 1 },
+    coverage_warnings: [],
+  } as unknown as GraphViewResult;
+
+  const spread = (container: HTMLElement) => {
+    const points = Array.from(container.querySelectorAll('[data-constellation-node="true"]')).map((node) => {
+      const match = /translate\(([-\d.]+), ([-\d.]+)\)/.exec(node.getAttribute('transform') ?? '');
+      return { x: Number(match?.[1]), y: Number(match?.[2]) };
+    });
+    const cx = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+    const cy = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+    return points.reduce((sum, point) => sum + Math.hypot(point.x - cx, point.y - cy), 0) / points.length;
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.localStorage.clear();
+  });
+
+  it('lays the map out again when G is lowered, and remembers the setting', () => {
+    vi.useFakeTimers();
+    const { container } = render(<ConstellationView result={sparse} navigation={{}} onGraphChanged={vi.fn()} />);
+    const normal = spread(container);
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'G: 1.00' }).parentElement as Element);
+    const slider = screen.getByRole('slider', { name: 'Gravity' });
+    fireEvent.change(slider, { target: { value: '0.5' } });
+    fireEvent.pointerUp(slider);
+    expect(screen.getByRole('button', { name: 'G: 0.50' })).toBeTruthy();
+    expect(spread(container)).toBeGreaterThan(normal * 1.2);
+    expect(window.localStorage.getItem('basil.pensieve.constellationGravity')).toBe('0.5');
+  });
+
+  it('starts at the gravity chosen last time', () => {
+    window.localStorage.setItem('basil.pensieve.constellationGravity', '1.5');
+    render(<ConstellationView result={sparse} navigation={{}} onGraphChanged={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'G: 1.50' })).toBeTruthy();
   });
 });

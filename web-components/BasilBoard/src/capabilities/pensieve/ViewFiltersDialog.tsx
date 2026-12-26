@@ -3,7 +3,8 @@ import { BasilModalDialog } from '@shared/dialogs/BasilModalDialog';
 import { SettingsSubTabs, type SettingsSubTabDefinition } from '@shared/inputs/SettingsSubTabs';
 import { Switch } from '@shared/inputs/Switch';
 import TokenizedSelect, { type TokenizedSelectOption } from '@shared/inputs/TokenizedSelect';
-import type { GraphRenderColor, GraphRenderGlow, SortableField } from './pensieveApi';
+import AttributeFilterSection from '@shared/graph/AttributeFilterSection';
+import type { AttributeDefinitionItem, GraphRenderColor, GraphRenderGlow, SortableField } from './pensieveApi';
 import { hasSortableField, isHighlightConditionRelevant } from './fieldRelevance';
 import type { PensieveLayoutMode } from './pensieveViews';
 import type { StartupPrefs } from './startupPrefs';
@@ -97,6 +98,10 @@ interface ViewFiltersDialogProps {
   onClose: () => void;
   /** Fields the items in view can be ordered by. A control for a field is offered only when the field is here; undefined offers every control. */
   fields?: readonly SortableField[];
+  /** The fields defined for the items in view, from the view result. Those not switched off for filtering get a place in the Fields section. */
+  attributeDefinitions?: readonly AttributeDefinitionItem[];
+  /** The entity types in view, so the Fields section offers only values the visible items hold. */
+  entityTypes?: readonly string[];
   /** Per-device start-up preferences. The Start-up tab appears only when this is given. */
   startup?: {
     value: StartupPrefs;
@@ -106,7 +111,7 @@ interface ViewFiltersDialogProps {
   };
 }
 
-export default function ViewFiltersDialog({ controls, onApply, onClose, fields, startup }: ViewFiltersDialogProps) {
+export default function ViewFiltersDialog({ controls, onApply, onClose, fields, attributeDefinitions, entityTypes, startup }: ViewFiltersDialogProps) {
   const idBase = useId();
   const [tab, setTab] = useState<DialogTab>('show');
   const [draft, setDraft] = useState<UserViewControls>(controls);
@@ -117,6 +122,8 @@ export default function ViewFiltersDialog({ controls, onApply, onClose, fields, 
   // A threshold is offered only when something in view has that field, but one that is already set stays so it can be cleared.
   const showMinPriority = hasSortableField(fields, 'priority') || scope.minPriority !== null;
   const showMinSeverity = hasSortableField(fields, 'severity') || scope.minSeverity !== null;
+  // A field scoped to a type that is not in view has no items to filter, so it is left out.
+  const inScopeDefinitions = attributeDefinitions?.filter((definition) => definition.entity_type === null || !entityTypes || entityTypes.includes(definition.entity_type));
   const conditionOptions = (current: HighlightCondition): TokenizedSelectOption<string>[] =>
     CONDITION_OPTIONS.filter((option) => option.value === current || isHighlightConditionRelevant(option.value as HighlightCondition, fields));
   const startupViewOptions: TokenizedSelectOption<string>[] = [
@@ -262,6 +269,13 @@ export default function ViewFiltersDialog({ controls, onApply, onClose, fields, 
             <p className="view-filters__hint">Items with no priority or severity number are left out when you set a minimum.</p>
           )}
           <p className="view-filters__hint">Keeping finished items on open tasks works when finished items are hidden, which is the default. The toolbar's Show finished brings them all back.</p>
+
+          <AttributeFilterSection
+            definitions={inScopeDefinitions}
+            entityTypes={entityTypes}
+            selections={scope.attributeFilters}
+            onChange={(attributeFilters) => patchScope({ attributeFilters })}
+          />
         </div>
       )}
 

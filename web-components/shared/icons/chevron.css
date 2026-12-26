@@ -1,0 +1,10 @@
+.basil-chevron {
+  flex: 0 0 auto;
+  transition: transform var(--motion-quick, 150ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .basil-chevron {
+    transition: none;
+  }
+}

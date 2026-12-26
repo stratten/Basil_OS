@@ -30,8 +30,8 @@
 /* The overview column runs to the window edge: the checklist and task map drop their right margin, border, and corner radius so the edge of the window is their right edge. The scrollbar, when the content really overflows, then sits between them and the edge. */
 .run-overview-body > .checklist-overview,
 .run-overview-checklist-anchor > .checklist-overview,
-.run-overview-body > .entity-links-overview,
-.run-overview-body > .standing-rules-overview,
+.run-overview-dock > .entity-links-overview,
+.run-overview-dock > .standing-rules-overview,
 .run-overview-body > .agent-run-map {
   margin-right: 0;
   border-right: 0;
@@ -41,4 +41,97 @@
 
 .run-overview-checklist-anchor {
   flex: 0 0 auto;
+}
+
+/* The foot of the tray. Shared work and Standing Rules sit here as folded bars, the mirror of the pinned checklist bar at the top, so the task map above is the only part of the tray that scrolls and these two never scroll out of reach. If one is opened tall, the dock scrolls inside itself rather than taking the map's room. */
+.run-overview-dock {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 50%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-bottom: var(--padding-s);
+}
+
+.run-overview-dock:empty {
+  display: none;
+}
+
+/* The same box as the pinned checklist bar at the top: no card padding, a hairline of space above, and the left margin only. Written with the dock in the selector so it outranks the card styles these sections also carry, whatever order the stylesheets load in. */
+.run-overview-dock > .overview-dock-section {
+  margin: var(--padding-xs) 0 0 var(--padding-m);
+  padding: 0;
+  gap: 0;
+}
+
+.overview-dock-section__toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-s);
+  width: 100%;
+  padding: var(--padding-xs) var(--padding-s);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.overview-dock-section__toggle:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.overview-dock-section__toggle:focus-visible {
+  outline: var(--border-medium) solid var(--secondary);
+  outline-offset: -2px;
+}
+
+/* The bar holds the folded toggle and the chips beside it. The toggle takes the width and the chips keep their own size, so the bar looks the same as one without chips. */
+.overview-dock-section__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-xs);
+  padding-right: var(--padding-s);
+}
+
+.overview-dock-section__bar > .overview-dock-section__toggle {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.overview-dock-section__actions {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: var(--padding-xs);
+}
+
+.overview-dock-section__header {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--padding-xs) var(--padding-s);
+  min-width: 0;
+}
+
+.run-overview-dock .overview-dock-section__header > .entity-links-overview__count,
+.run-overview-dock .overview-dock-section__header > .standing-rules-overview__count {
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote);
+}
+
+.overview-dock-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
+  padding: var(--padding-xs) var(--padding-s) var(--padding-s);
+  border-top: var(--border-thin) solid var(--separator-color);
 }

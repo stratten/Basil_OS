@@ -206,7 +206,7 @@ def build_appearance_entries() -> Tuple[ControlEntry, ...]:
         _ui_field_entry(
             "appearance.agent_task_chain_expansion",
             "Open turns in a task chain",
-            "Whether opening an earlier turn of a multi-turn task closes the one that was open (single) or leaves several open at once (multiple).",
+            "Whether opening an older turn of a multi-turn task closes the older turn that was open (single) or leaves several open at once (multiple). The two most recent earlier turns always start open either way.",
             Tier.BEHAVIORAL,
             "agent_task_chain_expansion",
             "enum",

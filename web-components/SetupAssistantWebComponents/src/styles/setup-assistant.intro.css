@@ -423,17 +423,6 @@
   color: var(--text-primary);
 }
 
-.intro-help-chevron {
-  display: inline-block;
-  font-size: calc(16px * var(--text-scale, 1));
-  line-height: 1;
-  transition: transform var(--motion-move) var(--motion-ease);
-}
-
-.intro-help--open .intro-help-chevron {
-  transform: rotate(90deg);
-}
-
 .intro-help-body {
   border-top: 0.5px solid color-mix(in srgb, var(--primary) 18%, var(--separator-color));
   padding: 12px 14px 14px;
@@ -472,8 +461,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro-help,
-  .intro-help-chevron {
+  .intro-help {
     transition: none;
   }
 }

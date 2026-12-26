@@ -12,7 +12,15 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.entit
     EntityGraphPermissionError,
 )
 from api.dependencies import get_sqlite_knowledge_service
+from api.services.entity_graph.attribute_values import get_attribute_values
 from api.services.entity_graph.entity_details import get_entity_details
+from api.services.entity_graph.entity_removal import (
+    list_removed_entities,
+    removal_impact,
+    remove_entity_from_pensieve,
+    restore_entity_to_pensieve,
+    update_graph_only_entity,
+)
 from api.services.entity_graph.service import EntityGraphService
 from api.services.entity_graph.view_query import GraphViewQueryEngine, GraphViewSpec
 
@@ -42,6 +50,13 @@ class ReviewActionRequest(BaseModel):
 
 class MergeEntityRequest(BaseModel):
     target_entity_id: str
+
+
+class UpdateEntityRequest(BaseModel):
+    display_name: Optional[str] = None
+    summary: Optional[str] = None
+    add_aliases: List[str] = Field(default_factory=list)
+    remove_aliases: List[str] = Field(default_factory=list)
 
 
 class DefineEntityTypeRequest(BaseModel):
@@ -84,6 +99,16 @@ class DefineAttributeRequest(BaseModel):
     enum_values: Optional[List[str]] = None
     target_entity_type: Optional[str] = None
     description: str = ""
+
+
+class UpdateAttributeDefinitionRequest(BaseModel):
+    """Only the fields sent are changed. The key, type, and scope of a field are fixed once values exist under them."""
+
+    label: Optional[str] = None
+    description: Optional[str] = None
+    enum_values: Optional[List[str]] = None
+    ui_editable: Optional[bool] = None
+    ui_filterable: Optional[bool] = None
 
 
 class SetAttributeRequest(BaseModel):
@@ -183,6 +208,89 @@ async def sweep_entity_links(entity_id: str, body: ScopedEntitySweepRequest) -> 
             max_candidates=body.max_candidates,
             score_with_model=body.score_with_model,
         )
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.get("/entities/removed")
+async def list_removed_from_pensieve(limit: int = Query(default=200, ge=1, le=500)) -> Dict[str, Any]:
+    ks = get_sqlite_knowledge_service()
+    return {"entities": await list_removed_entities(ks.db_path, limit=limit)}
+
+
+@router.get("/entities/{entity_id}/removal-impact")
+async def get_entity_removal_impact(entity_id: str) -> Dict[str, Any]:
+    try:
+        impact = await removal_impact(get_sqlite_knowledge_service().db_path, entity_id=entity_id)
+        if impact is None:
+            raise HTTPException(status_code=404, detail="Entity not found.")
+        return impact
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.get("/records/{entity_type}/{source_record_id}/removal-impact")
+async def get_record_removal_impact(entity_type: str, source_record_id: str) -> Dict[str, Any]:
+    try:
+        impact = await removal_impact(
+            get_sqlite_knowledge_service().db_path, entity_type=entity_type, source_record_id=source_record_id
+        )
+        if impact is None:
+            raise HTTPException(status_code=404, detail="Record not found.")
+        return impact
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.post("/entities/{entity_id}/remove")
+async def remove_entity_from_pensieve_route(entity_id: str) -> Dict[str, Any]:
+    try:
+        removed = await remove_entity_from_pensieve(get_sqlite_knowledge_service().db_path, entity_id)
+        if removed is None:
+            raise HTTPException(status_code=404, detail="Entity not found.")
+        await _service().broadcast_update(entity_id=entity_id, entity_type=removed["entity_type"], kind="entity_removed")
+        return removed
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.post("/entities/{entity_id}/restore")
+async def restore_entity_to_pensieve_route(entity_id: str) -> Dict[str, Any]:
+    try:
+        restored = await restore_entity_to_pensieve(get_sqlite_knowledge_service().db_path, entity_id)
+        if restored is None:
+            raise HTTPException(status_code=404, detail="Entity not found.")
+        await _service().broadcast_update(entity_id=entity_id, entity_type=restored["entity_type"], kind="entity_restored")
+        return restored
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.patch("/entities/{entity_id}")
+async def update_graph_only_entity_route(entity_id: str, body: UpdateEntityRequest) -> Dict[str, Any]:
+    try:
+        updated = await update_graph_only_entity(
+            get_sqlite_knowledge_service().db_path,
+            entity_id,
+            display_name=body.display_name,
+            summary=body.summary,
+            add_aliases=body.add_aliases,
+            remove_aliases=body.remove_aliases,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Entity not found.")
+        await _service().broadcast_update(entity_id=entity_id, entity_type=updated["entity_type"], kind="entity_edited")
+        return updated
+    except HTTPException:
+        raise
     except Exception as exc:
         _handle_error(exc)
 
@@ -381,6 +489,47 @@ async def delete_attribute_definition(definition_id: str) -> Dict[str, Any]:
         _handle_error(exc)
 
 
+@router.get("/attribute-values")
+async def attribute_values(key: str = Query(min_length=1), entity_types: Optional[List[str]] = Query(default=None)) -> Dict[str, Any]:
+    ks = get_sqlite_knowledge_service()
+    return await get_attribute_values(ks.db_path, key, entity_types)
+
+
+@router.get("/attribute-definitions/{definition_id}/usage")
+async def attribute_definition_usage(definition_id: str) -> Dict[str, Any]:
+    ks = get_sqlite_knowledge_service()
+    try:
+        usage = await ks.entity_graph_repository.count_attribute_definition_usage(definition_id)
+        if usage is None:
+            raise HTTPException(status_code=404, detail="Attribute definition not found.")
+        return usage
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.patch("/attribute-definitions/{definition_id}")
+async def update_attribute_definition(definition_id: str, body: UpdateAttributeDefinitionRequest) -> Dict[str, Any]:
+    try:
+        updated = await _service().update_attribute_definition(definition_id, **body.model_dump(exclude_unset=True))
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Attribute definition not found.")
+        return {"definition": updated}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.delete("/entities/{entity_id}/attributes/{attr_key}")
+async def delete_entity_attribute(entity_id: str, attr_key: str) -> Dict[str, Any]:
+    try:
+        return await _service().delete_entity_attribute(entity_id=entity_id, attr_key=attr_key, actor="user")
+    except Exception as exc:
+        _handle_error(exc)
+
+
 @router.post("/entities/{entity_id}/attributes")
 async def set_entity_attribute(entity_id: str, body: SetAttributeRequest) -> Dict[str, Any]:
     try:
@@ -481,7 +630,10 @@ async def cancel_historical_graph_relink() -> Dict[str, Any]:
 async def query_graph_view(spec: GraphViewSpec) -> Dict[str, Any]:
     ks = get_sqlite_knowledge_service()
     engine = GraphViewQueryEngine(ks.db_path)
-    return await engine.execute(spec)
+    try:
+        return await engine.execute(spec)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/views")

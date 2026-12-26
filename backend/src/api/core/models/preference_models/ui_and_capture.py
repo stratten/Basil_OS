@@ -86,6 +86,10 @@ class AgentTaskPreferences(BaseModel):
         default=False,
         description="Whether quitting Basil always stops background jobs that are still running. When false, quitting while jobs are running asks which of them to keep running without Basil"
     )
+    independence_default: Literal["careful", "balanced", "independent"] = Field(
+        default="balanced",
+        description="How much the agent does on its own in a task chain that has no level of its own. It only changes the agent's prompt and grants no permission. A chain's own level, chosen in the task window, replaces it"
+    )
 
 
 class AssistantSessionPreferences(BaseModel):

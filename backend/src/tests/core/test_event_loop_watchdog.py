@@ -237,8 +237,8 @@ async def test_a_short_stall_is_reported_without_taking_a_native_sample(tmp_path
     assert samples == []
 
 
-def test_the_faulthandler_timer_is_on_only_for_macos():
-    assert EventLoopWatchdog()._use_native_stall_timer is (sys.platform == "darwin")
+def test_the_faulthandler_timer_is_off_by_default_on_every_platform():
+    assert EventLoopWatchdog()._use_native_stall_timer is False
     assert EventLoopWatchdog(native_stall_timer=True)._use_native_stall_timer is True
     assert EventLoopWatchdog(native_stall_timer=False)._use_native_stall_timer is False
 

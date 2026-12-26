@@ -116,6 +116,84 @@ describe('PensieveTypesMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Types' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not load'));
     expect(screen.getByRole('button', { name: 'Agent tasks' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'To-dos' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'To-Dos' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  describe('context types', () => {
+    const visibility = (hidden: string[] = [], onHidden = vi.fn()) => ({
+      renderedTypes: ['agent_task', 'client', 'contact'],
+      hiddenContextTypes: hidden,
+      onHiddenContextTypesChange: onHidden,
+    });
+
+    it('shows a second group of the kinds drawn only as context, each on unless hidden', async () => {
+      vi.mocked(listEntityTypeDefinitions).mockResolvedValue(DEFINITIONS);
+      render(<PensieveTypesMenu selected={null} viewTypes={['agent_task']} onChange={vi.fn()} visibility={visibility(['contact'])} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Types · 1 hidden' }));
+      await waitFor(() => expect(screen.getByRole('group', { name: 'Context types' })).toBeTruthy());
+      const group = within(screen.getByRole('group', { name: 'Context types' }));
+      expect(group.getByRole('button', { name: 'Clients, shown as context' }).getAttribute('aria-pressed')).toBe('true');
+      expect(group.getByRole('button', { name: /^Contacts?, shown as context$/ }).getAttribute('aria-pressed')).toBe('false');
+      expect(group.queryByRole('button', { name: /Agent task/ })).toBeNull();
+      expect(screen.getByText('Also shown for context')).toBeTruthy();
+      expect(screen.getByText('In this view')).toBeTruthy();
+    });
+
+    it('hides and shows a context kind through the visibility callback', async () => {
+      vi.mocked(listEntityTypeDefinitions).mockResolvedValue(DEFINITIONS);
+      const onHidden = vi.fn();
+      const { rerender } = render(<PensieveTypesMenu selected={null} viewTypes={['agent_task']} onChange={vi.fn()} visibility={visibility([], onHidden)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Types' }));
+      await waitFor(() => expect(screen.getByRole('group', { name: 'Context types' })).toBeTruthy());
+      fireEvent.click(screen.getByRole('button', { name: 'Clients, shown as context' }));
+      expect(onHidden).toHaveBeenLastCalledWith(['client']);
+      rerender(<PensieveTypesMenu selected={null} viewTypes={['agent_task']} onChange={vi.fn()} visibility={visibility(['client', 'contact'], onHidden)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Clients, shown as context' }));
+      expect(onHidden).toHaveBeenLastCalledWith(['contact']);
+    });
+
+    it('draws no second group when the map draws nothing beyond the view\'s own kinds', async () => {
+      vi.mocked(listEntityTypeDefinitions).mockResolvedValue(DEFINITIONS);
+      render(
+        <PensieveTypesMenu selected={null} viewTypes={['agent_task']} onChange={vi.fn()} visibility={{ renderedTypes: ['agent_task'], hiddenContextTypes: [], onHiddenContextTypesChange: vi.fn() }} />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Types' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Clients/ })).toBeTruthy());
+      expect(screen.queryByRole('group', { name: 'Context types' })).toBeNull();
+    });
+
+    it('stops listing a kind as context once the view includes it, and un-hides it', async () => {
+      vi.mocked(listEntityTypeDefinitions).mockResolvedValue(DEFINITIONS);
+      const onChange = vi.fn();
+      const onHidden = vi.fn();
+      render(<PensieveTypesMenu selected={null} viewTypes={['agent_task']} onChange={onChange} visibility={visibility(['client'], onHidden)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Types · 1 hidden' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Clients\s*3/ })).toBeTruthy());
+      fireEvent.click(screen.getByRole('button', { name: /^Clients\s*3/ }));
+      expect(onChange).toHaveBeenLastCalledWith(['agent_task', 'client']);
+      expect(onHidden).toHaveBeenLastCalledWith([]);
+    });
+
+    it('resets both the view\'s types and the hidden kinds from the footer button', async () => {
+      vi.mocked(listEntityTypeDefinitions).mockResolvedValue(DEFINITIONS);
+      const onChange = vi.fn();
+      const onHidden = vi.fn();
+      render(<PensieveTypesMenu selected={null} viewTypes={['agent_task']} onChange={onChange} visibility={visibility(['client'], onHidden)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Types · 1 hidden' }));
+      const reset = await screen.findByRole('button', { name: "Use the view's types" });
+      expect((reset as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(reset);
+      expect(onChange).toHaveBeenCalledWith(null);
+      expect(onHidden).toHaveBeenCalledWith([]);
+    });
+
+    it('keeps the footer button off when nothing differs from the view', async () => {
+      vi.mocked(listEntityTypeDefinitions).mockResolvedValue(DEFINITIONS);
+      render(<PensieveTypesMenu selected={null} viewTypes={['agent_task']} onChange={vi.fn()} visibility={visibility()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Types' }));
+      const reset = await screen.findByRole('button', { name: "Use the view's types" });
+      expect((reset as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 });
+

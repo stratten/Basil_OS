@@ -14,13 +14,6 @@
   color: var(--text-primary);
 }
 
-.entity-links-overview__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--padding-xs, 4px) var(--padding-s, 8px);
-}
-
 .entity-links-overview__title {
   margin: 0;
   color: var(--text-primary);

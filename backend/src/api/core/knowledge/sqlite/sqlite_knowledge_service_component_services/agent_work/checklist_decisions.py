@@ -21,6 +21,7 @@ YES_NO_LABELS = ("Yes", "No")
 MAX_PROPOSAL_JSON_CHARS = 12000
 MAX_PROPOSAL_PROMPT_CHARS = 4000
 MAX_PROPOSAL_DETAILS_CHARS = 8000
+MAX_PROPOSAL_WHY_CHARS = 300
 MAX_PROPOSAL_OPTIONS = 12
 MIN_CHOICE_OPTIONS = 2
 MAX_OPTION_CHARS = 4000
@@ -123,6 +124,9 @@ def normalize_answer(proposal: Dict[str, Any], raw: Any) -> Dict[str, Any]:
 def _suggested_answer(input_type: str, options: List[str], allow_multiple: bool, raw: Any) -> Dict[str, Any]:
     """The agent's recommended answer in the same shape as a user's answer, or an empty answer when the suggestion does not fit."""
     empty: Dict[str, Any] = {"selected": [], "text": ""}
+    if isinstance(raw, dict):
+        # The checklist tool documents the suggestion in the same shape as an answer, so accept that shape as well as a bare value.
+        raw = raw.get("text") if input_type == "text" else raw.get("selected") or raw.get("text")
     if raw is None or raw == "" or raw == []:
         return empty
     if input_type == "text":
@@ -166,9 +170,28 @@ def normalize_proposal(raw: Any) -> Dict[str, Any]:
         "details_markdown": details,
         "suggested": _suggested_answer(input_type, options, allow_multiple, raw.get("suggested")),
     }
+    why = " ".join(str(raw.get("why_user_decides") or "").split())
+    if len(why) > MAX_PROPOSAL_WHY_CHARS:
+        raise ValueError(f"why_user_decides is {len(why)} characters and the limit is {MAX_PROPOSAL_WHY_CHARS}; keep it to one sentence")
+    if why:
+        proposal["why_user_decides"] = why
     if len(json.dumps(proposal, ensure_ascii=False)) > MAX_PROPOSAL_JSON_CHARS:
         raise ValueError(f"the proposal is longer than {MAX_PROPOSAL_JSON_CHARS} characters in total; shorten it")
     return proposal
+
+
+def agent_proposal_gaps(proposal: Dict[str, Any]) -> List[str]:
+    """What a proposal written by the agent must still say, as corrections the model can act on. Cards raised by the user's own tools and by older rows are not held to this."""
+    gaps: List[str] = []
+    if not proposal.get("why_user_decides"):
+        gaps.append(
+            "why_user_decides: one sentence saying what only the user can decide here (for example that it sends a message to a client, changes production, or spends money). "
+            "If you cannot write that sentence, take the step yourself and report it instead of asking."
+        )
+    suggested = proposal.get("suggested") or {}
+    if proposal.get("input_type") != "text" and not suggested.get("selected"):
+        gaps.append("suggested: your recommended answer, committed to one choice, such as {\"selected\": [\"Yes\"]}. A card without a recommendation hands the whole decision back to the user.")
+    return gaps
 
 
 def proposal_state(item: Dict[str, Any]) -> Optional[str]:

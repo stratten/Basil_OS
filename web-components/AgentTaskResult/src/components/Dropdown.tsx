@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Chevron } from '@shared/icons/Chevron';
 
 /**
  * Reusable dropdown that visually matches the widget's existing model
@@ -128,7 +129,7 @@ export default function Dropdown<T extends string>({
         <span className="model-selector-label" style={{ maxWidth: 'none', flex: 1, textAlign: 'left' }}>
           {selected ? selected.label : placeholder ?? 'Select…'}
         </span>
-        <span aria-hidden style={{ fontSize: 'calc(9px * var(--text-scale, 1))', opacity: 0.7, marginLeft: 6 }}>▾</span>
+        <Chevron direction="down" size={11} style={{ opacity: 0.7, marginLeft: 6 }} />
       </button>
       {open && (
         <div

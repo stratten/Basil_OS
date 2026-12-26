@@ -1,7 +1,7 @@
 import { circularMean, LAYOUT_REFINEMENT_PASSES, spreadAngles } from './constellationAngularLayout';
 import { detailCapsForLevel } from './constellationDetailLevels';
 import { assignOrbitRing, ORBITAL_RINGS, styledNodeRadius } from './constellationNodeModel';
-import { compareNewestFirst } from './constellationRanking';
+import { compareChosenSort, compareNewestFirst } from './constellationRanking';
 import type {
   ConstellationEdge,
   ConstellationLayoutInput,
@@ -189,6 +189,9 @@ export function layoutSolarSystem(input: ConstellationLayoutInput, focalId: stri
   }
 
   const rankSolarOrbiter = (a: ConstellationNode, b: ConstellationNode): number => {
+    // With a sort chosen, the sort alone decides which neighbors are drawn.
+    const chosen = compareChosenSort(a, b);
+    if (chosen !== null && chosen !== 0) return chosen;
     const aWait = a.waitingOnUser ? 1 : 0;
     const bWait = b.waitingOnUser ? 1 : 0;
     if (aWait !== bWait) return bWait - aWait;

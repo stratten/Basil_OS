@@ -60,7 +60,7 @@ def _propose(service, title, proposal=None):
 
 def _full_item(client, short_id):
     items = client.get(BASE).json()["items"]
-    return next(item for item in items if item["id"].startswith(short_id))
+    return next(item for item in items if item["id"].startswith(short_id.removeprefix("item-")))
 
 
 def _stage(client, item, answer, revision=1, **extra):
@@ -167,10 +167,10 @@ def test_the_message_keeps_the_layout_the_transcript_reads_back_into_cards():
 
     # The web component reads these exact labels, and the opening sentence, in components/interaction/decisionsMessage.ts.
     assert text.startswith("These are my decisions on the proposals you attached to checklist items.")
-    assert "Item 00000001: Item 1\nYour question: Question 1?\nMy answer: Yes\nIn my own words: Make it warmer.\n\nKeep it short.\nWhat you proposed:\nHi Dana,\n\nThursday works." in text
-    assert "Item 00000002: Item 2\nYour question: Question 2?\nIn my own words: Friday" in text
-    assert "Item 00000003: Item 3\nYour question: Question 3?\nMy answer: (no answer)" in text
-    assert "Item 00000004: Item 4\nYour question: Question 4?\nMy answer: A; B" in text
+    assert "Item item-00000001: Item 1\nYour question: Question 1?\nMy answer: Yes\nIn my own words: Make it warmer.\n\nKeep it short.\nWhat you proposed:\nHi Dana,\n\nThursday works." in text
+    assert "Item item-00000002: Item 2\nYour question: Question 2?\nIn my own words: Friday" in text
+    assert "Item item-00000003: Item 3\nYour question: Question 3?\nMy answer: (no answer)" in text
+    assert "Item item-00000004: Item 4\nYour question: Question 4?\nMy answer: A; B" in text
 
 
 def test_every_decision_goes_in_one_message_when_the_model_has_room():

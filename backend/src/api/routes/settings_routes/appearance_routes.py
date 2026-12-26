@@ -225,6 +225,28 @@ async def create_custom_appearance_theme(theme: CustomAppearanceThemeCreate) -> 
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.put("/themes/{theme_id}", response_model=CustomAppearanceThemesResponse)
+async def update_custom_appearance_theme(theme_id: str, theme: CustomAppearanceThemeCreate) -> CustomAppearanceThemesResponse:
+    """Replace one custom theme's name, palette, and finish, keeping its id and its place in the list, without changing the active appearance. Responds 404 when the theme does not exist and 409 when another theme already has the name."""
+    try:
+        preferences = load_preferences()
+        themes = list(preferences.ui.custom_appearance_themes)
+        position = next((index for index, existing in enumerate(themes) if existing.id == theme_id), None)
+        if position is None:
+            raise HTTPException(status_code=404, detail="Custom theme not found.")
+        if any(existing.id != theme_id and existing.name.casefold() == theme.name.casefold() for existing in themes):
+            raise HTTPException(status_code=409, detail="A custom theme with that name already exists.")
+        themes[position] = CustomAppearanceTheme(id=theme_id, **theme.model_dump())
+        preferences.ui.custom_appearance_themes = themes
+        save_preferences(preferences)
+        return CustomAppearanceThemesResponse(themes=themes)
+    except HTTPException:
+        raise
+    except Exception as e:
+        api_logger.error(f"❌ Error updating custom appearance theme: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.delete("/themes/{theme_id}", response_model=CustomAppearanceThemesResponse)
 async def delete_custom_appearance_theme(theme_id: str) -> CustomAppearanceThemesResponse:
     """Delete one custom theme without changing the active appearance. Responds 404 when the theme does not exist."""

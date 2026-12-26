@@ -2,9 +2,13 @@ import type {
   AgentState,
   AgentStatus,
 } from '../../types';
+import { markAgentTaskViewed } from '../../services/agentTaskViewedApi';
 import { createAgentState } from './stateFactory';
 
 export type Listener = () => void;
+
+/** How long a selected task has to stay quiet before the reader is counted as having seen its latest update. A streaming task updates many times a second, so this keeps it to one call after the stream pauses. */
+export const VIEWED_QUIET_MS = 2000;
 
 export class AgentStoreCore {
   protected agents: Map<string, AgentState> = new Map();
@@ -17,6 +21,7 @@ export class AgentStoreCore {
   protected activeFollowUpByParent: Map<string, string> = new Map();
   protected pendingFollowUpParent: string | null = null;
   protected transientAgentIds: Set<string> = new Set();
+  protected viewedTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
 
   // Step display throttling (matches Swift's ProgressManager minimumDisplayDuration)
   protected stepDisplayTimes: Map<string, number> = new Map();
@@ -112,16 +117,44 @@ export class AgentStoreCore {
 
   selectAgent(agentTaskId: string) {
     if (this.agents.has(agentTaskId)) {
+      const previous = this.selectedAgentId;
       this.selectedAgentId = agentTaskId;
       const agent = this.agents.get(agentTaskId)!;
       agent.hasUnreadResult = false;
+      // What arrived in the task being left was seen, so switching away counts as a view of it.
+      if (previous && previous !== agentTaskId && this.viewedTimers.has(previous)) this.recordViewedNow(previous);
+      this.recordViewedNow(agentTaskId);
       this.emit();
     }
   }
 
   deselectAgent() {
+    const previous = this.selectedAgentId;
     this.selectedAgentId = null;
+    // Whatever arrived while the task was open was seen, so leaving it counts as a view.
+    if (previous && this.viewedTimers.has(previous)) this.recordViewedNow(previous);
     this.emit();
+  }
+
+  /** Records on the backend that the reader has seen this task chain, so the Pensieve map and list drop its blue dot. */
+  protected recordViewedNow(agentTaskId: string) {
+    const pending = this.viewedTimers.get(agentTaskId);
+    if (pending) clearTimeout(pending);
+    this.viewedTimers.delete(agentTaskId);
+    void markAgentTaskViewed(agentTaskId);
+  }
+
+  /** An update to the open task is seen as it lands, so it is recorded once the task goes quiet. */
+  protected recordViewedSoon(agentTaskId: string) {
+    const pending = this.viewedTimers.get(agentTaskId);
+    if (pending) clearTimeout(pending);
+    this.viewedTimers.set(
+      agentTaskId,
+      setTimeout(() => {
+        this.viewedTimers.delete(agentTaskId);
+        if (this.selectedAgentId === agentTaskId) void markAgentTaskViewed(agentTaskId);
+      }, VIEWED_QUIET_MS),
+    );
   }
 
   registerAgent(agentTaskId: string, agentTaskText = '', options: { select?: boolean } = {}) {
@@ -218,6 +251,8 @@ export class AgentStoreCore {
     updater(agent);
     if (agentTaskId !== this.selectedAgentId) {
       agent.hasUnreadResult = true;
+    } else {
+      this.recordViewedSoon(agentTaskId);
     }
     this.emit();
     this.emitAgent(agentTaskId);

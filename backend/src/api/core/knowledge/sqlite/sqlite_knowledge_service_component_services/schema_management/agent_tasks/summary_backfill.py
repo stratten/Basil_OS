@@ -2,101 +2,22 @@
 
 import logging
 import sqlite3
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional
 
 from api.core.agent_task_search_text import append_search_value, build_search_document  # noqa: F401
 from api.core.json_helpers import json_loads_or_empty as safe_json_loads  # noqa: F401
 
+from ...agent_tasks.mutations.root_summary import (  # noqa: F401
+    extract_result_preview,
+    get_finalizer_envelope,
+    get_finalizer_file_count,
+    get_finalizer_preview,
+)
+
 logger = logging.getLogger(__name__)
 
-
-def get_finalizer_envelope(result_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    for key in ("finalizer_result", "final_envelope"):
-        candidate = result_data.get(key)
-        if isinstance(candidate, dict):
-            return candidate
-
-    nested_data = result_data.get("data")
-    if isinstance(nested_data, dict):
-        candidate = nested_data.get("final_envelope") or nested_data.get("finalizer_result")
-        if isinstance(candidate, dict):
-            return candidate
-
-    return None
-
-
-def get_finalizer_file_count(result_data: Dict[str, Any]) -> int:
-    candidate_envelopes: List[Dict[str, Any]] = []
-    for key in ("finalizer_result", "final_envelope"):
-        candidate = result_data.get(key)
-        if isinstance(candidate, dict):
-            candidate_envelopes.append(candidate)
-
-    nested_data = result_data.get("data")
-    if isinstance(nested_data, dict):
-        for key in ("finalizer_result", "final_envelope"):
-            candidate = nested_data.get(key)
-            if isinstance(candidate, dict):
-                candidate_envelopes.append(candidate)
-
-    for finalizer in candidate_envelopes:
-        result_payload = finalizer.get("result_payload")
-        if not isinstance(result_payload, dict):
-            continue
-
-        nested_files = result_payload.get("files", [])
-        if isinstance(nested_files, list):
-            return len(nested_files)
-
-    return 0
-
-
-def get_finalizer_preview(result_data: Dict[str, Any]) -> Optional[str]:
-    finalizer = get_finalizer_envelope(result_data)
-    if not isinstance(finalizer, dict):
-        return None
-
-    result_payload = finalizer.get("result_payload")
-    if isinstance(result_payload, dict):
-        for key in ("message", "result", "output_text", "content"):
-            value = result_payload.get(key)
-            if isinstance(value, str) and value.strip():
-                return value
-
-    summary = finalizer.get("summary_text")
-    return summary if isinstance(summary, str) and summary.strip() else None
-
-
-def extract_agent_task_preview(result_data: Any) -> Tuple[Optional[str], int]:
-    if not isinstance(result_data, dict):
-        return None, 0
-
-    preview = get_finalizer_preview(result_data) or (
-        result_data.get("message") or
-        result_data.get("result") or
-        result_data.get("workflow_result") or
-        result_data.get("enhanced_output") or
-        result_data.get("agent_output") or
-        result_data.get("full_content")
-    )
-    if not preview:
-        failure_info = result_data.get("failure_info")
-        if isinstance(failure_info, dict):
-            preview = failure_info.get("error")
-
-    if isinstance(preview, str):
-        preview = " ".join(preview.split())
-        if len(preview) > 160:
-            preview = preview[:157] + "..."
-    else:
-        preview = None
-
-    file_count = get_finalizer_file_count(result_data)
-    if file_count == 0:
-        files = result_data.get("files", [])
-        file_count = len(files) if isinstance(files, list) else 0
-
-    return preview, file_count
+# The result-field precedence, the 160-character preview, and the file count live in root_summary.py, which the write path uses. The backfill uses the very same functions so the two can never disagree about what a task's preview is. The old name stays for the schema manager and the tests that import it.
+extract_agent_task_preview = extract_result_preview
 
 
 def build_agent_task_search_document(rows: List[sqlite3.Row]) -> str:

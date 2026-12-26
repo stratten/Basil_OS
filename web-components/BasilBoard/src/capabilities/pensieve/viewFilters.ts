@@ -1,3 +1,9 @@
+import {
+  countActiveSelections,
+  sanitizeSelections,
+  toAttributeFilterRequests,
+  type AttributeFilterSelection,
+} from '@shared/graph/attributeFilters';
 import type {
   GraphRenderColor,
   GraphRenderGlow,
@@ -17,6 +23,8 @@ export interface UserScope {
   activeWithinDays: number | null;
   /** With Hide finished on, keeps a finished item when the task that owns it is still open. */
   keepFinishedOnOpenTasks: boolean;
+  /** What the user picked in the Fields section: values of a field to keep, and "No value". Items must match every field that has a choice. */
+  attributeFilters: AttributeFilterSelection[];
 }
 
 export const EMPTY_USER_SCOPE: UserScope = {
@@ -27,6 +35,7 @@ export const EMPTY_USER_SCOPE: UserScope = {
   minSeverity: null,
   activeWithinDays: null,
   keepFinishedOnOpenTasks: false,
+  attributeFilters: [],
 };
 
 export const WORK_STATE_CHOICES: readonly string[] = [
@@ -57,6 +66,7 @@ export function countActiveFilters(scope: UserScope): number {
     + (scope.minSeverity !== null ? 1 : 0)
     + (scope.activeWithinDays !== null ? 1 : 0)
     + (scope.keepFinishedOnOpenTasks ? 1 : 0)
+    + countActiveSelections(scope.attributeFilters)
   );
 }
 
@@ -71,6 +81,8 @@ export function applyUserScope(spec: GraphViewSpec, scope: UserScope): GraphView
   if (scope.minSeverity !== null) next.min_severity = scope.minSeverity;
   if (scope.activeWithinDays !== null) next.active_within_days = scope.activeWithinDays;
   if (scope.keepFinishedOnOpenTasks) next.keep_finished_on_open_tasks = true;
+  const attributeFilters = toAttributeFilterRequests(scope.attributeFilters);
+  if (attributeFilters.length > 0) next.attribute_filters = [...(spec.attribute_filters ?? []), ...attributeFilters];
   return next;
 }
 
@@ -214,6 +226,7 @@ export function sanitizeUserViewControls(raw: unknown): UserViewControls {
     minSeverity: numberOrNull(scopeInput.minSeverity, THRESHOLD_CHOICES),
     activeWithinDays: numberOrNull(scopeInput.activeWithinDays, ACTIVE_WITHIN_CHOICES.map((choice) => choice.days)),
     keepFinishedOnOpenTasks: scopeInput.keepFinishedOnOpenTasks === true,
+    attributeFilters: sanitizeSelections(scopeInput.attributeFilters),
   };
   const highlights: HighlightRuleDraft[] = [];
   if (Array.isArray(input.highlights)) {

@@ -1,4 +1,5 @@
 import type { ConstellationForm } from './constellationScene';
+import { formatEntityTypeLabel } from '../pensieveEntityTypeLabels';
 
 /**
  * Fixed per-type colors for the Pensieve. Like the processing bubble, the map is a standardized spatial surface, so these do not follow theme accents: each is an OKLCH color in a mid lightness band that stays legible on both near-white and near-black canvases, and neighbors on the hue wheel are separated by lightness. Checklist items own the yellow band; no other type uses amber or yellow, which keeps the amber needs-you ring distinct. View render rules override these colors.
@@ -20,18 +21,6 @@ const CUSTOM_ENTITY_TYPE_COLORS: readonly string[] = ['#EB8A99', '#62D0A4', '#A0
 
 const BUILTIN_TYPE_ORDER = Object.keys(BUILTIN_ENTITY_TYPE_COLORS);
 
-const ENTITY_TYPE_LABELS: Readonly<Record<string, string>> = {
-  agent_task: 'Agent task',
-  checklist_item: 'Checklist item',
-  todo: 'To-Do',
-  meeting: 'Meeting',
-  conversation: 'Conversation',
-  external_record: 'External link',
-  contact: 'Contact',
-  concept: 'Concept',
-  topic: 'Topic',
-};
-
 function stableTypeHash(entityType: string): number {
   let hash = 2166136261;
   for (let i = 0; i < entityType.length; i += 1) {
@@ -46,11 +35,7 @@ export function entityTypeColor(entityType: string): string {
     ?? CUSTOM_ENTITY_TYPE_COLORS[stableTypeHash(entityType) % CUSTOM_ENTITY_TYPE_COLORS.length];
 }
 
-export function formatEntityTypeLabel(entityType: string): string {
-  if (ENTITY_TYPE_LABELS[entityType]) return ENTITY_TYPE_LABELS[entityType];
-  const clean = entityType.replace(/_/g, ' ').trim();
-  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : entityType;
-}
+export { formatEntityTypeLabel };
 
 /** The shape that identifies a type in the map key and sidebar swatches, matching how idle nodes of that type are drawn. */
 export function entityTypeKeyForm(entityType: string): ConstellationForm {

@@ -35,6 +35,7 @@ import { WindowMoveHandle } from '@shared/windowChrome/WindowMoveHandle';
 import { useSettledExpand } from '@shared/disclosure/useSettledExpand';
 import { scaleWindowExtent } from '@shared/theme/textScaleExtent';
 import { useTextScale } from '@shared/theme/useTextScale';
+import { Chevron } from '@shared/icons/Chevron';
 
 const PANEL_WIDTH = 360;
 const HEADER_HEIGHT = 116;
@@ -478,7 +479,7 @@ export default function App() {
             aria-haspopup="menu"
           >
             <span>{selectedModelLabel}</span>
-            <span className="ambient-picker-chevron">v</span>
+            <Chevron className="ambient-picker-chevron" direction="down" />
           </button>
         </div>
         <div className="ambient-frequency-control" aria-label="Capture frequency">

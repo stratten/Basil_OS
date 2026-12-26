@@ -1,6 +1,6 @@
 # Privacy and data flow
 
-Basil is a macOS desktop assistant with a local Swift client and a local Python backend. A community build can run with local models or with keys that you provide directly to an AI provider. Basil Cloud is optional.
+Basil is a macOS desktop assistant with an Electron app, a small native macOS helper, and a local Python backend. A community build can run with local models or with keys that you provide directly to an AI provider. Basil Cloud is optional.
 
 ## How a request crosses a boundary
 

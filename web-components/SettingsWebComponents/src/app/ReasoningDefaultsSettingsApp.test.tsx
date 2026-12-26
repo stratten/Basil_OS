@@ -236,6 +236,23 @@ describe('ReasoningDefaultsSettingsApp', () => {
     expect(ids.indexOf('reasoning-defaults-agent-task-ptt')).toBe(ids.indexOf('reasoning-defaults-agent-task-stop-jobs-on-quit') + 1)
   })
 
+  it('shows Balanced as the default independence when the snapshot has none', () => {
+    sendInit()
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Default independence for new Paprika tasks"]')!.textContent).toContain('Balanced')
+  })
+
+  it('shows a saved independence default and sends a correlated update when it is changed', () => {
+    sendInit({ agentTaskIndependenceDefault: 'balanced' })
+    const select = container.querySelector<HTMLButtonElement>('[aria-label="Default independence for new Paprika tasks"]')!
+    expect(select.textContent).toContain('Balanced')
+    act(() => { select.click() })
+    const options = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="listbox"] button'))
+    expect(options.map((option) => option.textContent)).toEqual(['Careful', 'Balanced', 'Independent'])
+    act(() => { options[0].click() })
+    expect(lastMessageOfType('requestUpdateAgentTaskIndependenceDefault')).toEqual(expect.objectContaining({ level: 'careful' }))
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Default independence for new Paprika tasks"]')!.textContent).toContain('Careful')
+  })
+
   it('sends a correlated stop-jobs-on-quit update and keeps the choice shown', () => {
     sendInit()
     act(() => { container.querySelector<HTMLInputElement>('#reasoning-defaults-agent-task-stop-jobs-on-quit')!.click() })

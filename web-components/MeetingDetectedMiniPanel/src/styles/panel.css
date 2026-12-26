@@ -231,13 +231,13 @@ body {
 .meeting-primary-action {
   flex: 1;
   border: 1px solid var(--primary);
-  background: var(--primary);
-  color: var(--text-on-primary, var(--background-primary));
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  color: var(--text-primary);
   font-family: var(--font-family-bold);
 }
 
-.meeting-primary-action:hover {
-  filter: brightness(0.94);
+.meeting-primary-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 18%, var(--background-primary));
 }
 
 .meeting-secondary-action {

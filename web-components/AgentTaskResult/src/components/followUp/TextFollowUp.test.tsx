@@ -79,6 +79,10 @@ vi.mock('../../store/agentStore', () => ({
   },
 }));
 
+vi.mock('../../store/taskIndependenceStore', () => ({
+  useTaskIndependence: () => ({ loaded: true, level: 'independent', defaultLevel: 'independent', pending: false, error: null, setLevel: vi.fn() }),
+}));
+
 vi.mock('../../services/bridge', () => ({
   registerFilesPickedHandler: mocks.registerFilesPickedHandler,
   registerPastedImagesFailedHandler: () => () => {},
@@ -912,6 +916,16 @@ describe('TextFollowUp auto-approve switch', () => {
     expect(toggle?.textContent).toBe('Auto-approve');
     const picker = container.querySelector('.rich-text-model-picker');
     expect(picker?.parentElement).toBe(toggle?.parentElement);
+  });
+
+  it('puts the independence choice in the same row, marked with the Settings default', async () => {
+    await mountFollowUp({ agentTaskId: 'task-1' });
+
+    const toggle = autoApproveSwitch();
+    const select = container.querySelector('.task-independence-select');
+    expect(select).not.toBeNull();
+    expect(select?.closest('.tokenized-select')?.parentElement).toBe(toggle?.parentElement);
+    expect(select?.querySelector('.tokenized-select__label')?.textContent).toBe('Independent (default)');
   });
 
   it("shows on when the chain's switch was already turned on", async () => {

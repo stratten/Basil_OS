@@ -413,7 +413,7 @@ export const WINDOW_MANIFEST: readonly WindowSpec[] = [
     minSize: { width: 426, height: 200 },
     compactSize: { width: 142, height: 73 },
     multiInstance: false,
-    nonActivating: true,
+    showWithoutActivating: true,
     glanceableTier: true,
     skipTaskbar: true,
     blueprintReveal: false,

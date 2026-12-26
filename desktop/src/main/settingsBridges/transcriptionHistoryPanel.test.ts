@@ -99,12 +99,107 @@ describe('TranscriptionHistoryPanel', () => {
   });
 
   it('deletes a row and removes it locally', async () => {
-    const h = harness({ ...baseRoutes, 'DELETE /transcription/a': () => ({ status: 'success' }) });
+    const h = harness({ ...baseRoutes, 'DELETE /transcription/a': () => ({ success: true, message: 'Transcription a deleted successfully', error: null }) });
     await h.panel.handleReady('settings');
     await h.panel.handleIntent('settings', 'basilTranscriptionHistoryBridge', { type: 'requestDeleteTranscription', requestId: 'r', transcriptionId: 'a' });
     const snapshot = h.events.filter((event) => event.type === 'snapshot').pop()!;
     expect((snapshot.transcriptions as Array<{ id: string }>).map((t) => t.id)).toEqual(['b']);
     expect(h.events.pop()).toEqual({ type: 'intentResult', requestId: 'r', status: 'success' });
+  });
+
+  it('keeps the row and shows the backend reason when the backend answers 200 with success false', async () => {
+    const h = harness({ ...baseRoutes, 'DELETE /transcription/a': () => ({ success: false, message: null, error: 'Transcription with ID a not found' }) });
+    await h.panel.handleReady('settings');
+    await h.panel.handleIntent('settings', 'basilTranscriptionHistoryBridge', { type: 'requestDeleteTranscription', requestId: 'r', transcriptionId: 'a' });
+    const snapshot = h.events.filter((event) => event.type === 'snapshot').pop()!;
+    expect((snapshot.transcriptions as Array<{ id: string }>).map((t) => t.id)).toEqual(['a', 'b']);
+    expect(h.events.pop()).toEqual({ type: 'intentResult', requestId: 'r', status: 'error', message: 'Transcription with ID a not found' });
+  });
+
+  it('keeps the row and explains the failure when the delete response carries no success flag', async () => {
+    const h = harness({ ...baseRoutes, 'DELETE /transcription/a': () => ({}) });
+    await h.panel.handleReady('settings');
+    await h.panel.handleIntent('settings', 'basilTranscriptionHistoryBridge', { type: 'requestDeleteTranscription', requestId: 'r', transcriptionId: 'a' });
+    const snapshot = h.events.filter((event) => event.type === 'snapshot').pop()!;
+    expect((snapshot.transcriptions as Array<{ id: string }>).map((t) => t.id)).toEqual(['a', 'b']);
+    expect(h.events.pop()).toEqual({ type: 'intentResult', requestId: 'r', status: 'error', message: 'Basil could not delete this transcription.' });
+  });
+
+  describe('refreshing when a transcription arrives', () => {
+    const ids = (event: Record<string, unknown> | undefined) => ((event?.transcriptions ?? []) as Array<{ id: string }>).map((t) => t.id);
+    const lastSnapshot = (events: Array<Record<string, unknown>>) => events.filter((event) => event.type === 'snapshot').pop();
+
+    it('adds a new row at the top without a loading state when a transcription completes', async () => {
+      let rows = [row('a'), row('b')];
+      const h = harness({ ...baseRoutes, 'GET /transcription/history?limit=50&days=7': () => ({ success: true, transcriptions: rows }) });
+      await h.panel.handleReady('settings');
+      rows = [row('new'), ...rows];
+      h.events.length = 0;
+      h.panel.handleBackendEvent('transcription_completed', { event: 'transcription_completed', data: 'hello' });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(ids(lastSnapshot(h.events))).toEqual(['new', 'a', 'b']);
+      expect(h.events.filter((event) => event.type === 'snapshot').every((event) => event.isLoading === false)).toBe(true);
+    });
+
+    it('refreshes on started and failed as well', async () => {
+      let rows = [row('a')];
+      const h = harness({ ...baseRoutes, 'GET /transcription/history?limit=50&days=7': () => ({ success: true, transcriptions: rows }) });
+      await h.panel.handleReady('settings');
+      rows = [row('p', { status: 'pending' }), ...rows];
+      h.panel.handleBackendEvent('transcription_started', { event: 'transcription_started' });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(ids(lastSnapshot(h.events))).toEqual(['p', 'a']);
+      rows = [row('p', { status: 'failed', error_message: 'offline' }), row('a')];
+      h.panel.handleBackendEvent('transcription_failed', { event: 'transcription_failed', data: 'offline' });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(lastSnapshot(h.events)?.transcriptions).toMatchObject([{ id: 'p', status: 'failed' }, { id: 'a' }]);
+    });
+
+    it('does nothing before the page is ready and after Settings closes', async () => {
+      const h = harness(baseRoutes);
+      h.panel.handleBackendEvent('transcription_completed', { event: 'transcription_completed' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.calls).toEqual([]);
+      await h.panel.handleReady('settings');
+      h.panel.handleSettingsClosed();
+      h.calls.length = 0;
+      h.panel.handleBackendEvent('transcription_completed', { event: 'transcription_completed' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.calls).toEqual([]);
+    });
+
+    it('keeps the rows on screen when the refresh fails', async () => {
+      let fail = false;
+      const h = harness({ ...baseRoutes, 'GET /transcription/history?limit=50&days=7': () => { if (fail) throw new Error('offline'); return { success: true, transcriptions: [row('a')] }; } });
+      await h.panel.handleReady('settings');
+      fail = true;
+      h.events.length = 0;
+      h.panel.handleBackendEvent('transcription_completed', { event: 'transcription_completed' });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(h.events.filter((event) => event.type === 'snapshot')).toEqual([]);
+    });
+
+    it('reads once more when events arrive during a read, and drops a read answered after the filter changed', async () => {
+      let reads = 0;
+      let releaseFirst: () => void = () => {};
+      const h = harness({
+        ...baseRoutes,
+        'GET /transcription/history?limit=50&days=7': () => {
+          reads += 1;
+          if (reads === 2) return new Promise((resolve) => { releaseFirst = () => resolve({ success: true, transcriptions: [row('stale-week')] }); });
+          return { success: true, transcriptions: [row('a')] };
+        },
+        'GET /transcription/history?limit=50&days=30': () => ({ success: true, transcriptions: [row('month')] }),
+      });
+      await h.panel.handleReady('settings');
+      h.panel.handleBackendEvent('transcription_started', { event: 'transcription_started' });
+      h.panel.handleBackendEvent('transcription_completed', { event: 'transcription_completed' });
+      await h.panel.handleIntent('settings', 'basilTranscriptionHistoryBridge', { type: 'requestSetTimeFrame', requestId: 't', timeFrameId: 'month' });
+      releaseFirst();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(ids(lastSnapshot(h.events))).toEqual(['month']);
+      expect(reads).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it('plays through the helper, reports progress, and clears when playback ends', async () => {
@@ -139,7 +234,8 @@ describe('TranscriptionHistoryPanel', () => {
       ...baseRoutes,
       'POST /transcription/a/retranscribe': (body) =>
         new Promise((resolve) => {
-          expect(body).toEqual({ modelId: 'whisper' });
+          // The backend's `RetranscribeRequest` reads `model_id`; a camelCase `modelId` would be dropped and the current model used.
+          expect(body).toEqual({ model_id: 'whisper' });
           release = () => resolve({ success: true });
         }),
     });

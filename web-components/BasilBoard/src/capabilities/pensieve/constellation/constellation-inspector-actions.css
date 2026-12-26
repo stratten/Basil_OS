@@ -1,52 +1,3 @@
-.constellation-inspector__icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
-  border-radius: var(--corner-radius-small, 6px);
-  background: var(--background-primary);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.constellation-inspector__icon-btn:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
-  color: var(--text-primary);
-}
-
-.constellation-inspector__icon-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
-}
-
-.constellation-inspector__icon-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.constellation-inspector__icon-btn--active {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
-  color: var(--text-primary);
-}
-
-.constellation-inspector__icon-btn--danger {
-  border-color: var(--error-base);
-  color: var(--error-text);
-}
-
-.constellation-inspector__icon-btn--danger:hover:not(:disabled) {
-  border-color: var(--error-base);
-  background: color-mix(in srgb, var(--error-base) 13%, var(--background-primary));
-  color: var(--error-text);
-}
-
 .constellation-inspector__details {
   display: flex;
   flex-direction: column;
@@ -86,4 +37,155 @@
   font-family: var(--font-family-light, inherit);
   font-size: var(--font-size-status-small, calc(11.5px * var(--text-scale, 1)));
   color: var(--text-primary);
+}
+
+.constellation-inspector__divider,
+.constellation-node-menu__divider {
+  width: 100%;
+  height: 0;
+  margin: 0 0 var(--padding-xs, 4px);
+  border: 0;
+  border-top: var(--border-thin, 1px) solid var(--separator-color, color-mix(in srgb, var(--secondary) 26%, transparent));
+}
+
+.constellation-inspector__data,
+.constellation-node-menu__data {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 4px);
+}
+
+.constellation-inspector__respond .constellation-inspector__actions {
+  flex-wrap: wrap;
+}
+
+/* In the inspector the reply and status buttons share the graph tools' row. The group sits at the right of the row, set off from the tools by a hairline, and wraps to its own right-aligned line when the sidebar is narrow. */
+.constellation-inspector__tools .constellation-inspector__actions {
+  gap: 4px;
+  align-items: center;
+}
+
+.constellation-inspector__respond-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.constellation-inspector__tools-divider {
+  align-self: stretch;
+  flex: 0 0 auto;
+  width: 0;
+  margin: 2px 4px 2px 0;
+  border-left: var(--border-thin, 1px) solid var(--separator-color, color-mix(in srgb, var(--secondary) 26%, transparent));
+}
+
+.constellation-inspector__respond-message {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.constellation-removal--header .constellation-removal__confirm,
+.constellation-removal--header .constellation-removal__error {
+  order: 3;
+  flex: 1 1 100%;
+  margin-top: 6px;
+}
+
+/* A linked item's remove-link and delete icons: the size of its open-in-a-window button, invisible and out of the layout until the row is hovered or focused, and sitting just left of the open button. While a delete is being confirmed or has failed, they become a full-width line in the row so the question can be read. */
+.constellation-inspector__link-row {
+  flex-wrap: wrap;
+}
+
+.constellation-inspector__row-tools {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.constellation-inspector__link-row--can-open > .constellation-inspector__row-tools {
+  right: 36px;
+}
+
+.constellation-inspector__link-row:hover .constellation-inspector__row-tools,
+.constellation-inspector__link-row:focus-within .constellation-inspector__row-tools {
+  opacity: 1;
+}
+
+.constellation-inspector__row-tools:has(.constellation-removal__confirm, .shared-graph-error) {
+  position: static;
+  transform: none;
+  opacity: 1;
+  flex: 1 1 100%;
+}
+
+.constellation-removal--row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.constellation-inspector__row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: var(--border-thin, 1px) solid transparent;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--secondary);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.constellation-inspector__row-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.constellation-inspector__row-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+  color: var(--primary);
+}
+
+.constellation-inspector__row-btn--danger:hover:not(:disabled),
+.constellation-inspector__row-btn--danger:focus-visible {
+  background: color-mix(in srgb, var(--error-base) 13%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--error-base) 55%, transparent);
+  color: var(--error-text, var(--error-base));
+}
+
+.constellation-inspector__row-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.constellation-inspector__row-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* The heading while it is being renamed. The editor takes the heading's place in the header row and the input takes its type, so renaming does not change the layout. */
+.constellation-inspector__name-editor {
+  order: 2;
+  flex: 1 1 100%;
+  margin-top: 4px;
+}
+
+.constellation-inspector__name-input {
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-headline, calc(14.5px * var(--text-scale, 1)));
+  line-height: 1.3;
 }

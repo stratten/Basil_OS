@@ -11,6 +11,8 @@ from typing import Any, Dict, List, Optional
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work import checklist_decisions
 from api.core.logging.api_logger import api_logger
 
+from .agent_checklist_ids import strip_item_id_prefix
+
 logger = logging.getLogger(__name__)
 decision_logger = api_logger.getChild("checklist_signoff")
 
@@ -119,6 +121,7 @@ def parse_checklist_review(evaluation: Dict[str, Any]) -> Optional[Dict[str, Lis
 
 def _match_item(items: List[Dict[str, Any]], token: str) -> Optional[Dict[str, Any]]:
     """The one open-list item whose id equals or starts with the token, or None when there is no unique match."""
+    token = strip_item_id_prefix(token)
     if len(token) < MIN_ITEM_PREFIX_CHARS:
         return None
     matches = [item for item in items if str(item["id"]).startswith(token)]

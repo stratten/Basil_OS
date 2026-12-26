@@ -492,6 +492,12 @@ class ConversationRepository:
                         "DELETE FROM conversations WHERE id = ?",
                         (conversation_id,)
                     )
+                    try:
+                        from api.services.entity_graph.sync import remove_record_graph_entity_in_tx
+
+                        remove_record_graph_entity_in_tx(conn, source_table="conversations", source_record_id=conversation_id)
+                    except Exception:
+                        logger.debug("Conversation graph cleanup skipped during delete_conversation", exc_info=True)
                     conn.commit()
                     return True
 

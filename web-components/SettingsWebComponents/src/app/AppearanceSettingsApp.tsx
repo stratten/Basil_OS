@@ -4,6 +4,8 @@ import { AppearanceColorPickerPopover } from '../components/appearance/Appearanc
 import { AppearancePresetSwatches } from '../components/appearance/AppearancePresetSwatches'
 import { AppearanceDeleteThemeConfirm } from '../components/appearance/AppearanceDeleteThemeConfirm'
 import { AppearanceSaveThemeControl } from '../components/appearance/AppearanceSaveThemeControl'
+import { AppearanceUpdateThemeOffer } from '../components/appearance/AppearanceUpdateThemeOffer'
+import { lookKey, looksLikeTheme, themeMatchingLook } from '../data/appearanceThemeMatch'
 import { AppearancePreviewCard } from '../components/appearance/AppearancePreviewCard'
 import { AppearanceTextSizeControl, nearestTextScaleStep } from '../components/appearance/AppearanceTextSizeControl'
 import type { AppearancePreset } from '../data/appearancePresets'
@@ -147,6 +149,11 @@ export function AppearanceSettingsApp() {
   const pendingRequestIdRef = useRef(pendingRequestId)
   const appearanceThemes = useAppearanceThemes()
   const [themePendingDeletion, setThemePendingDeletion] = useState<CustomAppearanceTheme | null>(null)
+  // The saved theme the colors on screen started from: the one just chosen, or the one the saved colors still match exactly when the page opens.
+  const [baseThemeId, setBaseThemeId] = useState<string | null>(null)
+  // The colors for which the person already said "Not now" to updating that theme. A further change to the colors asks again.
+  const [dismissedLookKey, setDismissedLookKey] = useState<string | null>(null)
+  const baseThemeResolvedRef = useRef(false)
   const [activeColorField, setActiveColorField] = useState<AppearanceColorFieldId | null>(null)
   const colorPickerAnchorRef = useRef<HTMLElement | null>(null)
 
@@ -155,9 +162,23 @@ export function AppearanceSettingsApp() {
     setActiveColorField((current) => (current === fieldId ? null : fieldId))
   }
 
+  useEffect(() => {
+    if (baseThemeResolvedRef.current || !persisted || !appearanceThemes.hasLoaded) return
+    baseThemeResolvedRef.current = true
+    setBaseThemeId(themeMatchingLook(persisted, appearanceThemes.themes)?.id ?? null)
+  }, [persisted, appearanceThemes.hasLoaded, appearanceThemes.themes])
+
+  // A deleted theme is no longer something to update.
+  useEffect(() => {
+    if (baseThemeId !== null && appearanceThemes.hasLoaded && !appearanceThemes.themes.some((theme) => theme.id === baseThemeId)) {
+      setBaseThemeId(null)
+    }
+  }, [baseThemeId, appearanceThemes.hasLoaded, appearanceThemes.themes])
+
   persistedRef.current = persisted
   pendingRequestIdRef.current = pendingRequestId
 
+  const baseTheme = baseThemeId === null ? null : appearanceThemes.themes.find((theme) => theme.id === baseThemeId) ?? null
   const hasUnsavedChanges = draft !== null && persisted !== null && !settingsEqual(draft, persisted)
 
   useEffect(() => {
@@ -244,6 +265,7 @@ export function AppearanceSettingsApp() {
 
   function handleReset() {
     if (!draft || !persisted) return
+    setBaseThemeId(null)
     updateDraft(DEFAULT_SETTINGS)
     resetDraft()
   }
@@ -278,9 +300,15 @@ export function AppearanceSettingsApp() {
       <section className="appearance-settings-section">
         <h2>Color Theme</h2>
         <AppearancePresetSwatches
-          onSelect={(preset) => updateDraft(applyingPreset(draft, preset))}
+          onSelect={(preset) => {
+            setBaseThemeId(null)
+            updateDraft(applyingPreset(draft, preset))
+          }}
           customThemes={appearanceThemes.themes}
-          onSelectCustom={(theme) => updateDraft(applyingCustomTheme(draft, theme))}
+          onSelectCustom={(theme) => {
+            setBaseThemeId(theme.id)
+            updateDraft(applyingCustomTheme(draft, theme))
+          }}
           onRequestDeleteCustom={(theme) => {
             appearanceThemes.clearError()
             setThemePendingDeletion(theme)
@@ -462,6 +490,19 @@ export function AppearanceSettingsApp() {
       </section>
 
       <section className="appearance-settings-section">
+        {baseTheme && !looksLikeTheme(draft, baseTheme) && dismissedLookKey !== lookKey(draft) && (
+          <AppearanceUpdateThemeOffer
+            theme={baseTheme}
+            isUpdating={appearanceThemes.pendingOperation === 'update'}
+            isBusy={appearanceThemes.pendingOperation !== null}
+            errorMessage={appearanceThemes.errorOperation === 'update' ? appearanceThemes.errorMessage : null}
+            onUpdate={() => appearanceThemes.updateTheme(baseTheme.id, customThemeInput(baseTheme.name, draft), () => undefined)}
+            onDismiss={() => {
+              appearanceThemes.clearError()
+              setDismissedLookKey(lookKey(draft))
+            }}
+          />
+        )}
         <AppearanceSaveBar
           hasUnsavedChanges={hasUnsavedChanges}
           isSaving={pendingOperation === 'save'}

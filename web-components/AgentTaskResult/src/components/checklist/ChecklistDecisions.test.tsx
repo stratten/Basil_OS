@@ -110,6 +110,17 @@ describe('checklist decisions', () => {
   const openHandled = async () => { await click(handledToggle()); };
   const card = (title: string) => qa('.decision-card').find(node => node.querySelector('.decision-card__title')?.textContent === title)!;
 
+  it('shows why the user decides, one line under the question, and nothing for a card raised before that field existed', async () => {
+    await openWindow([
+      reply({ proposal: proposal({ why_user_decides: 'This sends a message to Dana in your name.' }) }),
+      archive(),
+    ]);
+
+    expect(card('Reply to Dana').querySelector('.decision-card__reason')?.textContent).toBe('This sends a message to Dana in your name.');
+    expect(card('Reply to Dana').querySelector('.decision-card__prompt')?.nextElementSibling?.className).toBe('decision-card__reason');
+    expect(card('Archive newsletter').querySelector('.decision-card__reason')).toBeNull();
+  });
+
   it('dismisses a decision by dropping its checklist item, and the card then offers to bring it back', async () => {
     api.updateChecklistItem.mockResolvedValue({ item: reply({ status: 'dropped', revision: 2 }), changed: true });
     await openWindow([reply(), archive()]);

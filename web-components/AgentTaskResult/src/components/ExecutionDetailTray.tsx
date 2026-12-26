@@ -670,6 +670,8 @@ export default function ExecutionDetailTray({
               <ChecklistOverviewSection rootTaskId={rootTaskId} />
             </div>
             {overviewBody}
+          </div>
+          <div className="run-overview-dock">
             <EntityLinksSection rootTaskId={rootTaskId} />
             <StandingRulesOverviewSection rootTaskId={rootTaskId} />
           </div>

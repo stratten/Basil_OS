@@ -12,6 +12,7 @@ from .parakeet_decoder import ParakeetToken
 
 
 PARAKEET_COVERAGE_WINDOW_SECONDS: float = 0.25
+DENSITY_REASONS = frozenset({"low_word_density", "low_text_density"})
 
 
 @dataclass(frozen=True)
@@ -168,8 +169,12 @@ def assess_parakeet_transcript_coverage(
         longest_uncovered_span_seconds=longest_uncovered_span,
         repeated_adjacent_words=repeated_adjacent_words,
     )
+    # The two density reasons measure the same thing, sparse speech, so together they count as one signal. Before, a slow speaker alone started the five or six pass retry, and in 191 of 432 logged retries that was the only trigger and the retry left the text identical three times in four.
+    independent_signals = len([reason for reason in reasons if reason not in DENSITY_REASONS]) + (
+        1 if any(reason in DENSITY_REASONS for reason in reasons) else 0
+    )
     return ParakeetCoverageAssessment(
-        suspect=len(reasons) >= 2 or "active_audio_without_words" in reasons,
+        suspect=independent_signals >= 2 or "active_audio_without_words" in reasons,
         coverage_score=coverage_score,
         reasons=reasons,
         word_count=word_count,

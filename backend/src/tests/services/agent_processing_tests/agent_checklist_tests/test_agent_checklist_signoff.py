@@ -291,8 +291,8 @@ def test_evidence_shows_proposal_state_on_waiting_user_items():
     counts = {"total": 2, "done": 0, "waiting_user": 2, "waiting_external": 0, "required_open": 0}
     evidence = build_checklist_evidence(items, counts)
 
-    assert "- [11111111] [waiting_user] Call Mariam, waiting on: Make the call (no proposal)" in evidence
-    assert "- [22222222] [waiting_user] Approve REQ-1152, waiting on: Approve (proposal pending)" in evidence
+    assert "- [item-11111111] [waiting_user] Call Mariam, waiting on: Make the call (no proposal)" in evidence
+    assert "- [item-22222222] [waiting_user] Approve REQ-1152, waiting on: Approve (proposal pending)" in evidence
 
 
 def test_evidence_flags_unacted_submitted_decision_on_waiting_user_item():
@@ -357,8 +357,8 @@ def test_evidence_shows_ids_and_user_edits_and_the_prompt_asks_for_a_review():
         steps=[], tool_error_history=None, evaluation_context=evidence,
     )
 
-    assert "- [7f3a9c12] [done] Reply to Avigail" in evidence
-    assert "- [9b8e1d34] [waiting_user] Confirm Thursday, waiting on: Pick a time (edited by the user)" in evidence
+    assert "- [item-7f3a9c12] [done] Reply to Avigail" in evidence
+    assert "- [item-9b8e1d34] [waiting_user] Confirm Thursday, waiting on: Pick a time (edited by the user)" in evidence
     assert SIGNOFF_RULES in evidence and "Do not change the outcome" in evidence
     assert '"checklist_review"' in prompt and "CHECKLIST REVIEW" in prompt and SIGNOFF_RULES in prompt
 

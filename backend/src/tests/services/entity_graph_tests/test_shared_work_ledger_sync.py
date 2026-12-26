@@ -340,10 +340,10 @@ async def test_meeting_in_tx_sync_deduplicates_session_siblings_and_archives_on_
     assert by_id["m-mic"]["display_name"] == "Acme Quarterly Sync"
     assert by_id["m-sys"]["status"] == "archived"
 
-    # Deleting the meeting archives its canonical node in the same SQLite transaction.
+    # Deleting the meeting deletes its canonical node and links in the same SQLite transaction.
     meeting_search_indexer.remove("m-mic")
     with get_sync_connection(db_path) as conn:
         row = conn.execute(
             "SELECT status FROM graph_entities WHERE source_table = 'meetings' AND source_record_id = 'm-mic'"
         ).fetchone()
-    assert row is not None and row["status"] == "archived"
+    assert row is None

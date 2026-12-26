@@ -20,6 +20,16 @@ jobs:
   package-windows:
     runs-on: windows-2022
     timeout-minutes: 120
+    # id-token is what lets the run ask Azure to sign without any stored secret. The Azure credential only matches runs on main.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # The signing identity lives here and only here. To publish under a different name later, change these values (the publisher must match the certificate's subject).
+      BASIL_WIN_PUBLISHER: Baobab Group LLC
+      BASIL_AZURE_ENDPOINT: https://eus.codesigning.azure.net
+      BASIL_AZURE_ACCOUNT: baobab-signing
+      BASIL_AZURE_PROFILE: baobab-public-trust
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -104,19 +114,86 @@ jobs:
           SMOKE_AFFINITY_MASK: ${{ inputs.smoke_affinity_mask }}
         run: python build/scripts/smoke_windows_backend_bundle.py --bundle desktop/resources/backend --cycles $env:SMOKE_CYCLES --affinity-mask $env:SMOKE_AFFINITY_MASK
 
+      # Signing is on only for runs of this workflow from main, where the Azure identifiers are set as repository variables. Any other run still builds, unsigned, and says so.
+      - name: Decide whether to sign
+        id: signing
+        shell: bash
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && [ -n "$AZURE_CLIENT_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::UNSIGNED BUILD. Signing only runs from main with the Azure repository variables set."
+          fi
+
+      - name: Sign in to Azure
+        if: steps.signing.outputs.enabled == 'true'
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
       - name: Package the desktop app
         working-directory: desktop
         shell: bash
+        env:
+          SIGN: ${{ steps.signing.outputs.enabled }}
         run: |
           npm ci
           npm run build
-          npm run package:win
+          if [ "$SIGN" = "true" ]; then
+            npm run package:win -- \
+              -c.win.azureSignOptions.publisherName="$BASIL_WIN_PUBLISHER" \
+              -c.win.azureSignOptions.endpoint="$BASIL_AZURE_ENDPOINT" \
+              -c.win.azureSignOptions.codeSigningAccountName="$BASIL_AZURE_ACCOUNT" \
+              -c.win.azureSignOptions.certificateProfileName="$BASIL_AZURE_PROFILE"
+          else
+            npm run package:win
+          fi
+
+      # When signing was on, the run fails unless the program and the installer carry a valid signature from the expected publisher. The other executables inside the bundle are listed for the record.
+      - name: Verify the signatures
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $required = @()
+          $required += Get-Item "desktop/release/win-unpacked/Basil.exe"
+          $required += Get-ChildItem "desktop/release" -Filter *.exe -File
+          $failed = $false
+          foreach ($file in $required) {
+            $sig = Get-AuthenticodeSignature $file.FullName
+            $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { "none" }
+            $stamp = if ($sig.TimeStamperCertificate) { "timestamped" } else { "NOT timestamped" }
+            Write-Host "$($file.Name): $($sig.Status), $subject, $stamp"
+            if ($sig.Status -ne "Valid" -or $subject -notlike "*CN=$env:BASIL_WIN_PUBLISHER*") { $failed = $true }
+          }
+          Write-Host "--- other executables in the bundle (for the record, not required) ---"
+          Get-ChildItem "desktop/release/win-unpacked" -Filter *.exe -Recurse -File | Where-Object { $_.Name -ne "Basil.exe" } | Select-Object -First 40 | ForEach-Object {
+            $sig = Get-AuthenticodeSignature $_.FullName
+            Write-Host "$($_.FullName.Substring($PWD.Path.Length + 1)): $($sig.Status)"
+          }
+          if ($failed) { Write-Error "A required file is missing a valid signature from $env:BASIL_WIN_PUBLISHER."; exit 1 }
+
+      - name: Write the installer checksum
+        shell: pwsh
+        run: |
+          Get-ChildItem desktop/release -Filter *.exe -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -FilePath desktop/release/SHA256SUMS.txt -Append -Encoding ascii
+          }
+          Get-Content desktop/release/SHA256SUMS.txt
 
       - name: Upload the installer
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: basil-windows-x64-${{ github.sha }}
-          path: desktop/release/*.exe
+          path: |
+            desktop/release/*.exe
+            desktop/release/SHA256SUMS.txt
           if-no-files-found: error
 
       # The installer above is uploaded even when the smoke check failed, so it can be tried on a real Windows machine, but the run still ends red so a crash in the bundled backend is not mistaken for a good build.

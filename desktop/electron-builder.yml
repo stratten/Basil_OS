@@ -55,7 +55,7 @@ mac:
 
 win:
   signAndEditExecutable: true
-  # Signed in CI via Microsoft Azure Trusted Signing (OIDC)
+  # Signed in CI through Microsoft Artifact Signing (GitHub OIDC, no stored secret). The workflow passes the account, profile and publisher name on the command line, so builds made anywhere else stay unsigned. See .github/workflows/package-windows.yml.
   # The backend bundle is built for win-x64 only, so there is no arm64 installer and no MSI in this version. Windows on ARM runs the x64 installer under emulation.
   target:
     - target: nsis

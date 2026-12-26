@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ProgressStep, StepDetailEntry, TimelineEntry } from '../../types';
 import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
 import ExecutionDisclosureChevron from '@shared/disclosure/ExecutionDisclosureChevron';
+import { Chevron } from '@shared/icons/Chevron';
 import { plainMarkdownText } from '@shared/text/plainMarkdownText';
 import { usePresenceTransition } from '@shared/motion/usePresenceTransition';
 import { normalizeProgressStepText } from './progressStepText';
@@ -509,9 +510,7 @@ function DetailDisclosureIcon({ visible }: { visible: boolean }) {
       }}
     >
       {visible && (
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 4l4 4-4 4" />
-        </svg>
+        <Chevron direction="right" size={12} />
       )}
     </span>
   );

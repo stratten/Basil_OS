@@ -41,6 +41,16 @@ describe('Settings host theme contract', () => {
     expect(style.getPropertyValue('--field-border')).toBe('');
   });
 
+  it('clears a --text-primary the window opened with, so the derived text color follows later changes', () => {
+    const style = document.documentElement.style;
+    style.setProperty('--text-primary', '#111111');
+    applyHostTheme(CONTRACT_THEME_FIXTURE as ThemePayload, CONTRACT_FONT_FIXTURE as FontPayload);
+    expect(style.getPropertyValue('--text-primary')).toBe('');
+    applyHostTheme({ ...CONTRACT_THEME_FIXTURE, textPrimary: '#F7FDFF' } as ThemePayload, CONTRACT_FONT_FIXTURE as FontPayload);
+    expect(style.getPropertyValue('--text-primary')).toBe('');
+    expect(style.getPropertyValue('--host-text-primary')).toBe('#F7FDFF');
+  });
+
   it('does not regress the 4-field gap into a 5th missing field', () => {
     applyHostTheme(CONTRACT_THEME_FIXTURE as ThemePayload, CONTRACT_FONT_FIXTURE as FontPayload);
     const style = document.documentElement.style;

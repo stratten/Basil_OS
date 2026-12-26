@@ -11,6 +11,7 @@ import type {
   TokenConnectResult,
   TaskAutoApproveConfirmationRequest,
   TaskAutoApproveResult,
+  TaskIndependenceResult,
 } from '../types';
 import {
   createFilePreviewRequestManager,
@@ -91,6 +92,7 @@ declare global {
       onTokenConnectResult: (result: TokenConnectResult) => void;
       onTaskAutoApproveResult: (result: TaskAutoApproveResult) => void;
       onTaskAutoApproveConfirmationRequested: (request: TaskAutoApproveConfirmationRequest) => void;
+      onTaskIndependenceResult: (result: TaskIndependenceResult) => void;
     };
   }
 }
@@ -136,6 +138,7 @@ let tokenConnectResultCallback: ((result: TokenConnectResult) => void) | null = 
 // Several composers can be listening at once (the one on screen and the one a run replaces it with), so these are a set rather than one callback.
 const taskAutoApproveResultListeners = new Set<(result: TaskAutoApproveResult) => void>();
 const taskAutoApproveConfirmationListeners = new Set<(request: TaskAutoApproveConfirmationRequest) => void>();
+const taskIndependenceResultListeners = new Set<(result: TaskIndependenceResult) => void>();
 
 export const agentTaskArtifactPreviewTransport: ArtifactPreviewTransport = createFilePreviewRequestManager(
   (message) => postToSwift(message),
@@ -465,6 +468,9 @@ window.basilAgentTask = {
   },
   onTaskAutoApproveConfirmationRequested: (request: TaskAutoApproveConfirmationRequest) => {
     for (const listener of Array.from(taskAutoApproveConfirmationListeners)) listener(request);
+  },
+  onTaskIndependenceResult: (result: TaskIndependenceResult) => {
+    for (const listener of Array.from(taskIndependenceResultListeners)) listener(result);
   },
 };
 
@@ -820,6 +826,18 @@ export function registerTaskAutoApproveConfirmationHandler(cb: (request: TaskAut
   taskAutoApproveConfirmationListeners.add(cb);
   return () => {
     taskAutoApproveConfirmationListeners.delete(cb);
+  };
+}
+
+/** Asks native to save a task chain's independence level. Native holds the credential that allows the change; the outcome comes back through `onTaskIndependenceResult`. */
+export function requestTaskIndependence(payload: { requestId: string; rootTaskId: string; level: 'careful' | 'balanced' | 'independent' }) {
+  postToSwift({ type: 'setTaskIndependence', ...payload });
+}
+
+export function registerTaskIndependenceResultHandler(cb: (result: TaskIndependenceResult) => void): () => void {
+  taskIndependenceResultListeners.add(cb);
+  return () => {
+    taskIndependenceResultListeners.delete(cb);
   };
 }
 

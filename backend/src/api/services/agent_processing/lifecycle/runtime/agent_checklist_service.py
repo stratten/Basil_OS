@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_work.checklist_decisions import (
     CLOSED_ITEM_STATUSES,
+    agent_proposal_gaps,
     answer_summary,
     has_unacted_submitted_decision,
     normalize_proposal,
@@ -18,6 +19,7 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent
     normalize_status,
 )
 
+from .agent_checklist_ids import strip_item_id_prefix
 from .agent_checklist_notes_grounding import grounding_error, receipt_exists, ungrounded_claims
 from .agent_checklist_prompt import (
     LEDGER_HINT_MIN_ITEMS,
@@ -125,7 +127,9 @@ def brief_item_for_model(item: Dict[str, Any]) -> Dict[str, Any]:
 class AgentChecklistService:
     """Everything that touches the checklist on behalf of a running agent or the UI routes."""
 
-    def __init__(self, knowledge_service: Any) -> None:
+    def __init__(self, knowledge_service: Any, *, require_proposal_fields: bool = False) -> None:
+        # The agent's own checklist tool turns this on, so a card the agent raises says why only the user can decide it and commits to a recommendation. The routes, the sign-off, and code that writes proposals directly leave it off.
+        self._require_proposal_fields = require_proposal_fields
         self._knowledge_service = knowledge_service
         self._items = knowledge_service.agent_checklist_repository
         self._notes = knowledge_service.agent_checklist_notes_repository
@@ -226,7 +230,7 @@ class AgentChecklistService:
 
         ``candidates`` is the session's items already loaded, so a batch resolves every reference without reading the whole list again.
         """
-        wanted = str(reference or "").strip()
+        wanted = strip_item_id_prefix(reference)
         if not wanted:
             raise ChecklistError("item is required: pass the id shown in the checklist")
         if candidates is None:
@@ -323,12 +327,15 @@ class AgentChecklistService:
             raise ChecklistError("The checklist is empty. Use checklist list to see current ids.")
         return {"success": True, "item": item_for_model(await self.resolve_item(session["id"], item))}
 
-    @staticmethod
-    def _check_proposal(proposal: Any, status: Any = None) -> None:
+    def _check_proposal(self, proposal: Any, status: Any = None) -> None:
         """Reject a bad proposal before anything is written, so a failed add never leaves a half-made item."""
         if status in CLOSED_ITEM_STATUSES:
             raise ChecklistError("A proposal needs an open item; do not combine it with status done or dropped.")
-        normalize_proposal(proposal)
+        normalized = normalize_proposal(proposal)
+        if self._require_proposal_fields:
+            gaps = agent_proposal_gaps(normalized)
+            if gaps:
+                raise ChecklistError("This proposal is not ready to show the user. Add " + " Also add ".join(gaps))
 
     async def _attach_proposal(self, session_id: str, ids: Dict[str, Any], item: Dict[str, Any], proposal: Any) -> Dict[str, Any]:
         updated = await self._items.set_proposal(session_id=session_id, item_id=item["id"], proposal=proposal, agent_task_id=ids["agent_task_id"])

@@ -187,10 +187,18 @@ export interface AttributeDefinition {
   entity_type: string | null;
   key: string;
   label: string;
-  value_type: 'string' | 'number' | 'boolean' | 'enum' | 'date' | 'string_list' | 'url' | string;
+  value_type: 'text' | 'number' | 'boolean' | 'enum' | 'date' | 'entity_ref' | 'json' | string;
   enum_values?: string[];
   description: string;
   is_builtin: boolean;
+  /** True only for the fields Basil seeds itself, which cannot be deleted. Older built-in rows that are no longer seeded are deletable. Absent when an older backend answers. */
+  is_protected?: boolean;
+  /** For an entity_ref field, the entity type the link must point at. */
+  target_entity_type?: string | null;
+  /** False hides the field from the sidebar attribute editors. Absent when an older backend answers, which means on. */
+  ui_editable?: boolean;
+  /** False keeps the field out of the Filters dialogs. Absent when an older backend answers, which means on. */
+  ui_filterable?: boolean;
 }
 
 export interface ScopedSweepResult {

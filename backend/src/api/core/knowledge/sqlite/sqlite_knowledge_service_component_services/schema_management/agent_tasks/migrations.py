@@ -236,11 +236,14 @@ def migrate_agent_tasks_table(conn: sqlite3.Connection) -> None:
             vc_columns.append(column_name)
             summary_schema_changed = True
 
+    # A database that predates last_viewed_at marks every existing chain as viewed once, so the first launch does not flag the whole history as unread. A fresh database already has the column and skips this.
+    seed_last_viewed = "last_viewed_at" not in vc_columns
     provenance_columns = {
         "origin_type": "ALTER TABLE agent_tasks ADD COLUMN origin_type TEXT",
         "origin_id": "ALTER TABLE agent_tasks ADD COLUMN origin_id TEXT",
         "archived_at": "ALTER TABLE agent_tasks ADD COLUMN archived_at TIMESTAMP",
         "composer_drafts": "ALTER TABLE agent_tasks ADD COLUMN composer_drafts TEXT",
+        "last_viewed_at": "ALTER TABLE agent_tasks ADD COLUMN last_viewed_at TIMESTAMP",
         "title_is_custom": "ALTER TABLE agent_tasks ADD COLUMN title_is_custom INTEGER NOT NULL DEFAULT 0",
     }
     for column_name, alter_sql in provenance_columns.items():
@@ -248,6 +251,9 @@ def migrate_agent_tasks_table(conn: sqlite3.Connection) -> None:
             logger.info(f"Adding {column_name} column to agent_tasks table...")
             conn.execute(alter_sql)
             vc_columns.append(column_name)
+
+    if seed_last_viewed:
+        conn.execute("UPDATE agent_tasks SET last_viewed_at = CURRENT_TIMESTAMP WHERE id = COALESCE(NULLIF(root_task_id, ''), id)")
 
     conn.execute(
         """

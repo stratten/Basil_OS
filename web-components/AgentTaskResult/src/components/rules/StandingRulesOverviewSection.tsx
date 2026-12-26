@@ -6,6 +6,7 @@ import {
   openStandingRulesPopover,
   useStandingRulesPopoverState,
 } from '../../store/standingRulesViewStore';
+import OverviewDockSection from '../OverviewDockSection';
 import StandingRulesPopoverModal from './StandingRulesPopoverModal';
 
 interface StandingRulesOverviewSectionProps {
@@ -40,18 +41,23 @@ export default function StandingRulesOverviewSection({ rootTaskId }: StandingRul
   const rows = visibleChainRules.slice(0, OVERVIEW_RULE_LIMIT);
 
   return (
-    <section className="standing-rules-overview" aria-label="Standing Rules">
-      <header className="standing-rules-overview__header">
-        <h3 className="standing-rules-overview__title">Standing Rules</h3>
-        <span className="standing-rules-overview__count">
-          {counts.chain_active} for this agent · {counts.global_active} global
-        </span>
-        {counts.suggested_total > 0 && (
-          <span className="standing-rules-overview__flag">
-            {counts.suggested_total} suggested
+    <OverviewDockSection
+      className="standing-rules-overview"
+      ariaLabel="Standing Rules"
+      header={(
+        <>
+          <span className="standing-rules-overview__title">Standing Rules</span>
+          <span className="standing-rules-overview__count">
+            {counts.chain_active} for this agent · {counts.global_active} global
           </span>
-        )}
-      </header>
+          {counts.suggested_total > 0 && (
+            <span className="standing-rules-overview__flag">
+              {counts.suggested_total} suggested
+            </span>
+          )}
+        </>
+      )}
+    >
       {entry.state === 'error' && (
         <p className="standing-rules-overview__error" role="alert">
           Standing rules could not be refreshed. {entry.error}
@@ -92,6 +98,6 @@ export default function StandingRulesOverviewSection({ rootTaskId }: StandingRul
         preferredPlacement="below"
         onClose={closeStandingRulesPopover}
       />
-    </section>
+    </OverviewDockSection>
   );
 }

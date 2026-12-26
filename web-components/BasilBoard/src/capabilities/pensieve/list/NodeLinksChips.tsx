@@ -1,6 +1,7 @@
 import type { GraphViewNodeLink } from '../pensieveApi';
 import { formatEdgeType, formatEntityType } from '../pensieveFormat';
 import { isNavigableTarget } from '../pensieveNavigation';
+import { LinkItemMark } from './ItemMarks';
 
 interface NodeLinksChipsProps {
   links: GraphViewNodeLink[];
@@ -27,6 +28,7 @@ export default function NodeLinksChips({ links, limit, expanded, onToggleExpand,
           : `${formatEdgeType(link.edge_type)}: ${link.display_name} (${formatEntityType(link.entity_type)}) — click to filter linked items`}
         onClick={() => onSelectLink(link)}
       >
+        <LinkItemMark link={link} />
         <span className="pensieve-link-chip__rel">{formatEdgeType(link.edge_type)}</span>
         <span className="pensieve-link-chip__name">{link.display_name}</span>
       </button>

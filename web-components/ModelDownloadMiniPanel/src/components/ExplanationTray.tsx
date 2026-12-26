@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Chevron } from '@shared/icons/Chevron'
 
 const explanationItems = [
   {
@@ -31,7 +32,7 @@ export default function ExplanationTray({ onSizeChanged }: Props) {
           requestAnimationFrame(onSizeChanged)
         }}
       >
-        What are these? <span aria-hidden="true">{isOpen ? '⌃' : '⌄'}</span>
+        What are these? <Chevron direction={isOpen ? 'down' : 'right'} />
       </button>
       {isOpen && (
         <div className="explanation-content basil-presence-enter">

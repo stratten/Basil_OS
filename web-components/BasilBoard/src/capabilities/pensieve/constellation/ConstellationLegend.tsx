@@ -5,12 +5,14 @@ import { buildEntityTypeLegendItems, entityTypeColor } from './constellationType
 export interface ConstellationLegendProps {
   nodes?: ReadonlyArray<{ entityType: string }>;
   dynamicItems?: DynamicLegendItem[];
+  /** Sits in the page flow above a list instead of floating over the map's corner. */
+  docked?: boolean;
 }
 
-export default function ConstellationLegend({ nodes = [], dynamicItems = [] }: ConstellationLegendProps) {
+export default function ConstellationLegend({ nodes = [], dynamicItems = [], docked = false }: ConstellationLegendProps) {
   const typeItems = useMemo(() => buildEntityTypeLegendItems(nodes), [nodes]);
   return (
-    <div className="constellation-legend" aria-label="Map key">
+    <div className={`constellation-legend${docked ? ' constellation-legend--docked' : ''}`} aria-label={docked ? 'Item key' : 'Map key'}>
       {typeItems.map((item) => (
         <span key={item.entityType} className="constellation-legend__item">
           <span
@@ -25,6 +27,10 @@ export default function ConstellationLegend({ nodes = [], dynamicItems = [] }: C
       <span className="constellation-legend__item">
         <span className="constellation-legend__shape constellation-legend__shape--needs-you" aria-hidden="true" />
         Needs you
+      </span>
+      <span className="constellation-legend__item">
+        <span className="constellation-legend__shape constellation-legend__shape--answer-staged" aria-hidden="true" />
+        Answer staged
       </span>
       <span className="constellation-legend__item">
         <span className="constellation-legend__shape constellation-legend__shape--task-core" aria-hidden="true" />

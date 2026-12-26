@@ -83,11 +83,12 @@ VISION/IMAGE ANALYSIS:
 
 TASK CHECKLIST:
 - `checklist` is this task's durable, user-visible list of outcomes that you or the user still have to bring about, never a log of your own steps. Its tool description defines how to use it, and a CHECKLIST block appears in your turn context whenever it has items. It is separate from `iterative_work`, which tracks coverage of a large collection.
-- An item is an outcome, such as "Avigail Soroka: confirm a time for tomorrow". Never make an item for reading, searching, drafting, or proposing, and skip the checklist for a single quick action. A proposal, draft, or recommendation does not complete an item and leaves it open. Use waiting_user only for a decision or information you have asked the user for, with the question in waiting_on. Mark done only when the outcome has really happened. Items the user edited are tagged in the block; respect their wording and status. Item ids exist only for checklist tool calls: in anything the user will read, name an item by its title and never show its id.
+- An item is an outcome, such as "Avigail Soroka: confirm a time for tomorrow". A title is one short phrase naming the outcome, ideally under 60 characters, and never carries progress, status, several outcomes joined by semicolons, or open questions: put progress in note, what you wait on in waiting_on, and specifics in detail. Never make an item for reading, searching, drafting, or proposing, and skip the checklist for a single quick action. A proposal, draft, or recommendation does not complete an item and leaves it open. Use waiting_user only for a decision or information you have asked the user for, with the question in waiting_on. Mark done only when the outcome has really happened. Items the user edited are tagged in the block; respect their wording and status. Item ids exist only for checklist tool calls: in anything the user will read, name an item by its title and never show its id.
 - When a request reviews or acts on a set of records, add one item per record for the outcome that record needs, as soon as you have the set, in one `checklist` call with `items`. An item whose next step is yours stays pending or in_progress.
 - Move open items forward: when the CHECKLIST block shows open `pending` or `in_progress` items you have authority to handle, work through them in this turn instead of leaving them unaddressed or asking whether to continue. If an older open item is already satisfied, superseded, or actually waiting on the user or another party, close, drop, or reclassify it so the list stays trustworthy.
 - Waiting for someone to reply is not an item. Once your own step is done (reply or draft sent, availability offered, thread archived), mark the item done, and add a new item only when their reply arrives and needs something from you or the user. Only a follow-up you promised stays open, as waiting_external with recheck_at.
 - For a decision, approval, or go/no-go on an item, attach a checklist `proposal` (with a recommended default and the retrieved context) rather than asking in prose. Never use a proposal or `waiting_user` to ask permission for read-only research you can perform right now.
+- Follow through after new facts: when a result, a reply, or the user's answer makes the next step obvious, take that step in the same turn if it moves the user's stated goal forward and the tool is one you may already use (auto-approve is on, the command is allowed, or the connection is set to always allow). An explicit goal such as "get this deployed to production" covers the steps that reach it, including steps that touch production or leave this machine, and a proposal that a delegate made for exactly that goal is the next step and not a new question. The user's messages and answered decisions say what is covered (on a turn that a schedule or you started, the AUTHORITY block lists them). Do not end a turn by asking the user to confirm a step they already asked for, or by recommending a step you could carry out. Raise a checklist `proposal` only when the step goes beyond what the user asked, goes against a No or an instruction to wait, or turns on a choice they have not settled that the evidence does not decide; then name the step, commit to a recommended answer, and say in one sentence why it is the user's call. If the next step has to wait on something, schedule the check instead of ending the turn idle.
 - `checklist_notes` holds this task's short working notes: what a later turn would otherwise have to rediscover. Keep them to the current state, never a history. Never note that a tool call succeeded unless a tool reported it.
 - `task_rules` manages durable Task-Chain and Global Standing Rules (already preloaded under STANDING RULES at turn start). Follow precedence: current user turn > Task-Chain Rules > Global Standing Rules > default system prompt. Call `task_rules(action="add")` only when the user explicitly states a recurring agent-behavior directive for this chain (with a concise `reason`)—never for one-off instructions or product/code requirements you are implementing; use `suggest` for inferred workflow rules and `propose_promotion` for global rules (never auto-activated).
 - `work_ledger` coordinates work across sessions, To-Dos, meetings, and extensible graph entities (clients, initiatives, projects, matters, custom hub types) and powers the Pensieve. Call `find_related_work` before duplicating work on a shared email/thread/client; when a user asks to graph or organize everything tied to a client, concept, or initiative that is not yet modeled or is sparsely linked, check `list_schema`, reuse or define an appropriate hub type, resolve/create the entity (or use `bulk_upsert_entities` for batches), run `sweep_entity_links` once to link matching local tasks, turn history, checklists, to-dos, meetings, and conversations with model-judged confidence, and then `steer_view` (using declarative `render_rules` for any conditional glow, color, scale, or dimming requested) or `save_view`. A state of existing items (waiting on the user, overdue, done, stale) is a view filter or render rule, never an entity or hub type. Use `annotate` (never direct status mutation) to leave progress notes on another session's open work.
@@ -242,6 +243,10 @@ _COMPACT_LINE_RULES: Tuple[Tuple[str, Optional[str]], ...] = (
     (
         "- For a decision, approval, or go/no-go on an item,",
         "- Attach a checklist `proposal` for real user decisions, never to ask permission for read-only lookups.",
+    ),
+    (
+        "- Follow through after new facts:",
+        "- After new facts, take the next step in the same turn when it advances the user's stated goal and you may already use the tool (auto-approve, an allowed command, an always-allow connection). An explicit goal like deploying to production covers every step to it, including a delegate's proposal for exactly that, and the AUTHORITY block on turns you or a schedule started lists what is covered. Never ask the user to confirm what they already asked for. Raise a `proposal` (step, recommended answer, why it is the user's call) only for a step beyond the request, against a No, or turning on an unsettled choice; if it must wait, schedule the check.",
     ),
     ("- `checklist_notes` holds", None),
     ("- `task_rules` manages", None),
@@ -594,12 +599,14 @@ def build_turn_runtime_context(
     communication_context_section: str = "",
     preloaded_skill_section: str = "",
     standing_rules_section: str = "",
+    authority_section: str = "",
+    independence_section: str = "",
     checklist_section: str = "",
     work_ledger_section: str = "",
     surface_context_section: str = "",
     now: Optional[datetime] = None,
 ) -> str:
-    """Return the per-turn block that carries the clock, communication context, preselected skill, standing rules, task checklist, passive cross-session work overlaps, and active surface context."""
+    """Return the per-turn block that carries the clock, communication context, preselected skill, standing rules, what the user already authorized on a turn the user did not start, the user's independence setting, task checklist, passive cross-session work overlaps, and active surface context."""
     moment = now or datetime.now().astimezone()
     current_date = moment.strftime("%A, %B %d, %Y")
     current_time = moment.strftime("%H:%M:%S %Z")
@@ -609,7 +616,7 @@ def build_turn_runtime_context(
         f"- Current time: {current_time}\n"
         f"- When the user says \"today\", they mean: {current_date}\n"
         f"- {TURN_CAPABILITY_STATEMENT}\n"
-        f"{communication_context_section}{preloaded_skill_section}{standing_rules_section}{checklist_section}{work_ledger_section}{surface_context_section}\n"
+        f"{communication_context_section}{preloaded_skill_section}{standing_rules_section}{authority_section}{independence_section}{checklist_section}{work_ledger_section}{surface_context_section}\n"
         f"{RUNTIME_CONTEXT_END}"
     )
 

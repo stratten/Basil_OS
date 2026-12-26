@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BasilModalDialog } from '@shared/dialogs/BasilModalDialog';
 import EntitySchemaManager from '@shared/graph/EntitySchemaManager';
-import {
-  enqueueAgentTaskOriginNavigation,
-  openConversationThreadWindow,
-  openDetachedAgentTaskWindow,
-  openExternalUrl,
-  openMeetingWorkspace,
-} from '../../services/bridge';
+import { openDetachedAgentTaskWindow, openExternalUrl } from '../../services/bridge';
 import {
   PENSIEVE_OPEN_VIEW_EVENT,
   consumePendingPensieveViewId,
@@ -34,9 +28,11 @@ import {
   type PensieveLayoutMode,
   type LensViewOption,
 } from './pensieveViews';
-import { openTargetRecord } from './pensieveNavigation';
+import { PENSIEVE_NAVIGATION, openTargetRecord } from './pensieveNavigation';
 import { useGraphViewLoader } from './useGraphViewLoader';
 import PensieveCardsView from './list/PensieveCardsView';
+import PensieveListHost from './list/PensieveListHost';
+import { entityTypeKeySet } from './list/ItemMarks';
 import PensieveTableView from './list/PensieveTableView';
 import PensieveToolbar from './toolbar/PensieveToolbar';
 import PensieveFilterBar, { type FocusedEntityFilter } from './toolbar/PensieveFilterBar';
@@ -44,6 +40,7 @@ import SaveViewPopover from './toolbar/SaveViewPopover';
 import ViewScopeChips from './toolbar/ViewScopeChips';
 import UserFilterChips from './toolbar/UserFilterChips';
 import ViewFiltersDialog from './ViewFiltersDialog';
+import { useTypeVisibility } from './useTypeVisibility';
 import { EMPTY_VIEW_EXTRAS, applyViewExtras, type ViewExtras } from './viewExtras';
 import {
   initialViewId,
@@ -53,6 +50,7 @@ import {
   type StartupPrefs,
 } from './startupPrefs';
 import ViewBodyStatus from './list/ViewBodyStatus';
+import { emptyViewNotice } from './emptyViewNotice';
 import { useHistoricalRelink } from './useHistoricalRelink';
 import { restoreScopeField, steeredScopeChips, type ScopeChip } from './viewScope';
 import {
@@ -282,7 +280,13 @@ export default function PensieveTab() {
   const scopedActive = scopedSpec !== null
     && scopedView.result !== null
     && scopedView.result.spec.focus_entity_id === constellationFocusId;
-  const result = scopedActive ? scopedView.result : globalView.result;
+  // Types the user switched off in the Types menu are removed from what the layouts draw. The menu itself is given the types of the unfiltered result, so a hidden type can be switched back on.
+  const { result, menu: typeVisibilityMenu } = useTypeVisibility(
+    scopedActive ? scopedView.result : globalView.result,
+    availableEntityTypes,
+    viewExtras,
+    setViewExtras,
+  );
   // A sort the user chose is dropped once a result that was ordered by it says no item in view has that field any more. A result that was not ordered by it is ignored, so a result still on its way cannot clear a sort.
   useEffect(() => {
     if (!viewExtras.sortBy || !result?.sortable_fields) return;
@@ -469,6 +473,7 @@ export default function PensieveTab() {
   );
 
   const nodeById = useMemo(() => new Map(visibleNodes.map((n) => [n.id, n])), [visibleNodes]);
+  const entityTypeKeys = useMemo(() => entityTypeKeySet(result?.type_definitions), [result?.type_definitions]);
 
   const visibleGroups = useMemo(() => {
     const groups = result?.groups ?? [];
@@ -563,6 +568,7 @@ export default function PensieveTab() {
           }}
           viewTypes={baseSpec.entity_types ?? []}
           typeOverride={viewExtras.entityTypes}
+          typeVisibility={typeVisibilityMenu}
           onTypesChange={(types) => {
             setViewExtras((current) => ({ ...current, entityTypes: types }));
             setSelectedEntityType(null);
@@ -591,6 +597,15 @@ export default function PensieveTab() {
 
       <div className="pensieve-workspace">
       <div className="pensieve-main">
+      <PensieveListHost
+        enabled={layoutMode !== 'constellation'}
+        result={result}
+        nodes={visibleNodes}
+        navigation={PENSIEVE_NAVIGATION}
+        resetKey={`${viewId}|${layoutMode}`}
+        onFocusEntity={setFocusEntity}
+        onGraphChanged={refreshSilently}
+      >
       <div
         ref={bodyRef}
         className={`pensieve-body${layoutMode === 'constellation' ? ' pensieve-body--constellation' : ''}${loading && result ? ' pensieve-body--loading' : ''}`}
@@ -602,18 +617,17 @@ export default function PensieveTab() {
           error={error}
           visibleNodeCount={visibleNodes.length}
           onRetry={reload}
+          emptyNotice={emptyViewNotice({ hideFinished, viewListsOpenStatesOnly })}
+          onEmptyNoticeAction={() => {
+            setHideFinishedOverride(false);
+            setPageLimit(INITIAL_BATCH_LIMIT);
+          }}
         />
 
         {constellationResult && (visibleNodes.length > 0 || keepConstellationMounted) && layoutMode === 'constellation' && (
           <ConstellationView
             result={constellationResult}
-            navigation={{
-              openTask: (rootTaskId) => openDetachedAgentTaskWindow(rootTaskId),
-              openTodo: (todoId) => enqueueAgentTaskOriginNavigation({ originType: 'todo', originId: todoId }),
-              openMeeting: (meetingId) => openMeetingWorkspace(meetingId),
-              openConversation: (conversationId) => openConversationThreadWindow(conversationId),
-              openExternalUrl: (url) => openExternalUrl(url),
-            }}
+            navigation={PENSIEVE_NAVIGATION}
             onGraphChanged={refreshSilently}
             viewFocusId={baseSpec.focus_entity_id ?? null}
             onFocusChange={setConstellationFocusId}
@@ -633,6 +647,7 @@ export default function PensieveTab() {
         <PensieveCardsView
           groups={visibleGroups}
           nodeById={nodeById}
+          entityTypeKeys={entityTypeKeys}
           onOpenNode={handleOpenNode}
           {...listViewProps}
         />
@@ -661,6 +676,7 @@ export default function PensieveTab() {
         </div>
       )}
       </div>
+      </PensieveListHost>
 
       </div>
 
@@ -715,6 +731,8 @@ export default function PensieveTab() {
         <ViewFiltersDialog
           controls={userControls}
           fields={result?.sortable_fields}
+          attributeDefinitions={result?.attribute_definitions}
+          entityTypes={activeEntityType ? [activeEntityType] : availableEntityTypes}
           startup={{
             value: startup,
             viewChoices: viewOptions.map((view) => ({ value: view.id, label: view.label })),

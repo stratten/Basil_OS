@@ -97,6 +97,7 @@ describe('Settings element primitives', () => {
       '.permissions-command-security-section',
       '.connections-panel',
       '.connections-call-log',
+      '.phone-control-section',
     ])
     expect(cardRule.body).toContain('background: color-mix(in srgb, var(--background-primary) 92%, var(--primary));')
     expect(cardRule.body).toContain('border-radius: 10px;')
@@ -128,6 +129,7 @@ describe('Settings element primitives', () => {
       '.permissions-command-security-section-title',
       '.connections-panel-header h3',
       '.connections-call-log-header h3',
+      '.phone-control-section h2',
     ])
     expect(titleRule.body).toContain('font-size: 15px;')
     expect(titleRule.body).toContain('color: var(--text-primary);')
@@ -206,6 +208,7 @@ describe('Settings element primitives', () => {
       '.reasoning-api-models-key-remove-button',
       '.account-delete-button',
       '.connections-device-flow-cancel',
+      '.appearance-reset-button',
     ])
     const dangerFilledRule = ruleStartingWith(sharedRules, '.account-delete-confirm-button')
     expect(dangerFilledRule.selectors).toEqual([
@@ -221,7 +224,7 @@ describe('Settings element primitives', () => {
   })
 
   it('finds every leaf stylesheet', () => {
-    expect(leafStylesheetNames).toHaveLength(27)
+    expect(leafStylesheetNames).toHaveLength(28)
   })
 
   it.each(leafStylesheetNames)('%s leaves element defaults to the shared stylesheet', (fileName) => {
@@ -279,6 +282,7 @@ describe('Settings spacing and chrome type sizes', () => {
     ['permissions-settings.css', '.permissions-settings-shell'],
     ['permissions-settings.css', '.permissions-application-panel'],
     ['permissions-settings.css', '.permissions-command-security-pair'],
+    ['phone-control-settings.css', '.phone-control-shell'],
     ['proactive-suggestions-settings.css', '.proactive-suggestions-shell'],
     ['profile-settings.css', '.profile-settings-shell'],
     ['profile-settings.css', '.profile-settings-columns'],

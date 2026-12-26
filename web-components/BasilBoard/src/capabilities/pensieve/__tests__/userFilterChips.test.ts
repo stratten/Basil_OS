@@ -15,6 +15,7 @@ const FULL: UserViewControls = {
     minSeverity: 2,
     activeWithinDays: 1,
     keepFinishedOnOpenTasks: false,
+    attributeFilters: [],
   },
   highlights: [draft({ color: 'danger', fade: true })],
 };
@@ -34,6 +35,30 @@ describe('userFilterChips', () => {
       { id: 'activeWithinDays', label: 'Active in the last day' },
       { id: 'highlight:h1', label: 'Highlight: Priority 3 or above, steady ring, red, faded' },
     ]);
+  });
+
+  it('adds a chip for each field choice, between the filters and the highlights, and removes just that one', () => {
+    const controls: UserViewControls = {
+      scope: {
+        ...EMPTY_USER_SCOPE,
+        minPriority: 3,
+        attributeFilters: [
+          { key: 'region', label: 'Region', values: [{ value: 'emea', label: 'EMEA' }], includeMissing: true },
+          { key: 'project', label: 'Project', values: [{ value: 'p1', label: 'Apollo' }], includeMissing: false },
+        ],
+      },
+      highlights: [draft()],
+    };
+    expect(userFilterChips(controls).map((chip) => chip.label)).toEqual([
+      'Priority 3 or above',
+      'Region: EMEA, No value',
+      'Project: Apollo',
+      'Highlight: Priority 3 or above, steady ring',
+    ]);
+    const removed = removeUserFilterChip(controls, 'attr:region');
+    expect(removed.scope.attributeFilters.map((item) => item.key)).toEqual(['project']);
+    expect(removed.scope.minPriority).toBe(3);
+    expect(removeUserFilterChip(controls, 'attr:missing')).toBe(controls);
   });
 
   it('uses the plural for more than one day', () => {

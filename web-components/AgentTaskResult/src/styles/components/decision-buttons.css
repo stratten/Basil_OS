@@ -1,4 +1,4 @@
-/* Decision buttons: Approve, Deny, Yes, No, Continue, Skip, Stop task and the work-review toggle. Each is a small icon-only button the size and shape of the Send button in the follow-up box (28px), drawing a 17px icon (three pixels larger than the 14px icon on the Stop and Pause controls, so the circle and glyph are easy to make out) inside the same 28px button, with its name in a tooltip and, hidden from view, in the page for screen readers. Colors come from the theme tokens, and the solid tones carry a light shadow so they read as raised, never flat. */
+/* Decision buttons: Approve, Deny, Yes, No, Continue, Skip, Stop task and the work-review toggle. Each is a small icon-only button the size and shape of the Send button in the follow-up box (28px), drawing a 17px icon (three pixels larger than the 14px icon on the Stop and Pause controls, so the circle and glyph are easy to make out) inside the same 28px button, with its name in a tooltip and, hidden from view, in the page for screen readers. Colors come from the theme tokens. Every button is outlined with a hairline, and a tone is a light tint of its color, never a solid fill: fill is kept for tags and badges. */
 .decision-actions {
   display: flex;
   flex-wrap: wrap;
@@ -40,12 +40,6 @@
   display: block;
 }
 
-/* A light ring on a solid button looks larger and heavier than a dark ring on white, even at the same size, so the solid Continue button draws its icon one pixel smaller (16px against 17px) to match the outlined and tinted buttons beside it. */
-.decision-btn--primary .decision-btn__icon svg {
-  width: 16px;
-  height: 16px;
-}
-
 /* The word stays available to screen readers and to find-in-page, but is not drawn. */
 .decision-btn__label {
   position: absolute;
@@ -77,14 +71,14 @@
   opacity: 0.5;
 }
 
+/* Continue and Submit now are outlined like every other button, never filled: the secondary hairline, with a light tint at rest that deepens on hover, so the forward action still stands out from the plain outlined buttons beside it. */
 .decision-btn--primary {
-  background: var(--secondary);
-  color: var(--text-on-secondary, var(--background-primary));
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--text-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--secondary) 12%, var(--background-primary));
+  color: var(--secondary);
 }
 
 .decision-btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--secondary) 88%, var(--text-primary));
+  background: color-mix(in srgb, var(--secondary) 22%, var(--background-primary));
 }
 
 /* Approve and Deny are drawn like the Pause and Stop controls: a soft tint of the color with a matching border, and a glyph in that color, so green still means yes and red still means no. */

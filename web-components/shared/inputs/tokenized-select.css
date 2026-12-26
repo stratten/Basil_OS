@@ -1,3 +1,5 @@
+@import './option-row.css';
+
 .tokenized-select {
   position: relative;
   display: inline-flex;
@@ -45,8 +47,6 @@
 .tokenized-select__chevron {
   flex: 0 0 auto;
   color: var(--text-secondary);
-  font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1;
 }
 
 .tokenized-select__menu {
@@ -93,12 +93,18 @@
 .tokenized-select__option:hover:not(:disabled),
 .tokenized-select__option:focus-visible {
   outline: none;
-  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  background: var(--option-hover-background);
 }
 
 .tokenized-select__option.is-selected {
-  background: var(--primary);
-  color: var(--text-on-primary, var(--background-primary));
+  background: var(--option-selected-background);
+  box-shadow: var(--option-selected-outline);
+  color: var(--option-selected-color);
+}
+
+.tokenized-select__option.is-selected:hover:not(:disabled),
+.tokenized-select__option.is-selected:focus-visible {
+  background: var(--option-hover-background);
 }
 
 .tokenized-select__option:disabled {

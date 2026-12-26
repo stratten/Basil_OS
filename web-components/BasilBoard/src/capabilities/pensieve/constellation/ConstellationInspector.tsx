@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import IconButton from '@shared/controls/IconButton';
 import EntityAttributeEditor from '@shared/graph/EntityAttributeEditor';
 import EntityLinkEditorPopover from '@shared/graph/EntityLinkEditorPopover';
 import { ConstellationFollowUpPill } from './ConstellationFollowUpBadge';
 import EntityMergeDialog from '@shared/graph/EntityMergeDialog';
-import { deleteGraphEntity, isNavigableGraphTarget, navigateGraphEntity } from '@shared/graph/entityGraphApi';
+import { isNavigableGraphTarget, navigateGraphEntity } from '@shared/graph/entityGraphApi';
 import {
   MERGEABLE_ENTITY_TYPES,
   type GraphEntity,
@@ -14,20 +15,27 @@ import '@shared/graph/entity-graph-panel.css';
 import HomeMarkdown from '../../../home/HomeMarkdown';
 import { sanitizeRichText } from '../../../todos/richTextSanitize';
 import GraphEntityReplyPanel from '../GraphEntityReplyPanel';
+import { formatEntityTypeLabel } from '../pensieveEntityTypeLabels';
 import { isReplyableEntityType } from '../graphEntityReplyApi';
 import { StagedAnswerPill } from '../list/NodeLinksChips';
 import type { ConstellationEdge, ConstellationNode } from './constellationScene';
 import { EntityTypeSwatch, NodeStateSwatch, OpenInWindowIcon } from './ConstellationHeaderParts';
 import ConstellationNodeRemoval from './ConstellationNodeRemoval';
 import ConstellationInspectorDetails from './ConstellationInspectorDetails';
+import InspectorTitle from './InspectorTitle';
+import InspectorLatestResult from './InspectorLatestResult';
+import ClearMessagesControl from './ClearMessagesControl';
+import NeighborDataControls, { neighborControlCount } from './NeighborDataControls';
+import type { NodeRemovedHandler } from './nodeRemoval';
+import NodeRespondControls from '../NodeRespondControls';
+import RecordFieldsEditor from '../RecordFieldsEditor';
+import type { EntityDetails } from '../entityDetailsApi';
 import {
   AttributesIcon,
   ConnectIcon,
   FocusIcon,
   LinkIcon,
   MergeIcon,
-  ReplyIcon,
-  TrashIcon,
 } from './ConstellationActionIcons';
 import './constellation-inspector-actions.css';
 
@@ -65,28 +73,19 @@ export interface ConstellationInspectorProps {
   isExpanded?: boolean;
   onToggleExpanded?: () => void;
   nodeById: Map<string, ConstellationNode>;
-  isConnecting: boolean;
+  /** Only the map has a connect mode. Lists leave this and `onToggleConnectMode` out, and the Connect on map button is not shown. */
+  isConnecting?: boolean;
   navigation: GraphNavigationAdapter;
   onClose: () => void;
   onFocusHere: (node: ConstellationNode) => void;
-  onToggleConnectMode: (node: ConstellationNode) => void;
+  onToggleConnectMode?: (node: ConstellationNode) => void;
+  /** The heading above the list of neighbors. The map says "Connected in map"; lists say "Linked items". */
+  linksLabel?: string;
   onSelectNeighbor: (node: ConstellationNode) => void;
   onGraphChanged: () => void;
   /** A task was archived or deleted from the inspector. The map closes the inspector and says what happened. */
-  onRemoved?: (node: ConstellationNode, message: string) => void;
+  onRemoved?: NodeRemovedHandler;
 }
-
-const ENTITY_TYPE_LABELS: Record<string, string> = {
-  agent_task: 'Agent task',
-  checklist_item: 'Checklist item',
-  todo: 'To-do',
-  meeting: 'Meeting',
-  conversation: 'Conversation',
-  contact: 'Contact',
-  external_record: 'External link',
-  topic: 'Topic',
-  concept: 'Concept',
-};
 
 const WORK_STATE_LABELS: Record<string, string> = {
   open: 'Open',
@@ -127,11 +126,12 @@ export default function ConstellationInspector({
   isExpanded = false,
   onToggleExpanded,
   nodeById,
-  isConnecting,
+  isConnecting = false,
   navigation,
   onClose,
   onFocusHere,
   onToggleConnectMode,
+  linksLabel = 'Connected in map',
   onSelectNeighbor,
   onGraphChanged,
   onRemoved,
@@ -140,31 +140,26 @@ export default function ConstellationInspector({
   const [showAttrEditor, setShowAttrEditor] = useState(false);
   const [showReply, setShowReply] = useState(false);
   const [mergeEntity, setMergeEntity] = useState<GraphEntity | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [loadedDetails, setLoadedDetails] = useState<EntityDetails | null>(null);
+  // Derived from the selected node on every render, so the first paint after switching items never shows the previous item's latest result or editable fields.
+  const details = loadedDetails && loadedDetails.entity_id === node?.id ? loadedDetails : null;
+  const [detailsRefresh, setDetailsRefresh] = useState(0);
 
   useEffect(() => {
     setShowLinkEditor(false);
     setShowAttrEditor(false);
     setShowReply(false);
     setMergeEntity(null);
-    setConfirmingDelete(false);
-    setDeleting(false);
-    setDeleteError(null);
+    setLoadedDetails(null);
   }, [node?.id]);
 
-  const handleDeleteEntity = async () => {
-    if (!node || deleting) return;
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await deleteGraphEntity(node.id);
+  const refreshDetails = () => setDetailsRefresh((count) => count + 1);
+
+  const handleRemoved: NodeRemovedHandler = (removed, message, undo) => {
+    if (onRemoved) onRemoved(removed, message, undo);
+    else {
       onClose();
       onGraphChanged();
-    } catch (err: unknown) {
-      setDeleteError(err instanceof Error ? err.message : 'Could not delete entity.');
-      setDeleting(false);
     }
   };
 
@@ -194,7 +189,7 @@ export default function ConstellationInspector({
   }));
 
   const hasBadges = Boolean(
-    node.workState || node.waitingOnUser || node.effortNum !== null || node.dueAt || node.lastSyncedAt || node.nextFollowUpMs != null,
+    node.waitingOnUser || node.pendingAgentAction || node.decisionStaged || node.effortNum !== null || node.dueAt || node.lastSyncedAt || node.nextFollowUpMs != null,
   );
 
   return (
@@ -202,23 +197,41 @@ export default function ConstellationInspector({
       <div key={node.id} className="constellation-inspector__body">
         <header className="constellation-inspector__header">
           <div className="constellation-inspector__titles">
-            <span className="constellation-inspector__type">
-              <EntityTypeSwatch entityType={node.entityType} />
-              {formatSentenceLabel(node.entityType, ENTITY_TYPE_LABELS)}
-            </span>
-            <h3 className="constellation-inspector__name">{node.displayName}</h3>
+            <div className="constellation-inspector__type-row">
+              <span className="constellation-inspector__type">
+                <EntityTypeSwatch entityType={node.entityType} />
+                {formatEntityTypeLabel(node.entityType)}
+              </span>
+              {node.workState && (
+                <span className="pensieve-stat-pill">
+                  {formatSentenceLabel(node.workState, WORK_STATE_LABELS)}
+                </span>
+              )}
+            </div>
+            <InspectorTitle
+              entityId={node.id}
+              entityType={node.entityType}
+              displayName={node.displayName}
+              details={details}
+              onRenamed={() => {
+                refreshDetails();
+                onGraphChanged();
+              }}
+              onConflict={refreshDetails}
+            />
           </div>
           <div className="constellation-inspector__header-controls">
+            <ConstellationNodeRemoval variant="header" node={node} onRemoved={handleRemoved} />
             {canOpen && (
-              <button
-                type="button"
-                className="constellation-inspector__open-btn"
-                title="Open in a separate window"
-                aria-label={`Open ${node.displayName} in a separate window`}
+              <IconButton
+                size="sm"
+                data-capability="open_window"
+                tooltip="Open in a separate window"
+                ariaLabel={`Open ${node.displayName} in a separate window`}
                 onClick={() => navigateGraphEntity(targetObj, navigation)}
               >
                 <OpenInWindowIcon size={14} />
-              </button>
+              </IconButton>
             )}
             <WindowControlButton
               kind="close"
@@ -231,11 +244,6 @@ export default function ConstellationInspector({
 
         {hasBadges && (
           <div className="constellation-inspector__badges">
-            {node.workState && (
-              <span className="pensieve-stat-pill">
-                {formatSentenceLabel(node.workState, WORK_STATE_LABELS)}
-              </span>
-            )}
             {node.pendingAgentAction ? (
               <span
                 className="pensieve-pending-pill"
@@ -261,79 +269,56 @@ export default function ConstellationInspector({
           </div>
         )}
 
-        {node.summary && <InspectorSummary content={node.summary} />}
+        {details?.latest_result ? (
+          <InspectorLatestResult
+            result={details.latest_result}
+            onOpenTask={navigation.openTask && node.sourceRecordId ? () => navigation.openTask?.(node.sourceRecordId as string) : undefined}
+          />
+        ) : (
+          node.summary && <InspectorSummary content={node.summary} />
+        )}
 
-        <div className="constellation-inspector__section constellation-inspector__tools">
+        <div className="constellation-inspector__section constellation-inspector__tools" aria-label="Graph tools">
           <div className="constellation-inspector__actions">
-            <button
-              type="button"
-              className="constellation-inspector__icon-btn"
-              aria-label="Focus here"
-              title="Focus here: show only this item and what it connects to"
-              data-tooltip-instant=""
-              onClick={() => onFocusHere(node)}
-            >
+            <IconButton ariaLabel="Focus here" tooltip="Focus here: show only this item and what it connects to" onClick={() => onFocusHere(node)}>
               <FocusIcon />
-            </button>
-            {isReplyableEntityType(node.entityType) && (
-              <button
-                type="button"
-                className={`constellation-inspector__icon-btn${showReply ? ' constellation-inspector__icon-btn--active' : ''}`}
-                aria-label="Reply or follow up"
-                aria-expanded={showReply}
-                title="Reply or follow up"
-                data-tooltip-instant=""
-                onClick={() => setShowReply((v) => !v)}
+            </IconButton>
+            {onToggleConnectMode && (
+              <IconButton
+                ariaLabel={isConnecting ? 'Cancel connect' : 'Connect on map'}
+                tooltip={isConnecting ? 'Cancel connecting' : 'Connect on map: pick another item on the map to link to'}
+                active={isConnecting}
+                onClick={() => onToggleConnectMode(node)}
               >
-                <ReplyIcon />
-              </button>
+                <ConnectIcon />
+              </IconButton>
             )}
-            <button
-              type="button"
-              className={`constellation-inspector__icon-btn${isConnecting ? ' constellation-inspector__icon-btn--active' : ''}`}
-              aria-label={isConnecting ? 'Cancel connect' : 'Connect on map'}
-              aria-pressed={isConnecting}
-              title={isConnecting ? 'Cancel connecting' : 'Connect on map: pick another item on the map to link to'}
-              data-tooltip-instant=""
-              onClick={() => onToggleConnectMode(node)}
-            >
-              <ConnectIcon />
-            </button>
-            <button
-              type="button"
-              className={`constellation-inspector__icon-btn${showLinkEditor ? ' constellation-inspector__icon-btn--active' : ''}`}
-              aria-label="Add link"
-              aria-pressed={showLinkEditor}
-              title="Add link: connect this item to another one"
-              data-tooltip-instant=""
+            <IconButton
+              ariaLabel="Add link"
+              tooltip="Add link: connect this item to another one"
+              active={showLinkEditor}
               onClick={() => {
                 setShowLinkEditor((v) => !v);
                 setShowAttrEditor(false);
               }}
             >
               <LinkIcon />
-            </button>
-            <button
-              type="button"
-              className={`constellation-inspector__icon-btn${showAttrEditor ? ' constellation-inspector__icon-btn--active' : ''}`}
-              aria-label="Attributes"
-              aria-pressed={showAttrEditor}
-              title="Attributes: view and edit this item's fields"
-              data-tooltip-instant=""
+            </IconButton>
+            <IconButton
+              ariaLabel="Attributes"
+              tooltip="Attributes: view and edit this item's fields"
+              active={showAttrEditor}
               onClick={() => {
                 setShowAttrEditor((v) => !v);
                 setShowLinkEditor(false);
               }}
             >
               <AttributesIcon />
-            </button>
+            </IconButton>
             {canMerge && (
-              <button
-                type="button"
-                className="constellation-inspector__icon-btn"
-                aria-label="Merge"
-                title="Merge this item into another one"
-                data-tooltip-instant=""
+              <IconButton
+                ariaLabel="Merge"
+                tooltip="Merge this item into another one"
                 onClick={() =>
                   setMergeEntity({
                     id: node.id,
@@ -351,61 +336,27 @@ export default function ConstellationInspector({
                 }
               >
                 <MergeIcon />
-              </button>
+              </IconButton>
             )}
-            {node.entityType === 'agent_task' && node.sourceRecordId ? (
-              <ConstellationNodeRemoval
-                variant="icon"
-                node={node}
-                onRemoved={(removed, message) => {
-                  if (onRemoved) onRemoved(removed, message);
-                  else {
-                    onClose();
-                    onGraphChanged();
-                  }
-                }}
-              />
-            ) : confirmingDelete ? (
-              <>
-                <button
-                  type="button"
-                  className="shared-graph-btn shared-graph-btn--danger"
-                  disabled={deleting}
-                  onClick={() => void handleDeleteEntity()}
-                >
-                  {deleting ? 'Deleting...' : 'Confirm delete'}
-                </button>
-                <button
-                  type="button"
-                  className="shared-graph-btn"
-                  disabled={deleting}
-                  onClick={() => setConfirmingDelete(false)}
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="constellation-inspector__icon-btn constellation-inspector__icon-btn--danger"
-                aria-label="Delete"
-                title="Delete this item and its links from the graph"
-                data-tooltip-instant=""
-                onClick={() => setConfirmingDelete(true)}
-              >
-                <TrashIcon />
-              </button>
-            )}
+            <NodeRespondControls
+              layout="inline"
+              node={node}
+              details={details}
+              replyOpen={showReply}
+              onToggleReply={isReplyableEntityType(node.entityType) ? () => setShowReply((v) => !v) : undefined}
+              onChanged={() => {
+                refreshDetails();
+                onGraphChanged();
+              }}
+            />
           </div>
-          {deleteError && <p className="shared-graph-error">{deleteError}</p>}
         </div>
 
-        <ConstellationInspectorDetails
-          key={node.id}
-          entityId={node.id}
-          version={`${node.workState ?? ''}|${node.waitingOnUser ? 1 : 0}|${node.lastSyncedAt ?? ''}`}
-          navigation={navigation}
-        />
+        {showReply && isReplyableEntityType(node.entityType) && (
+          <div className="constellation-inspector__section">
+            <GraphEntityReplyPanel entityId={node.id} />
+          </div>
+        )}
 
         {showLinkEditor && (
           <EntityLinkEditorPopover
@@ -415,19 +366,52 @@ export default function ConstellationInspector({
           />
         )}
 
-        {showReply && isReplyableEntityType(node.entityType) && (
-          <div className="constellation-inspector__section">
-            <GraphEntityReplyPanel entityId={node.id} />
-          </div>
-        )}
 
         {showAttrEditor && (
           <EntityAttributeEditor
             entityId={node.id}
+            entityType={node.entityType}
             attributes={syntheticAttrs}
             onUpdated={onGraphChanged}
             onClose={() => setShowAttrEditor(false)}
           />
+        )}
+
+        {details?.record && details.editable_fields && (
+          <RecordFieldsEditor
+            key={`edit-${node.id}`}
+            target={{ entityId: node.id, entityType: node.entityType, displayName: node.displayName, record: details.record }}
+            fields={details.editable_fields}
+            aliases={details.aliases ?? []}
+            onSaved={() => {
+              refreshDetails();
+              onGraphChanged();
+            }}
+            onConflict={refreshDetails}
+          />
+        )}
+
+        <ConstellationInspectorDetails
+          key={node.id}
+          entityId={node.id}
+          version={`${node.workState ?? ''}|${node.waitingOnUser ? 1 : 0}|${node.lastSyncedAt ?? ''}|${detailsRefresh}`}
+          navigation={navigation}
+          onLoaded={setLoadedDetails}
+        />
+
+        {node.entityType === 'conversation' && node.sourceRecordId && (
+          <div className="constellation-inspector__section constellation-inspector__data" aria-label="Data" data-capability-group="data">
+            <h4 className="constellation-inspector__section-label">Data</h4>
+            <div className="constellation-inspector__actions">
+              <ClearMessagesControl
+                entityId={node.id}
+                onCleared={() => {
+                  refreshDetails();
+                  onGraphChanged();
+                }}
+              />
+            </div>
+          </div>
         )}
 
         {(connectedEdges.length > 0 || linkedCount > 0) && (
@@ -435,8 +419,8 @@ export default function ConstellationInspector({
             <div className="constellation-inspector__links-header">
               <h4 className="constellation-inspector__section-label">
                 {linkedCount > connectedEdges.length
-                  ? `Connected in map (${connectedEdges.length} of ${linkedCount} shown)`
-                  : `Connected in map (${connectedEdges.length})`}
+                  ? `${linksLabel} (${connectedEdges.length} of ${linkedCount} shown)`
+                  : `${linksLabel} (${connectedEdges.length})`}
               </h4>
               {onToggleExpanded && (isExpanded || linkedCount > connectedEdges.length) && (
                 <button
@@ -464,7 +448,11 @@ export default function ConstellationInspector({
                 };
                 const canOpenNeighbor = isNavigableGraphTarget(neighborTarget, navigation);
                 return (
-                  <li key={edge.id} className="shared-graph-row constellation-inspector__link-row">
+                  <li
+                    key={edge.id}
+                    className={`shared-graph-row constellation-inspector__link-row${canOpenNeighbor ? ' constellation-inspector__link-row--can-open' : ''}`}
+                    style={{ '--row-actions': neighborControlCount(other, edge) + (canOpenNeighbor ? 1 : 0) } as CSSProperties}
+                  >
                     <div className="shared-graph-row__main">
                       <button
                         type="button"
@@ -476,7 +464,7 @@ export default function ConstellationInspector({
                       <span className="shared-graph-row__meta constellation-inspector__link-meta">
                         <NodeStateSwatch node={other} />
                         <span className="constellation-inspector__link-meta-text">
-                          {formatSentenceLabel(other.entityType, ENTITY_TYPE_LABELS)} · {formatSentenceLabel(edge.edgeType, EDGE_TYPE_LABELS)}
+                          {formatEntityTypeLabel(other.entityType)} · {formatSentenceLabel(edge.edgeType, EDGE_TYPE_LABELS)}
                           {edge.state === 'suggested' ? ' · Suggested' : ''}
                         </span>
                       </span>
@@ -495,6 +483,7 @@ export default function ConstellationInspector({
                         <OpenInWindowIcon size={13} />
                       </button>
                     )}
+                    <NeighborDataControls neighbor={other} edge={edge} onLinkRemoved={onGraphChanged} onRemoved={handleRemoved} />
                   </li>
                 );
               })}

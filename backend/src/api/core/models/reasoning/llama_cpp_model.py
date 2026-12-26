@@ -21,6 +21,7 @@ from ...runtime.local_model_memory_preflight import (
     assess_local_model_load,
     hardware_profile_for_preflight,
 )
+from ...runtime.gguf_metadata import first_number, read_gguf_metadata
 from ...runtime.llama_cpp_memory_budget import CONTEXT_STEP, MEMORY_FLOOR_CONTEXT, read_model_memory_facts
 from ..base_model import ModelMetadata, ModelState
 from ..model_types import ModelCapability
@@ -316,50 +317,18 @@ class LlamaCppModel(BaseReasoningModel):
         Returns the model's trained context length, or DEFAULT_CONTEXT_WINDOW if not found.
         """
         try:
-            from gguf import GGUFReader
-            
-            reader = GGUFReader(str(self.model_path))
-            
-            # Look for context length in metadata.
-            # GGUF fields have a `data` attribute (numpy array of the actual value)
-            # and a `parts` list whose first element is the raw type tag —
-            # always use `data` when available to avoid grabbing a type indicator.
-            for field in reader.fields.values():
-                field_name = field.name.lower() if hasattr(field, 'name') else str(field).lower()
-                if 'context_length' in field_name or 'n_ctx' in field_name:
-                    # Preferred: use the .data attribute (the actual value array)
-                    if hasattr(field, 'data') and field.data is not None:
-                        try:
-                            if hasattr(field.data, 'tolist'):
-                                values = field.data.tolist()
-                            else:
-                                values = list(field.data)
-                            if values and isinstance(values[0], (int, float)):
-                                context_length = int(values[0])
-                                if context_length >= self._MIN_PLAUSIBLE_CONTEXT:
-                                    logger.info(f"[LlamaCpp] Found context_length in GGUF metadata (data): {context_length}")
-                                    return context_length
-                                else:
-                                    logger.warning(
-                                        f"[LlamaCpp] GGUF context_length={context_length} is implausibly small, ignoring"
-                                    )
-                        except Exception as e:
-                            logger.warning(f"[LlamaCpp] Error reading field.data: {e}")
-
-                    # Fallback: use parts, but skip the first element (type tag)
-                    if hasattr(field, 'parts') and len(field.parts) > 1:
-                        for part in field.parts[1:]:
-                            if hasattr(part, 'tolist'):
-                                values = part.tolist()
-                                if values and isinstance(values[0], (int, float)):
-                                    context_length = int(values[0])
-                                    if context_length >= self._MIN_PLAUSIBLE_CONTEXT:
-                                        logger.info(f"[LlamaCpp] Found context_length in GGUF metadata (parts): {context_length}")
-                                        return context_length
-                                    else:
-                                        logger.warning(
-                                            f"[LlamaCpp] GGUF context_length={context_length} from parts is implausibly small, ignoring"
-                                        )
+            # Look for context length in the header metadata.
+            for field_name, value in read_gguf_metadata(self.model_path).items():
+                lowered = field_name.lower()
+                if 'context_length' not in lowered and 'n_ctx' not in lowered:
+                    continue
+                context_length = first_number(value)
+                if context_length is None:
+                    continue
+                if context_length >= self._MIN_PLAUSIBLE_CONTEXT:
+                    logger.info(f"[LlamaCpp] Found context_length in GGUF metadata: {context_length}")
+                    return context_length
+                logger.warning(f"[LlamaCpp] GGUF context_length={context_length} is implausibly small, ignoring")
             
             # Model-specific fallbacks
             model_name = self.model_path.name.lower()
@@ -373,9 +342,6 @@ class LlamaCppModel(BaseReasoningModel):
             logger.info(f"[LlamaCpp] No context_length found in GGUF, using default: {self.DEFAULT_CONTEXT_WINDOW}")
             return self.DEFAULT_CONTEXT_WINDOW
             
-        except ImportError:
-            logger.warning("[LlamaCpp] gguf library not available, using default context window")
-            return self.DEFAULT_CONTEXT_WINDOW
         except Exception as e:
             logger.warning(f"[LlamaCpp] Failed to read GGUF metadata: {e}, using default context window")
             return self.DEFAULT_CONTEXT_WINDOW
@@ -390,45 +356,13 @@ class LlamaCppModel(BaseReasoningModel):
         ``context_window`` against the model's actual trained ceiling.
         """
         try:
-            from gguf import GGUFReader
-        except ImportError:
-            return None
-
-        try:
-            reader = GGUFReader(str(self.model_path))
-            for field in reader.fields.values():
-                field_name = (
-                    field.name.lower() if hasattr(field, "name") else str(field).lower()
-                )
-                if "context_length" not in field_name and "n_ctx" not in field_name:
+            for field_name, value in read_gguf_metadata(self.model_path).items():
+                lowered = field_name.lower()
+                if "context_length" not in lowered and "n_ctx" not in lowered:
                     continue
-
-                # Preferred: use the .data attribute (the actual value array).
-                if hasattr(field, "data") and field.data is not None:
-                    try:
-                        if hasattr(field.data, "tolist"):
-                            values = field.data.tolist()
-                        else:
-                            values = list(field.data)
-                        if values and isinstance(values[0], (int, float)):
-                            context_length = int(values[0])
-                            if context_length >= self._MIN_PLAUSIBLE_CONTEXT:
-                                return context_length
-                    except Exception:
-                        pass
-
-                # Fallback: parts[1:] skips the type tag at index 0.
-                if hasattr(field, "parts") and len(field.parts) > 1:
-                    for part in field.parts[1:]:
-                        if hasattr(part, "tolist"):
-                            try:
-                                values = part.tolist()
-                            except Exception:
-                                continue
-                            if values and isinstance(values[0], (int, float)):
-                                context_length = int(values[0])
-                                if context_length >= self._MIN_PLAUSIBLE_CONTEXT:
-                                    return context_length
+                context_length = first_number(value)
+                if context_length is not None and context_length >= self._MIN_PLAUSIBLE_CONTEXT:
+                    return context_length
             return None
         except Exception:
             return None

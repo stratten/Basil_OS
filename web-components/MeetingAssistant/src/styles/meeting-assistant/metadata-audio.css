@@ -25,6 +25,7 @@
 .meeting-section-heading-accessory {
   display: inline-flex;
   align-items: center;
+  gap: var(--padding-xs);
   margin: 0 0 6px auto;
 }
 

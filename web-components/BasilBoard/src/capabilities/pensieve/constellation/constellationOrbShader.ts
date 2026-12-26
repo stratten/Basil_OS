@@ -10,6 +10,8 @@
  */
 
 import * as THREE from 'three';
+import { orbBloomGain } from './constellation3dBloom';
+import { DEPTH_FADE_GLSL_FUNCTION, createDepthFadeUniforms, type DepthFadeUniforms } from './constellation3dDepthFade';
 
 const ORB_VERTEX_SHADER = /* glsl */ `
   varying vec3 vNormalView;
@@ -45,12 +47,15 @@ const ORB_FRAGMENT_SHADER = /* glsl */ `
   uniform float uPulseSpeed;
   uniform float uHighlightBoost;
   uniform float uOpacity;
+  uniform float uBloomGain;
+  uniform float uSurfaceTexture;
   uniform float uIsLightTheme;
   uniform float uWarmWeight;
   uniform vec3 uCoreColor;
   uniform vec3 uCoreMarkColor;
   uniform float uCoreStrength;
-
+  uniform vec3 uDepthFadeColor;
+${DEPTH_FADE_GLSL_FUNCTION}
   varying vec3 vNormalView;
   varying vec3 vViewDir;
   varying vec3 vLocalPos;
@@ -60,6 +65,12 @@ const ORB_FRAGMENT_SHADER = /* glsl */ `
 
   // The yellow core is a real sphere at the orb's center, this fraction of its radius.
   const float CORE_RADIUS = 0.46;
+
+  // The opacity from which an orb is drawn opaque, with no blending. Kept equal to the 0.99 the material and the per-frame step use to switch an orb between opaque and see-through.
+  const float ORB_OPAQUE_FROM = 0.99;
+
+  // How far, as a fraction of the shell's brightness, the surface texture swings the body color at full strength.
+  const float SURFACE_TEXTURE_DEPTH = 0.22;
 
   vec3 softKnee(vec3 value, float knee, float ceiling) {
     vec3 compressed = knee + (ceiling - knee) * (1.0 - exp(-(value - knee) / (ceiling - knee)));
@@ -72,6 +83,35 @@ const ORB_FRAGMENT_SHADER = /* glsl */ `
     float w2 = cos(p.y * 3.0 - p.x * 1.15 - t * 0.72);
     float ribbon = smoothstep(0.14, 0.96, 0.5 + 0.5 * (w1 * 0.58 + w2 * 0.42));
     return clamp(ribbon, 0.0, 1.0);
+  }
+
+  float surfaceHash(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  // Smooth value noise on a 3D lattice, 0 to 1.
+  float surfaceNoise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(surfaceHash(i), surfaceHash(i + vec3(1.0, 0.0, 0.0)), f.x);
+    float x10 = mix(surfaceHash(i + vec3(0.0, 1.0, 0.0)), surfaceHash(i + vec3(1.0, 1.0, 0.0)), f.x);
+    float x01 = mix(surfaceHash(i + vec3(0.0, 0.0, 1.0)), surfaceHash(i + vec3(1.0, 0.0, 1.0)), f.x);
+    float x11 = mix(surfaceHash(i + vec3(0.0, 1.0, 1.0)), surfaceHash(i + vec3(1.0, 1.0, 1.0)), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+  }
+
+  // Frosted-glass variation across the shell, roughly -1 to 1, fixed to the orb so it turns with the camera. Broad cloudy patches are always present; the finer mottling and grain fade in only once a pixel is small enough to resolve them, so a distant orb never shimmers and a close one shows more detail. Each orb has its own pattern, seeded by its phase offset.
+  float surfaceVariation(vec3 dir, float seed, float pixelSpan) {
+    vec3 p = dir + vec3(seed * 7.31, seed * 3.17, seed * 5.53);
+    float clouds = surfaceNoise(p * 2.6) * 2.0 - 1.0;
+    float mottle = surfaceNoise(p * 7.0 + 11.3) * 2.0 - 1.0;
+    float grain = surfaceNoise(p * 22.0 + 23.7) * 2.0 - 1.0;
+    float mottleShown = 1.0 - smoothstep(0.35, 0.9, 7.0 * pixelSpan);
+    float grainShown = 1.0 - smoothstep(0.35, 0.9, 22.0 * pixelSpan);
+    return clouds * 0.55 + mottle * 0.30 * mottleShown + grain * 0.15 * grainShown;
   }
 
   void main() {
@@ -88,6 +128,23 @@ const ORB_FRAGMENT_SHADER = /* glsl */ `
     vec3 deepTone = mix(uBaseColor * 0.46, uBaseColor * 0.74, uIsLightTheme);
     vec3 midTone = mix(uBaseColor * 0.92, uBaseColor * 1.02, uIsLightTheme);
     vec3 body = mix(deepTone, midTone, coreDepth * 0.72 + topGrad * 0.28);
+
+    // While the bloom pass draws the orbs, only a blurred smear of each one's color is ever used, so skip the caustics, rim, sheen, core and compression and write the body tinted toward the accent. This keeps the second drawing of every orb cheap, which matters most while a hover is easing every orb's highlight.
+    if (uBloomGain < 1.0) {
+      vec3 blurSource = mix(body, uAccentColor, 0.28 + fresnel * 0.3);
+      blurSource = mix(blurSource, uDepthFadeColor, depthFadeAmount(-vViewPos.z) * 0.8);
+      // An orb below ORB_OPAQUE_FROM is drawn with blending, which already multiplies its color by its alpha; an opaque orb is drawn with none. Scaling the color by the gain only for the opaque one makes the glow the same just either side of that threshold, so an orb fading in or out never jumps in glow when it switches.
+      float blended = 1.0 - step(ORB_OPAQUE_FROM, uOpacity);
+      gl_FragColor = vec4(clamp(blurSource, 0.0, 1.0) * mix(uBloomGain, 1.0, blended), clamp(uOpacity, 0.0, 1.0) * uBloomGain);
+      return;
+    }
+
+    // Surface texture: lighter and darker patches in the shell's own color, easing off toward the rim where the glass edge takes over.
+    if (uSurfaceTexture > 0.0) {
+      vec3 surfaceDir = normalize(vLocalPos);
+      float variation = surfaceVariation(surfaceDir, uPhaseOffset, length(fwidth(surfaceDir)));
+      body = clamp(body * (1.0 + variation * SURFACE_TEXTURE_DEPTH * uSurfaceTexture * (1.0 - fresnel * 0.7)), 0.0, 1.0);
+    }
 
     // Screen-blend internal luminous caustics in sRGB-like space for organic Basil feel.
     float pulseWave = uPulseSpeed > 0.0
@@ -172,7 +229,11 @@ const ORB_FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
-    gl_FragColor = vec4(clamp(result, 0.0, 1.0), clamp(uOpacity, 0.0, 1.0));
+    // Atmospheric depth: an orb behind the point the camera orbits gives up some of its color to the background, so the back of the map recedes. The same fade dims edges and glows.
+    result = mix(result, uDepthFadeColor, depthFadeAmount(-vViewPos.z) * 0.8);
+
+    // uBloomGain is 1 except while the bloom pass draws the orbs, when it scales the orb down to a gentle source of glow.
+    gl_FragColor = vec4(clamp(result, 0.0, 1.0) * uBloomGain, clamp(uOpacity, 0.0, 1.0) * uBloomGain);
   }
 `;
 
@@ -201,6 +262,9 @@ export function computeWarmBaseWeight(color: THREE.Color): number {
   return hueWeight * saturationWeight;
 }
 
+/** How strongly the shell's surface texture shows: 0 turns it off and 1 is the full designed amount. */
+export const ORB_SURFACE_TEXTURE_STRENGTH = 1;
+
 export interface ConstellationOrbMaterialOptions {
   baseColor: THREE.Color;
   accentColor: THREE.Color;
@@ -216,11 +280,17 @@ export interface ConstellationOrbMaterialOptions {
   coreColor: THREE.Color;
   coreMarkColor: THREE.Color;
   coreStrength: number;
+  /** The fade-by-distance values shared by every orb. Omitted, the orb does not fade. */
+  depthFade?: DepthFadeUniforms;
+  /** How strongly the shell's surface texture shows (0 hides it). Defaults to ORB_SURFACE_TEXTURE_STRENGTH. */
+  surfaceTexture?: number;
 }
 
 export function createConstellationOrbMaterial(options: ConstellationOrbMaterialOptions): THREE.ShaderMaterial {
   const isOpaque = options.opacity >= 0.99;
   const initialTime = options.initialTime ?? (3.2 + options.phaseOffset);
+  const depthFade = options.depthFade ?? createDepthFadeUniforms();
+  if (!options.depthFade) depthFade.uDepthFadeStrength.value = 0;
   return new THREE.ShaderMaterial({
     vertexShader: ORB_VERTEX_SHADER,
     fragmentShader: ORB_FRAGMENT_SHADER,
@@ -237,11 +307,18 @@ export function createConstellationOrbMaterial(options: ConstellationOrbMaterial
       uPulseSpeed: { value: options.pulseSpeed },
       uHighlightBoost: { value: 0 },
       uOpacity: { value: options.opacity },
+      uBloomGain: orbBloomGain,
+      uSurfaceTexture: { value: options.surfaceTexture ?? ORB_SURFACE_TEXTURE_STRENGTH },
       uIsLightTheme: { value: options.isLightTheme ? 1.0 : 0.0 },
       uWarmWeight: { value: computeWarmBaseWeight(options.baseColor) },
       uCoreColor: { value: options.coreColor.clone() },
       uCoreMarkColor: { value: options.coreMarkColor.clone() },
       uCoreStrength: { value: options.coreStrength },
+      // The same objects for every orb, so one per-frame update reaches them all.
+      uDepthFocus: depthFade.uDepthFocus,
+      uDepthFadeRange: depthFade.uDepthFadeRange,
+      uDepthFadeStrength: depthFade.uDepthFadeStrength,
+      uDepthFadeColor: depthFade.uDepthFadeColor,
     },
   });
 }

@@ -10,6 +10,8 @@ const SEARCH_DEBOUNCE_MS = 300;
 const SNAPSHOT_DEBOUNCE_MS = 150;
 const PLAYBACK_PROGRESS_MS = 250;
 const RETRANSCRIBE_TIMEOUT_MS = 600_000;
+/** Backend broadcasts after which the history has a new row, or a changed one, that the page has not been told about. */
+const HISTORY_CHANGING_EVENTS: ReadonlySet<string> = new Set(['transcription_started', 'transcription_completed', 'transcription_failed']);
 
 export const TIME_FRAMES = [
   { id: 'day', label: '24 Hours', days: 1 },
@@ -111,6 +113,8 @@ export class TranscriptionHistoryPanel implements SettingsPanelModule {
   private progressTimer: NodeJS.Timeout | null = null;
   private playbackFile: string | null = null;
   private playbackCounter = 0;
+  private backgroundRefreshRunning = false;
+  private backgroundRefreshQueued = false;
 
   constructor(private readonly deps: TranscriptionHistoryPanelDeps) {}
 
@@ -178,6 +182,42 @@ export class TranscriptionHistoryPanel implements SettingsPanelModule {
     }
     this.isLoading = false;
     this.scheduleSnapshot();
+  }
+
+  /**
+   * Re-reads the list for the current filter and search after a transcription starts, finishes, or fails, so the open page shows it without a filter change or a reopen. It is quiet: no loading state, and a failed read keeps the rows already shown. A read that was answered after the filter or search changed is dropped, and events that arrive during a read cause one more read afterward.
+   */
+  private async refreshInBackground(): Promise<void> {
+    if (this.windowId === null) return;
+    if (this.backgroundRefreshRunning) {
+      this.backgroundRefreshQueued = true;
+      return;
+    }
+    this.backgroundRefreshRunning = true;
+    try {
+      do {
+        this.backgroundRefreshQueued = false;
+        const requestedPath = historyQueryPath(this.searchText, this.days());
+        try {
+          const response = asRecord(await this.deps.api.getJson<unknown>(requestedPath));
+          const rows = asArray(response.transcriptions).map(parseTranscriptionRecord);
+          const readable = response.success === true && Array.isArray(response.transcriptions) && !rows.some((candidate) => candidate === null);
+          if (readable && this.windowId !== null && requestedPath === historyQueryPath(this.searchText, this.days())) {
+            this.transcriptions = rows as TranscriptionRecord[];
+            this.scheduleSnapshot();
+          }
+        } catch {
+          // The rows already shown stay; the next load or event reports a persistent backend problem.
+        }
+      } while (this.backgroundRefreshQueued);
+    } finally {
+      this.backgroundRefreshRunning = false;
+    }
+  }
+
+  /** The Settings window closed: nothing is listening, so new transcriptions need no refresh until the page asks again. */
+  handleSettingsClosed(): void {
+    this.windowId = null;
   }
 
   async handleReady(windowId: string): Promise<void> {
@@ -349,11 +389,12 @@ export class TranscriptionHistoryPanel implements SettingsPanelModule {
     this.error = null;
     try {
       const response = asRecord(await this.deps.api.deleteJson<unknown>(`/transcription/${encodeURIComponent(record.id)}`));
-      if (response.status === 'success') {
+      // `DELETE /transcription/{id}` answers HTTP 200 with `{success, message, error}` even when nothing was deleted.
+      if (response.success === true) {
         this.transcriptions = this.transcriptions.filter((candidate) => candidate.id !== record.id);
         return true;
       }
-      if (typeof response.details === 'string') this.error = response.details;
+      this.error = typeof response.error === 'string' && response.error ? response.error : 'Basil could not delete this transcription.';
       return false;
     } catch (error) {
       this.error = `Failed to delete transcription: ${errorMessage(error, 'The request failed.')}`;
@@ -369,7 +410,7 @@ export class TranscriptionHistoryPanel implements SettingsPanelModule {
     this.scheduleSnapshot();
     let succeeded = false;
     try {
-      const response = asRecord(await this.deps.api.postJson<unknown>(`/transcription/${encodeURIComponent(record.id)}/retranscribe`, modelId === null ? {} : { modelId }, RETRANSCRIBE_TIMEOUT_MS));
+      const response = asRecord(await this.deps.api.postJson<unknown>(`/transcription/${encodeURIComponent(record.id)}/retranscribe`, modelId === null ? {} : { model_id: modelId }, RETRANSCRIBE_TIMEOUT_MS));
       if (typeof response.success !== 'boolean') throw new Error('Basil returned a response that could not be read.');
       await this.loadTranscriptions();
       succeeded = response.success;
@@ -387,6 +428,10 @@ export class TranscriptionHistoryPanel implements SettingsPanelModule {
 
   /** `setupWebSocketProgressSubscription`: progress only matters while a retranscription runs. */
   handleBackendEvent(eventType: string, json: JsonRecord): void {
+    if (HISTORY_CHANGING_EVENTS.has(eventType)) {
+      void this.refreshInBackground();
+      return;
+    }
     if (eventType !== 'transcription_progress' || this.activeRetranscriptionId === null) return;
     const payload = json.data && typeof json.data === 'object' ? asRecord(json.data) : json;
     if (typeof payload.message === 'string' && payload.message) this.progressMessage = payload.message;

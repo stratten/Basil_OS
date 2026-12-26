@@ -3,10 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ConstellationInspector from '../ConstellationInspector';
 import ConstellationNodeRemoval from '../ConstellationNodeRemoval';
 import type { ConstellationNode } from '../constellationScene';
+import { removeEntityFromPensieve } from '@shared/graph/entityGraphApi';
 import { fetchEntityDetails, type EntityDetails } from '../../entityDetailsApi';
 import { formatDetailValue, relativeAge } from '../../entityDetailsFormat';
 
 vi.mock('../../entityDetailsApi', () => ({ fetchEntityDetails: vi.fn() }));
+vi.mock('@shared/graph/entityGraphApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/graph/entityGraphApi')>()),
+  removeEntityFromPensieve: vi.fn(),
+  restoreEntityToPensieve: vi.fn(),
+}));
 
 function makeNode(overrides: Partial<ConstellationNode> = {}): ConstellationNode {
   return {
@@ -91,7 +97,7 @@ describe('ConstellationInspector icon actions', () => {
 
   it('draws every action as an icon-only button with its name, a tooltip, and no pause', () => {
     renderInspector(makeNode({ entityType: 'client', sourceRecordId: null }));
-    for (const name of ['Focus here', 'Connect on map', 'Add link', 'Attributes', 'Merge', 'Delete']) {
+    for (const name of ['Focus here', 'Connect on map', 'Add link', 'Attributes', 'Merge', 'Remove from Pensieve']) {
       const button = screen.getByRole('button', { name });
       expect(button.textContent).toBe('');
       expect(button.querySelector('svg')).toBeTruthy();
@@ -120,10 +126,22 @@ describe('ConstellationInspector icon actions', () => {
     expect(screen.getByRole('button', { name: 'Cancel connect' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('keeps the delete confirmation spelled out in words', () => {
-    renderInspector(makeNode({ entityType: 'topic', sourceRecordId: null }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(screen.getByRole('button', { name: 'Confirm delete' }).textContent).toBe('Confirm delete');
+  it('removes a graph-only item in one click, with no confirmation, and hands the host an Undo', async () => {
+    vi.mocked(removeEntityFromPensieve).mockResolvedValue({ removed: true } as never);
+    const onRemoved = vi.fn();
+    renderInspector(makeNode({ entityType: 'topic', sourceRecordId: null, displayName: 'Stale topic' }), { onRemoved });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from Pensieve' }));
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(removeEntityFromPensieve).toHaveBeenCalledWith('item-1');
+    expect(onRemoved.mock.calls[0][1]).toBe('Removed "Stale topic" from Pensieve.');
+    expect(typeof onRemoved.mock.calls[0][2]).toBe('function');
+  });
+
+  it('keeps the record delete confirmation spelled out in words', () => {
+    renderInspector(makeNode({ entityType: 'checklist_item', sourceRecordId: 'rec-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
+    expect(screen.getByRole('button', { name: 'Delete' }).textContent).toBe('Delete');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
   });
 
@@ -185,6 +203,67 @@ describe('ConstellationInspector details', () => {
     );
     await waitFor(() => expect(fetchEntityDetails).toHaveBeenCalledTimes(2));
   });
+
+  it('puts the item\'s archive and delete in the header just before the open button, and lists Edit before Details', async () => {
+    vi.mocked(fetchEntityDetails).mockResolvedValue({
+      ...DETAILS,
+      record: { source_table: 'agent_checklist_items', source_record_id: 'rec-1', revision: 2, aliases_editable: false },
+      editable_fields: [
+        { key: 'title', label: 'Title', kind: 'text', value: 'Send the agenda', max_length: 500, options: null },
+        { key: 'waiting_on', label: 'Waiting on', kind: 'text', value: '', max_length: 200, options: null },
+      ],
+      aliases: [],
+    } as unknown as EntityDetails);
+    const node = makeNode({ entityType: 'agent_task', sourceRecordId: 'root-1', workState: 'done' });
+    const { container } = render(
+      <ConstellationInspector node={node} connectedEdges={[]} nodeById={new Map([[node.id, node]])} isConnecting={false} navigation={{ openTask: vi.fn() }} onClose={vi.fn()} onFocusHere={vi.fn()} onToggleConnectMode={vi.fn()} onSelectNeighbor={vi.fn()} onGraphChanged={vi.fn()} />,
+    );
+    await screen.findByText('Edit');
+    const header = container.querySelector('.constellation-inspector__header') as HTMLElement;
+    const names = Array.from(header.querySelectorAll('button')).map((button) => button.getAttribute('aria-label'));
+    expect(names.slice(0, 3)).toEqual(['Archive task', 'Delete task', `Open ${node.displayName} in a separate window`]);
+    expect(container.querySelector('[aria-label="Data"]')).toBeNull();
+    const position = (text: string) => (screen.getByText(text).compareDocumentPosition(screen.getByText('Details')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(position('Edit')).toBe(true);
+  });
+
+  it('asks about a delete in the header on a full-width line under the name', () => {
+    vi.mocked(fetchEntityDetails).mockResolvedValue(null);
+    const node = makeNode({ entityType: 'agent_task', sourceRecordId: 'root-1', workState: 'done' });
+    const { container } = render(
+      <ConstellationInspector node={node} connectedEdges={[]} nodeById={new Map([[node.id, node]])} isConnecting={false} navigation={{}} onClose={vi.fn()} onFocusHere={vi.fn()} onToggleConnectMode={vi.fn()} onSelectNeighbor={vi.fn()} onGraphChanged={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+    const header = container.querySelector('.constellation-inspector__header') as HTMLElement;
+    expect(header.querySelector('.constellation-removal__confirm')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Archive task' })).toBeNull();
+  });
+
+  it('fetches the details once and gives every sibling its own React key, so the loaded editor cannot duplicate the details section', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      vi.mocked(fetchEntityDetails).mockResolvedValue({
+        ...DETAILS,
+        record: { source_table: 'agent_checklist_items', source_record_id: 'rec-1', revision: 2, aliases_editable: false },
+        editable_fields: [
+        { key: 'title', label: 'Title', kind: 'text', value: 'Send the agenda', max_length: 500, options: null },
+        { key: 'waiting_on', label: 'Waiting on', kind: 'text', value: '', max_length: 200, options: null },
+      ],
+        aliases: [],
+      } as unknown as EntityDetails);
+      const node = makeNode();
+      render(
+        <ConstellationInspector node={node} connectedEdges={[]} nodeById={new Map([[node.id, node]])} isConnecting={false} navigation={{}} onClose={vi.fn()} onFocusHere={vi.fn()} onToggleConnectMode={vi.fn()} onSelectNeighbor={vi.fn()} onGraphChanged={vi.fn()} />,
+      );
+      await screen.findByText('Edit');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(fetchEntityDetails).toHaveBeenCalledTimes(1);
+      expect(screen.queryAllByText('Loading details...')).toHaveLength(0);
+      expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
 });
 
 describe('detail formatting', () => {
@@ -210,6 +289,13 @@ describe('detail formatting', () => {
     expect(when.text).toContain('2026');
     expect(when.age).toBe('6 days ago');
     expect(formatDetailValue({ kind: 'datetime', value: 'bogus' })).toEqual({ text: 'bogus', age: null });
+  });
+
+  it('writes a date-only value as the calendar day it names, with no age and no shift for the time zone', () => {
+    const dmy = formatDetailValue({ kind: 'date', value: '2026-02-03' }, NOW, { style: 'absolute', dateFormat: 'dmy_numeric', timeFormat: '24h' });
+    expect(dmy).toEqual({ text: '03/02/2026', age: null });
+    expect(formatDetailValue({ kind: 'date', value: '2026-12-31' }, NOW, { style: 'absolute', dateFormat: 'dmy_numeric', timeFormat: '24h' }).text).toBe('31/12/2026');
+    expect(formatDetailValue({ kind: 'date', value: 'bogus' })).toEqual({ text: 'bogus', age: null });
   });
 
   it('writes a time in the format chosen in Settings, with the date and year even when the style is relative', () => {

@@ -45,8 +45,8 @@ class WaitBeforeCheckingAgainInput(BaseModel):
 
 class ScheduleAgentFollowUpInput(BaseModel):
     delay_minutes: int = Field(description="Minutes from now until the follow-up check, from 1 to 10080 (7 days). Decide how long you think the work will take, then book half of that, rounded up: work you expect to take 10 minutes gets a check in 5. A check that finds the work not done yet costs almost nothing, while a delay longer than the work needs leaves the person waiting for the difference, so never round up to a comfortable number. Base the estimate on how long comparable steps took earlier in this task. With no such evidence, use 2 or 3 minutes. When the user states a time, such as 'check in an hour' or 'every 30 minutes', use exactly that. Use an hour or more only when the other party's turnaround is known to be that long, such as a person who must reply or a job with a stated schedule, and even then book half of it for the first check.")
-    check_instructions: str = Field(description="Exactly what to check when the follow-up runs, written so a later turn can act on it without guessing.")
-    reason: str = Field(default="", description="Why a later check is needed.")
+    check_instructions: str = Field(description="Exactly what to check when the follow-up runs, written so a later turn can act on it without guessing. Say what to look at and what the user wants done once it is ready. Do not add cautions of your own, such as not approving or not deploying, because the check runs later without your reasons for them. To carry forward a limit the user set, quote the user's own words.")
+    reason: str = Field(default="", description="Why a later check is needed. State what you are waiting on, not a restriction.")
 
 
 class CancelAgentFollowUpsInput(BaseModel):

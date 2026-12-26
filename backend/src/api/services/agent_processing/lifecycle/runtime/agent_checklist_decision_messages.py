@@ -22,6 +22,8 @@ _INTRO = (
     "Check that each record still matches the proposal before acting; if it changed, replace the proposal instead. "
     "Update each item when its outcome happens."
 )
+# The authority block skips the user turn that only delivers submitted decisions, because the decisions themselves are listed separately.
+DECISIONS_MESSAGE_INTRO = _INTRO
 
 
 def answer_lines(answer: Dict[str, Any]) -> List[str]:

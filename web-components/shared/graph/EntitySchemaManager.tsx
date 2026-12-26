@@ -6,7 +6,6 @@ import '../inputs/switch.css';
 import {
   defineAttributeDefinition,
   defineEntityType,
-  deleteAttributeDefinition,
   deleteEntityType,
   listAttributeDefinitions,
   listEntityTypeDefinitions,
@@ -15,7 +14,9 @@ import {
   updateEntityType,
 } from './entityGraphApi';
 import EntityRecordsTable from './EntityRecordsTable';
+import RemovedEntitiesPanel from './RemovedEntitiesPanel';
 import type { AttributeDefinition, EntityTypeDefinition } from './types';
+import AttributeDefinitionRow from './AttributeDefinitionRow';
 import './entity-schema-manager.css';
 
 export interface EntitySchemaManagerProps {
@@ -34,13 +35,12 @@ const LAYOUT_OPTIONS: readonly TokenizedSelectOption<string>[] = [
 ];
 
 const VALUE_TYPE_OPTIONS: readonly TokenizedSelectOption<string>[] = [
-  { value: 'string', label: 'Text' },
+  { value: 'text', label: 'Text' },
   { value: 'enum', label: 'Enum (choices)' },
   { value: 'number', label: 'Number' },
   { value: 'boolean', label: 'Yes / No' },
   { value: 'date', label: 'Date' },
-  { value: 'string_list', label: 'Tag list' },
-  { value: 'url', label: 'URL' },
+  { value: 'entity_ref', label: 'Link to a record' },
 ];
 
 function slugifyKey(raw: string): string {
@@ -69,6 +69,7 @@ export default function EntitySchemaManager({
   const [detailTab, setDetailTab] = useState<TypeDetailTab>('definition');
   const [selectedTypeKey, setSelectedTypeKey] = useState<string | null>(null);
   const [creatingNewType, setCreatingNewType] = useState<boolean>(false);
+  const [recordsReloadSignal, setRecordsReloadSignal] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
   const [confirmingDeleteType, setConfirmingDeleteType] = useState<boolean>(false);
@@ -93,9 +94,10 @@ export default function EntitySchemaManager({
   // Add-field draft
   const [attrLabel, setAttrLabel] = useState<string>('');
   const [attrKey, setAttrKey] = useState<string>('');
-  const [attrValueType, setAttrValueType] = useState<string>('string');
+  const [attrValueType, setAttrValueType] = useState<string>('text');
   const [attrOptionsText, setAttrOptionsText] = useState<string>('');
   const [attrDescription, setAttrDescription] = useState<string>('');
+  const [attrTargetType, setAttrTargetType] = useState<string>('');
 
   // Quick create entity + sweep local links draft
   const [entityName, setEntityName] = useState<string>('');
@@ -262,6 +264,10 @@ export default function EntitySchemaManager({
       setError('Enter a field name to add.');
       return;
     }
+    if (attrValueType === 'entity_ref' && !attrTargetType) {
+      setError('Choose which type of record this field links to.');
+      return;
+    }
     const enumValues =
       attrValueType === 'enum'
         ? attrOptionsText
@@ -279,6 +285,7 @@ export default function EntitySchemaManager({
         entity_type: selectedType.type_key,
         value_type: attrValueType,
         enum_values: enumValues,
+        target_entity_type: attrValueType === 'entity_ref' ? attrTargetType : undefined,
         description: attrDescription.trim(),
       });
       await loadSchema(showArchived);
@@ -286,28 +293,12 @@ export default function EntitySchemaManager({
       setAttrKey('');
       setAttrOptionsText('');
       setAttrDescription('');
-      setAttrValueType('string');
+      setAttrValueType('text');
+      setAttrTargetType('');
       setNotice(`Added field "${cleanLabel}" to ${selectedType.label}.`);
       onSchemaChanged?.();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to add field.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDeleteAttribute = async (def: AttributeDefinition) => {
-    if (def.is_builtin) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await deleteAttributeDefinition(def.id);
-      await loadSchema(showArchived);
-      setNotice(`Removed field "${def.label}".`);
-      onSchemaChanged?.();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to delete field.');
     } finally {
       setBusy(false);
     }
@@ -551,6 +542,15 @@ export default function EntitySchemaManager({
                   attributeDefinitions={attributes.filter(
                     (definition) => definition.entity_type === selectedType.type_key || !definition.entity_type,
                   )}
+                  reloadSignal={recordsReloadSignal}
+                />
+                <RemovedEntitiesPanel
+                  entityType={selectedType.type_key}
+                  typeLabel={selectedType.label.toLowerCase()}
+                  onRestored={() => {
+                    setRecordsReloadSignal((signal) => signal + 1);
+                    onSchemaChanged?.();
+                  }}
                 />
               </div>
             </>
@@ -687,35 +687,18 @@ export default function EntitySchemaManager({
                 ) : (
                   <div className="entity-schema-manager__attr-list">
                     {scopedAttributes.map((def) => (
-                      <div key={def.id} className="entity-schema-manager__attr-row">
-                        <div className="entity-schema-manager__attr-main">
-                          <div className="entity-schema-manager__attr-title">
-                            <span>{def.label}</span>
-                            <span className="entity-schema-manager__mono-key">{def.key}</span>
-                            <span className="entity-schema-manager__badge">{def.value_type}</span>
-                            {def.entity_type === null && (
-                              <span className="entity-schema-manager__badge">All types</span>
-                            )}
-                          </div>
-                          {((def.enum_values?.length ?? 0) > 0 || def.description) && (
-                            <span className="entity-schema-manager__attr-meta">
-                              {(def.enum_values?.length ?? 0) > 0 ? `Choices: ${def.enum_values!.join(', ')}` : ''}
-                              {(def.enum_values?.length ?? 0) > 0 && def.description ? ' · ' : ''}
-                              {def.description}
-                            </span>
-                          )}
-                        </div>
-                        {!def.is_builtin && (
-                          <button
-                            type="button"
-                            className="entity-schema-manager__btn entity-schema-manager__btn--danger entity-schema-manager__btn--compact"
-                            disabled={busy}
-                            onClick={() => void handleDeleteAttribute(def)}
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
+                      <AttributeDefinitionRow
+                        key={def.id}
+                        definition={def}
+                        busy={busy}
+                        onError={setError}
+                        onChanged={(message) => {
+                          setError(null);
+                          setNotice(message);
+                          void loadSchema(showArchived);
+                          onSchemaChanged?.();
+                        }}
+                      />
                     ))}
                   </div>
                 )}
@@ -755,6 +738,21 @@ export default function EntitySchemaManager({
                         disabled={busy}
                       />
                     </label>
+                    {attrValueType === 'entity_ref' && (
+                      <div className="entity-schema-manager__field">
+                        <span className="entity-schema-manager__label">Links to</span>
+                        <TokenizedSelect
+                          value={attrTargetType}
+                          options={[
+                            { value: '', label: 'Choose a type' },
+                            ...types.filter((item) => item.status !== 'archived').map((item) => ({ value: item.type_key, label: item.label })),
+                          ]}
+                          onValueChange={setAttrTargetType}
+                          ariaLabel="Record type this field links to"
+                          disabled={busy}
+                        />
+                      </div>
+                    )}
                     {attrValueType === 'enum' ? (
                       <label className="entity-schema-manager__field">
                         <span className="entity-schema-manager__label">Choices (comma-separated)</span>

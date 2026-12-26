@@ -10,6 +10,7 @@ import {
   requestSetTimeFrame,
   requestStopAudio,
 } from '../../services/transcription/transcriptionHistoryBridge'
+import { LIST_ITEM_KEY_ATTRIBUTE, useListReorderAnimation } from '@shared/motion/useListReorderAnimation'
 import { TranscriptionHistoryItem } from './TranscriptionHistoryItem'
 import type { TranscriptionHistoryFields, TranscriptionHistoryTimeFrameOption } from '../../types'
 
@@ -21,6 +22,10 @@ interface PlaybackProgressState {
 
 type HistoryPanelIconKind = 'clear' | 'search' | 'waveform'
 const SEARCH_IDLE_DELAY_MS = 500
+/** A row pushed farther than this takes its new place at once, so a filter change does not sweep the whole list across the page. */
+const ROW_SLIDE_LIMIT_PX = 600
+/** Rows that leave at once past this count simply disappear instead of each leaving a fading copy. */
+const ROW_LEAVING_COPY_LIMIT = 8
 
 function HistoryPanelIcon({ kind }: { kind: HistoryPanelIconKind }) {
   if (kind === 'search') return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 4.5 4.5" /></svg>
@@ -37,7 +42,12 @@ export function TranscriptionHistoryPanel() {
   const [searchText, setSearchText] = useState('')
   const [playbackProgress, setPlaybackProgress] = useState<PlaybackProgressState | null>(null)
   const pendingRowActionRef = useRef<{ requestId: string; transcriptionId: string } | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   pendingRowActionRef.current = pendingRowAction
+
+  // A transcription that arrives while this page is open fades in at the top while the rows below slide down; rows that leave, such as after a delete or a filter change, fade out.
+  const rowIds = (fields?.transcriptions ?? []).map((record) => record.id)
+  useListReorderAnimation(listRef, rowIds, { maxSlidePx: ROW_SLIDE_LIMIT_PX, maxLeavingCopies: ROW_LEAVING_COPY_LIMIT })
 
   useEffect(() => {
     const unsubscribe = onTranscriptionHistoryEvent((event) => {
@@ -153,25 +163,26 @@ export function TranscriptionHistoryPanel() {
           </div>
         </div>
       ) : (
-        <div className="transcription-history-list basil-refresh-region" aria-busy={fields.isLoading ? true : undefined}>
+        <div ref={listRef} className="transcription-history-list basil-refresh-region" aria-busy={fields.isLoading ? true : undefined}>
           {fields.transcriptions.map((record) => (
-            <TranscriptionHistoryItem
-              key={record.id}
-              record={record}
-              isPlaying={fields.currentlyPlayingId === record.id}
-              isRetranscribing={fields.activeRetranscriptionId === record.id}
-              actionPending={pendingRowAction?.transcriptionId === record.id}
-              progressMessage={fields.activeRetranscriptionId === record.id ? fields.retranscriptionProgressMessage : null}
-              progressFraction={fields.activeRetranscriptionId === record.id ? fields.retranscriptionProgressFraction : null}
-              availableRetranscriptionModels={fields.availableRetranscriptionModels}
-              currentGlobalTranscriptionModelId={fields.currentGlobalTranscriptionModelId}
-              playbackProgress={playbackProgress?.transcriptionId === record.id ? playbackProgress : null}
-              onSeek={(seconds) => requestSeekAudio(record.id, seconds)}
-              onPlay={() => beginRowAction(record.id, () => requestPlayAudio(record.id))}
-              onStop={() => beginRowAction(record.id, requestStopAudio)}
-              onRetranscribe={(modelId) => beginRowAction(record.id, () => requestRetranscribe(record.id, modelId))}
-              onDelete={() => beginRowAction(record.id, () => requestDeleteTranscription(record.id))}
-            />
+            <div key={record.id} className="transcription-history-row" {...{ [LIST_ITEM_KEY_ATTRIBUTE]: record.id }}>
+              <TranscriptionHistoryItem
+                record={record}
+                isPlaying={fields.currentlyPlayingId === record.id}
+                isRetranscribing={fields.activeRetranscriptionId === record.id}
+                actionPending={pendingRowAction?.transcriptionId === record.id}
+                progressMessage={fields.activeRetranscriptionId === record.id ? fields.retranscriptionProgressMessage : null}
+                progressFraction={fields.activeRetranscriptionId === record.id ? fields.retranscriptionProgressFraction : null}
+                availableRetranscriptionModels={fields.availableRetranscriptionModels}
+                currentGlobalTranscriptionModelId={fields.currentGlobalTranscriptionModelId}
+                playbackProgress={playbackProgress?.transcriptionId === record.id ? playbackProgress : null}
+                onSeek={(seconds) => requestSeekAudio(record.id, seconds)}
+                onPlay={() => beginRowAction(record.id, () => requestPlayAudio(record.id))}
+                onStop={() => beginRowAction(record.id, requestStopAudio)}
+                onRetranscribe={(modelId) => beginRowAction(record.id, () => requestRetranscribe(record.id, modelId))}
+                onDelete={() => beginRowAction(record.id, () => requestDeleteTranscription(record.id))}
+              />
+            </div>
           ))}
         </div>
       )}

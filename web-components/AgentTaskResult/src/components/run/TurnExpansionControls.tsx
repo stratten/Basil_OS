@@ -1,3 +1,4 @@
+import { Chevron } from '@shared/icons/Chevron';
 import type { ChainExpansionMode } from '../../app/display/chainExpansionPreference';
 
 interface Props {
@@ -8,23 +9,23 @@ interface Props {
   onCollapseAll: () => void;
 }
 
-// Outward chevrons mean expand all and inward chevrons mean collapse all, matching the Swavigator title bar. They are drawn at a hairline weight, because the rail is a narrow strip and a heavier stroke reads as twice as bold as the turn marks beside it.
-function ExpandAllGlyph() {
+// Outward chevrons mean expand all and inward chevrons mean collapse all, matching the Swavigator title bar. Each glyph is a pair of the shared chevron, stacked, so the rail's chevrons all share one angle.
+function ChevronPair({ top, bottom }: { top: 'up' | 'down'; bottom: 'up' | 'down' }) {
+  const overlap = { margin: 'calc(-5px * var(--text-scale, 1)) 0' };
   return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polyline points="4 6 8 2 12 6" />
-      <polyline points="4 10 8 14 12 10" />
-    </svg>
+    <span aria-hidden="true" style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
+      <Chevron direction={top} size={12} strokeWidth={1.25} style={overlap} />
+      <Chevron direction={bottom} size={12} strokeWidth={1.25} style={overlap} />
+    </span>
   );
 }
 
+function ExpandAllGlyph() {
+  return <ChevronPair top="up" bottom="down" />;
+}
+
 function CollapseAllGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polyline points="4 2 8 6 12 2" />
-      <polyline points="4 14 8 10 12 14" />
-    </svg>
-  );
+  return <ChevronPair top="down" bottom="up" />;
 }
 
 /**

@@ -53,7 +53,7 @@ async def test_a_checklist_item_reports_its_own_times_and_its_owning_task(ks):
     fields = _by_label(details)
     assert fields["Created"]["value"] == "2026-02-03T04:05:06Z"
     assert fields["Created"]["kind"] == "datetime"
-    assert fields["Last changed"]["value"] == "2026-02-04T05:06:07Z"
+    assert fields["Last updated"]["value"] == "2026-02-04T05:06:07Z"
     assert "Added to the graph" not in fields
     assert details["entity_type"] == "checklist_item"
     owner = details["owner_task"]

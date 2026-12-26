@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import '@shared/text/rich-text-followup.css';
 import ComposerSendButton from '@shared/text/ComposerSendButton';
+import { useAutoGrowTextarea } from '@shared/text/useAutoGrowTextarea';
 import NativeSymbolIcon from '../../../components/NativeSymbolIcon';
 import { useTodoWorkspacePaneResize, TODO_WORKSPACE_PANE_MIN_WIDTH } from '../../../todos/useTodoWorkspacePaneResize';
 import type { GraphViewFreshness } from '../pensieveApi';
@@ -99,12 +100,7 @@ export default function PensieveSteeringPane({
     return active && active.kind === 'turn' ? active.progressLabel : null;
   }, [transcript]);
 
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 38), 160)}px`;
-  }, [input, isExpanded]);
+  useAutoGrowTextarea(textareaRef, input, { minHeight: 38, maxHeight: 160, deps: [isExpanded] });
 
   useEffect(() => {
     const el = transcriptRef.current;

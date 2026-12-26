@@ -44,16 +44,26 @@
 
 /* The menu's header is two rows: the item type on the left with the open and close controls on the right, then the name across the full width, so the type label never squeezes the name into a narrow column. */
 .constellation-node-menu__header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: 8px;
+  column-gap: 6px;
   row-gap: 6px;
 }
 
+.constellation-node-menu__header .constellation-node-menu__header-controls,
+.constellation-node-menu__header .constellation-removal--header {
+  display: contents;
+}
+
+.constellation-node-menu__open,
+.constellation-node-menu__close {
+  order: 1;
+}
+
 .constellation-node-menu__type {
-  grid-column: 1;
-  grid-row: 1;
+  order: 0;
+  flex: 1 1 0;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -63,17 +73,9 @@
   white-space: nowrap;
 }
 
-.constellation-node-menu__header-controls {
-  grid-column: 2;
-  grid-row: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .constellation-node-menu__title {
-  grid-column: 1 / -1;
-  grid-row: 2;
+  order: 2;
+  flex: 1 1 100%;
   margin: 0;
   font-family: var(--font-family-bold);
   font-size: var(--font-size-callout, calc(13px * var(--text-scale, 1)));
@@ -88,8 +90,8 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: var(--border-thin, 1px) solid var(--field-border);
   border-radius: var(--corner-radius-small, 6px);
@@ -165,6 +167,11 @@
   font-size: inherit;
 }
 
+/* In the menu the result is context for the reply under it, so its expanded box is shorter than in the inspector and the reply box stays on screen. */
+.constellation-node-menu__reply .constellation-inspector__latest-result-scroll {
+  max-height: 14em;
+}
+
 .constellation-triage__send-all {
   margin-left: auto;
 }
@@ -179,6 +186,15 @@
 .constellation-removal__confirm {
   flex: 1 1 100%;
   flex-wrap: wrap;
+}
+
+/* A delete warning can run to several sentences, so it wraps and reads left to right instead of running past the edge of its panel. */
+.constellation-removal .constellation-removal__confirm .inline-delete-confirm__label {
+  min-width: 0;
+  overflow: visible;
+  text-align: left;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .constellation-removal__error {

@@ -70,8 +70,8 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  color: var(--text-on-primary, var(--background-primary));
-  background: var(--primary);
+  color: var(--text-primary);
+  background: var(--background-primary);
   border-color: var(--primary);
   font-weight: 600;
 }
@@ -82,7 +82,7 @@
 }
 
 .custom-models-add-button:hover {
-  background: color-mix(in srgb, var(--primary) 86%, var(--background-primary));
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .custom-models-action-button:disabled {
@@ -91,14 +91,14 @@
 }
 
 .custom-models-primary-button {
-  background: var(--primary);
+  background: var(--background-primary);
   border-color: var(--primary);
-  color: var(--text-on-primary, var(--background-primary));
+  color: var(--text-primary);
   font-weight: 600;
 }
 
 .custom-models-primary-button:hover {
-  background: color-mix(in srgb, var(--primary) 86%, var(--background-primary));
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .custom-models-status,
@@ -384,9 +384,13 @@
 }
 
 .custom-models-delete-confirm-button {
-  background: var(--error-base, #d9363e);
+  background: var(--background-primary);
   border-color: var(--error-base, #d9363e);
-  color: var(--text-on-error, var(--background-primary));
+  color: var(--error-text);
+}
+
+.custom-models-delete-confirm-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error-base, #d9363e) 12%, var(--background-primary));
 }
 .custom-models-wizard {
   display: flex;

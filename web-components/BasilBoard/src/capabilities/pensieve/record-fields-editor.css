@@ -1,0 +1,48 @@
+.record-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-s, 8px);
+}
+
+.record-fields__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 4px);
+}
+
+.record-fields__label {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.record-fields__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--padding-xs, 4px) var(--padding-s, 8px);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.record-fields__input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.record-fields__input--multiline {
+  min-height: 4.5em;
+  resize: vertical;
+}
+
+.record-fields__check {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-xs, 4px);
+  color: var(--text-primary);
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}

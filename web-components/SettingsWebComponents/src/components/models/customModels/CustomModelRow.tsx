@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Chevron } from '@shared/icons/Chevron'
 import type { CustomModelSummary } from '../../../types'
 
 const HANDLER_DISPLAY_NAMES: Record<string, string> = {
@@ -173,7 +174,7 @@ function DeleteConfirmationPanel({ model, onCancel, onConfirm }: DeleteConfirmat
                 className="custom-models-delete-confirm-explain-toggle"
                 onClick={() => setShowExplanation((current) => !current)}
               >
-                What is this? {showExplanation ? '▲' : '▼'}
+                What is this? <Chevron direction={showExplanation ? 'down' : 'right'} />
               </button>
               {showExplanation && (
                 <div className="custom-models-delete-confirm-explanation">

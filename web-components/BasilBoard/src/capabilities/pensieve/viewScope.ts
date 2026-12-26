@@ -1,3 +1,4 @@
+import { describeFieldFilter } from './fieldFilterMatch';
 import type { GraphViewSpec } from './pensieveApi';
 import { formatEntityType, formatWorkState } from './pensieveFormat';
 
@@ -10,6 +11,8 @@ export type ScopeField =
   | 'work_states'
   | 'hide_finished'
   | 'active_within_days'
+  | 'field_filters'
+  | 'attribute_filters'
   | 'waiting_on_user_only'
   | 'decision_pending_only'
   | 'min_priority'
@@ -29,6 +32,8 @@ const SCOPE_FIELDS: readonly ScopeField[] = [
   'work_states',
   'hide_finished',
   'active_within_days',
+  'field_filters',
+  'attribute_filters',
   'waiting_on_user_only',
   'decision_pending_only',
   'min_priority',
@@ -39,7 +44,12 @@ const SCOPE_FIELDS: readonly ScopeField[] = [
 function normalizedValue(spec: GraphViewSpec, key: ScopeField): string {
   const value = spec[key];
   if (value === null || value === undefined || value === false || value === '') return '';
-  if (Array.isArray(value)) return value.length === 0 ? '' : JSON.stringify([...value].map(String).sort());
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '';
+    // A list of conditions keeps its own order and shape, so two different conditions never compare equal.
+    if (value.some((item) => typeof item === 'object' && item !== null)) return JSON.stringify(value);
+    return JSON.stringify([...value].map(String).sort());
+  }
   return JSON.stringify(value);
 }
 
@@ -61,6 +71,10 @@ function chipLabel(spec: GraphViewSpec, key: ScopeField, nameForEntityId: (id: s
       const days = Number(spec.active_within_days);
       return days === 1 ? 'Active in the last day' : `Active in the last ${days} days`;
     }
+    case 'field_filters':
+      return (spec.field_filters ?? []).map((filter) => describeFieldFilter(filter)).join('; ');
+    case 'attribute_filters':
+      return (spec.attribute_filters ?? []).map((filter) => describeFieldFilter({ ...filter, field: `attr:${filter.key}` })).join('; ');
     case 'waiting_on_user_only':
       return 'Only items waiting on you';
     case 'decision_pending_only':
@@ -117,6 +131,12 @@ export function restoreScopeField(steered: GraphViewSpec, base: GraphViewSpec, k
       break;
     case 'active_within_days':
       next.active_within_days = base.active_within_days ?? null;
+      break;
+    case 'field_filters':
+      next.field_filters = base.field_filters ?? [];
+      break;
+    case 'attribute_filters':
+      next.attribute_filters = base.attribute_filters ?? [];
       break;
     case 'waiting_on_user_only':
       next.waiting_on_user_only = base.waiting_on_user_only ?? false;

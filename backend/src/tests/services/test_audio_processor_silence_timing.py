@@ -61,3 +61,58 @@ async def test_lag_still_reports_a_real_backlog(monkeypatch: pytest.MonkeyPatch)
 
     assert (await AudioProcessor.get_current_state(no_silence)).remaining_time_transcription == 30.0
     assert (await AudioProcessor.get_current_state(unprocessed_silence_start)).remaining_time_transcription == 30.0
+
+
+def _warning_fake(*, end_buffer: float, last_warning_at: float = -1e9) -> SimpleNamespace:
+    return SimpleNamespace(
+        beg_loop=0.0,
+        audio_source_name="Microphone",
+        transcription_pass_count=0,
+        _last_lag_warning_at=last_warning_at,
+        transcription=SimpleNamespace(audio_buffer=[], SAMPLING_RATE=16000),
+        state=SimpleNamespace(end_buffer=end_buffer),
+    )
+
+
+def _lag_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if "[ASR Lag]" in record.getMessage()]
+
+
+def test_silence_marker_after_a_long_quiet_start_is_not_reported_as_lag(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    from api.services.whisper_live_core.timed_objects import Silence
+
+    monkeypatch.setattr("api.services.whisper_live_core.audio_processor.time", lambda: 461.0)
+    fake = _warning_fake(end_buffer=0.0)
+
+    with caplog.at_level("WARNING"):
+        AudioProcessor._warn_if_transcription_behind(fake, Silence(start=0.0, is_starting=False, has_ended=True))
+
+    assert _lag_warnings(caplog) == []
+
+
+def test_speech_span_that_is_actually_behind_is_reported(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    import numpy as np
+
+    monkeypatch.setattr("api.services.whisper_live_core.audio_processor.time", lambda: 500.0)
+    fake = _warning_fake(end_buffer=470.0)
+
+    with caplog.at_level("WARNING"):
+        AudioProcessor._warn_if_transcription_behind(fake, np.zeros(160, dtype=np.float32))
+
+    assert len(_lag_warnings(caplog)) == 1
+    assert "lag=30.0s" in _lag_warnings(caplog)[0]
+
+
+def test_speech_span_within_the_threshold_and_rate_limited_repeats_are_quiet(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    import numpy as np
+
+    monkeypatch.setattr("api.services.whisper_live_core.audio_processor.time", lambda: 500.0)
+    monkeypatch.setattr("api.services.whisper_live_core.audio_processor.monotonic", lambda: 1000.0)
+    caught_up = _warning_fake(end_buffer=498.0)
+    recently_warned = _warning_fake(end_buffer=470.0, last_warning_at=995.0)
+
+    with caplog.at_level("WARNING"):
+        AudioProcessor._warn_if_transcription_behind(caught_up, np.zeros(160, dtype=np.float32))
+        AudioProcessor._warn_if_transcription_behind(recently_warned, np.zeros(160, dtype=np.float32))
+
+    assert _lag_warnings(caplog) == []

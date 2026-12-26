@@ -16,7 +16,9 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
+
+from api.core.runtime.gguf_metadata import number_list, read_gguf_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -82,20 +84,6 @@ def memory_safe_context_window(
     return max(int(tokens), MEMORY_FLOOR_CONTEXT)
 
 
-def _field_numbers(field: Any) -> List[int]:
-    values: List[int] = []
-    for index in field.data:
-        part = field.parts[index]
-        if len(part) == 0:
-            continue
-        values.append(int(part[0]))
-    return values
-
-
-def _field_text(field: Any) -> str:
-    return bytes(field.parts[field.data[0]]).decode("utf-8", errors="replace")
-
-
 def read_model_memory_facts(model_path: Path | str) -> ModelMemoryFacts:
     """Read the model's size and, when the GGUF exposes it, its per-token KV cost.
 
@@ -109,18 +97,13 @@ def read_model_memory_facts(model_path: Path | str) -> ModelMemoryFacts:
         model_bytes = 0
 
     try:
-        from gguf import GGUFReader
-
-        reader = GGUFReader(str(path))
-        fields: Dict[str, Any] = dict(reader.fields)
-        arch_field = fields.get("general.architecture")
-        if arch_field is None:
+        metadata = read_gguf_metadata(path)
+        arch = metadata.get("general.architecture")
+        if not isinstance(arch, str) or not arch:
             return ModelMemoryFacts(model_bytes, None)
-        arch = _field_text(arch_field)
 
         def numbers(suffix: str) -> Optional[List[int]]:
-            field = fields.get(f"{arch}.{suffix}")
-            return _field_numbers(field) if field is not None else None
+            return number_list(metadata.get(f"{arch}.{suffix}"))
 
         block_count = (numbers("block_count") or [0])[0]
         head_counts = numbers("attention.head_count") or [0]

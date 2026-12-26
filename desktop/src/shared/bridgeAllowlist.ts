@@ -1,5 +1,5 @@
 /**
- * Exhaustive allowlist of page-to-host WebKit/Electron bridge handlers (30 Settings + 22 Window/Panel + jsLog).
+ * Exhaustive allowlist of page-to-host WebKit/Electron bridge handlers (31 Settings + 22 Window/Panel + jsLog).
  * Any bridge message targeting a handler outside this frozen set is rejected by preload and main.
  */
 
@@ -23,6 +23,7 @@ export const SETTINGS_BRIDGE_HANDLERS = [
   'basilModelsSettingsBridge',
   'basilPermissionsApplicationBridge',
   'basilPermissionsCommandSecurityBridge',
+  'basilPhoneControlSettingsBridge',
   'basilProactiveSuggestionsSettingsBridge',
   'basilProfileSettingsBridge',
   'basilReasoningApiModelsBridge',

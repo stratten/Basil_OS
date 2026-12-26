@@ -223,9 +223,9 @@ def test_the_evidence_marks_inferred_items_and_lists_open_items_first():
 
     evidence = build_checklist_evidence(items, counts)
 
-    assert "- [99999999] [pending] Still open" in evidence
+    assert "- [item-99999999] [pending] Still open" in evidence
     assert evidence.index("Still open") < evidence.index("Finished 1")
-    assert "- [00000000] [done] Finished 0 (inferred done)" in evidence
+    assert "- [item-00000000] [done] Finished 0 (inferred done)" in evidence
     assert sum(1 for line in evidence.splitlines() if line.startswith("- [") and line.endswith("(inferred done)")) == 1
     assert len(evidence) <= EVIDENCE_MAX_CHARS
     assert "and " in evidence and " more items" in evidence

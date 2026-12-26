@@ -77,6 +77,9 @@ function setEntry(rootId: string, entry: ChecklistEntry): void {
 /** How many leading characters of an item's id the agent is shown; the same width the backend uses for the short id. */
 export const CHECKLIST_SHORT_ID_CHARS = 8;
 
+/** Every item id the agent is shown starts with this, the same prefix the backend adds in `agent_checklist_ids.py`. It lets text that names an item be recognized even after the item is gone. */
+export const CHECKLIST_ITEM_ID_PREFIX = 'item-';
+
 /** What an id the agent wrote resolves to: the item's title and status, and the chain that owns it. */
 export interface ChecklistItemRef {
   rootId: string;
@@ -254,6 +257,7 @@ export interface ChecklistActions {
   addItem: (draft: ChecklistItemDraft) => Promise<unknown>;
   updateItem: (itemId: string, changes: ChecklistItemChanges) => Promise<unknown>;
   archiveItem: (itemId: string, archived: boolean) => Promise<unknown>;
+  deleteItem: (itemId: string) => Promise<unknown>;
   closeList: (closed: boolean) => Promise<unknown>;
   saveNotes: (content: string, expectedRevision: number) => Promise<unknown>;
   offerAsTodo: (itemId: string) => Promise<{ todo_id: string; status: string }>;
@@ -268,6 +272,7 @@ export function checklistActions(rootId: string): ChecklistActions {
     addItem: draft => mutate(rootId, () => checklistApi.addChecklistItem(rootId, draft)),
     updateItem: (itemId, changes) => mutate(rootId, () => checklistApi.updateChecklistItem(rootId, itemId, changes)),
     archiveItem: (itemId, archived) => mutate(rootId, () => checklistApi.archiveChecklistItem(rootId, itemId, archived)),
+    deleteItem: itemId => mutate(rootId, () => checklistApi.deleteChecklistItem(rootId, itemId)),
     closeList: closed => mutate(rootId, () => checklistApi.closeChecklist(rootId, closed)),
     saveNotes: (content, expectedRevision) => mutate(rootId, () => checklistApi.saveChecklistNotes(rootId, content, expectedRevision)),
     offerAsTodo: itemId => mutate(rootId, () => checklistApi.offerChecklistItemAsTodo(rootId, itemId)),

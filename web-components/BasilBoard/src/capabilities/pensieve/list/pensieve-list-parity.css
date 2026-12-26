@@ -1,0 +1,265 @@
+/* Pensieve list views (grouped cards and table) wearing the same marks as the map. Colors come from the type palette and the semantic tokens the map uses. */
+
+.pensieve-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.pensieve-item-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+.pensieve-item-mark.is-finished {
+  opacity: 0.55;
+  filter: saturate(0.35);
+}
+
+.pensieve-item-mark--link {
+  align-self: center;
+  width: 12px;
+  height: 12px;
+}
+
+.pensieve-item-mark--link .constellation-state-swatch {
+  width: 12px;
+  height: 12px;
+  border-width: 1.4px;
+}
+
+.pensieve-link-chip .constellation-legend__dot {
+  align-self: center;
+}
+
+/* Card head: mark, title, row tools. */
+.pensieve-node-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pensieve-node-head .pensieve-item-mark {
+  margin-top: 1px;
+}
+
+.pensieve-node-head__title {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.pensieve-group-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pensieve-group-title-row .pensieve-group-title {
+  min-width: 0;
+}
+
+/* Row tools. */
+.pensieve-row-tools {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.pensieve-row-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.pensieve-row-btn:hover,
+.pensieve-row-btn[aria-expanded='true'] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.pensieve-row-btn:focus-visible {
+  outline: var(--border-medium, 2px) solid var(--primary);
+  outline-offset: 1px;
+}
+
+/* State tags. */
+.pensieve-node-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.pensieve-state-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+  line-height: 1.3;
+}
+
+.pensieve-state-tag--running {
+  border-color: var(--processing-base, var(--primary));
+  background: color-mix(in srgb, var(--processing-base, var(--primary)) 13%, var(--background-primary));
+}
+
+.pensieve-state-tag--paused {
+  border-color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-secondary) 13%, var(--background-primary));
+}
+
+.pensieve-state-tag--unread {
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 13%, var(--background-primary));
+}
+
+.pensieve-state-tag--overdue {
+  border-color: var(--error-base);
+  background: color-mix(in srgb, var(--error-base) 13%, var(--background-primary));
+}
+
+.pensieve-state-tag--needs-you {
+  border-color: var(--warning-base, var(--primary));
+  background: color-mix(in srgb, var(--warning-base, var(--primary)) 13%, var(--background-primary));
+}
+
+/* Selection: the same subtle border and tint the map's selected chips use. A finished row is faded like a finished node. */
+.pensieve-node-item.is-selected,
+.pensieve-node-item.is-triage-current {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.pensieve-node-item.is-menu-open {
+  border-color: var(--primary);
+}
+
+.pensieve-node-item.is-finished > .pensieve-node-head .pensieve-node-title-btn,
+.pensieve-node-item.is-finished > .pensieve-node-meta {
+  opacity: 0.7;
+}
+
+.pensieve-table tbody tr.is-selected,
+.pensieve-table tbody tr.is-triage-current {
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  outline: var(--border-thin, 1px) solid var(--primary);
+  outline-offset: -1px;
+}
+
+.pensieve-table tbody tr.is-menu-open {
+  outline: var(--border-thin, 1px) solid var(--primary);
+  outline-offset: -1px;
+}
+
+/* Table additions. */
+.pensieve-type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pensieve-table-title-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pensieve-table-title-cell__text {
+  min-width: 0;
+}
+
+.pensieve-table__actions-col {
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* Type filter chips and the Types menu chips carry the type's shape and color. */
+.pensieve-type-filters .pensieve-btn,
+.pensieve-types-menu__chips .pensieve-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The host: needs-you bar, notice and key above a row of inspector plus list, with triage docked underneath. */
+.pensieve-list-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pensieve-list-chrome {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 6px);
+  padding: var(--padding-s, 8px) var(--padding-m, 16px) 0;
+}
+
+.pensieve-list-chrome:empty {
+  display: none;
+}
+
+.pensieve-list-stage__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pensieve-list-stage .constellation-inspector-sidebar > .basil-collapsible-sidebar__layer--expanded {
+  padding-left: var(--padding-m, 16px);
+}
+
+.pensieve-needs-you {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.constellation-legend.constellation-legend--docked {
+  position: static;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.constellation-triage.constellation-triage--dock {
+  position: static;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: none;
+  max-height: 45vh;
+  margin: var(--padding-s, 8px) var(--padding-m, 16px);
+  box-shadow: none;
+}

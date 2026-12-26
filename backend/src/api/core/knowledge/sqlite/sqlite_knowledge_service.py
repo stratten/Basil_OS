@@ -7,7 +7,7 @@ services under ``sqlite_knowledge_service_component_services/``.
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Union, Set, Callable
+from typing import List, Dict, Any, Optional, Sequence, Union, Set, Callable
 
 from ..models import Activity, AgentTask
 from api.core.runtime.validation_profile import (
@@ -348,9 +348,9 @@ class SQLiteKnowledgeService:
     async def get_agent_task_chain(self, root_task_id: str) -> List[AgentTask]:
         return await self.agent_task_service.get_agent_task_chain(root_task_id)
 
-    async def get_agent_task_chain_for_detail(self, root_task_id: str) -> List[AgentTask]:
-        """The chain with each task's `accumulated_artifacts` cut down to the keys the task page reads, which is also all a caller that needs only the turns' own text and results has to load."""
-        return await self.agent_task_service.get_agent_task_chain_for_detail(root_task_id)
+    async def get_agent_task_chain_for_detail(self, root_task_id: str, only_ids: Optional[Sequence[str]] = None) -> List[AgentTask]:
+        """The chain with each task's `accumulated_artifacts` cut down to the keys the task page reads, which is also all a caller that needs only the turns' own text and results has to load. With `only_ids`, only those turns are read."""
+        return await self.agent_task_service.get_agent_task_chain_for_detail(root_task_id, only_ids)
 
     async def list_agent_tasks_by_origin(
         self, origin_type: str, origin_id: str, include_terminal: bool = True

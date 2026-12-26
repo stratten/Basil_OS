@@ -257,6 +257,52 @@ describe('ReconnectingWebSocket', () => {
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
+  it('abandons a connection attempt that never completes and retries it, so a hung handshake cannot block every later retry', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const manager = new TestSocket({ connectTimeoutMs: 5000 });
+    const states: string[] = [];
+    manager.subscribeConnectionState((state) => states.push(state));
+
+    manager.connect('ws://test/ws');
+    const hung = latestSocket();
+    vi.advanceTimersByTime(4999);
+    expect(hung.readyState).toBe(FakeWebSocket.CONNECTING);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    vi.advanceTimersByTime(1);
+    expect(hung.readyState).toBe(FakeWebSocket.CLOSED);
+    expect(states).toEqual(['closed', 'connecting', 'closed']);
+
+    vi.advanceTimersByTime(2000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    latestSocket().simulateOpen();
+    expect(manager.isConnected).toBe(true);
+  });
+
+  it('does not recycle a socket that opened before the connect timeout, and stops the timer on disconnect', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const manager = new TestSocket({ connectTimeoutMs: 5000 });
+
+    manager.connect('ws://test/ws');
+    const opened = latestSocket();
+    opened.simulateOpen();
+    vi.advanceTimersByTime(60_000);
+    expect(opened.readyState).toBe(FakeWebSocket.OPEN);
+    expect(warn).not.toHaveBeenCalled();
+
+    manager.disconnect();
+    expect(vi.getTimerCount()).toBe(0);
+
+    const pending = new TestSocket({ connectTimeoutMs: 5000 });
+    pending.connect('ws://test/ws');
+    const connecting = latestSocket();
+    pending.disconnect();
+    vi.advanceTimersByTime(60_000);
+    expect(connecting.readyState).toBe(FakeWebSocket.CLOSED);
+    expect(warn).not.toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
   it('sends JSON only while open and reports send failures', () => {
     const manager = new TestSocket();
     expect(manager.send({ type: 'x' })).toBe(false);

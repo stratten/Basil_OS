@@ -5,6 +5,7 @@ import { useBackgroundJobs } from '../../store/backgroundJobsStore';
 import type { BackgroundJob } from '../../services/backgroundJobsApi';
 import BackgroundJobOutputModal from './BackgroundJobOutputModal';
 import { formatJobElapsed, jobOutcome, jobRuntimeSeconds, jobsSummary } from './backgroundJobPresentation';
+import { Chevron } from '@shared/icons/Chevron';
 import { useNow } from './useNow';
 
 interface Props {
@@ -104,7 +105,7 @@ export default function BackgroundJobsTray({ rootTaskId }: Props) {
             aria-expanded={!folded}
             onClick={() => setFolded(value => !value)}
           >
-            <span className="background-jobs__chevron" aria-hidden="true">{folded ? '▸' : '▾'}</span>
+            <Chevron className="background-jobs__chevron" direction={folded ? 'right' : 'down'} />
             <span className="background-jobs__title">Background jobs</span>
             <span className={`background-jobs__summary${justFinished && folded ? ' is-announcing' : ''}`} aria-live="polite">
               {jobsSummary(jobs)}

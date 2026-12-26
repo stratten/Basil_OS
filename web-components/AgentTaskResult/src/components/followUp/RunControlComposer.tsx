@@ -2,7 +2,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import * as api from '../../services/api';
 import ReasoningModelPicker from '../../../../shared/inputs/ReasoningModelPicker';
 import TaskAutoApproveToggle from '../../../../shared/inputs/TaskAutoApproveToggle';
+import TaskIndependenceSelect from '../../../../shared/inputs/TaskIndependenceSelect';
 import { useTaskAutoApprove } from '../../store/taskAutoApproveStore';
+import { useTaskIndependence } from '../../store/taskIndependenceStore';
 import StandingRulesPill from '../rules/StandingRulesPill';
 import { pickFiles } from '../../services/bridge';
 import type { CheckpointData } from '../../types';
@@ -100,6 +102,7 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
   const editorRef = useRef<HTMLDivElement>(null);
   const draftKey = chainKeyOf({ rootTaskId, agentTaskId: turnTaskId });
   const autoApprove = useTaskAutoApprove(draftKey);
+  const independence = useTaskIndependence(draftKey);
   const [folded, setFolded] = useFollowUpComposerCollapsed(draftKey);
   // Only a running box folds. Paused, the box carries the Resume control and the note for resuming, so it always opens.
   const collapsed = folded && mode === 'running';
@@ -380,6 +383,16 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
     />
   );
   const autoApproveToggle = renderAutoApproveToggle(!collapsed);
+  const independenceSelect = (
+    <TaskIndependenceSelect
+      level={independence.level}
+      defaultLevel={independence.defaultLevel}
+      pending={independence.pending}
+      error={independence.error}
+      disabled={!independence.loaded || resumeRequested}
+      onChange={independence.setLevel}
+    />
+  );
   const runControls = (
     <span className="run-control-buttons">
       {stopButton}
@@ -408,7 +421,7 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
             )}
             {draftPreviewText !== '' && <span className="text-followup-bar-draft">Draft: {draftPreviewText}</span>}
           </button>
-          <div className="run-control-collapsed-actions">{renderAutoApproveToggle(true)}{runControls}</div>
+          <div className="run-control-collapsed-actions">{renderAutoApproveToggle(true)}{independenceSelect}{runControls}</div>
         </>
       )}
       <CollapsibleRegion expanded={!collapsed} id={bodyId}>
@@ -495,17 +508,20 @@ export default function RunControlComposer({ turnTaskId, rootTaskId, mode, await
                       </button>
                     )}
                     {autoApproveToggle}
+                    {independenceSelect}
                     <StandingRulesPill rootTaskId={draftKey} disabled={resumeRequested} />
                   </>
                 ) : isAwaiting ? (
                   <>
                     <span className="run-control-status" role="status">Waiting for your answer</span>
                     {autoApproveToggle}
+                    {independenceSelect}
                     <StandingRulesPill rootTaskId={draftKey} disabled={resumeRequested} />
                   </>
                 ) : (
                   <>
                     {autoApproveToggle}
+                    {independenceSelect}
                     <StandingRulesPill rootTaskId={draftKey} disabled={resumeRequested} />
                   </>
                 )}

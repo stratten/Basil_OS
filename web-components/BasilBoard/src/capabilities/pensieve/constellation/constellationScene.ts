@@ -11,7 +11,7 @@ import { detailCapsForLevel } from './constellationDetailLevels';
 import { followUpDueMs } from './constellationFollowUp';
 import type { ForceLayoutMemory } from './constellationForceLayout';
 import { evaluateRenderRules } from './constellationRenderRules';
-import { compareNewestFirst, parseActivityMs } from './constellationRanking';
+import { compareViewOrder, parseActivityMs } from './constellationRanking';
 import { countSolarCandidates, layoutSolarSystem } from './constellationSolarLayout';
 import type {
   ConstellationEdge,
@@ -32,7 +32,7 @@ export type {
   DynamicLegendItem,
   ResolvedNodeRenderStyle,
 } from './constellationTypes';
-export { entityNeedsAnswer, isRunningAgentTask, nodeNeedsAttention, taskAwaitsUser } from './constellationNodeModel';
+export { entityNeedsAnswer, isPausedAgentTask, isRunningAgentTask, nodeNeedsAttention, taskAwaitsUser } from './constellationNodeModel';
 
 const MIN_PRIMARY_NODES = 110;
 
@@ -68,7 +68,8 @@ function buildSceneGraph(
   const nodeMap = new Map<string, ConstellationNode>();
   const edgeMap = new Map<string, ConstellationEdge>();
 
-  const registerPrimaryNode = (raw: GraphViewNode) => {
+  const sortChosen = Boolean(result.spec?.sort_by);
+  const registerPrimaryNode = (raw: GraphViewNode, index: number) => {
     const tone = computeNodeTone(
       {
         entityType: raw.entity_type,
@@ -89,6 +90,8 @@ function buildSceneGraph(
       workState: raw.work_state,
       waitingOnUser: raw.waiting_on_user,
       pendingAgentAction: Boolean(raw.pending_agent_action),
+      paused: Boolean(raw.paused),
+      unread: Boolean(raw.unread),
       decisionStaged: Boolean(raw.decision_staged),
       decisionPending: Boolean(raw.decision_pending),
       priorityNum: raw.priority_num,
@@ -97,6 +100,8 @@ function buildSceneGraph(
       dueAt: raw.due_at,
       lastSyncedAt: raw.last_synced_at ?? null,
       lastActivityMs: parseActivityMs(raw.last_activity_at),
+      createdMs: parseActivityMs(raw.created_at),
+      sortRank: sortChosen ? index : null,
       nextFollowUpMs: followUpDueMs(raw.next_follow_up_at),
       isOpen: isNodeOpen(raw),
       openUrl: raw.open_url ?? null,
@@ -122,14 +127,12 @@ function buildSceneGraph(
     });
   };
 
-  for (const raw of result.nodes.slice(0, maxNodes)) {
-    registerPrimaryNode(raw);
-  }
+  result.nodes.slice(0, maxNodes).forEach((raw, index) => registerPrimaryNode(raw, index));
 
-  // Promote linked conceptual/meeting/contact hubs referenced in node.links so they can act as suns! The placeholder budget is spent on the newest items first, so a task worked on recently keeps its items even when older tasks have far more of them.
+  // Promote linked conceptual/meeting/contact hubs referenced in node.links so they can act as suns! The placeholder budget is spent on the items drawn first (the newest, or the user's chosen sort), so a task worked on recently keeps its items even when older tasks have far more of them.
   const promotionOrder = result.nodes.slice(0, maxNodes)
     .map((raw, index) => ({ raw, index, node: nodeMap.get(raw.id) }))
-    .sort((a, b) => (a.node && b.node ? compareNewestFirst(a.node, b.node) : 0) || a.index - b.index)
+    .sort((a, b) => (a.node && b.node ? compareViewOrder(a.node, b.node) : 0) || a.index - b.index)
     .map((entry) => entry.raw);
   for (const raw of promotionOrder) {
     const parentActivityMs = nodeMap.get(raw.id)?.lastActivityMs ?? null;
@@ -157,6 +160,12 @@ function buildSceneGraph(
           canonicalKey: link.canonical_key,
           workState: linkWorkState,
           waitingOnUser: linkWaiting,
+          // The marks the item wears when the view returns it itself, so an item drawn only from this link keeps its rings and dots.
+          pendingAgentAction: Boolean(link.pending_agent_action),
+          paused: Boolean(link.paused),
+          unread: Boolean(link.unread),
+          decisionStaged: Boolean(link.decision_staged),
+          decisionPending: Boolean(link.decision_pending),
           priorityNum: null,
           severityNum: null,
           effortNum: null,
@@ -197,6 +206,7 @@ function buildSceneGraph(
             edgeType: link.edge_type,
             state: link.state || 'active',
             reason: link.reason || '',
+            recordBacked: Boolean(link.record_backed),
           });
         }
       }
@@ -213,6 +223,7 @@ function buildSceneGraph(
           edgeType: edge.edge_type,
           state: edge.state,
           reason: edge.reason,
+          recordBacked: Boolean(edge.record_backed),
         });
       }
     }
@@ -232,6 +243,8 @@ export function buildConstellationScene(
     detailLevel?: number;
     /** The previous Global Clusters layout, so a rebuilt scene keeps existing nodes where they were. */
     previousLayout?: ForceLayoutMemory | null;
+    /** How strongly Global Clusters pulls clusters together; see constellationGravity. Has no effect on the Solar System layout. */
+    gravity?: number;
   },
 ): ConstellationScene {
   if (!result || result.nodes.length === 0) {
@@ -295,7 +308,7 @@ export function buildConstellationScene(
   // Evaluate declarative view render_rules across all candidate nodes before ring/radius assignment so ring_override and scale apply cleanly.
   const dynamicLegendItemsAll = evaluateRenderRules(allNodes, allEdges, focalId, result.spec?.render_rules);
 
-  const layoutInput: ConstellationLayoutInput = { allNodes, allEdges, nodeMap, localDegree, hubEntityTypes, expandedNodeIds, caps, previousLayout: options.previousLayout };
+  const layoutInput: ConstellationLayoutInput = { allNodes, allEdges, nodeMap, localDegree, hubEntityTypes, expandedNodeIds, caps, previousLayout: options.previousLayout, gravity: options.gravity };
   const isSolar = options.mode === 'solar_system' && focalId !== null;
   const clusterLayout = isSolar ? null : layoutClusters(layoutInput);
   const visibleNodes = isSolar ? layoutSolarSystem(layoutInput, focalId) : (clusterLayout?.nodes ?? []);

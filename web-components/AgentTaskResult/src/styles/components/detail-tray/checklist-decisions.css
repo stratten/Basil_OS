@@ -27,7 +27,7 @@
 .decision-card {
   display: flex;
   flex-direction: column;
-  gap: var(--padding-s);
+  gap: var(--padding-m);
   box-sizing: border-box;
   padding: var(--padding-s) var(--padding-m);
   border: var(--border-thin) solid color-mix(in srgb, var(--secondary) 45%, transparent);
@@ -55,11 +55,24 @@
   border-style: dashed;
 }
 
+/* The subject is a header band across the top of the card, like the band of a Result card: a light fill with a hairline under it that runs the full width, edge to edge. The side and top margins cancel the card's padding and the padding puts the text back, and the top corners follow the card's inner curve so the fill never paints over its rounded border. The bottom margin takes back part of the gap below it, so the question sits close to the band it belongs under. */
 .decision-card__header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--padding-s);
+  margin: calc(var(--padding-s) * -1) calc(var(--padding-m) * -1) calc(var(--padding-xs) * -1);
+  padding: var(--padding-s) var(--padding-m);
+  border-bottom: var(--border-thin) solid color-mix(in srgb, var(--secondary) 30%, transparent);
+  border-radius: calc(var(--corner-radius-small) - var(--border-thin)) calc(var(--corner-radius-small) - var(--border-thin)) 0 0;
+  background: color-mix(in srgb, var(--secondary) 10%, var(--background-primary));
+}
+
+/* The question and the caveat that goes with it (why the answer is the reader's to give) are one unit, so they sit close together while the card's larger gap sets this unit, the proposal and the choices apart from one another. */
+.decision-card__ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs);
 }
 
 /* The reading order of a card runs from large to small: the checklist item the decision is about (the subject), then the question asked of the reader, then what Basil proposes, which is supporting material for the answer, then the choices, which are the largest controls on the card because they are what the reader acts on. */
@@ -102,6 +115,16 @@
   overflow-wrap: anywhere;
   font-family: var(--font-family-medium);
   font-size: var(--font-size-body);
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+/* Why the question is the reader's to answer, one line below it, so a card that asks something obvious says why it asks. It is often the consequence of answering, such as that it changes a public repository, so it is drawn in the medium weight where it would otherwise be the faintest text on the card. */
+.decision-card__reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
   line-height: 1.35;
   color: var(--text-primary);
 }
@@ -181,6 +204,7 @@
 /* What the card says can be selected and copied, the same as the proposal's details above the choices: the checklist item's name, the question, the notice, and the answer the reader gave. */
 .decision-card__title,
 .decision-card__prompt,
+.decision-card__reason,
 .decision-card__notice,
 .decision-card__answer {
   -webkit-user-select: text;
@@ -336,6 +360,14 @@
 
 .decisions__list--reserved .decision-card__actions {
   margin-top: auto;
+}
+
+/* A card shorter than the tallest open decision would otherwise leave its spare room as a blank gap above the actions, while the answer box stays at its default height and the reader enlarges it by hand. In that same reserved room the answer box takes the spare height instead: the text-only box is a direct child of the card, and the Other box sits in a column of wrappers, so each wrapper on the way down grows too. The box keeps its own minimum height, and a height the reader drags it to still sets where it starts. */
+.decisions__list--reserved > .decision-card > .checkpoint-clarification-input,
+.decisions__list--reserved > .decision-card > .checkpoint-choice-with-clarification,
+.decisions__list--reserved > .decision-card > .checkpoint-choice-with-clarification > .checkpoint-clarification,
+.decisions__list--reserved > .decision-card > .checkpoint-choice-with-clarification > .checkpoint-clarification > .checkpoint-clarification-input {
+  flex: 1 1 auto;
 }
 
 /* One decision on show: its actions float at the foot of whatever scrolls, just above the staged-answers bar when there is one, so a tall card never leaves them below the fold. The offset is the bar's measured height, which the section keeps on `.decisions` as the bar eases open and closed, and it is 0 when no answer is staged. That height includes the strip of padding above the bar, so the row sits one padding step lower than the offset (never below 0): its own bottom padding then covers that strip, and the buttons rest one step above the bar instead of two. The row sticks inside its card, so it stops at the card's own foot when the card is short and rests there. It takes the card's own background so the content scrolling under it is hidden, and its bottom padding stands in for the card's, so the buttons sit flush against the bar with no strip of content showing between them. */

@@ -83,6 +83,19 @@
 }
 
 
+.chats-model-substitution-note {
+  margin: 0;
+  padding: 5px 9px;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--notice-base) 55%, transparent);
+  border-radius: var(--corner-radius-small, 6px);
+  background: color-mix(in srgb, var(--notice-base) 10%, var(--background-primary));
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-status-tiny, calc(11px * var(--text-scale, 1)));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .chats-attachments {
   display: flex;
   flex-wrap: wrap;

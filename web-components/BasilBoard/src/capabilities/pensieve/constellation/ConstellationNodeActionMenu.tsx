@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import IconButton from '@shared/controls/IconButton';
 import { isNavigableGraphTarget, navigateGraphEntity } from '@shared/graph/entityGraphApi';
 import type { GraphNavigationAdapter } from '@shared/graph/types';
 import { WindowControlButton } from '@shared/windowChrome/WindowControlButton';
@@ -7,7 +8,13 @@ import GraphEntityReplyPanel from '../GraphEntityReplyPanel';
 import { isReplyableEntityType } from '../graphEntityReplyApi';
 import type { ConstellationNode } from './constellationScene';
 import { EntityTypeSwatch, OpenInWindowIcon } from './ConstellationHeaderParts';
+import { ConnectIcon, FocusIcon, InspectIcon } from './ConstellationActionIcons';
 import ConstellationNodeRemoval from './ConstellationNodeRemoval';
+import ClearMessagesControl from './ClearMessagesControl';
+import InspectorLatestResult from './InspectorLatestResult';
+import NodeRespondControls from '../NodeRespondControls';
+import { useEntityDetails } from '../useEntityDetails';
+import type { NodeRemovedHandler } from './nodeRemoval';
 import './constellation-actions.css';
 
 const EDGE_MARGIN_PX = 8;
@@ -18,14 +25,15 @@ export interface ConstellationNodeActionMenuProps {
   anchor: { x: number; y: number };
   /** The size of the map viewport, so the menu is kept inside it. */
   viewportSize: { width: number; height: number };
-  isConnecting: boolean;
+  /** Only the map has a connect mode. Lists leave this and `onToggleConnect` out, and the Connect on map action is not shown. */
+  isConnecting?: boolean;
   /** How the host opens an item's own record in a separate window. */
   navigation: GraphNavigationAdapter;
   onInspect: (node: ConstellationNode) => void;
   onFocusHere: (node: ConstellationNode) => void;
-  onToggleConnect: (node: ConstellationNode) => void;
+  onToggleConnect?: (node: ConstellationNode) => void;
   /** An item was archived or deleted from here. `message` says which, for the map's notice. */
-  onRemoved: (node: ConstellationNode, message: string) => void;
+  onRemoved: NodeRemovedHandler;
   onClose: () => void;
 }
 
@@ -53,7 +61,7 @@ export default function ConstellationNodeActionMenu({
   node,
   anchor,
   viewportSize,
-  isConnecting,
+  isConnecting = false,
   navigation,
   onInspect,
   onFocusHere,
@@ -68,6 +76,8 @@ export default function ConstellationNodeActionMenu({
     maxHeight: Math.max(160, viewportSize.height - 2 * EDGE_MARGIN_PX),
   });
   const replyable = isReplyableEntityType(node.entityType);
+  const [detailsRefresh, setDetailsRefresh] = useState(0);
+  const { details } = useEntityDetails(node.id, detailsRefresh);
   const target = {
     entity_type: node.entityType,
     source_record_id: node.sourceRecordId,
@@ -148,12 +158,21 @@ export default function ConstellationNodeActionMenu({
           {formatEntityType(node.entityType)}
         </span>
         <div className="constellation-node-menu__header-controls">
+          <ConstellationNodeRemoval
+            variant="header"
+            node={node}
+            onRemoved={(removed, message, undo) => {
+              onRemoved(removed, message, undo);
+              onClose();
+            }}
+          />
           {canOpen && (
             <button
               type="button"
               className="constellation-node-menu__open"
               title="Open in a separate window"
               aria-label={`Open ${node.displayName} in a separate window`}
+              data-capability="open_window"
               onClick={() => {
                 navigateGraphEntity(target, navigation);
                 onClose();
@@ -166,29 +185,43 @@ export default function ConstellationNodeActionMenu({
         </div>
         <h3 className="constellation-node-menu__title">{node.displayName}</h3>
       </header>
-      <div className="constellation-node-menu__actions">
-        <button type="button" className="shared-graph-btn" onClick={() => run(onInspect)}>
-          Inspect
-        </button>
-        <button type="button" className="shared-graph-btn" onClick={() => run(onFocusHere)}>
-          Focus here
-        </button>
-        <button type="button" className="shared-graph-btn" onClick={() => run(onToggleConnect)}>
-          {isConnecting ? 'Cancel connect' : 'Connect on map'}
-        </button>
-      </div>
-      <ConstellationNodeRemoval
-        node={node}
-        onRemoved={(removed, message) => {
-          onRemoved(removed, message);
-          onClose();
-        }}
-      />
+      <NodeRespondControls node={node} details={details} onChanged={() => setDetailsRefresh((count) => count + 1)} />
       {replyable && (
-        <section className="constellation-node-menu__reply" aria-label="Reply or follow up">
+        <section className="constellation-node-menu__reply" aria-label="Reply or follow up" data-capability="respond">
           <h4 className="constellation-node-menu__reply-title">Reply or follow up</h4>
+          {details?.latest_result && (
+            <InspectorLatestResult
+              result={details.latest_result}
+              onOpenTask={navigation.openTask && node.sourceRecordId ? () => navigation.openTask?.(node.sourceRecordId as string) : undefined}
+            />
+          )}
           <GraphEntityReplyPanel entityId={node.id} compact />
         </section>
+      )}
+      <div className="constellation-node-menu__actions" aria-label="Graph tools">
+        <IconButton ariaLabel="Inspect" tooltip="Inspect: open this item in the inspector" onClick={() => run(onInspect)}>
+          <InspectIcon />
+        </IconButton>
+        <IconButton ariaLabel="Focus here" tooltip="Focus here: show only this item and what it connects to" onClick={() => run(onFocusHere)}>
+          <FocusIcon />
+        </IconButton>
+        {onToggleConnect && (
+          <IconButton
+            ariaLabel={isConnecting ? 'Cancel connect' : 'Connect on map'}
+            tooltip={isConnecting ? 'Cancel connecting' : 'Connect on map: pick another item on the map to link to'}
+            active={isConnecting}
+            onClick={() => onToggleConnect && run(onToggleConnect)}
+          >
+            <ConnectIcon />
+          </IconButton>
+        )}
+      </div>
+      {node.entityType === 'conversation' && node.sourceRecordId && (
+        <div className="constellation-node-menu__data" aria-label="Data" data-capability-group="data">
+          <hr className="constellation-node-menu__divider" />
+          <h4 className="constellation-node-menu__reply-title">Data</h4>
+          <ClearMessagesControl entityId={node.id} onCleared={() => onClose()} />
+        </div>
       )}
     </div>
   );

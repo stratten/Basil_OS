@@ -2,16 +2,51 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }) } }));
 
-import { isCompactWidgetHovered, TRANSCRIPTION_DRAG_AREA_CSS } from './transcriptionDragArea';
+import { installTranscriptionDragArea, isCompactWidgetHovered, TRANSCRIPTION_DRAG_AREA_CSS } from './transcriptionDragArea';
+
+describe('installTranscriptionDragArea', () => {
+  it('injects the drag styles and stops a double-click from zooming the widget when its page loads', () => {
+    vi.useFakeTimers();
+    let onLoaded: (windowId: string) => void = () => {};
+    const win = {
+      isDestroyed: () => false,
+      isVisible: () => false,
+      getBounds: () => ({ x: 0, y: 0, width: 142, height: 73 }),
+      setFullScreenable: vi.fn(),
+      webContents: { insertCSS: vi.fn(() => Promise.resolve('')), executeJavaScript: vi.fn(() => Promise.resolve()) },
+    };
+    const windowManager = {
+      onPageLoaded: (callback: (windowId: string) => void) => {
+        onLoaded = callback;
+      },
+      getWindowKind: () => 'transcriptionWidget',
+      getRecord: () => ({ browserWindow: win }),
+    };
+    installTranscriptionDragArea(windowManager as never);
+    onLoaded('w1');
+    expect(win.setFullScreenable).toHaveBeenCalledWith(false);
+    expect(win.webContents.insertCSS).toHaveBeenCalledWith(TRANSCRIPTION_DRAG_AREA_CSS);
+    vi.useRealTimers();
+  });
+});
 
 describe('TRANSCRIPTION_DRAG_AREA_CSS', () => {
-  it('makes the compact widget a drag area and cuts its controls out', () => {
-    expect(TRANSCRIPTION_DRAG_AREA_CSS).toContain('html:has(.transcription-widget--minimized) body');
+  it('makes the compact widget surface a drag area and cuts its controls out', () => {
+    expect(TRANSCRIPTION_DRAG_AREA_CSS).toMatch(/\.transcription-widget-window-frame--minimized \.basil-webkit-window-surface\s*\{[^}]*-webkit-app-region: drag/);
     expect(TRANSCRIPTION_DRAG_AREA_CSS).toMatch(/\.transcription-widget--minimized button[^{]*\{[^}]*-webkit-app-region: no-drag/);
   });
 
-  it('keeps the frame decoration layers out of drag-region resolution so they cannot re-cover the controls', () => {
-    expect(TRANSCRIPTION_DRAG_AREA_CSS).toMatch(/\.basil-webkit-window-frame::before,[^{]*\.basil-webkit-window-frame::after\s*\{[^}]*-webkit-app-region: none/);
+  it('puts no drag region on html or body, which would swallow clicks on the controls', () => {
+    expect(TRANSCRIPTION_DRAG_AREA_CSS).not.toMatch(/(^|\n)\s*html[^{]*\{[^}]*-webkit-app-region/);
+  });
+
+  it('never gives the frame decoration layers any app region, since that stops the window from dragging at all', () => {
+    expect(TRANSCRIPTION_DRAG_AREA_CSS).not.toContain('::before');
+    expect(TRANSCRIPTION_DRAG_AREA_CSS).not.toContain('::after');
+  });
+
+  it('stops a drag from selecting the widget text', () => {
+    expect(TRANSCRIPTION_DRAG_AREA_CSS).toMatch(/html:has\(\.transcription-widget--minimized\)[^{]*\{[^}]*user-select: none/);
   });
 });
 

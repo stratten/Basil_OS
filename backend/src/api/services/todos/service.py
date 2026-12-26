@@ -328,6 +328,7 @@ class TodoService:
             )
         except TodoRevisionConflict as exc:
             raise TodoConflictError(todo_id, await self.get_item_detail(todo_id)) from exc
+        await self._broadcast_graph_updated(kind="todo_deleted")
 
     async def complete(self, todo_id: str, expected_revision: int) -> TodoItemDetail:
         detail = await self._assert_status_and_revision(

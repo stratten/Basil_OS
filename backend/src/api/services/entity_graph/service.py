@@ -164,6 +164,28 @@ class EntityGraphService:
             await self.broadcast_update(kind="attribute_definition_deleted")
         return deleted
 
+    async def update_attribute_definition(self, definition_id: str, *, broadcast: bool = True, **changes: Any) -> Optional[Dict[str, Any]]:
+        updated = await self._repo.update_attribute_definition(definition_id, **changes)
+        if updated is not None and broadcast:
+            await self.broadcast_update(kind="attribute_definition_updated")
+        return updated
+
+    async def delete_entity_attribute(
+        self,
+        *,
+        entity_id: str,
+        attr_key: str,
+        actor: str = "user",
+        broadcast: bool = True,
+        reindex: bool = True,
+    ) -> Dict[str, int]:
+        result = await self._repo.delete_entity_attribute(entity_id=entity_id, attr_key=attr_key, actor=actor)
+        changed = bool(result["values_removed"] or result["links_removed"])
+        root_task_id = await self._maybe_reindex_task_chain(entity_id) if reindex and changed else None
+        if broadcast and changed:
+            await self.broadcast_update(entity_id=entity_id, root_task_id=root_task_id, kind="attribute_removed")
+        return result
+
     async def delete_saved_view(self, view_id: str, *, broadcast: bool = True) -> bool:
         deleted = await self._repo.delete_saved_view(view_id)
         if deleted and broadcast:
@@ -503,6 +525,36 @@ class EntityGraphService:
         )
         return result
 
+    async def _refuse_record_backed_edge_removal(self, edge_id: str) -> None:
+        """A link that is a projection of a record's own data comes back on the next sync, so removing it here would only mislead. The owner removes it on the record instead."""
+        from .edge_classification import is_record_backed_edge
+
+        def _read() -> Optional[Dict[str, Any]]:
+            with get_sync_connection(self._db_path) as conn:
+                row = conn.execute(
+                    """
+                    SELECT e.edge_type, e.role, e.origin, f.entity_type AS from_type, t.entity_type AS to_type
+                    FROM graph_edges e
+                    JOIN graph_entities f ON f.id = e.from_entity_id
+                    JOIN graph_entities t ON t.id = e.to_entity_id
+                    WHERE e.id = ?
+                    """,
+                    (edge_id,),
+                ).fetchone()
+                return dict(row) if row is not None else None
+
+        row = await asyncio.to_thread(_read)
+        if row is not None and is_record_backed_edge(
+            edge_type=row["edge_type"],
+            role=row["role"],
+            origin=row["origin"],
+            from_entity_type=row["from_type"],
+            to_entity_type=row["to_type"],
+        ):
+            raise EntityGraphError(
+                "This link comes from the record itself, so it returns whenever the record changes. Remove it by editing the record, or delete the record."
+            )
+
     async def undo_or_review_edge(
         self,
         *,
@@ -514,6 +566,8 @@ class EntityGraphService:
         state_map = {"undo": "undone", "accept": "active", "dismiss": "dismissed"}
         if action not in state_map:
             raise EntityGraphError(f"Unsupported edge review action: {action}")
+        if action in ("undo", "dismiss"):
+            await self._refuse_record_backed_edge_removal(edge_id)
         edge = await self._repo.update_edge_state(
             edge_id=edge_id,
             state=state_map[action],

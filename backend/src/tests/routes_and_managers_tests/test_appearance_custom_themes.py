@@ -113,6 +113,61 @@ class TestAppearanceCustomThemes(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(len(client.get(THEMES_PATH).json()["themes"]), MAX_CUSTOM_APPEARANCE_THEMES)
 
+    def test_update_replaces_the_palette_and_finish_keeping_id_name_and_place(self) -> None:
+        first = client.post(THEMES_PATH, json=theme_body(name="First")).json()["themes"][0]
+        client.post(THEMES_PATH, json=theme_body(name="Second"))
+        changed = theme_body(name="First", surface_finish="flat")
+        changed["primary_color_red"] = 0.05
+
+        response = client.put(f"{THEMES_PATH}/{first['id']}", json=changed)
+
+        self.assertEqual(response.status_code, 200)
+        themes = response.json()["themes"]
+        self.assertEqual([theme["name"] for theme in themes], ["First", "Second"])
+        self.assertEqual(themes[0]["id"], first["id"])
+        self.assertEqual(themes[0]["primary_color_red"], 0.05)
+        self.assertEqual(themes[0]["surface_finish"], "flat")
+        self.assertEqual(themes[1]["surface_finish"], "metal")
+        self.assertEqual(client.get(THEMES_PATH).json()["themes"], themes)
+
+    def test_update_does_not_change_active_appearance(self) -> None:
+        theme = client.post(THEMES_PATH, json=theme_body()).json()["themes"][0]
+        before = client.get("/settings/appearance").json()["settings"]
+
+        client.put(f"{THEMES_PATH}/{theme['id']}", json=theme_body(surface_finish="flat"))
+
+        self.assertEqual(client.get("/settings/appearance").json()["settings"], before)
+
+    def test_update_allows_keeping_the_same_name_in_a_different_case_but_not_taking_another_themes(self) -> None:
+        first = client.post(THEMES_PATH, json=theme_body(name="First")).json()["themes"][0]
+        client.post(THEMES_PATH, json=theme_body(name="Second"))
+
+        renamed = client.put(f"{THEMES_PATH}/{first['id']}", json=theme_body(name="FIRST"))
+        taken = client.put(f"{THEMES_PATH}/{first['id']}", json=theme_body(name="second"))
+
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.json()["themes"][0]["name"], "FIRST")
+        self.assertEqual(taken.status_code, 409)
+        self.assertEqual(client.get(THEMES_PATH).json()["themes"][0]["name"], "FIRST")
+
+    def test_update_unknown_theme_returns_404_and_changes_nothing(self) -> None:
+        client.post(THEMES_PATH, json=theme_body(name="First"))
+        before = client.get(THEMES_PATH).json()["themes"]
+
+        response = client.put(f"{THEMES_PATH}/custom-{'0' * 32}", json=theme_body(name="Other"))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(client.get(THEMES_PATH).json()["themes"], before)
+
+    def test_update_rejects_a_bad_body(self) -> None:
+        theme = client.post(THEMES_PATH, json=theme_body()).json()["themes"][0]
+        bad_color = theme_body()
+        bad_color["text_color_red"] = 1.5
+
+        self.assertEqual(client.put(f"{THEMES_PATH}/{theme['id']}", json=theme_body(name=" ")).status_code, 422)
+        self.assertEqual(client.put(f"{THEMES_PATH}/{theme['id']}", json=bad_color).status_code, 422)
+        self.assertEqual(client.put(f"{THEMES_PATH}/{theme['id']}", json=theme_body(surface_finish="glossy")).status_code, 422)
+
     def test_delete_removes_only_the_named_theme(self) -> None:
         first = client.post(THEMES_PATH, json=theme_body(name="First")).json()["themes"][0]
         second = client.post(THEMES_PATH, json=theme_body(name="Second")).json()["themes"][1]

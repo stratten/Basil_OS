@@ -11,6 +11,7 @@ import {
   requestUpdateAgentTaskStopBackgroundJobsOnQuit,
   requestUpdateAgentTaskChainExpansion,
   requestUpdateAgentTaskDefaultModality,
+  requestUpdateAgentTaskIndependenceDefault,
   requestUpdateAgentTaskPushToTalk,
   requestUpdateAgentTaskPushToTalkThreshold,
   requestUpdateAssistantSessionDefaultModality,
@@ -25,6 +26,7 @@ import {
   requestUpdateUseRegionSelection,
 } from '../services/models/reasoningDefaultsBridge'
 import type {
+  AgentTaskIndependenceLevel,
   AgentTaskInputModality,
   AssistantOutputPasteMode,
   AssistantSessionInputMode,
@@ -41,6 +43,12 @@ function debugLog(step: string, detail?: unknown): void {
     console.log(`${DEBUG_LOG_PREFIX} ${timestamp} ${step}`)
   }
 }
+
+const AGENT_TASK_INDEPENDENCE_OPTIONS: readonly { value: AgentTaskIndependenceLevel; label: string; title: string }[] = [
+  { value: 'careful', label: 'Careful', title: 'Finish what was asked, then recommend the next step instead of taking it.' },
+  { value: 'balanced', label: 'Balanced', title: 'No extra guidance: the agent decides case by case.' },
+  { value: 'independent', label: 'Independent', title: 'Take the obvious next step toward your goal without asking, including follow-ups and production steps you asked for.' },
+]
 
 const AGENT_TASK_MODALITY_OPTIONS: readonly PolicyRadioOption<AgentTaskInputModality>[] = [
   { id: 'voice', label: 'Voice' },
@@ -269,6 +277,16 @@ export function ReasoningDefaultsSettingsApp() {
           }}
         />
         <p className="reasoning-defaults-field-hint">Chooses whether new Paprika tasks open the mic immediately or begin in the text editor. Affects the initial capture widget and the new-task overlay; voice follow-ups are unaffected.</p>
+        <div className="reasoning-defaults-field">
+          <span className="reasoning-defaults-field-label" aria-hidden="true">Independence</span>
+          <TokenizedSelect<AgentTaskIndependenceLevel>
+            value={s.agentTaskIndependenceDefault ?? 'balanced'}
+            ariaLabel="Default independence for new Paprika tasks"
+            options={AGENT_TASK_INDEPENDENCE_OPTIONS}
+            onValueChange={(next) => { setSettings({ ...s, agentTaskIndependenceDefault: next }); submit(requestUpdateAgentTaskIndependenceDefault(next)) }}
+          />
+        </div>
+        <p className="reasoning-defaults-field-hint">How much a Paprika task does on its own when it has no level of its own. It guides the agent and does not change what it is allowed to do: auto-approve, allowed commands, and connection settings still decide that. Each task can change its level in its own window, and a change here applies only to tasks that have not chosen one.</p>
         <Switch
           id="reasoning-defaults-agent-task-auto-reopen"
           label="Automatically reopen collapsed Paprika tasks when they finish"
@@ -307,7 +325,7 @@ export function ReasoningDefaultsSettingsApp() {
             submit(requestUpdateAgentTaskChainExpansion(value))
           }}
         />
-        <p className="reasoning-defaults-field-hint">When a Paprika task has follow-ups, opening an earlier turn normally closes the one that was open. Turn this on to keep several open so you can compare them, with an expand all and collapse all control above the turns. It applies to result windows opened afterward.</p>
+        <p className="reasoning-defaults-field-hint">When a Paprika task has follow-ups, its two most recent earlier turns always start open, and older turns start collapsed. Opening an older turn normally closes the older one that was open. Turn this on to keep several older turns open so you can compare them, with an expand all and collapse all control above the turns. It applies to result windows opened afterward.</p>
       </section>
 
       <section className="reasoning-defaults-section" aria-labelledby="reasoning-defaults-assistant-session-heading">

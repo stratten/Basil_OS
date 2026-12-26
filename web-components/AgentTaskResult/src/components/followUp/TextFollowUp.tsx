@@ -14,7 +14,9 @@ import { scrollVerticallyIntoView } from '../scrollVerticallyIntoView';
 import RichTextComposer from '../../../../shared/text/RichTextComposer';
 import ReasoningModelPicker from '../../../../shared/inputs/ReasoningModelPicker';
 import TaskAutoApproveToggle from '../../../../shared/inputs/TaskAutoApproveToggle';
+import TaskIndependenceSelect from '../../../../shared/inputs/TaskIndependenceSelect';
 import { useTaskAutoApprove } from '../../store/taskAutoApproveStore';
+import { useTaskIndependence } from '../../store/taskIndependenceStore';
 import StandingRulesPill from '../rules/StandingRulesPill';
 import AttachmentDropZone from '../../../../shared/attachments/AttachmentDropZone';
 import CollapsibleRegion from '../../../../shared/disclosure/CollapsibleRegion';
@@ -67,6 +69,7 @@ export default function TextFollowUp({
     () => loadComposerDraft('follow-up', rootIdForModelPreference)?.referencePaths ?? [],
   );
   const autoApprove = useTaskAutoApprove(rootIdForModelPreference);
+  const independence = useTaskIndependence(rootIdForModelPreference);
   const [availableModels, setAvailableModels] = useState<ReasoningModel[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const [defaultModelId, setDefaultModelId] = useState<string | null>(null);
@@ -364,6 +367,14 @@ export default function TextFollowUp({
                     onChange={autoApprove.setEnabled}
                     confirmation={exiting ? null : autoApprove.confirmation}
                     onConfirmationAnswer={autoApprove.answerConfirmation}
+                  />
+                  <TaskIndependenceSelect
+                    level={independence.level}
+                    defaultLevel={independence.defaultLevel}
+                    pending={independence.pending}
+                    error={independence.error}
+                    disabled={exiting || !independence.loaded}
+                    onChange={independence.setLevel}
                   />
                   <StandingRulesPill rootTaskId={rootIdForModelPreference} disabled={exiting} />
                 </>

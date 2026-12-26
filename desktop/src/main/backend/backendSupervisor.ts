@@ -57,6 +57,8 @@ export class BackendSupervisor {
   private credentials: BackendCredentials | null = null;
   private port = '8000';
   private launchedAtMs = 0;
+  /** The modified time of the credentials file the cached tokens were read from, so a backend that rotates them again is noticed. */
+  private credentialsReadMtimeMs = 0;
   private spawning = false;
   private restarting = false;
   private restartTimer: NodeJS.Timeout | null = null;
@@ -133,11 +135,16 @@ export class BackendSupervisor {
     return this.port;
   }
 
+  /**
+   * The tokens in the credentials file, read again whenever the file has changed since the cached copy was read. Every backend launch rotates them, and a backend this host did not start, such as the one `./dev.sh` restarts, replaces the file without telling the host, so a copy kept for good would be rejected from then on.
+   */
   refreshCredentials(): BackendCredentials | null {
     try {
       const credentialsPath = resolveBackendCredentialsPath();
+      const mtimeMs = fs.statSync(credentialsPath).mtimeMs;
       // A file older than this host's launch belongs to an earlier backend, whose tokens the new one rejects.
-      if (this.launchedAtMs > 0 && fs.statSync(credentialsPath).mtimeMs < this.launchedAtMs) return this.credentials;
+      if (this.launchedAtMs > 0 && mtimeMs < this.launchedAtMs) return this.credentials;
+      if (this.credentials && mtimeMs === this.credentialsReadMtimeMs) return this.credentials;
       const raw = JSON.parse(fs.readFileSync(credentialsPath, 'utf-8')) as Partial<BackendCredentials>;
       if (typeof raw.host_token === 'string' && typeof raw.webview_token === 'string') {
         this.credentials = {
@@ -145,6 +152,7 @@ export class BackendSupervisor {
           webview_token: raw.webview_token,
           pid: typeof raw.pid === 'number' ? raw.pid : undefined,
         };
+        this.credentialsReadMtimeMs = mtimeMs;
       }
     } catch {
       // Credentials not written yet
@@ -154,12 +162,12 @@ export class BackendSupervisor {
 
   /** Strictly for Electron main process Host WebSocket auth. Never pass to renderers. */
   getHostToken(): string | null {
-    return (this.credentials ?? this.refreshCredentials())?.host_token ?? null;
+    return this.refreshCredentials()?.host_token ?? null;
   }
 
   /** Safe token for sandboxed renderer BrowserWindows. */
   getWebviewToken(): string | null {
-    return (this.credentials ?? this.refreshCredentials())?.webview_token ?? null;
+    return this.refreshCredentials()?.webview_token ?? null;
   }
 
   /** The backend's own startup record, or null when it has not written one or it cannot be read. */
@@ -275,6 +283,7 @@ export class BackendSupervisor {
     this.currentLaunch = launchState;
     // Every launch rotates the credentials, so the ones read for the last backend are no longer good, and the file on disk is the last backend's until the new one rewrites it.
     this.credentials = null;
+    this.credentialsReadMtimeMs = 0;
     this.launchedAtMs = Date.now();
     const child = spawn(launch.pythonExecutable, launch.backendEntryArgs, {
       cwd: launch.workingDirectory,

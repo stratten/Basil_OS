@@ -423,6 +423,16 @@
   white-space: nowrap;
 }
 
+/* The date the list is ordered by, shown on each row while it is ordered by a date, so the order can be read off the rows. */
+.checklist-row__date {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-status-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .checklist-row__tag {
   flex: 0 0 auto;
   padding: 1px var(--padding-xs);
@@ -602,6 +612,36 @@
   gap: var(--padding-xs);
 }
 
+/* The filters on the left and the sort on the right, wrapping onto two lines in a narrow window. */
+.checklist-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--padding-xs) var(--padding-m);
+}
+
+.checklist-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--padding-xs);
+}
+
+.checklist-sort__label {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+}
+
+.checklist-sort__select {
+  min-width: 9rem;
+}
+
+.checklist-sort__direction {
+  white-space: nowrap;
+}
+
 .checklist-tab,
 .checklist-filter {
   padding: var(--padding-xs) var(--padding-m);
@@ -770,6 +810,39 @@
   border-top: var(--border-thin) solid var(--secondary);
 }
 
+/* When the item was created and last changed, at the top of every opened item. */
+.checklist-detail__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--padding-xs) var(--padding-l);
+  margin: 0;
+}
+
+.checklist-detail__date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--padding-xs);
+  min-width: 0;
+}
+
+.checklist-detail__date-label {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-footnote);
+}
+
+.checklist-detail__date-value {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-footnote);
+}
+
+.checklist-detail__date-age {
+  white-space: nowrap;
+}
+
 .checklist-detail__more {
   display: flex;
   flex-direction: column;
@@ -858,4 +931,43 @@
 .checklist-notes__message {
   -webkit-user-select: text;
   user-select: text;
+}
+
+.checklist-detail__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--padding-s);
+}
+
+.checklist-detail__data-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--padding-xs);
+  margin-left: auto;
+}
+
+.checklist-detail__data {
+  display: flex;
+  align-items: center;
+  gap: var(--padding-xs);
+}
+
+.checklist-detail__delete-confirm {
+  align-self: stretch;
+  padding: var(--padding-xs) var(--padding-s);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small);
+  background: var(--background-primary);
+}
+
+.checklist-detail__delete-confirm .inline-delete-confirm__label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.checklist-detail__facts {
+  margin: 0;
 }

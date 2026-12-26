@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { Chevron } from '../icons/Chevron';
 import './find-bar.css';
 
 export interface FindBarProps {
@@ -54,8 +55,8 @@ export function FindBar({ query, onQueryChange, matchCount, index, focusNonce, o
         <span className="basil-find-bar__count">{matchCount === 0 ? 'No results' : `${Math.min(index, matchCount - 1) + 1} of ${matchCount}`}</span>
       )}
       <span className="basil-find-bar__divider" />
-      <button type="button" onClick={onPrevious} disabled={matchCount === 0} aria-label="Previous match"><ChevronGlyph direction="up" /></button>
-      <button type="button" onClick={onNext} disabled={matchCount === 0} aria-label="Next match"><ChevronGlyph direction="down" /></button>
+      <button type="button" onClick={onPrevious} disabled={matchCount === 0} aria-label="Previous match"><Chevron direction="up" size={14} /></button>
+      <button type="button" onClick={onNext} disabled={matchCount === 0} aria-label="Next match"><Chevron direction="down" size={14} /></button>
       <button type="button" onClick={onClose} aria-label="Close search"><CloseGlyph /></button>
     </div>
   );
@@ -63,10 +64,6 @@ export function FindBar({ query, onQueryChange, matchCount, index, focusNonce, o
 
 function SearchGlyph() {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.2" /><path d="m10 10 3.2 3.2" strokeLinecap="round" /></svg>;
-}
-
-function ChevronGlyph({ direction }: { direction: 'up' | 'down' }) {
-  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d={direction === 'up' ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'} strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
 function CloseGlyph() {

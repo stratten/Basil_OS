@@ -230,6 +230,72 @@ export async function deleteGraphEntity(entityId: string): Promise<{
   );
 }
 
+export interface RemovalImpactWarning {
+  code: string;
+  text: string;
+}
+
+/** What a destructive control will do, in the server's words, so every surface warns the same way. `delete_record` removes a record and its graph node; `remove_from_pensieve` only hides a graph-only item and can be restored. */
+export interface RemovalImpact {
+  entity_id: string | null;
+  entity_type: string;
+  display_name: string;
+  operation: 'delete_record' | 'remove_from_pensieve';
+  links: number;
+  warnings: RemovalImpactWarning[];
+}
+
+export interface RemovedEntity {
+  entity_id: string;
+  entity_type: string;
+  display_name: string;
+  summary: string;
+  removed_at: string | null;
+}
+
+export async function fetchRemovalImpactForEntity(entityId: string): Promise<RemovalImpact> {
+  return graphRequest('GET', `/api/v1/graph/entities/${encodeURIComponent(entityId)}/removal-impact`);
+}
+
+export async function fetchRemovalImpactForRecord(entityType: string, sourceRecordId: string): Promise<RemovalImpact> {
+  return graphRequest(
+    'GET',
+    `/api/v1/graph/records/${encodeURIComponent(entityType)}/${encodeURIComponent(sourceRecordId)}/removal-impact`,
+  );
+}
+
+export async function removeEntityFromPensieve(entityId: string): Promise<{
+  removed: boolean;
+  entity_id: string;
+  entity_type: string;
+  display_name: string;
+  links_hidden: number;
+}> {
+  return graphRequest('POST', `/api/v1/graph/entities/${encodeURIComponent(entityId)}/remove`, {});
+}
+
+export async function restoreEntityToPensieve(entityId: string): Promise<{
+  restored: boolean;
+  entity_id: string;
+  entity_type: string;
+  display_name: string;
+  links_restored: number;
+}> {
+  return graphRequest('POST', `/api/v1/graph/entities/${encodeURIComponent(entityId)}/restore`, {});
+}
+
+export async function listRemovedEntities(limit = 200): Promise<RemovedEntity[]> {
+  const data = await graphRequest<{ entities: RemovedEntity[] }>('GET', `/api/v1/graph/entities/removed?limit=${limit}`);
+  return data.entities;
+}
+
+export async function updateGraphOnlyEntity(
+  entityId: string,
+  input: { display_name?: string; summary?: string; add_aliases?: string[]; remove_aliases?: string[] },
+): Promise<{ entity_id: string; entity_type: string; display_name: string; summary: string; aliases: string[] }> {
+  return graphRequest('PATCH', `/api/v1/graph/entities/${encodeURIComponent(entityId)}`, input);
+}
+
 export async function deleteEntityType(
   typeKey: string,
   deleteEntities = true,
@@ -262,6 +328,7 @@ export async function defineAttributeDefinition(input: {
   entity_type?: string | null;
   value_type?: string;
   enum_values?: string[];
+  target_entity_type?: string;
   description?: string;
 }): Promise<AttributeDefinition> {
   const data = await graphRequest<{ definition: AttributeDefinition }>(
@@ -270,6 +337,66 @@ export async function defineAttributeDefinition(input: {
     input,
   );
   return data.definition;
+}
+
+export interface AttributeValueOption {
+  /** The stored value, or the entity id for an entity_ref field. */
+  value: string | number | boolean;
+  label: string;
+  /** How many entities hold this value. */
+  count: number;
+  /** For an entity_ref field, when the newest item that points at this record last changed. Absent for other fields. */
+  recent_at?: string | null;
+}
+
+/** The values a field currently holds, with counts, to pick from in a Filters dialog. Limited to entities of the given types when any are given. */
+export async function fetchAttributeValues(
+  key: string,
+  entityTypes?: readonly string[],
+): Promise<{ key: string; value_type: string; values: AttributeValueOption[] }> {
+  const params = new URLSearchParams({ key });
+  for (const entityType of entityTypes ?? []) params.append('entity_types', entityType);
+  return graphRequest('GET', `/api/v1/graph/attribute-values?${params.toString()}`);
+}
+
+export interface AttributeDefinitionChanges {
+  label?: string;
+  description?: string;
+  enum_values?: string[];
+  ui_editable?: boolean;
+  ui_filterable?: boolean;
+}
+
+/** Changes only the fields sent. The key, type, and scope of a field cannot be changed. */
+export async function updateAttributeDefinition(
+  definitionId: string,
+  changes: AttributeDefinitionChanges,
+): Promise<AttributeDefinition> {
+  const data = await graphRequest<{ definition: AttributeDefinition }>(
+    'PATCH',
+    `/api/v1/graph/attribute-definitions/${encodeURIComponent(definitionId)}`,
+    changes,
+  );
+  return data.definition;
+}
+
+/** How many entities hold a value or a link under the field, for the delete confirmation. */
+export async function fetchAttributeDefinitionUsage(definitionId: string): Promise<{ entity_count: number }> {
+  return graphRequest<{ entity_count: number }>(
+    'GET',
+    `/api/v1/graph/attribute-definitions/${encodeURIComponent(definitionId)}/usage`,
+  );
+}
+
+/** Clears one field on one entity: the stored value, or for an entity_ref field the link. Safe to repeat. */
+export async function deleteGraphEntityAttribute(
+  entityId: string,
+  attrKey: string,
+): Promise<{ values_removed: number; links_removed: number }> {
+  return graphRequest<{ values_removed: number; links_removed: number }>(
+    'DELETE',
+    `/api/v1/graph/entities/${encodeURIComponent(entityId)}/attributes/${encodeURIComponent(attrKey)}`,
+  );
 }
 
 export async function deleteAttributeDefinition(definitionId: string): Promise<boolean> {

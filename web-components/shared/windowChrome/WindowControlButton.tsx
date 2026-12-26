@@ -1,3 +1,4 @@
+import { CHEVRON_PATH } from '../icons/Chevron';
 import './window-control-button.css';
 
 export type WindowControlKind = 'close' | 'minimize' | 'collapse' | 'pin';
@@ -39,15 +40,17 @@ export function WindowControlButton({ kind, label, onClick, className, collapsed
           <line x1="6.5" y1="11" x2="15.5" y2="11" stroke="var(--secondary)" strokeWidth="1.6" strokeLinecap="round" />
         ) : null}
         {kind === 'collapse' ? (
-          <path
-            className={`basil-window-control-chevron${collapsed ? ' is-collapsed' : ''}`}
-            d="M7 9l4 4 4-4"
-            fill="none"
-            stroke="var(--secondary)"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          <g transform="translate(3 3)">
+            <path
+              className={`basil-window-control-chevron${collapsed ? ' is-collapsed' : ''}`}
+              d={CHEVRON_PATH}
+              fill="none"
+              stroke="var(--secondary)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
         ) : null}
         {kind === 'pin' ? (
           <>

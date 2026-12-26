@@ -377,6 +377,28 @@ class AgentChecklistRepository:
             return loaded
 
     @run_in_worker_thread
+    def delete_item(self, *, session_id: str, item_id: str) -> Optional[Dict[str, Any]]:
+        """Permanently delete one item with its references, step log, and graph node and links. Returns what was removed, or None when the item is not in this session. Nothing blocks it: the owner decides."""
+        with get_sync_connection(self.db_path) as conn:
+            loaded = _load_one(conn, session_id, item_id)
+            if loaded is None:
+                return None
+            from api.services.entity_graph.sync import refresh_checklist_owner_task_in_tx, remove_record_graph_entity_in_tx
+
+            graph = remove_record_graph_entity_in_tx(conn, source_table="agent_checklist_items", source_record_id=item_id)
+            conn.execute("DELETE FROM agent_checklist_items WHERE id = ? AND session_id = ?", (item_id, session_id))
+            _touch(conn, session_id)
+            refresh_checklist_owner_task_in_tx(conn, session_id=session_id)
+            conn.commit()
+            return {
+                "item_id": item_id,
+                "title": loaded["title"],
+                "graph_entity_id": graph["entity_id"] if graph else None,
+                "links_removed": graph["links_removed"] if graph else 0,
+                "refs_removed": len(loaded.get("refs") or []),
+            }
+
+    @run_in_worker_thread
     def add_ref(
         self,
         *,

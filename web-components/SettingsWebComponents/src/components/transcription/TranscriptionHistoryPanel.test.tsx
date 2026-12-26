@@ -169,6 +169,63 @@ describe('TranscriptionHistoryPanel', () => {
     })
   })
 
+  describe('when a transcription arrives while the history is open', () => {
+    const record = (id: string): TranscriptionRecordFields => ({
+      id,
+      recordedAt: '2026-09-02T14:30:00',
+      lastTranscribedAt: null,
+      formattedDuration: '0:42',
+      displayText: `text ${id}`,
+      modelName: 'whisper-1',
+      status: 'completed',
+      errorMessage: null,
+    })
+    const snapshot = (ids: string[]) => ({ type: 'snapshot' as const, ...BASE_FIELDS, transcriptions: ids.map(record), timeFrameOptions: undefined })
+    let animate: ReturnType<typeof vi.fn>
+
+    beforeEach(() => {
+      animate = vi.fn(() => ({}))
+      Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, writable: true, value: animate })
+    })
+
+    afterEach(() => {
+      delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate
+    })
+
+    it('does not animate the rows of the first load', () => {
+      act(() => { window.basilTranscriptionHistory!.onEvent(initEvent({ transcriptions: [record('a'), record('b')] })) })
+      expect(animate).not.toHaveBeenCalled()
+    })
+
+    it('fades in only the new row at the top and keeps every row keyed by its id', () => {
+      act(() => { window.basilTranscriptionHistory!.onEvent(initEvent({ transcriptions: [record('a'), record('b')] })) })
+      act(() => { window.basilTranscriptionHistory!.onEvent(snapshot(['new', 'a', 'b'])) })
+      const rows = Array.from(container.querySelectorAll<HTMLElement>('.transcription-history-row'))
+      expect(rows.map((row) => row.getAttribute('data-flip-key'))).toEqual(['new', 'a', 'b'])
+      const enteringRows = animate.mock.contexts.map((context) => (context as HTMLElement).getAttribute('data-flip-key'))
+      expect(enteringRows).toEqual(['new'])
+      expect(animate.mock.calls[0][0]).toEqual([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }])
+    })
+
+    it('does not animate when the host sends the same rows again', () => {
+      act(() => { window.basilTranscriptionHistory!.onEvent(initEvent({ transcriptions: [record('a')] })) })
+      act(() => { window.basilTranscriptionHistory!.onEvent(snapshot(['a'])) })
+      expect(animate).not.toHaveBeenCalled()
+    })
+
+    it('does not animate when the reader prefers reduced motion', () => {
+      window.matchMedia = ((query: string) => ({ matches: true, media: query })) as unknown as typeof window.matchMedia
+      try {
+        act(() => { window.basilTranscriptionHistory!.onEvent(initEvent({ transcriptions: [record('a')] })) })
+        act(() => { window.basilTranscriptionHistory!.onEvent(snapshot(['new', 'a'])) })
+        expect(animate).not.toHaveBeenCalled()
+        expect(container.querySelectorAll('.transcription-history-row').length).toBe(2)
+      } finally {
+        delete (window as unknown as { matchMedia?: unknown }).matchMedia
+      }
+    })
+  })
+
   it('requires a second click to confirm delete', () => {
     act(() => {
       window.basilTranscriptionHistory!.onEvent(initEvent({

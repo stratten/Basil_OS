@@ -1,10 +1,10 @@
 # Getting started
 
-Basil is currently a macOS application. Its development environment combines a native Swift client, a local Python/FastAPI backend, and embedded React/Vite web surfaces.
+Basil is currently a macOS application. Its development environment combines an Electron desktop host with a native macOS helper, a local Python/FastAPI backend, and embedded React/Vite web surfaces.
 
 ## Prerequisites
 
-Install Xcode or the Swift toolchain, Python 3.11, [Poetry](https://python-poetry.org/), Node.js with npm, and Homebrew. The repository currently constrains Python to the 3.11 release line, so do not assume that a newer Python version is a drop-in replacement for local development.
+Install Xcode or the Swift toolchain (for the native macOS helper), Python 3.11, [Poetry](https://python-poetry.org/), Node.js with npm, and Homebrew. The repository currently constrains Python to the 3.11 release line, so do not assume that a newer Python version is a drop-in replacement for local development.
 
 The backend and packaged app also require the following Homebrew packages:
 
@@ -42,7 +42,7 @@ Run the following command from the repository root:
 ./dev.sh
 ```
 
-The script checks or installs Poetry dependencies when needed, builds the verified LGPL FFmpeg dependency, rebuilds the embedded web surfaces, starts the local backend, builds the Swift client, packages a development app, and launches it. The terminal session remains responsible for the local backend while the development app is running.
+The script checks or installs Poetry dependencies when needed, builds the verified LGPL FFmpeg dependency, rebuilds the embedded web surfaces, starts the local backend, builds the Electron host and the native helper for your operating system, packages a development app, and launches it. The terminal session remains responsible for the local backend while the development app is running.
 
 `./dev.sh` is not a harmless refresh command. It deliberately terminates existing Basil development backend processes and development-client instances before creating its own session. Do not run it while another person or workflow is using a shared local Basil development session, during a recording, or while an active task depends on that development backend.
 

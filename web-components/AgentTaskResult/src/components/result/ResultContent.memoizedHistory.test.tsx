@@ -90,8 +90,10 @@ describe('earlier turns of a long chain', () => {
       act(() => { container.querySelector<HTMLElement>('[data-select="turn-2"]')!.click(); });
       expect(selected).toEqual(['third:turn-2']);
 
-      act(() => { container.querySelector<HTMLElement>('[data-toggle="turn-2"]')!.click(); });
+      // The newest earlier turns start open, so the toggle closes it, and the other earlier turn is not rendered again for that.
       expect(container.querySelector('[data-run-content="turn-2"]')!.className).toContain('history-card--expanded');
+      act(() => { container.querySelector<HTMLElement>('[data-toggle="turn-2"]')!.click(); });
+      expect(container.querySelector('[data-run-content="turn-2"]')!.className).not.toContain('history-card--expanded');
       expect(historyCardRenders.get('root-1')).toBe(afterMount.get('root-1'));
     } finally {
       act(() => { root.unmount(); });

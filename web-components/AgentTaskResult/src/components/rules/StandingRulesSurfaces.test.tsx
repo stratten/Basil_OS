@@ -234,6 +234,25 @@ describe('Standing Rules AgentTaskResult surfaces', () => {
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
+  it('docks the overview as a folded bar that opens from its title row', async () => {
+    const chain = [makeRule({ id: 'r-1', title: 'No jargon', body: 'Write in plain English.' })];
+    vi.spyOn(rulesApi, 'getChainStandingRules').mockResolvedValue(makeSnapshot(chain, []));
+
+    await mount(<StandingRulesOverviewSection rootTaskId="root-1" />);
+
+    const toggle = container.querySelector<HTMLButtonElement>('.overview-dock-section__toggle');
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle?.textContent).toContain('Standing Rules');
+    expect(container.querySelector('.overview-dock-section__body')?.closest('.basil-collapsible-region')?.getAttribute('aria-hidden')).toBe('true');
+
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('.overview-dock-section__body')?.closest('.basil-collapsible-region')?.getAttribute('aria-hidden')).toBeNull();
+  });
+
   it('opens only one popover and stays open on inside clicks when exiting or duplicate pills share the same rootTaskId', async () => {
     const chain = [makeRule({ id: 'r-1', title: 'Concise', body: 'Keep it brief.' })];
     vi.spyOn(rulesApi, 'getChainStandingRules').mockResolvedValue(makeSnapshot(chain, []));

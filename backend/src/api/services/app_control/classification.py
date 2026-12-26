@@ -113,6 +113,7 @@ _add("transcription", "auto_analyze_modes text_replacements", _H, reason=_REASON
 _add("conversation_widget", "default_conversation_only", _B)
 _add("conversation_widget", "widget_size widget_position is_sidebar_collapsed", _H, reason=_REASON_GEOMETRY)
 _add("agent_task", "default_input_modality auto_reopen_on_completion stop_background_jobs_on_quit", _B)
+_add("agent_task", "independence_default", _H, reason="It sets how much the agent does on its own, so an agent must not change it for itself. The user chooses it in Settings, and per task in the task window.")
 _add("agent_task", "widget_position result_widget_size", _H, reason=_REASON_GEOMETRY)
 _add("agent_task", "enable_push_to_talk push_to_talk_threshold_ms", _H, reason=_REASON_NATIVE)
 _add("assistant_session", "default_input_modality", _B)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ExpandableClamp from '@shared/disclosure/ExpandableClamp'
 import { useCopiedFlag } from '@shared/useCopyFeedback'
+import { Chevron } from '@shared/icons/Chevron'
 import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay'
 import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore'
 import type { TranscriptionModelOptionFields, TranscriptionRecordFields } from '../../types'
@@ -29,7 +30,7 @@ type HistoryIconKind = 'chevron' | 'copy' | 'copied' | 'delete' | 'eye' | 'play'
 function HistoryIcon({ kind }: { kind: HistoryIconKind }) {
   if (kind === 'play') return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 10 7-10 7V5Z" /></svg>
   if (kind === 'stop') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1" /></svg>
-  if (kind === 'chevron') return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+  if (kind === 'chevron') return <Chevron size={14} />
   if (kind === 'eye') return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.2-5 9-5 9 5 9 5-3.2 5-9 5-9-5-9-5Z" /><circle cx="12" cy="12" r="2.5" /></svg>
   if (kind === 'copy') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M5 16V6a2 2 0 0 1 2-2h8" /></svg>
   if (kind === 'copied') return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="m8.5 12 2.2 2.2 4.8-5" /></svg>

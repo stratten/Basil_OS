@@ -417,6 +417,26 @@ class AudioProcessor:
         if self.translation:
             await self.translation_queue.put(SENTINEL)
 
+    def _warn_if_transcription_behind(self, item: object) -> None:
+        """Warn when transcription trails the live stream after an audio span has been applied.
+
+        Lag is only meaningful once a span of speech has been transcribed and `end_buffer` has advanced. A `Silence` marker wakes the loop after the quiet it describes (including the quiet before the first speech), when `end_buffer` still points at the start of that quiet, so measuring on it would report the silence itself as lag.
+        """
+        if not isinstance(item, (PcmSpan, np.ndarray)):
+            return
+        lag_s = max(0.0, time() - self.beg_loop - self.state.end_buffer)
+        if lag_s <= 3.0 or monotonic() - self._last_lag_warning_at < 10.0:
+            return
+        self._last_lag_warning_at = monotonic()
+        internal_buffer_s = len(getattr(self.transcription, "audio_buffer", [])) / self.transcription.SAMPLING_RATE
+        logger.warning(
+            "[ASR Lag] source=%s lag=%.1fs internal_buffer=%.1fs passes=%s",
+            self.audio_source_name,
+            lag_s,
+            internal_buffer_s,
+            self.transcription_pass_count,
+        )
+
     async def transcription_processor(self) -> None:
         """Process audio chunks for transcription."""
         cumulative_pcm_duration_stream_time = 0.0
@@ -431,17 +451,8 @@ class AudioProcessor:
                     break
 
                 asr_internal_buffer_duration_s = len(getattr(self.transcription, 'audio_buffer', [])) / self.transcription.SAMPLING_RATE
-                transcription_lag_s = max(0.0, time() - self.beg_loop - self.state.end_buffer)
-                if transcription_lag_s > 3.0 and monotonic() - self._last_lag_warning_at >= 10.0:
-                    self._last_lag_warning_at = monotonic()
-                    logger.warning(
-                        "[ASR Lag] source=%s lag=%.1fs internal_buffer=%.1fs passes=%s",
-                        self.audio_source_name,
-                        transcription_lag_s,
-                        asr_internal_buffer_duration_s,
-                        self.transcription_pass_count,
-                    )
-                asr_processing_logs = f"internal_buffer={asr_internal_buffer_duration_s:.2f}s | lag={transcription_lag_s:.2f}s |"
+                arrival_lag_s = max(0.0, time() - self.beg_loop - self.state.end_buffer)
+                asr_processing_logs = f"internal_buffer={asr_internal_buffer_duration_s:.2f}s | arrival_lag={arrival_lag_s:.2f}s |"
                 stream_time_end_of_current_pcm = cumulative_pcm_duration_stream_time
                 new_tokens = []
                 current_audio_processed_upto = self.state.end_buffer
@@ -556,6 +567,8 @@ class AudioProcessor:
                     )
                     self.state.new_tokens.extend(new_tokens)
                     self.state.new_tokens_buffer = _buffer_transcript
+
+                self._warn_if_transcription_behind(item)
 
                 if self.translation_queue:
                     for token in new_tokens:

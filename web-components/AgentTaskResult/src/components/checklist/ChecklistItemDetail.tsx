@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay';
 import TokenizedSelect from '../../../../shared/inputs/TokenizedSelect';
 import * as checklistApi from '../../services/checklistApi';
 import type { ChecklistItem, ChecklistItemLog, ChecklistStatus } from '../../services/checklistApi';
 import type { ChecklistActions } from '../../store/checklistStore';
 import { useTaskGraphContext } from '../../store/entityGraphStore';
 import { openDetachedAgentTask } from '../../services/bridge';
+import EntityFactsList from '@shared/graph/EntityFactsList';
+import { checklistFacts } from '@shared/graph/recordFacts';
+import ChecklistItemDataControls from './ChecklistItemDataControls';
 import {
   ApproveCircleIcon,
-  ArchiveCircleIcon,
-  BackCircleIcon,
   ContinueCircleIcon,
   PopOutCircleIcon,
   RetryCircleIcon,
@@ -20,6 +23,7 @@ import {
   CHECKLIST_TITLE_MAX_CHARS,
   CHECKLIST_STATUS_OPTIONS,
   checklistActorLabel,
+  checklistAge,
   checklistEventSummary,
   checklistRefLabel,
   checklistRefSystem,
@@ -38,6 +42,9 @@ interface Props {
 
 const STATUS_OPTIONS = CHECKLIST_STATUS_OPTIONS.map(value => ({ value, label: CHECKLIST_STATUS_LABEL[value] }));
 
+/** The facts the inspector lists that the card does not already show as a control: Status, Required, and Waiting on are controls here, and Created and Last updated have their own row. */
+const EXTRA_FACT_KEYS: readonly string[] = ['origin', 'recheck_at', 'archived_at'];
+
 type LogState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; log: ChecklistItemLog };
 
 function conflictMessage(error: unknown): string {
@@ -52,6 +59,7 @@ export default function ChecklistItemDetail({ rootTaskId, item, actions, onNavig
   const [todoNotice, setTodoNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const dateDisplay = useDateDisplayPreferences();
   const { context: graphContext } = useTaskGraphContext(rootTaskId);
   const itemAnnotations = (graphContext?.incoming_annotations ?? []).filter(
     (ann) => ann.target_checklist_item_id === item.id,
@@ -120,6 +128,24 @@ export default function ChecklistItemDetail({ rootTaskId, item, actions, onNavig
 
   return (
     <div className="checklist-detail">
+      <div className="checklist-detail__header">
+        <dl className="checklist-detail__dates">
+          {([['Created', item.created_at], ['Last updated', item.updated_at]] as const).map(([label, value]) => {
+            const age = checklistAge(value);
+            return (
+              <div key={label} className="checklist-detail__date">
+                <dt className="checklist-detail__date-label">{label}</dt>
+                <dd className="checklist-detail__date-value">
+                  {formatBackendTimestampForDisplay(value, dateDisplay)}
+                  {age && <span className="checklist-detail__date-age"> ({age})</span>}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+        <ChecklistItemDataControls item={item} actions={actions} busy={busy} run={run} />
+      </div>
+      <EntityFactsList className="checklist-detail__facts" fields={checklistFacts(item).filter(fact => EXTRA_FACT_KEYS.includes(fact.key))} ariaLabel="More facts" />
       <div className="checklist-detail__controls">
         <div className="checklist-field checklist-field--compact">
           <span className="checklist-field__label" id={`checklist-${item.id}-status-label`}>Status</span>
@@ -215,14 +241,6 @@ export default function ChecklistItemDetail({ rootTaskId, item, actions, onNavig
             })}
           />
         )}
-        <DecisionButton
-          tone="neutral"
-          icon={item.archived_at ? <BackCircleIcon /> : <ArchiveCircleIcon />}
-          label={item.archived_at ? 'Restore' : 'Archive'}
-          title={item.archived_at ? 'bring this item back onto the checklist' : 'put this item away without deleting it'}
-          disabled={busy}
-          onClick={() => void run(() => actions.archiveItem(item.id, !item.archived_at))}
-        />
       </DecisionActions>
       {isInferredDone(item) && <p className="checklist-detail__quiet">Basil marked this done from what it could see, not from a confirmed result. The step log says what it relied on.</p>}
       {todoNotice && <p className="checklist-detail__quiet" role="status">{todoNotice}</p>}

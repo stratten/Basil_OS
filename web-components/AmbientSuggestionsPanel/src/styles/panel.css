@@ -175,8 +175,6 @@ body {
 
 .ambient-picker-chevron {
   color: var(--secondary);
-  font-family: var(--font-family-medium);
-  font-size: calc(10px * var(--text-scale, 1));
   flex: 0 0 auto;
 }
 

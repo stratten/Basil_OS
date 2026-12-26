@@ -37,7 +37,7 @@ import { useAgentWait } from '../../store/agentWaits';
 import { SuggestedFollowUps } from '../followUp/SuggestedFollowUps';
 import { hasContentBelowFold, isAtBottom, readingEarlierAfterScroll } from '../liveScrollFollow';
 import { deriveRunPhase, isActivityInCard, showsRunStatusCard } from '../run/runPhase';
-import { prefersReducedMotion, type RunNavigationRequest } from '../run/runNavigation';
+import { firstVisibleRunId, prefersReducedMotion, type RunNavigationRequest } from '../run/runNavigation';
 import { useRunNavigationScroll } from '../run/useRunNavigationScroll';
 import { useFollowContentGrowth } from './useFollowContentGrowth';
 import { useExpandedTurns } from '../run/useExpandedTurns';
@@ -49,6 +49,7 @@ import { FindBar } from '@shared/find/FindBar';
 import { useFindScope } from '@shared/find/findScopes';
 import { useDomFind } from '@shared/find/useDomFind';
 import { useFindQuery } from '@shared/find/useFind';
+import { Chevron } from '@shared/icons/Chevron';
 import { revealedTurnIdsForFind } from './findTurnText';
 
 interface Props {
@@ -229,7 +230,9 @@ export default function ResultContent({
     [agentTask.agentTaskHistory],
   );
   const expansionMode = useChainExpansionMode();
-  const { expandedIds, toggleTurn, revealRun, expandAll, collapseAll } = useExpandedTurns(expansionMode, priorRunIds);
+  // A new turn closes the oldest of the turns open by default, unless the reader can see it or something after it.
+  const getFirstVisibleRunId = useCallback(() => (scrollRef.current ? firstVisibleRunId(scrollRef.current) : null), []);
+  const { expandedIds, toggleTurn, revealRun, expandAll, collapseAll } = useExpandedTurns(expansionMode, priorRunIds, getFirstVisibleRunId);
   // Earlier turns are memoized, so what they call back is passed with one identity for the life of the view and reaches the latest handler through a ref.
   const turnHandlersRef = useRef({ onSelectDetail, onFocusRun });
   useLayoutEffect(() => {
@@ -253,7 +256,6 @@ export default function ResultContent({
     currentRunId,
     priorRunIds,
     expandedIds,
-    expansionMode,
     revealRun,
     navigationRequest,
     onLocationChange,
@@ -505,11 +507,8 @@ export default function ResultContent({
             taskContext={{ agentTaskId: currentRunId, rootTaskId: agentTask.rootTaskId }}
           />
           <DelegatedProviderReportCards cards={agentTask.delegatedProviderReportCards} />
-          {/* The suggestions and the save, good and not-useful buttons share one row: the buttons sit at the right of the first row of suggestions, or directly under the run details when there are none, instead of taking a row of their own. */}
+          {/* The suggestions and the save, good and not-useful buttons share one row: the buttons sit at the right of the first row of suggestions, or directly under the run details when there are none, instead of taking a row of their own. The buttons come first in the markup because they float to the right of the suggestions, and the suggestions can then float on their own at the foot of a long answer while the buttons stay where they are. */}
           <div className="result-follow-up-row">
-          {agentTask.status === 'completed' && !agentTask.isStreaming && !pacedNarrative.isRevealing && phase.kind === 'settled' && phase.outcome === 'success' && (
-            <SuggestedFollowUps taskKey={agentTask.rootTaskId || agentTask.agentTaskId} suggestions={agentTask.suggestedFollowUps} />
-          )}
           {canSaveAsSkill && (
             <div className="result-actions result-actions--feedback">
               <button
@@ -537,6 +536,9 @@ export default function ResultContent({
                 </svg>
               </button>
             </div>
+          )}
+          {agentTask.status === 'completed' && !agentTask.isStreaming && !pacedNarrative.isRevealing && phase.kind === 'settled' && phase.outcome === 'success' && (
+            <SuggestedFollowUps taskKey={agentTask.rootTaskId || agentTask.agentTaskId} suggestions={agentTask.suggestedFollowUps} />
           )}
           </div>
           <PresenceRegion visible={Boolean(feedbackMessage)} className="result-presence-region">
@@ -707,7 +709,7 @@ function WorkflowPlanSection({ plan }: { plan: NonNullable<DisplayableAgentTask[
         onClick={() => setExpanded(!expanded)}
       >
         <span>Workflow Plan</span>
-        <span>{expanded ? '▼' : '▶'}</span>
+        <Chevron direction={expanded ? 'down' : 'right'} />
       </div>
       {expanded && (
         <div className="workflow-plan-body">

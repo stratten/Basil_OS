@@ -18,6 +18,7 @@ import {
   formatConversationTimestamp,
 } from '../chats/chatsPresentation';
 import { shouldShowAgentTaskStatusCard } from './conversationAgentStatusPresentation';
+import { conversationModelSubstitution, conversationModelSubstitutionText } from './conversationModelSubstitution';
 import { usePacedStreamingText } from '../usePacedStreamingText';
 
 const THINKING_BUBBLE_SIZE = 22;
@@ -51,6 +52,8 @@ function ConversationMessageRowComponent({
   const answeredByFallbackModel = typeof message.metadata.answered_by_fallback_model === 'string'
     ? message.metadata.answered_by_fallback_model
     : '';
+  const modelSubstitution = isUser ? null : conversationModelSubstitution(message.metadata);
+  const answeringModelId = modelSubstitution?.answeredModelId ?? message.model_id;
   const attachments = conversationAttachments(message);
   const showAgentTaskCard = !isUser && shouldShowAgentTaskStatusCard(message);
 
@@ -141,20 +144,29 @@ function ConversationMessageRowComponent({
         </>
       )}
       bubble={bubble}
-      below={attachments.length > 0 ? (
-        <div className="chats-attachments" aria-label="Attachments">
-          {attachments.map((file) => (
-            <span key={`${message.id}-${file.path}`} title={file.path}>
-              {file.filename}
-            </span>
-          ))}
-        </div>
+      below={modelSubstitution || attachments.length > 0 ? (
+        <>
+          {modelSubstitution ? (
+            <p className="chats-model-substitution-note" role="note">
+              {conversationModelSubstitutionText(modelSubstitution, modelDisplayNames)}
+            </p>
+          ) : null}
+          {attachments.length > 0 ? (
+            <div className="chats-attachments" aria-label="Attachments">
+              {attachments.map((file) => (
+                <span key={`${message.id}-${file.path}`} title={file.path}>
+                  {file.filename}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </>
       ) : null}
       footer={(
         <>
           <time dateTime={message.timestamp}>
             {formatConversationTimestamp(message.timestamp, dateDisplay)}
-            {!isUser && message.model_id ? ` · ${modelDisplayNames.get(message.model_id) ?? message.model_id}` : ''}
+            {!isUser && answeringModelId ? ` · ${modelDisplayNames.get(answeringModelId) ?? answeringModelId}` : ''}
           </time>
           {isCanceled ? <span className="chats-canceled-label">Canceled</span> : null}
           {answeredByFallbackModel ? (

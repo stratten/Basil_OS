@@ -76,7 +76,7 @@ describe('AnalysisCard', () => {
     const user = userEvent.setup();
     render(<AnalysisCard ui={ui} analysisHistory={history} />);
     const disclosure = screen.getByRole('button', { name: 'Analysis' });
-    expect(disclosure.querySelector('.meeting-analysis-chevron.is-expanded')).not.toBeNull();
+    expect((disclosure.querySelector('.meeting-analysis-chevron') as SVGElement | null)?.style.transform).toBe('rotate(0deg)');
     await user.click(disclosure);
     expect(intents.setAnalysisConfiguration).toHaveBeenCalledWith({ isExpanded: false });
     await user.click(screen.getByRole('button', { name: 'View' }));

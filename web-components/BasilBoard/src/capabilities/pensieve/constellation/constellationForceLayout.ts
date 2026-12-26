@@ -6,6 +6,8 @@
  * There is no outer boundary and no ring: how far a cluster sits from the middle follows from how much room the others need. Everything is deterministic, and a solve can start from the previous result, so adding, removing or finishing an item nudges its neighbors instead of rearranging the map.
  */
 
+import { clampGravity, spacingForGravity } from './constellationGravity';
+
 export interface ForceNodeSpec {
   id: string;
   /** The drawn radius, in layout pixels. */
@@ -31,6 +33,11 @@ export interface ForceLayoutMemory {
   /** Identifies the structure that was solved; an identical structure reuses `positions` as they are. */
   signature: string;
   positions: ReadonlyMap<string, ForcePoint>;
+}
+
+export interface ForceLayoutOptions {
+  /** See constellationGravity. Defaults to the layout's own spacing. */
+  gravity?: number;
 }
 
 export interface ForceLayoutResult {
@@ -101,11 +108,18 @@ export function solveForceLayout(
   specs: readonly ForceNodeSpec[],
   linkSpecs: readonly ForceLinkSpec[],
   previous?: ForceLayoutMemory | null,
+  options: ForceLayoutOptions = {},
 ): ForceLayoutResult {
+  // Gravity pulls clusters toward the middle and each other, and the clear space kept between clusters grows as it falls and shrinks as it rises, so a lower setting spreads the map and a higher one packs it. The space inside a cluster is not affected, and clusters never overlap, so how much closer a high setting can bring them depends on how much of the map is clear space and how much is clusters.
+  const gravity = clampGravity(options.gravity);
+  const gravityPull = GRAVITY * gravity;
+  const spacing = spacingForGravity(gravity);
+  const clusterGap = CLUSTER_GAP * spacing;
+  const kindMargin = KIND_MARGIN * spacing;
   const seen = new Set<string>();
   const nodes = specs.filter((spec) => (seen.has(spec.id) ? false : (seen.add(spec.id), true)));
   const n = nodes.length;
-  const signature = structureSignature(nodes, linkSpecs);
+  const signature = `${structureSignature(nodes, linkSpecs)}:g${gravity}`;
   if (n === 0) return { positions: new Map(), memory: { signature, positions: new Map() } };
   if (previous && previous.signature === signature && nodes.every((node) => isFinitePoint(previous.positions.get(node.id)))) {
     const same = new Map(nodes.map((node) => [node.id, { ...(previous.positions.get(node.id) as ForcePoint) }] as const));
@@ -200,7 +214,7 @@ export function solveForceLayout(
 
   // Starting positions: where a node was, otherwise a spiral for new roots and a golden-angle sunflower around the anchor for new members.
   const meanFootSq = roots.reduce((sum, r) => sum + sq(foot[r]), 0) / Math.max(1, roots.length);
-  const spiralScale = (Math.sqrt(meanFootSq) + CLUSTER_GAP) * 1.1;
+  const spiralScale = (Math.sqrt(meanFootSq) + clusterGap) * 1.1;
   let spiralIndex = 0;
   const placedRoots: number[] = [];
   // The nearest spot to the middle, along a direction, where a new root's footprint clears every root already placed.
@@ -212,9 +226,9 @@ export function solveForceLayout(
     for (let distance = 0; distance <= extent; distance += FREE_SPOT_STEP) {
       const px = cos * distance;
       const py = sin * distance;
-      if (placedRoots.every((r) => Math.hypot(x[r] - px, y[r] - py) >= foot[r] + foot[root] + CLUSTER_GAP)) return distance;
+      if (placedRoots.every((r) => Math.hypot(x[r] - px, y[r] - py) >= foot[r] + foot[root] + clusterGap)) return distance;
     }
-    return extent + foot[root] + CLUSTER_GAP;
+    return extent + foot[root] + clusterGap;
   };
   for (const r of roots) {
     const before = previous?.positions.get(nodes[r].id);
@@ -227,7 +241,7 @@ export function solveForceLayout(
       if (neighbors.length > 0) {
         const cx = neighbors.reduce((sum, root) => sum + x[root], 0) / neighbors.length;
         const cy = neighbors.reduce((sum, root) => sum + y[root], 0) / neighbors.length;
-        const gap = foot[r] + foot[neighbors[0]] + CLUSTER_GAP;
+        const gap = foot[r] + foot[neighbors[0]] + clusterGap;
         x[r] = cx + Math.cos(angle) * gap;
         y[r] = cy + Math.sin(angle) * gap;
       } else {
@@ -285,7 +299,7 @@ export function solveForceLayout(
       if (nodes[b].kind !== kind || pairWeight.has(Math.min(a, b) * n + Math.max(a, b))) continue;
       cushionA.push(a);
       cushionB.push(b);
-      cushionNeed.push(foot[a] + foot[b] + CLUSTER_GAP + KIND_MARGIN);
+      cushionNeed.push(foot[a] + foot[b] + clusterGap + kindMargin);
     }
   }
 
@@ -317,14 +331,14 @@ export function solveForceLayout(
     const alpha = alphaStart * Math.pow(1 - iteration / iterations, 1.5) + 0.003;
 
     for (const r of roots) {
-      const pull = GRAVITY * alpha * gravityWeight(r);
+      const pull = gravityPull * alpha * gravityWeight(r);
       shift(r, -x[r] * pull, -y[r] * pull);
     }
     for (const link of rootLinks) {
       const dx = x[link.b] - x[link.a];
       const dy = y[link.b] - y[link.a];
       const d = Math.hypot(dx, dy);
-      const wanted = foot[link.a] + foot[link.b] + CLUSTER_GAP;
+      const wanted = foot[link.a] + foot[link.b] + clusterGap;
       if (d <= wanted || d < 1e-6) continue;
       const pull = (d - wanted) * LINK_PULL * alpha * Math.min(1, 0.25 + 0.25 * link.weight);
       const shareB = mass(link.a) / (mass(link.a) + mass(link.b));
@@ -351,7 +365,7 @@ export function solveForceLayout(
         for (let j = i + 1; j < roots.length; j += 1) {
           const a = roots[i];
           const b = roots[j];
-          separate(a, b, foot[a] + foot[b] + CLUSTER_GAP, shift, mass(a) / (mass(a) + mass(b)));
+          separate(a, b, foot[a] + foot[b] + clusterGap, shift, mass(a) / (mass(a) + mass(b)));
         }
       }
     }

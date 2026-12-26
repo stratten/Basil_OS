@@ -13,6 +13,7 @@ from ..schema_management.entity_graph_schema import (
     ATTRIBUTE_VALUE_TYPES,
     EDGE_TYPES,
     ENTITY_TYPES,
+    SEEDED_ATTRIBUTE_KEYS,
     WORK_STATES,
     ensure_contact_entity_type_locked,
 )
@@ -262,6 +263,9 @@ def upsert_edge_locked(
     if existing is not None:
         if actor == "agent" and existing["last_actor"] == "user":
             raise EntityGraphPermissionError("Cannot overwrite a user-authored graph link from an agent.")
+        if existing["state"] in ("dismissed", "undone") and existing["last_actor"] == "user" and actor != "user":
+            # The user removed this link. A sync, a sweep, or an agent must not bring it back; only the user can, by linking again or restoring it.
+            return _row_to_edge(existing)
         merged_meta = json.loads(existing["metadata_json"] or "{}")
         if metadata:
             merged_meta.update(metadata)
@@ -722,11 +726,66 @@ class EntityGraphRepository:
             ).fetchone()
             if existing is None:
                 return False
-            if bool(existing["is_builtin"]):
+            if bool(existing["is_builtin"]) and existing["key"] in SEEDED_ATTRIBUTE_KEYS:
                 raise EntityGraphPermissionError("Built-in attribute definitions cannot be deleted.")
             conn.execute("DELETE FROM attribute_definitions WHERE id = ?", (definition_id,))
             conn.commit()
             return True
+
+    @run_in_worker_thread
+    def count_attribute_definition_usage(self, definition_id: str) -> Optional[Dict[str, int]]:
+        """How many entities hold a value or a link under the definition's key, so a delete can say what it leaves behind. None when the definition does not exist."""
+        with get_sync_connection(self.db_path) as conn:
+            existing = conn.execute("SELECT * FROM attribute_definitions WHERE id = ?", (definition_id,)).fetchone()
+            if existing is None:
+                return None
+            scope = "AND e.entity_type = ?" if existing["entity_type"] else ""
+            scope_params: Tuple[Any, ...] = (existing["entity_type"],) if existing["entity_type"] else ()
+            if existing["value_type"] == "entity_ref":
+                row = conn.execute(
+                    f"""
+                    SELECT COUNT(DISTINCT g.from_entity_id) FROM graph_edges g
+                    JOIN graph_entities e ON e.id = g.from_entity_id
+                    WHERE g.edge_type = 'belongs_to' AND g.role = ? AND g.state = 'active' {scope}
+                    """,
+                    (existing["key"], *scope_params),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    f"""
+                    SELECT COUNT(DISTINCT a.entity_id) FROM entity_attributes a
+                    JOIN graph_entities e ON e.id = a.entity_id
+                    WHERE a.attr_key = ? AND a.state = 'active' {scope}
+                    """,
+                    (existing["key"], *scope_params),
+                ).fetchone()
+            return {"entity_count": int(row[0] or 0)}
+
+    @run_in_worker_thread
+    def attribute_value_types(self, keys: List[str]) -> Dict[str, str]:
+        """The value type of each field key from its definition. A key with no definition is left out."""
+        from .attribute_filter_sql import resolve_attribute_value_types
+
+        with get_sync_connection(self.db_path) as conn:
+            return resolve_attribute_value_types(conn, keys)
+
+    @run_in_worker_thread
+    def update_attribute_definition(self, definition_id: str, **changes: Any) -> Optional[Dict[str, Any]]:
+        from .attribute_ops import update_attribute_definition_locked
+
+        with get_sync_connection(self.db_path) as conn:
+            updated = update_attribute_definition_locked(conn, definition_id, **changes)
+            conn.commit()
+            return updated
+
+    @run_in_worker_thread
+    def delete_entity_attribute(self, *, entity_id: str, attr_key: str, actor: str = "user") -> Dict[str, int]:
+        from .attribute_ops import delete_entity_attribute_locked
+
+        with get_sync_connection(self.db_path) as conn:
+            result = delete_entity_attribute_locked(conn, entity_id=entity_id, attr_key=attr_key, actor=actor)
+            conn.commit()
+            return result
 
     @run_in_worker_thread
     def bulk_upsert_entities(
@@ -919,6 +978,9 @@ class EntityGraphRepository:
             result = dict(row)
             result["enum_values"] = json.loads(result.pop("enum_values_json")) if result["enum_values_json"] else None
             result["is_builtin"] = bool(result["is_builtin"])
+            result["ui_editable"] = bool(result["ui_editable"])
+            result["ui_filterable"] = bool(result["ui_filterable"])
+            result["is_protected"] = result["is_builtin"] and result["key"] in SEEDED_ATTRIBUTE_KEYS
             return result
 
     @run_in_worker_thread
@@ -943,6 +1005,9 @@ class EntityGraphRepository:
                 item = dict(row)
                 item["enum_values"] = json.loads(item.pop("enum_values_json")) if item["enum_values_json"] else None
                 item["is_builtin"] = bool(item["is_builtin"])
+                item["ui_editable"] = bool(item["ui_editable"])
+                item["ui_filterable"] = bool(item["ui_filterable"])
+                item["is_protected"] = item["is_builtin"] and item["key"] in SEEDED_ATTRIBUTE_KEYS
                 out.append(item)
             return out
 

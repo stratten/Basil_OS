@@ -9,7 +9,7 @@ import sqlite3
 from ..infrastructure.connection import run_in_worker_thread, get_sync_connection
 from dataclasses import replace
 from datetime import datetime
-from typing import List, Dict, Any, Optional, Callable
+from typing import List, Dict, Any, Optional, Callable, Sequence
 
 from .chain_fingerprint import AgentTaskChainFingerprint, read_chain_fingerprint
 from .list_filters import AgentTaskListFilters, build_filter_conditions
@@ -195,10 +195,10 @@ class AgentTaskQueries:
     _DETAIL_ARTIFACT_KEYS = ("reference_paths", "connection_ids", "model_id")
 
     @run_in_worker_thread
-    def get_agent_task_chain_for_detail(self, root_task_id: str) -> List[AgentTask]:
+    def get_agent_task_chain_for_detail(self, root_task_id: str, only_ids: Optional[Sequence[str]] = None) -> List[AgentTask]:
         """Like `get_agent_task_chain`, but each task's `accumulated_artifacts` holds only the keys the task page reads.
 
-        SQLite pulls those keys out of the stored JSON, so the copy of the chain that follow-ups carry is never sent to Python or parsed there.
+        SQLite pulls those keys out of the stored JSON, so the copy of the chain that follow-ups carry is never sent to Python or parsed there. With `only_ids`, only those turns of the chain are read, which is how the detail route skips the finished turns it already shaped.
         """
         slim_artifacts = "json_object(" + ", ".join(
             f"'{key}', json_extract(accumulated_artifacts, '$.{key}')" for key in self._DETAIL_ARTIFACT_KEYS
@@ -208,16 +208,24 @@ class AgentTaskQueries:
             for column in self._SELECT_COLUMNS.split(",")
             if column.strip()
         )
+        id_filter = ""
+        parameters: List[Any] = [root_task_id, root_task_id]
+        if only_ids is not None:
+            wanted = list(dict.fromkeys(only_ids))
+            if not wanted:
+                return []
+            id_filter = f" AND id IN ({','.join('?' for _ in wanted)})"
+            parameters.extend(wanted)
         with self._get_connection() as conn:
             cursor = conn.execute(
                 f"""
                 SELECT {columns}
                 FROM agent_tasks
-                WHERE id = ?
-                   OR root_task_id = ?
+                WHERE (id = ?
+                   OR root_task_id = ?){id_filter}
                 ORDER BY chain_sequence_number ASC
                 """,
-                (root_task_id, root_task_id)
+                parameters
             )
             return [self._row_to_agent_task(row) for row in cursor.fetchall()]
 

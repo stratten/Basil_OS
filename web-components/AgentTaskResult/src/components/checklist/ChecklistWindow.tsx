@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ModalCloseButton } from '@shared/dialogs/ModalCloseButton';
 import CollapsiblePresence from '@shared/disclosure/CollapsiblePresence';
+import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay';
+import TokenizedSelect from '@shared/inputs/TokenizedSelect';
 import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import type { ChecklistItem } from '../../services/checklistApi';
 import { checklistActions, useChecklist, useChecklistCounts } from '../../store/checklistStore';
@@ -21,7 +24,19 @@ import DecisionsLayoutButton from './DecisionsLayoutButton';
 import DecisionsNavigator from './DecisionsNavigator';
 import DecisionsSection from './DecisionsSection';
 import { decisionState, hasProposal, isDecisionOpen, openDecisionCount } from './decisionPresentation';
-import { checklistItemAriaLabel, isInferredDone, isOpenStatus, prioritizeChecklistItems } from './checklistPresentation';
+import {
+  CHECKLIST_SORT_COLUMN_LABEL,
+  CHECKLIST_SORT_DEFAULT_DIRECTION,
+  DEFAULT_CHECKLIST_SORT,
+  checklistItemAriaLabel,
+  checklistSortDirectionLabel,
+  isInferredDone,
+  isOpenStatus,
+  prioritizeChecklistItems,
+  sortChecklistItems,
+  type ChecklistSort,
+  type ChecklistSortColumn,
+} from './checklistPresentation';
 
 interface Props {
   rootTaskId: string;
@@ -34,6 +49,8 @@ interface Props {
 
 type Tab = 'items' | 'decisions' | 'notes';
 type Filter = 'open' | 'all' | 'archived';
+
+const SORT_OPTIONS = (Object.keys(CHECKLIST_SORT_COLUMN_LABEL) as ChecklistSortColumn[]).map(value => ({ value, label: CHECKLIST_SORT_COLUMN_LABEL[value] }));
 
 /** The farthest an item is slid when others above it change, and the most fading copies made when many items leave at once, so a filter change on a long checklist swaps the list instead of sweeping and cloning every row. */
 const ITEM_SLIDE_LIMIT_PX = 320;
@@ -60,6 +77,8 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
   const counts = useChecklistCounts(rootTaskId);
   const [tab, setTab] = useState<Tab>('items');
   const [filter, setFilter] = useState<Filter>('open');
+  const [sort, setSort] = useState<ChecklistSort>(DEFAULT_CHECKLIST_SORT);
+  const dateDisplay = useDateDisplayPreferences();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [sentSignal, setSentSignal] = useState(0);
@@ -77,7 +96,7 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
   const archivedCount = items.filter(item => item.archived_at).length;
   const decisionCount = items.filter(hasProposal).length;
   const openDecisions = openDecisionCount(items);
-  const visible = useMemo(() => filterItems(items, filter), [items, filter]);
+  const visible = useMemo(() => sortChecklistItems(filterItems(items, filter), sort), [items, filter, sort]);
   useListReorderAnimation(itemsRef, visible.map(item => item.id), { maxSlidePx: ITEM_SLIDE_LIMIT_PX, maxLeavingCopies: ITEM_LEAVING_COPY_LIMIT });
 
   useEffect(() => {
@@ -215,10 +234,31 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
             {snapshot && tab === 'items' && (
               <>
                 <ChecklistAddForm actions={actions} />
-                <div className="checklist-filters" role="group" aria-label="Which items to show">
-                  {([['open', `Open ${openCount}`], ['all', `All ${items.length - archivedCount}`], ['archived', `Archived ${archivedCount}`]] as const).map(([value, label]) => (
-                    <button key={value} type="button" className={`checklist-filter${filter === value ? ' is-selected' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
-                  ))}
+                <div className="checklist-toolbar">
+                  <div className="checklist-filters" role="group" aria-label="Which items to show">
+                    {([['open', `Open ${openCount}`], ['all', `All ${items.length - archivedCount}`], ['archived', `Archived ${archivedCount}`]] as const).map(([value, label]) => (
+                      <button key={value} type="button" className={`checklist-filter${filter === value ? ' is-selected' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
+                    ))}
+                  </div>
+                  <div className="checklist-sort" role="group" aria-label="How to order the items">
+                    <span className="checklist-sort__label">Sort</span>
+                    <TokenizedSelect<ChecklistSortColumn>
+                      className="checklist-sort__select"
+                      ariaLabel="Order the checklist by"
+                      value={sort.column}
+                      options={SORT_OPTIONS}
+                      onValueChange={column => setSort({ column, direction: CHECKLIST_SORT_DEFAULT_DIRECTION[column] })}
+                    />
+                    {sort.column !== 'default' && (
+                      <button
+                        type="button"
+                        className="checklist-button checklist-sort__direction"
+                        onClick={() => setSort(current => ({ column: current.column, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}
+                      >
+                        {checklistSortDirectionLabel(sort.column, sort.direction)}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <ul
                   className={`checklist-window__items${visible.length === 0 ? ' is-empty' : ''}`}
@@ -242,6 +282,11 @@ export default function ChecklistWindow({ rootTaskId, onNavigateRun, yielding = 
                             <span className="checklist-row__title">{item.title}</span>
                             {(item.status === 'waiting_user' || item.status === 'waiting_external') && item.waiting_on && (
                               <span className="checklist-row__sub">{item.waiting_on}</span>
+                            )}
+                            {(sort.column === 'created_at' || sort.column === 'updated_at') && (
+                              <span className="checklist-row__date">
+                                {sort.column === 'created_at' ? 'Created' : 'Updated'} {formatBackendTimestampForDisplay(item[sort.column], dateDisplay)}
+                              </span>
                             )}
                           </span>
                           {hasProposal(item) && isDecisionOpen(decisionState(item)) && <span className="checklist-row__tag checklist-row__tag--decision">Decision</span>}

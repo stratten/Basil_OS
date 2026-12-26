@@ -1,0 +1,30 @@
+.entity-facts {
+  display: grid;
+  grid-template-columns: minmax(84px, 36%) minmax(0, 1fr);
+  gap: var(--padding-xs, 4px) var(--padding-s, 8px);
+  margin: 0;
+}
+
+.entity-facts__row {
+  display: contents;
+}
+
+.entity-facts__term {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.entity-facts__value {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-primary);
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  overflow-wrap: anywhere;
+}
+
+.entity-facts__age {
+  white-space: nowrap;
+}

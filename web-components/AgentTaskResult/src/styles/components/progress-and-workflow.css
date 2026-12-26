@@ -535,21 +535,21 @@
   white-space: nowrap;
 }
 
+/* Buttons are outlined, never filled, so hovering tints the button and does not fill it. The primary one is already tinted and deepens. */
 .run-status-connection-btn:hover:not(:disabled),
 .run-status-connection-btn:focus-visible {
-  background: var(--primary);
-  color: var(--background-primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .run-status-connection-btn--primary {
-  background: var(--primary);
-  color: var(--background-primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  color: var(--text-primary);
 }
 
 .run-status-connection-btn--primary:hover:not(:disabled),
 .run-status-connection-btn--primary:focus-visible {
-  background: var(--background-primary);
-  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, var(--background-primary));
+  color: var(--text-primary);
 }
 
 .run-status-connection-btn:disabled {
@@ -850,14 +850,14 @@
   gap: var(--padding-xs);
 }
 
-/* Check now is the forward action, so it is solid; Stop checking beside it stays outlined. */
+/* Check now is the forward action, so it is outlined with a light tint and primary text; Stop checking beside it is outlined with no tint. Neither is filled, because fill is for tags and badges. */
 .follow-up-waiting-notice__check {
   flex: 0 0 auto;
   padding: 3px var(--padding-s);
-  border: 1px solid var(--primary);
+  border: var(--border-thin) solid var(--primary);
   border-radius: var(--corner-radius-small);
-  background: var(--primary);
-  color: var(--background-primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  color: var(--text-primary);
   font-family: var(--font-family-medium);
   font-size: var(--font-size-status-small);
   cursor: pointer;
@@ -865,8 +865,7 @@
 
 .follow-up-waiting-notice__check:hover:not(:disabled),
 .follow-up-waiting-notice__check:focus-visible {
-  background: var(--background-primary);
-  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, var(--background-primary));
 }
 
 .follow-up-waiting-notice__check:disabled {
@@ -888,8 +887,7 @@
 
 .follow-up-waiting-notice__stop:hover:not(:disabled),
 .follow-up-waiting-notice__stop:focus-visible {
-  background: var(--primary);
-  color: var(--background-primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .follow-up-waiting-notice__stop:disabled {

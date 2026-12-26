@@ -1,8 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteGraphEntity } from '@shared/graph/entityGraphApi';
-import { archiveTaskNode, deleteTaskNode, isTaskNodeRunning, nodeRemovalKind } from '../nodeRemoval';
+import { deleteGraphEntity, removeEntityFromPensieve, restoreEntityToPensieve } from '@shared/graph/entityGraphApi';
+import { deleteRecordBehind, setRecordArchived } from '../../recordEditAdapters';
+import { resolveEditTarget } from '../../resolveEditTarget';
+import {
+  archiveRecordNode,
+  archiveTaskNode,
+  deleteRecordNode,
+  deleteTaskNode,
+  isArchivableRecord,
+  isTaskNodeRunning,
+  nodeRemovalKind,
+  recordNounFor,
+  removeGraphOnlyNode,
+  restoreGraphOnlyNode,
+} from '../nodeRemoval';
 
-vi.mock('@shared/graph/entityGraphApi', () => ({ deleteGraphEntity: vi.fn() }));
+vi.mock('@shared/graph/entityGraphApi', () => ({
+  deleteGraphEntity: vi.fn(),
+  removeEntityFromPensieve: vi.fn(),
+  restoreEntityToPensieve: vi.fn(),
+}));
+vi.mock('../../recordEditAdapters', () => ({ deleteRecordBehind: vi.fn(), setRecordArchived: vi.fn() }));
+vi.mock('../../resolveEditTarget', () => ({ resolveEditTarget: vi.fn() }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -10,17 +29,68 @@ afterEach(() => {
 });
 
 describe('nodeRemovalKind', () => {
-  it('treats an agent task as a task, and an item that exists only in the graph as a graph item', () => {
+  it('treats an agent task as a task, a mirrored record as a record, and an item that exists only in the graph as a graph item', () => {
     expect(nodeRemovalKind({ entityType: 'agent_task', sourceRecordId: 'root-1' })).toBe('agent_task');
+    for (const entityType of ['todo', 'checklist_item', 'meeting', 'conversation']) {
+      expect(nodeRemovalKind({ entityType, sourceRecordId: 'rec-1' })).toBe('record');
+    }
     expect(nodeRemovalKind({ entityType: 'topic', sourceRecordId: null })).toBe('graph_entity');
     expect(nodeRemovalKind({ entityType: 'contact' })).toBe('graph_entity');
+    expect(nodeRemovalKind({ entityType: 'external_record', sourceRecordId: null })).toBe('graph_entity');
   });
 
-  it('offers nothing for a node that mirrors a record kept elsewhere, or a task with no record', () => {
-    for (const entityType of ['todo', 'checklist_item', 'meeting', 'conversation']) {
-      expect(nodeRemovalKind({ entityType, sourceRecordId: 'rec-1' })).toBeNull();
+  it('offers nothing for a record or a task whose node has no source record', () => {
+    for (const entityType of ['todo', 'checklist_item', 'meeting', 'conversation', 'agent_task']) {
+      expect(nodeRemovalKind({ entityType, sourceRecordId: null })).toBeNull();
     }
-    expect(nodeRemovalKind({ entityType: 'agent_task', sourceRecordId: null })).toBeNull();
+  });
+});
+
+describe('record helpers', () => {
+  it('names each record on its buttons, and archives only a checklist item', () => {
+    expect(recordNounFor('checklist_item')).toBe('item');
+    expect(recordNounFor('todo')).toBe('To-Do');
+    expect(recordNounFor('meeting')).toBe('meeting');
+    expect(recordNounFor('conversation')).toBe('conversation');
+    expect(recordNounFor('something_else')).toBe('item');
+    expect(isArchivableRecord('checklist_item')).toBe(true);
+    for (const entityType of ['todo', 'meeting', 'conversation', 'agent_task', 'topic']) {
+      expect(isArchivableRecord(entityType)).toBe(false);
+    }
+  });
+});
+
+describe('record and graph-only requests', () => {
+  const target = { entityId: 'n1', entityType: 'checklist_item', displayName: 'Send it', record: { source_record_id: 'item-1', revision: 3 } } as never;
+
+  it('loads the record fresh and archives, restores, or deletes it through the adapters', async () => {
+    vi.mocked(resolveEditTarget).mockResolvedValue(target);
+    await archiveRecordNode({ id: 'n1' }, true);
+    await archiveRecordNode({ id: 'n1' }, false);
+    await deleteRecordNode({ id: 'n1' });
+    expect(resolveEditTarget).toHaveBeenCalledTimes(3);
+    expect(resolveEditTarget).toHaveBeenCalledWith('n1');
+    expect(setRecordArchived).toHaveBeenNthCalledWith(1, target, true);
+    expect(setRecordArchived).toHaveBeenNthCalledWith(2, target, false);
+    expect(deleteRecordBehind).toHaveBeenCalledWith(target);
+  });
+
+  it('changes nothing when the record cannot be loaded', async () => {
+    vi.mocked(resolveEditTarget).mockRejectedValue(new Error('Could not load this item. Try again in a moment.'));
+    await expect(deleteRecordNode({ id: 'n1' })).rejects.toThrow('Could not load this item');
+    await expect(archiveRecordNode({ id: 'n1' }, true)).rejects.toThrow('Could not load this item');
+    expect(deleteRecordBehind).not.toHaveBeenCalled();
+    expect(setRecordArchived).not.toHaveBeenCalled();
+  });
+
+  it('hides and restores a graph-only item without deleting it', async () => {
+    vi.mocked(removeEntityFromPensieve).mockResolvedValue({ removed: true } as never);
+    vi.mocked(restoreEntityToPensieve).mockResolvedValue({ restored: true } as never);
+    await removeGraphOnlyNode({ id: 'n1' });
+    await restoreGraphOnlyNode({ id: 'n1' });
+    expect(removeEntityFromPensieve).toHaveBeenCalledWith('n1');
+    expect(restoreEntityToPensieve).toHaveBeenCalledWith('n1');
+    expect(deleteGraphEntity).not.toHaveBeenCalled();
   });
 });
 

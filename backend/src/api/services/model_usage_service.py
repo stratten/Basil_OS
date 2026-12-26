@@ -1,6 +1,8 @@
 """Service for model initialization and selection across different features."""
 
 import logging
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Optional, Set, List, Dict, Any, Tuple
 
 from ..core.models.model_types import ModelCapability
@@ -9,6 +11,35 @@ from ..core.services.model_service import ModelService, ModelNotFoundError
 from ..core.logging.api_logger import api_logger
 from ..core.logging.chatter import chatter_logger
 from ..core.models.preferences import Preferences
+from ..core.security.secret_redaction import redact_secrets
+
+MODEL_SUBSTITUTION_REASON_MAX_CHARS = 240
+
+
+@dataclass(frozen=True)
+class ModelSubstitution:
+    """An explicitly requested model that could not be used, and why, so the reply can say which model really answered."""
+
+    requested_model_id: str
+    reason: str
+
+
+# Set by get_model_for_task in the calling task's own context, so concurrent requests never see each other's substitution.
+_model_substitution: ContextVar[Optional[ModelSubstitution]] = ContextVar("model_substitution", default=None)
+
+
+def take_model_substitution() -> Optional[ModelSubstitution]:
+    """Return the substitution recorded by the latest get_model_for_task call in this task, and clear it."""
+    substitution = _model_substitution.get()
+    _model_substitution.set(None)
+    return substitution
+
+
+def _substitution_reason(failure: str) -> str:
+    reason = redact_secrets(" ".join(failure.split()))
+    if len(reason) > MODEL_SUBSTITUTION_REASON_MAX_CHARS:
+        reason = reason[: MODEL_SUBSTITUTION_REASON_MAX_CHARS - 1].rstrip() + "…"
+    return reason
 
 
 class ModelUsageService:
@@ -78,9 +109,11 @@ class ModelUsageService:
         chatter_logger.debug(f"Looking for a model with capabilities: {[c.name for c in capabilities]}")
         
         self._model_failures = []
+        _model_substitution.set(None)
 
         # An explicit model ID is honored when it loads. A stale one (uninstalled, disabled, or renamed) must not be a dead end, so a
-        # failure is recorded and the normal preference and fallback chain below picks a usable model instead.
+        # failure is recorded and the normal preference and fallback chain below picks a usable model instead. The substitution is
+        # also published through take_model_substitution so a caller can tell the user which model really answered and why.
         if explicit_model_id:
             chatter_logger.debug(f"Explicit model ID requested: {explicit_model_id}")
             try:
@@ -88,9 +121,11 @@ class ModelUsageService:
                 if explicit_model:
                     return explicit_model
                 self._model_failures.append(f"{explicit_model_id}: not available")
+                _model_substitution.set(ModelSubstitution(explicit_model_id, "Model not available"))
             except Exception as e:
                 self.logger.warning(f"Explicit model {explicit_model_id} is unavailable ({e}); falling back to the default chain")
                 self._model_failures.append(f"{explicit_model_id}: {e}")
+                _model_substitution.set(ModelSubstitution(explicit_model_id, _substitution_reason(str(e))))
 
         # We only support REASONING capability for now
         if ModelCapability.REASONING not in capabilities:

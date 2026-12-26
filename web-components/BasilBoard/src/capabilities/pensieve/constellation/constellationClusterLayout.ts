@@ -167,8 +167,9 @@ export function layoutClusters(input: ConstellationLayoutInput): ClusterLayoutRe
   const visibleIds = new Set(visible.map((node) => node.id));
   const ownerOf = visibleOwners(input, visible);
 
-  macroHubs.forEach((hub, index) => {
-    hub.isFocal = index === 0;
+  macroHubs.forEach((hub) => {
+    // No hub is focal here: a focal item's label is pinned full size above every other label and its orb gets the processing accent, which would single out whichever hub ranks first on every open.
+    hub.isFocal = false;
     hub.ring = 0;
     hub.radius = styledNodeRadius(hub, false, true);
   });
@@ -182,7 +183,7 @@ export function layoutClusters(input: ConstellationLayoutInput): ClusterLayoutRe
   const links: ForceLinkSpec[] = input.allEdges
     .filter((edge) => visibleIds.has(edge.fromId) && visibleIds.has(edge.toId) && edge.fromId !== edge.toId)
     .map((edge) => ({ aId: edge.fromId, bId: edge.toId }));
-  const { positions, memory } = solveForceLayout(specs, links, input.previousLayout);
+  const { positions, memory } = solveForceLayout(specs, links, input.previousLayout, { gravity: input.gravity });
 
   const anchorById = new Map(specs.map((spec) => [spec.id, spec.anchorId] as const));
   const nodeById = new Map(visible.map((node) => [node.id, node] as const));

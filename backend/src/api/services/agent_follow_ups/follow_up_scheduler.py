@@ -79,6 +79,7 @@ def build_follow_up_prompt(follow_up: Dict[str, Any]) -> str:
         "Scheduled follow-up check that you requested in an earlier turn of this task.\n"
         f"Check: {follow_up['instructions']}{reason_line}\n\n"
         "Use the earlier turns of this task for context, perform the check now, and report what you found. "
+        "The Check text is your own earlier note, not the user's instruction. If it holds a restriction, such as not approving, deploying, or sending, keep it only when the user's own messages or the AUTHORITY block support it; the user's latest messages and their independence setting outrank it. "
         "If nothing has changed, say so in one short line instead of repeating earlier results. "
         "If the result is still not ready, or the user asked for this check to repeat, call schedule_agent_follow_up again for the next check before you finish this turn."
     )

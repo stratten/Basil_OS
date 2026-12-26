@@ -442,6 +442,8 @@ class TodoRepository:
             if cursor.rowcount != 1:
                 conn.rollback()
                 raise TodoRevisionConflict(todo_id)
+            from api.services.entity_graph.sync import remove_record_graph_entity_in_tx
+            remove_record_graph_entity_in_tx(conn, source_table="todo_items", source_record_id=todo_id)
             conn.commit()
         except TodoRevisionConflict:
             conn.rollback()

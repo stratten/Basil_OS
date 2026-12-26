@@ -79,11 +79,11 @@
 }
 
 .file-preview-window-action {
-  border: none;
+  border: var(--border-thin) solid var(--secondary);
   border-radius: var(--corner-radius-small);
   padding: calc(var(--padding-xs) + 2px) var(--padding-m);
-  color: var(--text-on-secondary, var(--background-primary));
-  background: var(--secondary);
+  color: var(--text-primary);
+  background: transparent;
   font-family: var(--font-family-medium);
   font-size: var(--font-size-footnote);
   cursor: pointer;
@@ -95,7 +95,7 @@
 }
 
 .file-preview-window-action:not(:disabled):hover {
-  opacity: 0.88;
+  background: color-mix(in srgb, var(--secondary) 8%, transparent);
 }
 
 .file-preview-window-path {

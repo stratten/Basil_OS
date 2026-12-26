@@ -28,7 +28,7 @@ export function AppearanceSaveBar({
         <button type="button" className="secondary-button" onClick={onCancel} disabled={!hasUnsavedChanges || isBusy}>
           {isCanceling ? 'Canceling…' : 'Cancel Changes'}
         </button>
-        <button type="button" className="bordered-button appearance-reset-button" onClick={onReset} disabled={isBusy}>
+        <button type="button" className="appearance-reset-button" onClick={onReset} disabled={isBusy}>
           Reset to Default Colors
         </button>
       </div>

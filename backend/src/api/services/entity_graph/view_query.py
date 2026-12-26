@@ -9,9 +9,17 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Set
 
 from pydantic import BaseModel, Field
 
+from .edge_classification import is_record_backed_edge
 from .view_follow_ups import follow_up_field, load_next_follow_ups
-from .view_sort import build_sort_clause, build_sortable_fields, collect_sort_counts, load_last_activity
+from .view_link_state import LINK_STATE_KEYS, attach_link_state, entity_state_flags, link_state_fields, parse_metadata
+from .view_unread import load_unread_node_ids
+from .view_field_filters import MAX_FIELD_FILTERS, FieldFilter, field_filter_clauses
+from .view_sort import build_sort_clause, build_sortable_fields, collect_sort_counts, load_created_at, load_last_activity
 
+from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.entity_graph.attribute_filter_sql import (
+    attribute_filter_clause,
+    resolve_attribute_value_types,
+)
 from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.infrastructure.connection import (
     get_sync_connection,
 )
@@ -19,8 +27,9 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.infra
 
 class AttributeFilter(BaseModel):
     key: str
-    op: Literal["eq", "neq", "in", "gt", "gte", "lt", "lte", "contains"] = "eq"
-    value: Any
+    op: Literal["eq", "neq", "in", "gt", "gte", "lt", "lte", "contains", "missing", "exists"] = "eq"
+    value: Any = None
+    include_missing: bool = Field(default=False, description="Also match entities where the field is not set. This is how a \"No value\" choice combines with picked values.")
 
 
 class RenderAttributePredicate(BaseModel):
@@ -42,6 +51,11 @@ class GraphRenderPredicate(BaseModel):
     severity_gte: Optional[int] = None
     effort_gte: Optional[float] = None
     attribute_matches: List[RenderAttributePredicate] = Field(default_factory=list)
+    field_matches: List[FieldFilter] = Field(
+        default_factory=list,
+        max_length=MAX_FIELD_FILTERS,
+        description="Match items by any field with the same conditions as the view's field_filters, such as activity older than 60 days or due before a date. Use this to style items by a field instead of filtering them out.",
+    )
     hop_distance_eq: Optional[int] = Field(default=None, ge=0, le=5)
     hop_distance_lte: Optional[int] = Field(default=None, ge=0, le=5)
     degree_gte: Optional[int] = Field(default=None, ge=0)
@@ -91,7 +105,7 @@ class GraphViewSpec(BaseModel):
         default=None,
         gt=0,
         le=3650,
-        description="Keep only items with activity in the last N days (fractions allowed): an agent task with a turn in that time, a checklist item or other record under such a task, or any item that changed in that time. Relative, so a saved view keeps meaning 'the last N days'.",
+        description="Keep only items with activity in the last N days (fractions allowed; to keep items with NO activity in the last N days, use field_filters with older_than_days): an agent task with a turn in that time, a checklist item or other record under such a task, or any item that changed in that time. Relative, so a saved view keeps meaning 'the last N days'.",
     )
     waiting_on_user_only: bool = False
     decision_pending_only: bool = Field(
@@ -113,6 +127,11 @@ class GraphViewSpec(BaseModel):
     include_archived_tasks: bool = False
     search_query: Optional[str] = None
     attribute_filters: List[AttributeFilter] = Field(default_factory=list)
+    field_filters: List[FieldFilter] = Field(
+        default_factory=list,
+        max_length=MAX_FIELD_FILTERS,
+        description="Keep only items that meet every condition, each on any field: activity, created, name, priority, severity, effort, due, or attr:<field key> for a field you defined. Use older_than_days for items untouched for at least that long, such as 'no activity in the last two months', and within_days for a date in the last N days. active_within_days is the shorthand for recent activity.",
+    )
     focus_entity_id: Optional[str] = None
     max_hops: int = Field(default=2, ge=1, le=3)
     filter_linked_entity_ids: List[str] = Field(default_factory=list)
@@ -363,10 +382,20 @@ class GraphViewQueryEngine:
                 )
                 params.extend([like, like, like, like, like])
 
+            filter_value_types = resolve_attribute_value_types(conn, (af.key for af in spec.attribute_filters))
             for af in spec.attribute_filters:
-                sub_clause, sub_params = self._build_attr_filter_sql(af)
+                sub_clause, sub_params = attribute_filter_clause(
+                    key=af.key,
+                    op=af.op,
+                    value=af.value,
+                    value_type=filter_value_types.get(af.key),
+                    include_missing=af.include_missing,
+                )
                 clauses.append(sub_clause)
                 params.extend(sub_params)
+
+            for field_sql, field_params in field_filter_clauses(conn, spec.field_filters):
+                _keep_focal(field_sql, *field_params)
 
             # Records owned by an archived task stay hidden unless the view opts in; an explicitly focused entity is always kept.
             hidden_archived_count = 0
@@ -509,18 +538,11 @@ class GraphViewQueryEngine:
             node_ids: List[str] = []
             for r in rows:
                 node_ids.append(r["id"])
-                meta: Dict[str, Any] = {}
-                raw_meta = r["metadata_json"] if "metadata_json" in r.keys() else None
-                if raw_meta:
-                    try:
-                        parsed_meta = json.loads(raw_meta) if isinstance(raw_meta, str) else raw_meta
-                        if isinstance(parsed_meta, dict):
-                            meta = parsed_meta
-                    except Exception:
-                        meta = {}
-                pending_agent_action = bool(
-                    meta.get("pending_agent_action")
-                    or (r["work_state"] == "waiting_user" and meta.get("decision_submitted"))
+                # The same marks a link to this item carries, worked out in one place so the node and the link cannot disagree.
+                state_flags = entity_state_flags(
+                    r["entity_type"],
+                    r["work_state"],
+                    parse_metadata(r["metadata_json"] if "metadata_json" in r.keys() else None),
                 )
                 nodes.append(
                     {
@@ -533,9 +555,11 @@ class GraphViewQueryEngine:
                         "summary": r["summary"],
                         "work_state": r["work_state"],
                         "waiting_on_user": bool(r["waiting_on_user"]) if r["waiting_on_user"] is not None else False,
-                        "pending_agent_action": pending_agent_action,
-                        "decision_staged": bool(meta.get("decision_staged")) and r["work_state"] == "waiting_user" and not pending_agent_action,
-                        "decision_pending": bool(meta.get("decision_pending")) and r["work_state"] == "waiting_user" and not pending_agent_action,
+                        "pending_agent_action": state_flags["pending_agent_action"],
+                        "paused": state_flags["paused"],
+                        "unread": False,
+                        "decision_staged": state_flags["decision_staged"],
+                        "decision_pending": state_flags["decision_pending"],
                         "owner_session_id": r["owner_session_id"],
                         "owner_task_title": r["owner_task_title"],
                         "severity_num": r["severity_num"],
@@ -544,6 +568,7 @@ class GraphViewQueryEngine:
                         "due_at": r["due_at"],
                         "last_synced_at": r["last_synced_at"] if "last_synced_at" in r.keys() else None,
                         "last_activity_at": None,
+                        "created_at": None,
                         "next_follow_up_at": None,
                         "open_url": r["open_url"] if "open_url" in r.keys() else None,
                         "attributes": {},
@@ -584,6 +609,11 @@ class GraphViewQueryEngine:
             for entity_id, last_activity_at in load_last_activity(conn, node_ids).items():
                 if entity_id in node_by_id:
                     node_by_id[entity_id]["last_activity_at"] = last_activity_at
+            for entity_id, created_at in load_created_at(conn, node_ids).items():
+                if entity_id in node_by_id:
+                    node_by_id[entity_id]["created_at"] = created_at
+            for entity_id in load_unread_node_ids(conn, nodes):
+                node_by_id[entity_id]["unread"] = True
             for entity_id, next_follow_up_at in load_next_follow_ups(conn, node_ids).items():
                 if entity_id in node_by_id:
                     node_by_id[entity_id]["next_follow_up_at"] = next_follow_up_at
@@ -630,6 +660,7 @@ class GraphViewQueryEngine:
                         "work_state": n["work_state"],
                         "waiting_on_user": n["waiting_on_user"],
                         "next_follow_up_at": n.get("next_follow_up_at"),
+                        **{key: n.get(key) for key in LINK_STATE_KEYS},
                     }
                     for nid, n in node_by_id.items()
                 }
@@ -641,8 +672,8 @@ class GraphViewQueryEngine:
                     )
                     for nr in conn.execute(
                         f"""
-                        SELECT ge.id, ge.entity_type, ge.display_name, ge.source_record_id,
-                               ge.canonical_key, ws.owner_session_id, ws.work_state, ws.waiting_on_user
+                        SELECT ge.id, ge.entity_type, ge.display_name, ge.source_table, ge.source_record_id,
+                               ge.canonical_key, ge.metadata_json, ws.owner_session_id, ws.work_state, ws.waiting_on_user
                         FROM graph_entities ge
                         LEFT JOIN entity_work_state ws ON ws.entity_id = ge.id
                         LEFT JOIN agent_tasks nt ON nt.id = ws.owner_session_id
@@ -655,12 +686,21 @@ class GraphViewQueryEngine:
                     for entity_id, next_follow_up_at in load_next_follow_ups(conn, list(external_neighbor_ids)).items():
                         if entity_id in neighbor_lookup:
                             neighbor_lookup[entity_id]["next_follow_up_at"] = next_follow_up_at
+                    # The same goes for an item drawn only from a link, such as a checklist item seen from its task: its open decision, staged answer, sent answer, pause and unread dot come along with the link.
+                    attach_link_state(conn, {entity_id: neighbor_lookup[entity_id] for entity_id in external_neighbor_ids if entity_id in neighbor_lookup and entity_id not in node_by_id})
 
                 for er in raw_edges:
                     from_id = er["from_entity_id"]
                     to_id = er["to_entity_id"]
                     if from_id not in neighbor_lookup or to_id not in neighbor_lookup:
                         continue
+                    edge_record_backed = is_record_backed_edge(
+                        edge_type=er["edge_type"],
+                        role=er["role"],
+                        origin=er["origin"],
+                        from_entity_type=neighbor_lookup[from_id]["entity_type"],
+                        to_entity_type=neighbor_lookup[to_id]["entity_type"],
+                    )
                     edges.append(
                         {
                             "id": er["id"],
@@ -670,6 +710,7 @@ class GraphViewQueryEngine:
                             "role": er["role"],
                             "state": er["state"],
                             "origin": er["origin"],
+                            "record_backed": edge_record_backed,
                             "reason": er["reason"],
                         }
                     )
@@ -692,7 +733,9 @@ class GraphViewQueryEngine:
                                     "work_state": target.get("work_state"),
                                     "waiting_on_user": bool(target.get("waiting_on_user")),
                                     "reason": er["reason"],
+                                    "record_backed": edge_record_backed,
                                     **follow_up_field(target),
+                                    **link_state_fields(target),
                                 }
                             )
                     if to_id in degree_map:
@@ -714,7 +757,9 @@ class GraphViewQueryEngine:
                                     "work_state": source.get("work_state"),
                                     "waiting_on_user": bool(source.get("waiting_on_user")),
                                     "reason": er["reason"],
+                                    "record_backed": edge_record_backed,
                                     **follow_up_field(source),
+                                    **link_state_fields(source),
                                 }
                             )
 
@@ -908,6 +953,8 @@ class GraphViewQueryEngine:
             item = dict(r)
             item["enum_values"] = json.loads(item.pop("enum_values_json")) if item["enum_values_json"] else None
             item["is_builtin"] = bool(item["is_builtin"])
+            item["ui_editable"] = bool(item["ui_editable"])
+            item["ui_filterable"] = bool(item["ui_filterable"])
             attr_defs.append(item)
         return type_defs, attr_defs
 
@@ -1028,33 +1075,3 @@ class GraphViewQueryEngine:
         if vtype == "boolean":
             return bool(row["bool_value"]) if row["bool_value"] is not None else None
         return json.loads(row["json_value"]) if row["json_value"] else None
-
-    @staticmethod
-    def _build_attr_filter_sql(af: AttributeFilter) -> tuple[str, List[Any]]:
-        if af.op == "in" and isinstance(af.value, list) and af.value:
-            ph = ",".join("?" for _ in af.value)
-            return (
-                f"EXISTS (SELECT 1 FROM entity_attributes a WHERE a.entity_id = e.id AND a.attr_key = ? AND a.state = 'active' AND a.text_value IN ({ph}))",
-                [af.key, *[str(v) for v in af.value]],
-            )
-        if af.op in ("gt", "gte", "lt", "lte"):
-            sql_op = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}[af.op]
-            if isinstance(af.value, (int, float)):
-                return (
-                    f"EXISTS (SELECT 1 FROM entity_attributes a WHERE a.entity_id = e.id AND a.attr_key = ? AND a.state = 'active' AND a.num_value {sql_op} ?)",
-                    [af.key, float(af.value)],
-                )
-            return (
-                f"EXISTS (SELECT 1 FROM entity_attributes a WHERE a.entity_id = e.id AND a.attr_key = ? AND a.state = 'active' AND a.date_value {sql_op} ?)",
-                [af.key, str(af.value)],
-            )
-        if af.op == "contains":
-            return (
-                "EXISTS (SELECT 1 FROM entity_attributes a WHERE a.entity_id = e.id AND a.attr_key = ? AND a.state = 'active' AND LOWER(a.text_value) LIKE ?)",
-                [af.key, f"%{str(af.value).lower()}%"],
-            )
-        cmp_op = "!=" if af.op == "neq" else "="
-        return (
-            f"EXISTS (SELECT 1 FROM entity_attributes a WHERE a.entity_id = e.id AND a.attr_key = ? AND a.state = 'active' AND a.text_value {cmp_op} ?)",
-            [af.key, str(af.value)],
-        )

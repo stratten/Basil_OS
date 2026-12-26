@@ -1,62 +1,72 @@
-import { useState } from 'react';
-import TokenizedSelect from '../inputs/TokenizedSelect';
-import { setGraphEntityAttribute } from './entityGraphApi';
-import type { GraphAttribute } from './types';
-
-const PRIORITY_OPTIONS = [
-  { value: '', label: 'Unset' },
-  { value: 'low', label: 'Low' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'high', label: 'High' },
-  { value: 'urgent', label: 'Urgent' },
-] as const;
-
-const SEVERITY_OPTIONS = [
-  { value: '', label: 'Unset' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'critical', label: 'Critical' },
-] as const;
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AttributeValueControl, { type AttributeCommit, type AttributeReferenceLink } from './AttributeValueControl';
+import { activeAttribute, isEditableDefinition, isEmptyValue } from './attributeValueFormat';
+import { deleteGraphEntityAttribute, setGraphEntityAttribute } from './entityGraphApi';
+import { fetchEntityDetails, type EntityDetails } from './entityDetailsApi';
+import { useAttributeDefinitions } from './useAttributeDefinitions';
+import type { AttributeDefinition, GraphAttribute } from './types';
 
 export interface EntityAttributeEditorProps {
   entityId: string;
   attributes: GraphAttribute[];
   onUpdated: () => void;
   onClose?: () => void;
+  /** The entity's type. When omitted it is read from the entity's details, so the editor still works for a caller that only has an id. */
+  entityType?: string;
 }
 
-function findActiveValue(attributes: GraphAttribute[], key: string): string {
-  const match = attributes.find((a) => a.attr_key === key && a.state === 'active');
-  return match && match.value !== null && match.value !== undefined ? String(match.value) : '';
+function isSet(definition: AttributeDefinition, attributes: GraphAttribute[], link: AttributeReferenceLink | null): boolean {
+  if (definition.value_type === 'entity_ref') return link !== null;
+  const attribute = activeAttribute(attributes, definition.key);
+  return attribute !== undefined && !isEmptyValue(attribute.value);
 }
 
-export default function EntityAttributeEditor({
-  entityId,
-  attributes,
-  onUpdated,
-  onClose,
-}: EntityAttributeEditorProps) {
-  const [priority, setPriority] = useState(() => findActiveValue(attributes, 'priority'));
-  const [severity, setSeverity] = useState(() => findActiveValue(attributes, 'severity'));
-  const [effort, setEffort] = useState(() => findActiveValue(attributes, 'effort'));
-  const [dueAt, setDueAt] = useState(() => findActiveValue(attributes, 'due_at').slice(0, 10));
+/** Edits the fields defined for the entity's type. Which fields appear, and what control each gets, comes from the field definitions, so a field added in Settings shows up here without a code change. */
+export default function EntityAttributeEditor({ entityId, attributes, onUpdated, onClose, entityType }: EntityAttributeEditorProps) {
+  const [details, setDetails] = useState<EntityDetails | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const latestDetails = useRef(0);
 
-  const commitAttr = async (attrKey: string, value: unknown, valueType: string) => {
-    if (value === '' || value === null || value === undefined) return;
-    setSavingKey(attrKey);
+  const loadDetails = useCallback(() => {
+    const request = ++latestDetails.current;
+    void fetchEntityDetails(entityId).then((next) => {
+      if (request === latestDetails.current) setDetails(next);
+    });
+  }, [entityId]);
+
+  useEffect(() => {
+    setDetails(null);
+    loadDetails();
+  }, [loadDetails]);
+
+  const resolvedType = entityType ?? details?.entity_type ?? null;
+  const { definitions, loading, error: definitionsError } = useAttributeDefinitions(resolvedType);
+  const editable = useMemo(() => definitions.filter(isEditableDefinition), [definitions]);
+
+  const linkFor = (definition: AttributeDefinition): AttributeReferenceLink | null => {
+    const match = details?.reference_links?.find((item) => item.key === definition.key);
+    return match ? { entity_id: match.entity_id, display_name: match.display_name } : null;
+  };
+
+  const save = async (definition: AttributeDefinition, commit: AttributeCommit) => {
+    setSavingKey(definition.key);
     setError(null);
     try {
-      await setGraphEntityAttribute(entityId, {
-        attr_key: attrKey,
-        value,
-        value_type: valueType,
-      });
+      if (commit.kind === 'clear') {
+        await deleteGraphEntityAttribute(entityId, definition.key);
+      } else {
+        // A field that points at one record holds one link, and setting a new one does not retire the old one, so clear it first.
+        if (definition.value_type === 'entity_ref' && linkFor(definition)) {
+          await deleteGraphEntityAttribute(entityId, definition.key);
+        }
+        await setGraphEntityAttribute(entityId, { attr_key: definition.key, value: commit.value, value_type: commit.valueType });
+      }
+      loadDetails();
       onUpdated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Could not save ${attrKey}.`);
+      setError(err instanceof Error ? err.message : `Could not save ${definition.label}.`);
+      loadDetails();
     } finally {
       setSavingKey(null);
     }
@@ -73,72 +83,45 @@ export default function EntityAttributeEditor({
         )}
       </div>
 
-      {error && <p className="shared-graph-error" role="alert">{error}</p>}
+      {(error || definitionsError) && <p className="shared-graph-error" role="alert">{error ?? definitionsError}</p>}
+      {loading && <p className="shared-graph-empty">Loading fields...</p>}
+      {!loading && !definitionsError && resolvedType && editable.length === 0 && (
+        <p className="shared-graph-empty">No fields are set up to edit here. Add or enable them in Settings.</p>
+      )}
 
       <div className="shared-graph-attr-grid">
-        <div className="shared-graph-field">
-          <span>Priority</span>
-          <TokenizedSelect
-            ariaLabel="Priority"
-            className="shared-graph-select-trigger"
-            value={priority}
-            options={PRIORITY_OPTIONS}
-            disabled={savingKey === 'priority'}
-            onValueChange={(nextValue) => {
-              setPriority(nextValue);
-              if (nextValue) void commitAttr('priority', nextValue, 'enum');
-            }}
-          />
-        </div>
-
-        <div className="shared-graph-field">
-          <span>Severity</span>
-          <TokenizedSelect
-            ariaLabel="Severity"
-            className="shared-graph-select-trigger"
-            value={severity}
-            options={SEVERITY_OPTIONS}
-            disabled={savingKey === 'severity'}
-            onValueChange={(nextValue) => {
-              setSeverity(nextValue);
-              if (nextValue) void commitAttr('severity', nextValue, 'enum');
-            }}
-          />
-        </div>
-
-        <label className="shared-graph-field">
-          <span>Effort (1–10)</span>
-          <input
-            type="number"
-            min={1}
-            max={10}
-            step={1}
-            className="shared-graph-input"
-            value={effort}
-            disabled={savingKey === 'effort'}
-            onChange={(e) => setEffort(e.target.value)}
-            onBlur={() => {
-              const num = Number(effort);
-              if (Number.isFinite(num) && num >= 1 && num <= 10) {
-                void commitAttr('effort', num, 'number');
-              }
-            }}
-          />
-        </label>
-
-        <label className="shared-graph-field">
-          <span>Due date</span>
-          <input
-            type="date"
-            className="shared-graph-input"
-            value={dueAt}
-            disabled={savingKey === 'due_at'}
-            onChange={(e) => {
-              setDueAt(e.target.value);
-              if (e.target.value) void commitAttr('due_at', e.target.value, 'date');
-            }}
-          />
-        </label>
+        {editable.map((definition) => {
+          const link = linkFor(definition);
+          const attribute = activeAttribute(attributes, definition.key);
+          return (
+            <div key={definition.id} className="shared-graph-field" data-attribute-key={definition.key}>
+              <span className="shared-graph-field__head">
+                <span className="shared-graph-field__label">{definition.label}</span>
+                {isSet(definition, attributes, link) && (
+                  <button
+                    type="button"
+                    className="shared-graph-field__clear"
+                    aria-label={`Clear ${definition.label}`}
+                    title={`Clear ${definition.label}`}
+                    data-tooltip-instant=""
+                    disabled={savingKey === definition.key}
+                    onClick={() => void save(definition, { kind: 'clear' })}
+                  >
+                    Clear
+                  </button>
+                )}
+              </span>
+              <AttributeValueControl
+                definition={definition}
+                value={attribute?.value}
+                link={link}
+                disabled={savingKey === definition.key}
+                onCommit={(commit) => void save(definition, commit)}
+                onInvalid={setError}
+              />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

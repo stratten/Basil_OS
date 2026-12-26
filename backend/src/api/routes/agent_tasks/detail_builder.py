@@ -14,7 +14,7 @@ from api.services.agent_processing.lifecycle.finalization.task_state_persistence
     normalize_thinking_history,
 )
 
-from .detail_cache import DETAIL_CACHE, AgentTaskDetailCache, CachedAgentTaskDetail
+from .detail_cache import DETAIL_CACHE, TURN_CACHE, AgentTaskDetailCache, AgentTurnShapeCache, CachedAgentTaskDetail
 from .models import (
     AgentTaskChainItem,
     AgentTaskDetailResponse,
@@ -152,11 +152,15 @@ def _shape_detail(
         )
         follow_ups.append(_chain_item(chain_record, turn))
     follow_ups.sort(key=lambda item: item.chain_sequence_number)
+    return AgentTaskDetailResponse(**_root_fields(root_record, root_turn), follow_ups=follow_ups, chain_version=chain_version)
 
+
+def _root_fields(root_record: Any, root_turn: _Turn) -> Dict[str, Any]:
+    """Everything in the detail response that comes from the root turn, which is all of it except the follow-ups and the chain version. A finished root keeps this whole, so it is what the turn cache holds for the root."""
     result_data = root_record.result_data
     verification_status = extract_verification_status(result_data, task_id=root_record.id)
     pending = verification_status == "pending"
-    return AgentTaskDetailResponse(
+    return dict(
         id=root_record.id,
         original_prompt=root_record.original_prompt,
         transcribed_prompt=root_record.transcribed_prompt,
@@ -179,7 +183,6 @@ def _shape_detail(
         connection_references=extract_connection_references(root_record),
         root_task_id=root_record.root_task_id,
         previous_task_id=root_record.previous_task_id,
-        follow_ups=follow_ups,
         error_message=None if pending else root_turn.error_message,
         execution_timeline=root_turn.timeline,
         timeline_complete=root_turn.timeline_complete,
@@ -190,7 +193,6 @@ def _shape_detail(
         ),
         model_used=extract_model_used(result_data),
         model_id=extract_original_model_id(root_record),
-        chain_version=chain_version,
     )
 
 
@@ -208,13 +210,121 @@ async def _report_cards_by_id(
     return dict(await asyncio.gather(*(load_one(task_id) for task_id in task_ids)))
 
 
+def _shape_turns(
+    root_record: Optional[Any],
+    records: Sequence[Any],
+    report_cards_by_id: Dict[str, List[Dict[str, object]]],
+    lean: bool,
+    full_timeline_ids: frozenset,
+    root_id: str,
+) -> tuple:
+    """Shape only the turns that were read: the root's fields when the root was read, and one chain item for each follow-up. Pure CPU work, so the caller runs it off the event loop."""
+    root_fields: Optional[Dict[str, Any]] = None
+    if root_record is not None:
+        root_turn = _prepare_turn(root_record, report_cards_by_id.get(root_record.id, []), lean and root_record.id not in full_timeline_ids)
+        root_fields = _root_fields(root_record, root_turn)
+    items: Dict[str, AgentTaskChainItem] = {}
+    for record in records:
+        if record.id == root_id:
+            continue
+        turn = _prepare_turn(record, report_cards_by_id.get(record.id, []), lean and record.id not in full_timeline_ids)
+        items[record.id] = _chain_item(record, turn)
+    return root_fields, items
+
+
+def _assemble_detail(root_fields: Dict[str, Any], items: List[AgentTaskChainItem], chain_version: Optional[str]) -> AgentTaskDetailResponse:
+    items.sort(key=lambda item: item.chain_sequence_number)
+    return AgentTaskDetailResponse(**root_fields, follow_ups=items, chain_version=chain_version)
+
+
+def _turn_key(turn_id: str, is_root: bool, lean: bool, full_timeline_ids: frozenset) -> tuple:
+    """Where one turn's shaped result is kept. The root's fields and a follow-up's chain item are different shapes of the same row, and the same row is the root of its own chain when it is opened by itself and a follow-up in the chain above it, so the role is part of the key and one can never be handed back as the other."""
+    return ("root" if is_root else "item", turn_id, lean and turn_id not in full_timeline_ids)
+
+
+async def _build_detail_reusing_turns(
+    agent_task_service: Any,
+    agent_task_id: str,
+    lean: bool,
+    load_report_cards: ReportCardLoader,
+    chain_version: Optional[str],
+    fingerprint: Any,
+    turn_cache: AgentTurnShapeCache,
+) -> AgentTaskDetailResponse:
+    """Build the detail from the turns kept in `turn_cache`, reading and shaping only the turns that are new, changed, or still working.
+
+    A chain that is still working never has a settled whole-chain version, so without this every request rebuilt every turn of it, which on a chain of hundreds of turns is hundreds of megabytes of JSON read and parsed again and again. A finished turn is kept for the version of its row, so what the person is waiting on is the turn that is actually changing.
+    """
+    order = fingerprint.turn_order
+    # The same window the whole-chain shaping uses: the newest turns keep their whole timeline.
+    full_timeline_ids = frozenset(order[-FULL_TIMELINE_TURN_COUNT:])
+    kept: Dict[str, Any] = {}
+    missing: List[str] = []
+    for turn_id in order:
+        key = _turn_key(turn_id, turn_id == agent_task_id, lean, full_timeline_ids)
+        hit = turn_cache.get(key, fingerprint.turn_versions[turn_id]) if turn_id in fingerprint.settled_turn_ids else None
+        if hit is None:
+            missing.append(turn_id)
+        else:
+            kept[turn_id] = hit
+
+    follow_up_ids = [turn_id for turn_id in missing if turn_id != agent_task_id]
+    root_record = None
+    if agent_task_id in missing:
+        root_record = await agent_task_service.get_agent_task(agent_task_id)
+        if not root_record:
+            raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
+    records: List[Any] = []
+    if follow_up_ids:
+        records = await agent_task_service.get_agent_task_chain_for_detail(agent_task_id, only_ids=follow_up_ids)
+    read_ids = list(dict.fromkeys([*([agent_task_id] if root_record is not None else []), *(record.id for record in records)]))
+    report_cards_by_id = await _report_cards_by_id(read_ids, load_report_cards) if read_ids else {}
+    root_fields, shaped = await asyncio.to_thread(
+        _shape_turns, root_record, records, report_cards_by_id, lean, full_timeline_ids, agent_task_id
+    )
+
+    # Kept only now that every read and every shaping step has succeeded, so a failed build leaves nothing half-stored.
+    settled = fingerprint.settled_turn_ids
+    if root_fields is not None and agent_task_id in settled:
+        turn_cache.put(_turn_key(agent_task_id, True, lean, full_timeline_ids), fingerprint.turn_versions[agent_task_id], root_fields)
+    for turn_id, item in shaped.items():
+        if turn_id in settled:
+            turn_cache.put(_turn_key(turn_id, False, lean, full_timeline_ids), fingerprint.turn_versions[turn_id], item)
+
+    if root_fields is None:
+        root_fields = kept[agent_task_id]
+    items = [item for turn_id in order if turn_id != agent_task_id and (item := shaped.get(turn_id) or kept.get(turn_id)) is not None]
+    detail = await asyncio.to_thread(_assemble_detail, root_fields, items, chain_version)
+    logger.info(
+        "Retrieved agent_task details for %s with %d follow-ups (lean=%s, %d of %d turns reused)",
+        agent_task_id,
+        len(detail.follow_ups),
+        lean,
+        len(kept),
+        len(order),
+    )
+    return detail
+
+
 async def _build_detail(
     agent_task_service: Any,
     agent_task_id: str,
     lean: bool,
     load_report_cards: ReportCardLoader,
     chain_version: Optional[str],
+    fingerprint: Any = None,
+    turn_cache: AgentTurnShapeCache = TURN_CACHE,
 ) -> AgentTaskDetailResponse:
+    can_reuse_turns = (
+        fingerprint is not None
+        and bool(getattr(fingerprint, "turn_order", ()))
+        and agent_task_id in getattr(fingerprint, "turn_versions", {})
+        and getattr(agent_task_service, "get_agent_task_chain_for_detail", None) is not None
+    )
+    if can_reuse_turns:
+        return await _build_detail_reusing_turns(
+            agent_task_service, agent_task_id, lean, load_report_cards, chain_version, fingerprint, turn_cache
+        )
     root_record = await agent_task_service.get_agent_task(agent_task_id)
     if not root_record:
         raise HTTPException(status_code=404, detail=f"AgentTask {agent_task_id} not found")
@@ -240,8 +350,9 @@ async def load_agent_task_detail(
     lean: bool,
     load_report_cards: ReportCardLoader,
     cache: AgentTaskDetailCache = DETAIL_CACHE,
+    turn_cache: AgentTurnShapeCache = TURN_CACHE,
 ) -> CachedAgentTaskDetail:
-    """The detail of a task and its chain, from the cache when a finished chain has not changed since it was built."""
+    """The detail of a task and its chain, from the cache when a finished chain has not changed since it was built, and otherwise built from the finished turns already kept."""
     agent_task_service = knowledge_service.agent_task_service
     # A service without a fingerprint (a test double, say) is simply never cached.
     read_fingerprint = getattr(agent_task_service, "get_agent_task_chain_fingerprint", None)
@@ -250,7 +361,7 @@ async def load_agent_task_detail(
     version = fingerprint.version if fingerprint is not None and fingerprint.is_settled else None
 
     async def build() -> AgentTaskDetailResponse:
-        return await _build_detail(agent_task_service, agent_task_id, lean, load_report_cards, version)
+        return await _build_detail(agent_task_service, agent_task_id, lean, load_report_cards, version, fingerprint, turn_cache)
 
     if fingerprint is not None and fingerprint.is_settled:
         return await cache.get_or_build((agent_task_id, lean), fingerprint.version, build)

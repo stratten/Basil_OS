@@ -1,0 +1,187 @@
+.phone-control-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-card-gap);
+  max-width: 920px;
+  width: 100%;
+}
+
+.phone-control-intro,
+.phone-control-hint,
+.phone-control-state,
+.phone-control-status {
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.45;
+  margin: 0;
+}
+
+.phone-control-intro {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+
+.phone-control-state {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+}
+
+.phone-control-state-error,
+.phone-control-inline-error,
+.phone-control-error p {
+  color: var(--error-text);
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 0;
+}
+
+.phone-control-warning {
+  background: color-mix(in srgb, var(--warning-base) 12%, var(--background-primary));
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--warning-base) 55%, var(--field-border));
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.45;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.phone-control-field {
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  gap: 6px;
+}
+
+.phone-control-inline,
+.phone-control-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.phone-control-path {
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  flex: 1 1 240px;
+  font-family: var(--font-family-mono);
+  font-size: calc(12px * var(--text-scale, 1));
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 5px 8px;
+}
+
+.phone-control-pairing,
+.phone-control-code-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phone-control-code-card {
+  align-items: flex-start;
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--primary);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.phone-control-code {
+  color: var(--text-primary);
+  font-family: var(--font-family-mono);
+  font-size: calc(34px * var(--text-scale, 1));
+  letter-spacing: 0.12em;
+  margin: 0;
+}
+
+.phone-control-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.phone-control-row {
+  align-items: center;
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: 8px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 12px;
+}
+
+.phone-control-row-attention {
+  border-color: var(--primary);
+}
+
+.phone-control-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.phone-control-row-title {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium);
+  font-size: calc(13px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.phone-control-row-detail {
+  color: var(--text-secondary);
+  font-family: var(--font-family-light);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.phone-control-row-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.phone-control-remove-button {
+  background: transparent;
+  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--error-base) 55%, var(--field-border));
+  border-radius: 6px;
+  color: var(--error-text);
+  cursor: pointer;
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: calc(16px * var(--text-scale, 1));
+  min-height: 30px;
+  padding: 6px 12px;
+}
+
+.phone-control-activity summary {
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: var(--font-family-medium);
+  font-size: calc(12px * var(--text-scale, 1));
+  margin-bottom: 8px;
+}
+
+.phone-control-diagnostics {
+  color: var(--text-primary);
+  font-family: var(--font-family-light);
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 640px) {
+  .phone-control-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

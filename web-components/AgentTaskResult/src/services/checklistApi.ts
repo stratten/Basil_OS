@@ -43,6 +43,8 @@ export interface ChecklistProposal {
   allow_multiple: boolean;
   details_markdown: string;
   suggested: ChecklistAnswer;
+  /** One sentence on why only the user can decide this. Cards raised before it existed lack it. */
+  why_user_decides?: string;
   revision: number;
   proposed_at: string;
   proposed_by_task_id: string;
@@ -172,6 +174,19 @@ export function updateChecklistItem(taskId: string, itemId: string, changes: Che
 
 export function archiveChecklistItem(taskId: string, itemId: string, archived: boolean): Promise<{ item: ChecklistItem }> {
   return request('POST', `${base(taskId)}/items/${encodeURIComponent(itemId)}/archive`, { archived });
+}
+
+export interface DeletedChecklistItem {
+  deleted: boolean;
+  item_id: string;
+  title: string;
+  links_removed: number;
+  refs_removed: number;
+}
+
+/** Permanently deletes an item with its references, step log, and graph links. The server never refuses it for a pending decision or shared use. */
+export function deleteChecklistItem(taskId: string, itemId: string): Promise<DeletedChecklistItem> {
+  return request('DELETE', `${base(taskId)}/items/${encodeURIComponent(itemId)}`);
 }
 
 export function closeChecklist(taskId: string, closed: boolean): Promise<{ closed_at: string | null }> {

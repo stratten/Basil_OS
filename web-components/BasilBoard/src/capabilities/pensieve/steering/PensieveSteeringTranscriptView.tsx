@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import AgentTaskActiveIndicator from '@shared/status/AgentTaskActiveIndicator';
 import HomeMarkdown from '../../../home/HomeMarkdown';
 import GraphEntityReplyPanel from '../GraphEntityReplyPanel';
+import ReplyLatestResult from '../constellation/ReplyLatestResult';
 import type {
   HandedOffTaskStatus,
   SteeringDelegationProposal,
@@ -120,6 +121,7 @@ function ReplyDraftEntry({
         </span>
       ) : (
         <>
+          <ReplyLatestResult entityId={draft.entityId} />
           <GraphEntityReplyPanel
             entityId={draft.entityId}
             initialDraft={draft.draftText}

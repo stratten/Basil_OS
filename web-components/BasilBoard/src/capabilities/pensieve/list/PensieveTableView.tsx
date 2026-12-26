@@ -2,9 +2,13 @@ import { useMemo, useRef } from 'react';
 import { useListReorderAnimation } from '@shared/motion/useListReorderAnimation';
 import type { AttributeDefinitionItem, GraphViewNode, GraphViewResult } from '../pensieveApi';
 import { dedupeLinks, formatAttributeCellValue, formatEntityType, formatWorkState } from '../pensieveFormat';
-import { isNavigableTarget } from '../pensieveNavigation';
+import { EntityTypeSwatch } from '../constellation/ConstellationHeaderParts';
 import { LIST_MAX_LEAVING_COPIES, LIST_MAX_SLIDE_PX } from '../pensieveViews';
+import { ListItemMark, RuleDot } from './ItemMarks';
+import ItemRowTools, { canOpenRecord, rowMenuHandlers, rowRenderStyle, rowStateClasses } from './ItemRowTools';
+import ItemStateTags from './ItemStateTags';
 import NodeLinksChips, { PendingAgentPill, StagedAnswerPill, type PensieveListViewProps } from './NodeLinksChips';
+import { usePensieveListActions } from './pensieveListContext';
 import { nodeStateSignature, useStateChangeFlash } from './useStateChangeFlash';
 
 const INLINE_LINK_LIMIT_TABLE = 2;
@@ -77,6 +81,7 @@ export default function PensieveTableView({
   onSelectLink,
 }: PensieveTableViewProps) {
   const columns = useTableColumns(nodes, attributeDefinitions, specColumns);
+  const actions = usePensieveListActions();
   const reservedTypes = new Set(columns.linkTypeCols);
   const bodyRef = useRef<HTMLTableSectionElement | null>(null);
   useListReorderAnimation(bodyRef, nodes.map((node) => node.id), { maxSlidePx: LIST_MAX_SLIDE_PX, maxLeavingCopies: LIST_MAX_LEAVING_COPIES });
@@ -100,34 +105,53 @@ export default function PensieveTableView({
             <th>Links</th>
             {columns.hasExternalNodes && <th>Synced</th>}
             <th>Due</th>
+            <th className="pensieve-table__actions-col"><span className="pensieve-visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody ref={bodyRef}>
           {nodes.map((node) => {
             const links = dedupeLinks(node.links);
-            const canOpenNode = isNavigableTarget(node) || Boolean(node.entity_type === 'external_record' && node.open_url);
+            const canOpenNode = canOpenRecord(node);
             const remainingLinks = reservedTypes.size > 0
               ? links.filter((lnk) => !reservedTypes.has(lnk.entity_type))
               : links;
             return (
-              <tr key={node.id} data-flip-key={node.id}>
+              <tr
+                key={node.id}
+                data-flip-key={node.id}
+                className={rowStateClasses(actions, node).trim() || undefined}
+                style={rowRenderStyle(actions, node)}
+                aria-current={actions?.selectedId === node.id ? 'true' : undefined}
+                {...rowMenuHandlers(actions, node)}
+              >
                 <td>
-                  {canOpenNode ? (
-                    <button
-                      type="button"
-                      className="pensieve-node-title-btn"
-                      onClick={() => onOpenNode(node)}
-                    >
-                      {node.display_name}
-                    </button>
-                  ) : (
-                    node.display_name
-                  )}
-                  {node.entity_type === 'checklist_item' && node.owner_task_title && (
-                    <span className="pensieve-node-meta">Task: {node.owner_task_title}</span>
-                  )}
+                  <div className="pensieve-table-title-cell">
+                    <ListItemMark node={node} />
+                    <div className="pensieve-table-title-cell__text">
+                      {actions || canOpenNode ? (
+                        <button
+                          type="button"
+                          className="pensieve-node-title-btn"
+                          onClick={() => (actions ? actions.select(node) : onOpenNode(node))}
+                        >
+                          {node.display_name}
+                        </button>
+                      ) : (
+                        node.display_name
+                      )}
+                      {node.entity_type === 'checklist_item' && node.owner_task_title && (
+                        <span className="pensieve-node-meta">Task: {node.owner_task_title}</span>
+                      )}
+                    </div>
+                    <RuleDot style={actions?.renderStyleOf(node.id)} />
+                  </div>
                 </td>
-                <td>{formatEntityType(node.entity_type)}</td>
+                <td>
+                  <span className="pensieve-type-cell">
+                    <EntityTypeSwatch entityType={node.entity_type} />
+                    {formatEntityType(node.entity_type)}
+                  </span>
+                </td>
                 {columns.attrCols.map((col) => (
                   <td key={`${node.id}-attr-${col.key}`}>{formatAttributeCellValue(node.attributes?.[col.key])}</td>
                 ))}
@@ -150,7 +174,7 @@ export default function PensieveTableView({
                     </td>
                   );
                 })}
-                <td>{node.pending_agent_action ? <PendingAgentPill /> : formatWorkState(node.work_state)}{node.decision_staged && <StagedAnswerPill />}</td>
+                <td>{node.pending_agent_action ? <PendingAgentPill /> : formatWorkState(node.work_state)}{node.decision_staged && <StagedAnswerPill />}<ItemStateTags node={node} /></td>
                 {columns.attrCols.length === 0 && (
                   <td>{node.pending_agent_action ? 'Sent' : (node.waiting_on_user ? 'Yes' : 'No')}</td>
                 )}
@@ -179,6 +203,7 @@ export default function PensieveTableView({
                   </td>
                 )}
                 <td>{node.due_at ?? '—'}</td>
+                <td className="pensieve-table__actions-col"><ItemRowTools node={node} onOpen={onOpenNode} /></td>
               </tr>
             );
           })}

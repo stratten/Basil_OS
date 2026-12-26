@@ -5,6 +5,7 @@ import {
   notifyAppearanceThemesReady,
   onAppearanceThemesEvent,
   saveAppearanceTheme,
+  updateAppearanceTheme,
 } from './appearanceThemesBridge'
 import type { CustomAppearanceThemeInput } from '../../types'
 
@@ -47,6 +48,16 @@ describe('appearanceThemesBridge', () => {
       type: 'deleteTheme',
       requestId: deleteId,
       themeId: 'custom-0123456789abcdef0123456789abcdef',
+    })
+  })
+
+  it('posts updateTheme with the theme id and the replacement theme', () => {
+    const id = updateAppearanceTheme('custom-0123456789abcdef0123456789abcdef', themeInput)
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'updateTheme',
+      requestId: id,
+      themeId: 'custom-0123456789abcdef0123456789abcdef',
+      theme: themeInput,
     })
   })
 

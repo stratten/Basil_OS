@@ -1,36 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { Chevron } from '../icons/Chevron';
 import '../text/rich-text-followup.css';
-
-// Same asset + `currentColor` mask technique as `TranscriptionWidget`'s
-// `TranscriptionSymbol` chevronDown glyph (shared/assets/native-symbols/ is
-// common to both). A plain text '⌄' character previously stood in here, but
-// its glyph varies by font/baseline and can render ambiguously (even
-// upside-down-looking) instead of as a clean, unambiguous down-chevron.
-const chevronDownUrl = new URL('../assets/native-symbols/assistant-chevron-down.png', import.meta.url).href;
-
-function ChevronDownGlyph({ size = 9 }: { size?: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        display: 'inline-block',
-        flex: '0 0 auto',
-        width: size,
-        height: size,
-        backgroundColor: 'currentColor',
-        WebkitMaskImage: `url("${chevronDownUrl}")`,
-        maskImage: `url("${chevronDownUrl}")`,
-        WebkitMaskPosition: 'center',
-        maskPosition: 'center',
-        WebkitMaskRepeat: 'no-repeat',
-        maskRepeat: 'no-repeat',
-        WebkitMaskSize: 'contain',
-        maskSize: 'contain',
-      }}
-    />
-  );
-}
 
 export interface SharedReasoningModel {
   id: string;
@@ -54,7 +25,7 @@ interface ReasoningModelPickerProps {
   triggerLabel?: string;
   /** Keeps the trigger non-interactive while true, regardless of `disabled`. The label and chevron stay visible. Existing consumers omit this (defaults to false) and see zero behavior change. */
   busy?: boolean;
-  /** 'default' (unchanged, existing consumers' behavior) renders the full `<span>{label}</span><span>⌄</span>` trigger. 'miniChevron' renders a bare 14x14 chevron-only trigger for hover-revealed compact placements. Menu, grouping, positioning, and keyboard handling are identical in both variants. */
+  /** 'default' (unchanged, existing consumers' behavior) renders the full a label followed by the shared chevron trigger. 'miniChevron' renders a bare 14x14 chevron-only trigger for hover-revealed compact placements. Menu, grouping, positioning, and keyboard handling are identical in both variants. */
   variant?: 'default' | 'miniChevron';
 }
 
@@ -183,11 +154,11 @@ export default function ReasoningModelPicker({
         }}
       >
         {variant === 'miniChevron' ? (
-          <ChevronDownGlyph size={9} />
+          <Chevron size={11} />
         ) : (
           <>
             <span>{label}</span>
-            <ChevronDownGlyph size={9} />
+            <Chevron size={11} />
           </>
         )}
       </button>

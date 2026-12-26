@@ -741,6 +741,32 @@ async def test_new_turn_puts_the_runtime_context_in_the_first_human_message(runn
     assert human.content == f"RUNTIME CONTEXT BLOCK\n\n{TASK_TEXT}"
 
 
+@pytest.mark.asyncio
+async def test_the_authority_block_reaches_the_runtime_context_of_the_turn(runner_seams, monkeypatch):
+    async def authority(context, budget_tokens):
+        return "AUTHORITY BLOCK"
+
+    monkeypatch.setattr(runner, "_authority_section", authority)
+    monkeypatch.setattr(runner, "build_turn_runtime_context", lambda **kwargs: kwargs["authority_section"])
+    model = ScriptedChatModel(responses=[AIMessage(content="Done.")])
+
+    await runner.run_agent_loop(_request(model, _state([_tool("request_user_input")])))
+
+    human = [message for message in model.calls[0] if isinstance(message, HumanMessage)][0]
+    assert human.content == f"AUTHORITY BLOCK\n\n{TASK_TEXT}"
+
+
+@pytest.mark.asyncio
+async def test_a_failing_authority_lookup_leaves_the_turn_without_a_block(monkeypatch):
+    def broken():
+        raise RuntimeError("store unavailable")
+
+    monkeypatch.setattr("api.dependencies.get_sqlite_knowledge_service", broken)
+
+    assert await runner._authority_section({"origin_type": "scheduled_follow_up", "root_task_id": "root-1"}, 56000) == ""
+    assert await runner._authority_section(None, 56000) == ""
+
+
 def _hands_back_messages(call: list[Any]) -> list[Any]:
     return [message for message in call if isinstance(message, HumanMessage) and message.content == HANDS_BACK_PROMPT]
 

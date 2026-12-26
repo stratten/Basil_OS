@@ -92,8 +92,10 @@
   gap: 6px;
 }
 
+/* The view tools (types and fields, link backfill, spec) are icon buttons pinned to the right of the toolbar row, even when the row wraps. */
 .pensieve-controls {
-  gap: 10px;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .pensieve-utility-controls {
@@ -262,26 +264,6 @@
   font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
 }
 
-.pensieve-btn--quiet {
-  padding: 4px 8px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-size-status-small, calc(11.5px * var(--text-scale, 1)));
-}
-
-.pensieve-btn--quiet:hover:not(:disabled) {
-  border-color: var(--field-border);
-  background: color-mix(in srgb, var(--secondary) 8%, var(--background-primary));
-  color: var(--text-primary);
-}
-
-.pensieve-btn--quiet.pensieve-btn--active {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 14%, var(--background-primary));
-  color: var(--text-primary);
-}
-
 .pensieve-stats {
   display: flex;
   flex-wrap: wrap;
@@ -382,6 +364,22 @@
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.pensieve-empty-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--padding-s, 8px);
+  max-width: 56ch;
+}
+
+.pensieve-empty-notice .pensieve-status {
+  color: var(--text-primary);
+}
+
+.pensieve-empty-notice__why {
+  font-family: var(--font-family-light, inherit);
 }
 
 .pensieve-error-row {
@@ -754,6 +752,11 @@
 
 .pensieve-composer__textarea::placeholder {
   color: var(--text-tertiary, var(--text-secondary));
+}
+
+/* The hint goes away as soon as the box is focused, not on the first keystroke. It returns on blur while the box is empty. */
+.pensieve-composer__textarea:focus::placeholder {
+  color: transparent;
 }
 
 .pensieve-composer__actions {

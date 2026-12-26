@@ -153,10 +153,11 @@ body {
   padding: 6px 12px;
 }
 
+/* Buttons are outlined, never filled: the primary one has the accent hairline, the secondary one the field hairline. */
 .primary-button {
-  background: var(--secondary, var(--primary));
-  border: 1px solid color-mix(in srgb, var(--secondary, var(--primary)) 70%, black);
-  color: var(--text-on-secondary, var(--background-primary));
+  background: var(--background-primary);
+  border: 1px solid var(--secondary, var(--primary));
+  color: var(--text-primary);
 }
 
 .secondary-button,
@@ -167,7 +168,7 @@ body {
 }
 
 .primary-button:hover:not(:disabled) {
-  filter: brightness(0.92);
+  background: color-mix(in srgb, var(--secondary, var(--primary)) 10%, var(--background-primary));
 }
 
 .secondary-button:hover:not(:disabled),
@@ -184,7 +185,8 @@ body {
 .profile-settings-clear-button,
 .reasoning-api-models-key-remove-button,
 .account-delete-button,
-.connections-device-flow-cancel {
+.connections-device-flow-cancel,
+.appearance-reset-button {
   background: transparent;
   border: 1px solid color-mix(in srgb, var(--error-base, #d9363e) 55%, var(--field-border));
   border-radius: 6px;
@@ -205,17 +207,18 @@ body {
 .profile-settings-clear-button:hover:not(:disabled),
 .reasoning-api-models-key-remove-button:hover:not(:disabled),
 .account-delete-button:hover:not(:disabled),
-.connections-device-flow-cancel:hover:not(:disabled) {
+.connections-device-flow-cancel:hover:not(:disabled),
+.appearance-reset-button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--error-base, #d9363e) 10%, transparent);
 }
 
 .account-delete-confirm-button,
 .reasoning-api-models-key-remove-confirm-button,
 .appearance-theme-delete-confirm-button {
-  background: var(--error-base, #d9363e);
-  border: 1px solid color-mix(in srgb, var(--error-base, #d9363e) 70%, black);
+  background: var(--background-primary);
+  border: 1px solid var(--error-base, #d9363e);
   border-radius: 6px;
-  color: var(--text-on-error, var(--background-primary));
+  color: var(--error-text);
   cursor: pointer;
   font-family: var(--font-family-medium);
   font-size: calc(12px * var(--text-scale, 1));
@@ -227,7 +230,7 @@ body {
 .account-delete-confirm-button:hover:not(:disabled),
 .reasoning-api-models-key-remove-confirm-button:hover:not(:disabled),
 .appearance-theme-delete-confirm-button:hover:not(:disabled) {
-  filter: brightness(0.92);
+  background: color-mix(in srgb, var(--error-base, #d9363e) 12%, var(--background-primary));
 }
 
 /* Section cards */
@@ -253,7 +256,8 @@ body {
 .account-settings-section,
 .permissions-command-security-section,
 .connections-panel,
-.connections-call-log {
+.connections-call-log,
+.phone-control-section {
   background: color-mix(in srgb, var(--background-primary) 92%, var(--primary));
   border: 1px solid var(--field-border);
   border-radius: 10px;
@@ -286,7 +290,8 @@ body {
 .account-settings-section h3,
 .permissions-command-security-section-title,
 .connections-panel-header h3,
-.connections-call-log-header h3 {
+.connections-call-log-header h3,
+.phone-control-section h2 {
   color: var(--text-primary);
   font-family: var(--font-family-medium);
   font-size: calc(15px * var(--text-scale, 1));

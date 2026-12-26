@@ -134,15 +134,3 @@ label.quit-jobs__choice {
   border-top: var(--border-thin) solid var(--separator-color);
   background: var(--background-primary);
 }
-
-/* The action that quits is outlined, not filled. Fill is kept for tabs and tags, such as a running job's tag. The quiet buttons keep their own hairline outline. */
-.quit-jobs__footer .basil-modal-button:not(.basil-modal-button--quiet) {
-  border: var(--border-thin) solid var(--secondary);
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.quit-jobs__footer .basil-modal-button:not(.basil-modal-button--quiet):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--secondary) 8%, transparent);
-  opacity: 1;
-}

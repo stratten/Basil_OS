@@ -1,0 +1,75 @@
+.removed-entities {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 4px);
+  margin-top: var(--padding-m, 12px);
+  padding: var(--padding-s, 8px);
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-medium, 8px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+}
+
+.removed-entities__title {
+  margin: 0;
+  font-family: var(--font-family-bold, inherit);
+  font-size: var(--font-size-body, calc(14px * var(--text-scale, 1)));
+}
+
+.removed-entities__hint {
+  margin: 0;
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.removed-entities__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.removed-entities__row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--padding-s, 8px);
+}
+
+.removed-entities__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.removed-entities__when {
+  flex: 0 0 auto;
+  font-family: var(--font-family-light, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}
+
+.removed-entities__restore {
+  flex: 0 0 auto;
+  padding: var(--padding-xs, 4px) var(--padding-s, 8px);
+  border: var(--border-thin, 1px) solid var(--primary);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+  cursor: pointer;
+}
+
+.removed-entities__restore:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.removed-entities__error {
+  margin: 0;
+  color: var(--error-text, var(--error-base));
+  font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
+}

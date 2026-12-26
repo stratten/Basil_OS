@@ -34,7 +34,7 @@ describe('viewScope', () => {
       'Focused on Miriam Alvarez',
       'Linked to x1',
       'Search: "invoice"',
-      'Types: To-do',
+      'Types: To-Do',
       'States: Waiting on you',
       'Hiding finished items',
       'Active in the last 4 days',
@@ -65,5 +65,27 @@ describe('viewScope', () => {
     expect(restored.focus_entity_id).toBeNull();
     expect(restored.search_query).toBe('invoice');
     expect(steeredScopeChips(spec(), restored, nameFor).map((chip) => chip.key)).toEqual(['search_query']);
+  });
+
+  it('shows a chip for the field conditions the assistant applied, so a date filter is never invisible', () => {
+    const steered = spec({
+      field_filters: [{ field: 'activity', op: 'older_than_days', value: 60 }, { field: 'priority', op: 'gte', value: 3 }],
+      attribute_filters: [{ key: 'region', op: 'in', value: ['emea'] }],
+    });
+    const chips = steeredScopeChips(spec(), steered, nameFor);
+    expect(chips.map((chip) => chip.label)).toEqual([
+      'Last activity: nothing newer than 60 days ago; Priority 3 or above',
+      'region is emea',
+    ]);
+    expect(steeredScopeChips(steered, steered, nameFor)).toEqual([]);
+    const different = spec({ field_filters: [{ field: 'activity', op: 'older_than_days', value: 30 }] });
+    expect(steeredScopeChips(steered, different, nameFor).map((chip) => chip.key)).toEqual(['field_filters']);
+  });
+
+  it('puts the field conditions back to the chosen view when their chip is removed', () => {
+    const base = spec({ field_filters: [{ field: 'name', op: 'contains', value: 'a' }] });
+    const steered = spec({ field_filters: [{ field: 'activity', op: 'older_than_days', value: 60 }], attribute_filters: [{ key: 'region', op: 'eq', value: 'emea' }] });
+    expect(restoreScopeField(steered, base, 'field_filters').field_filters).toEqual(base.field_filters);
+    expect(restoreScopeField(steered, base, 'attribute_filters').attribute_filters).toEqual([]);
   });
 });

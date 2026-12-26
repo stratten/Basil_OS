@@ -1,5 +1,6 @@
 import {
   AGENT_TASK_CHAIN_EXPANSIONS,
+  AGENT_TASK_INDEPENDENCE_LEVELS,
   AGENT_TASK_MODALITIES,
   ASSISTANT_OUTPUT_PASTE_MODES,
   ASSISTANT_SESSION_MODALITIES,
@@ -125,6 +126,11 @@ export class ReasoningDefaultsSettingsPanel implements SettingsPanelModule {
       }
       case 'requestUpdateAgentTaskAutoReopenOnCompletion':
         return flag((m, v) => m.updateAgentTaskAutoReopenOnCompletion(v), (m) => m.state.agentTaskAutoReopenOnCompletion, 'Failed to update the auto-reopen setting.');
+      case 'requestUpdateAgentTaskIndependenceDefault': {
+        const level = body.level;
+        if (!isOneOf(AGENT_TASK_INDEPENDENCE_LEVELS, level)) return undefined;
+        return { apply: (m) => m.updateAgentTaskIndependenceDefault(level), isSuccessful: (m) => m.state.agentTaskIndependenceDefault === level, failureMessage: 'Failed to update the independence default.' };
+      }
       case 'requestUpdateAgentTaskStopBackgroundJobsOnQuit':
         return flag((m, v) => m.updateAgentTaskStopBackgroundJobsOnQuit(v), (m) => m.state.agentTaskStopBackgroundJobsOnQuit, 'Failed to update the background jobs on quit setting.');
       case 'requestUpdateAgentTaskChainExpansion': {

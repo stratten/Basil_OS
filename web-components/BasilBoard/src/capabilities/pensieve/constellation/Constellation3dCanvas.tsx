@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
 import {
@@ -10,7 +10,14 @@ import type { ConstellationContextPoint } from './constellationTypes';
 import ConstellationLegend from './ConstellationLegend';
 import { createConstellationGeometrySet, createSoftGlowTexture } from './constellation3dGeometry';
 import { createConstellationLabelLayer } from './constellation3dLabels';
+import { createConstellationBackdrop } from './constellation3dBackdrop';
+import { BLOOM_LAYER, createConstellationBloom } from './constellation3dBloom';
+import { applyDepthFade, createDepthFadeUniforms, setDepthFadeBackground, updateDepthFadeFocus } from './constellation3dDepthFade';
+import { createHoverIntent, HOVER_CHECK_INTERVAL_MS } from './constellation3dHoverIntent';
+import { loadBloomEnabled, saveBloomEnabled } from './constellationBloomPref';
 import { createConstellationLines } from './constellation3dLines';
+import { orbSurfaceDistance } from './constellation3dSurface';
+import { createContextMenuGate, createDeferredSelect } from './constellation3dPointerGestures';
 import { createConstellationOrbit } from './constellation3dOrbit';
 import { fitCameraToPoints } from './constellation3dFit';
 import { pointerAnchorOnTargetPlane, zoomTowardAnchor } from './constellation3dZoom';
@@ -42,6 +49,8 @@ export interface Constellation3dCanvasProps {
   onSelectNode: (node: ConstellationNode) => void;
   onFocusNode: (node: ConstellationNode) => void;
   onConnectTarget: (target: ConstellationNode) => void;
+  /** A single click on empty space, which is not a drag to turn the view. */
+  onClickEmptySpace?: () => void;
   onWebGLFallback: (reason: string) => void;
   /** A right-click on an item. Right-clicking empty space does nothing. */
   onNodeContextMenu?: (node: ConstellationNode, point: ConstellationContextPoint) => void;
@@ -58,6 +67,8 @@ interface EngineController {
   resetCamera: () => void;
   viewAll: () => void;
   scheduleRender: () => void;
+  /** Turns the bloom on or off and redraws. */
+  setBloomEnabled: (enabled: boolean) => void;
 }
 
 function currentPixelRatio(): number {
@@ -74,6 +85,7 @@ export default function Constellation3dCanvas({
   onSelectNode,
   onFocusNode,
   onConnectTarget,
+  onClickEmptySpace,
   onWebGLFallback,
   onNodeContextMenu,
 }: Constellation3dCanvasProps) {
@@ -81,11 +93,15 @@ export default function Constellation3dCanvas({
   const labelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const engineRef = useRef<EngineController | null>(null);
+  const [bloomOn, setBloomOn] = useState(loadBloomEnabled);
+  const bloomEnabledRef = useRef(bloomOn);
+  bloomEnabledRef.current = bloomOn;
 
   const callbacksRef = useRef({
     onSelectNode,
     onFocusNode,
     onConnectTarget,
+    onClickEmptySpace,
     onWebGLFallback,
     onNodeContextMenu,
     connectSourceId,
@@ -95,6 +111,7 @@ export default function Constellation3dCanvas({
     onSelectNode,
     onFocusNode,
     onConnectTarget,
+    onClickEmptySpace,
     onWebGLFallback,
     onNodeContextMenu,
     connectSourceId,
@@ -165,6 +182,8 @@ export default function Constellation3dCanvas({
     labels.syncSize(viewportW, viewportH, pixelRatio);
 
     const threeScene = new THREE.Scene();
+    // The vignette background and the dust the camera moves against; both are recolored with the theme.
+    const backdrop = createConstellationBackdrop(threeScene, palette);
     const camera = new THREE.PerspectiveCamera(42, viewportW / viewportH, 0.5, 20000);
     const defaultCameraPos = new THREE.Vector3(0, 13, 27);
     const defaultTarget = new THREE.Vector3(0, 0, 0);
@@ -188,7 +207,13 @@ export default function Constellation3dCanvas({
 
     const geometry = createConstellationGeometrySet();
     const glowTexture = createSoftGlowTexture();
-    const meshResources: NodeMeshResources = { threeScene, camera, geometry, glowTexture };
+    // Things farther from the camera than the point it orbits fade toward the background; one set of values reaches every orb, edge, glow and halo.
+    const depthFade = createDepthFadeUniforms();
+    setDepthFadeBackground(depthFade, palette.bgColor);
+    const meshResources: NodeMeshResources = { threeScene, camera, geometry, glowTexture, depthFade };
+    // The bloom is drawn over the finished frame, from only what glows (glow sprites, halos and edges).
+    const bloom = createConstellationBloom();
+    let bloomEnabled = bloomEnabledRef.current;
     const visualsFor = (node: ConstellationNode) =>
       computeOrbVisuals(node, palette, { hasGlowTexture: Boolean(glowTexture), prefersReducedMotion });
 
@@ -202,14 +227,24 @@ export default function Constellation3dCanvas({
         depthWrite: false,
         blending: spriteBlendingFor(palette),
       });
+      applyDepthFade(selGlowMat, depthFade);
       selectionGlow = new THREE.Sprite(selGlowMat);
+      selectionGlow.layers.enable(BLOOM_LAYER);
       selectionGlow.visible = false;
       threeScene.add(selectionGlow);
     }
 
-    const lines = createConstellationLines(threeScene, palette);
+    const lines = createConstellationLines(threeScene, palette, depthFade);
     const nodeMeshes = new Map<string, NodeMeshEntry>();
     const positionOf = (nodeId: string) => nodeMeshes.get(nodeId)?.mesh.position;
+    // Each edge end leans toward the settled color of the orb it meets, so edges read as gradients between the two items they join.
+    lines.setNodeColorSource((nodeId) => nodeMeshes.get(nodeId)?.targetBaseColor);
+    // Edges meet each orb exactly where its drawn surface is along the line to the item it joins: its current scale (so a selected or hovered orb that has grown, or one still easing in, keeps its edges on its surface) and its shape (a sphere or a rounded cube).
+    const surfaceDistanceOf = (nodeId: string, dirX: number, dirY: number, dirZ: number) => {
+      const entry = nodeMeshes.get(nodeId);
+      return entry ? orbSurfaceDistance(entry.node.form, entry.mesh.scale.x, dirX, dirY, dirZ) : 0;
+    };
+    lines.setNodeRadiusSource(surfaceDistanceOf);
     let pickableMeshes: THREE.Mesh[] = [];
     const refreshPickableMeshes = () => {
       pickableMeshes = [];
@@ -351,6 +386,7 @@ export default function Constellation3dCanvas({
       const orbitActive = orbit.advance(dtSec);
 
       controls.update();
+      updateDepthFadeFocus(depthFade, camera, controls.target);
 
       const camDelta =
         camera.position.distanceToSquared(prevCamPos)
@@ -365,6 +401,8 @@ export default function Constellation3dCanvas({
 
       geometry.syncRoundDetail(nodeMeshes.values(), renderer, camera);
       renderer.render(threeScene, camera);
+      // On a light canvas the bloom tints the frame with the glow's color, since light added to a pale background would not show.
+      if (bloomEnabled) bloom.render(renderer, threeScene, camera, palette.isLightTheme);
 
       let labelsStillFading = false;
       if (labelsDirty) {
@@ -378,6 +416,7 @@ export default function Constellation3dCanvas({
           dtSec,
           palette,
           objectFor: (nodeId) => nodeMeshes.get(nodeId)?.mesh,
+          depthFade,
         });
         labelsDirty = labelsStillFading;
       }
@@ -514,8 +553,9 @@ export default function Constellation3dCanvas({
     const pointer = new THREE.Vector2();
     let pointerDownPos: { x: number; y: number } | null = null;
     let lastHoverCheckMs = 0;
-    let pendingHoverId: string | null = null;
-    let hoverIntentTimer: number | null = null;
+    // The latest pointer move that arrived too soon after the last hit test, checked once the interval is up so the pointer's final resting place is never skipped.
+    let trailingMove: PointerEvent | null = null;
+    let trailingMoveTimer: number | null = null;
 
     const commitHover = (nextHoveredId: string | null) => {
       if (nextHoveredId === hoveredIdRef.current) return;
@@ -524,11 +564,19 @@ export default function Constellation3dCanvas({
       scheduleRender();
     };
 
+    const hoverIntent = createHoverIntent({
+      committed: () => hoveredIdRef.current,
+      commit: commitHover,
+      isDragging: () => isPointerDragging,
+    });
+
     const clearHoverTimer = () => {
-      if (hoverIntentTimer !== null) {
-        window.clearTimeout(hoverIntentTimer);
-        hoverIntentTimer = null;
+      hoverIntent.cancel();
+      if (trailingMoveTimer !== null) {
+        window.clearTimeout(trailingMoveTimer);
+        trailingMoveTimer = null;
       }
+      trailingMove = null;
     };
 
     const pickNode = (event: MouseEvent): ConstellationNode | null => {
@@ -548,12 +596,20 @@ export default function Constellation3dCanvas({
       flyToUp = null;
     };
 
+    const travelFromPress = (event: MouseEvent) =>
+      pointerDownPos ? Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y) : 0;
+    const contextMenuGate = createContextMenuGate<ConstellationNode>((node, point) => {
+      callbacksRef.current.onNodeContextMenu?.(node, point);
+    });
+    const deferredSelect = createDeferredSelect<ConstellationNode>((node) => callbacksRef.current.onSelectNode(node));
+
     const handlePointerDown = (event: PointerEvent) => {
       controls.handleResize();
+      contextMenuGate.pressStarted();
       pointerDownPos = { x: event.clientX, y: event.clientY };
       isPointerDragging = true;
       clearHoverTimer();
-      pendingHoverId = null;
+      hoverIntent.pressed();
       cancelFlyTo();
       orbit.beginDrag(event);
       scheduleRender();
@@ -596,58 +652,81 @@ export default function Constellation3dCanvas({
     const handleGestureEnd = (event: Event) => {
       event.preventDefault();
     };
-    const handlePointerUp = () => {
+    const handlePointerUp = (event: PointerEvent) => {
+      contextMenuGate.released(
+        { clientX: event.clientX, clientY: event.clientY },
+        event.type === 'pointercancel' ? Number.POSITIVE_INFINITY : travelFromPress(event),
+      );
       isPointerDragging = false;
+      // A drag leaves the hover where the press began; look under the pointer now rather than waiting for it to move again.
+      if (event.type === 'pointerup') checkHover(event);
       scheduleRender();
     };
-    const handlePointerMove = (event: PointerEvent) => {
-      if (isPointerDragging) return;
-      const now = performance.now();
-      if (now - lastHoverCheckMs < 36) return;
-      lastHoverCheckMs = now;
+    const checkHover = (event: PointerEvent) => {
+      lastHoverCheckMs = performance.now();
       const hit = pickNode(event);
       const nextHoveredId = hit?.id ?? null;
       renderer.domElement.style.cursor = nextHoveredId ? 'pointer' : 'grab';
-      if (nextHoveredId === pendingHoverId) return;
-      pendingHoverId = nextHoveredId;
-      clearHoverTimer();
-      if (nextHoveredId === hoveredIdRef.current) return;
-      const delayMs = nextHoveredId ? 85 : 65;
-      hoverIntentTimer = window.setTimeout(() => {
-        hoverIntentTimer = null;
-        if (!isPointerDragging && pendingHoverId === nextHoveredId) commitHover(nextHoveredId);
-      }, delayMs);
+      hoverIntent.observe(nextHoveredId);
+    };
+    const handlePointerMove = (event: PointerEvent) => {
+      if (isPointerDragging) return;
+      const wait = HOVER_CHECK_INTERVAL_MS - (performance.now() - lastHoverCheckMs);
+      if (wait > 0) {
+        trailingMove = event;
+        if (trailingMoveTimer === null) {
+          trailingMoveTimer = window.setTimeout(() => {
+            trailingMoveTimer = null;
+            const latest = trailingMove;
+            trailingMove = null;
+            if (latest && !isPointerDragging) checkHover(latest);
+          }, wait);
+        }
+        return;
+      }
+      trailingMove = null;
+      checkHover(event);
     };
     const handlePointerLeave = () => {
       clearHoverTimer();
-      pendingHoverId = null;
       renderer.domElement.style.cursor = 'grab';
-      commitHover(null);
+      hoverIntent.left();
     };
     const handleClick = (event: MouseEvent) => {
       if (pointerDownPos && Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y) > 6) {
         return;
       }
       const hit = pickNode(event);
-      if (!hit) return;
+      if (!hit) {
+        // Settles any select still waiting on a double-click, then lets the view react to the empty click.
+        deferredSelect.clicked(null);
+        callbacksRef.current.onClickEmptySpace?.();
+        return;
+      }
       const { connectSourceId: srcId } = callbacksRef.current;
-      if (srcId && srcId !== hit.id) callbacksRef.current.onConnectTarget(hit);
-      else callbacksRef.current.onSelectNode(hit);
+      if (srcId && srcId !== hit.id) {
+        deferredSelect.cancel();
+        callbacksRef.current.onConnectTarget(hit);
+      } else {
+        // Held briefly so a fast double-click focuses the orb without the side panel opening first.
+        deferredSelect.clicked(hit);
+      }
     };
     const handleDblClick = (event: MouseEvent) => {
+      deferredSelect.doubleClicked();
       const hit = pickNode(event);
       if (hit) callbacksRef.current.onFocusNode(hit);
     };
 
     const handleContextMenu = (event: MouseEvent) => {
-      const open = callbacksRef.current.onNodeContextMenu;
-      if (!open) return;
-      // A right-drag pans the view; only a right-click that stayed put opens the menu.
-      if (pointerDownPos && Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y) > 6) return;
-      const hit = pickNode(event);
-      if (!hit) return;
-      event.preventDefault();
-      open(hit, { clientX: event.clientX, clientY: event.clientY });
+      if (!callbacksRef.current.onNodeContextMenu) return;
+      // The menu opens when the click is released, so a right-drag that starts on an orb still pans the view.
+      const taken = contextMenuGate.contextMenuRequested(
+        pickNode(event),
+        { clientX: event.clientX, clientY: event.clientY },
+        travelFromPress(event),
+      );
+      if (taken) event.preventDefault();
     };
 
     const handleControlsStart = () => {
@@ -682,6 +761,8 @@ export default function Constellation3dCanvas({
       renderer.setClearColor(palette.bgColor, 1);
       labels.rebuildMetrics(currentLabelNodes, palette);
       lines.applyTheme(palette);
+      backdrop.applyTheme(palette);
+      setDepthFadeBackground(depthFade, palette.bgColor);
       if (selectionGlow) {
         const selMat = selectionGlow.material as THREE.SpriteMaterial;
         selMat.color.copy(palette.primaryColor);
@@ -691,6 +772,8 @@ export default function Constellation3dCanvas({
       for (const entry of nodeMeshes.values()) {
         applyNodeThemeColors(entry, visualsFor(entry.node), palette);
       }
+      // The orbs' target colors are new now, so the edge ends follow them.
+      lines.refreshEdgeColors();
       labelsDirty = true;
       scheduleRender();
     };
@@ -733,6 +816,10 @@ export default function Constellation3dCanvas({
       resetCamera,
       viewAll,
       scheduleRender,
+      setBloomEnabled: (enabled) => {
+        bloomEnabled = enabled;
+        scheduleRender();
+      },
     };
 
     reconcileScene(
@@ -743,6 +830,7 @@ export default function Constellation3dCanvas({
 
     return () => {
       clearHoverTimer();
+      deferredSelect.cancel();
       window.clearInterval(followUpCountdownTimer);
       if (idleShimmerTimer !== null) window.clearTimeout(idleShimmerTimer);
       if (rafId) cancelAnimationFrame(rafId);
@@ -770,6 +858,8 @@ export default function Constellation3dCanvas({
       for (const entry of nodeMeshes.values()) disposeNodeMeshEntry(entry, threeScene);
       nodeMeshes.clear();
       lines.dispose();
+      backdrop.dispose();
+      bloom.dispose();
       if (selectionGlow) (selectionGlow.material as THREE.SpriteMaterial).dispose();
       geometry.dispose();
       glowTexture?.dispose();
@@ -783,6 +873,10 @@ export default function Constellation3dCanvas({
   useEffect(() => {
     engineRef.current?.reconcileScene(scene, labelNodes, effectiveLayoutSig);
   }, [scene, labelNodes, effectiveLayoutSig]);
+
+  useEffect(() => {
+    engineRef.current?.setBloomEnabled(bloomOn);
+  }, [bloomOn]);
 
   // Lightweight in-place highlight update on selection/connect changes.
   useEffect(() => {
@@ -821,10 +915,27 @@ export default function Constellation3dCanvas({
         className="constellation-3d-label-canvas"
         aria-hidden="true"
       />
-      <div className="constellation-3d-hint">
-        Drag to rotate 360° · Scroll to zoom · Click to inspect · Double-click to focus
+      <div className="constellation-3d-bottom-bar">
+        <div className="constellation-3d-footer">
+          <div className="constellation-3d-hint">
+            Drag to rotate 360° · Scroll to zoom · Click to inspect · Double-click to focus
+          </div>
+          <button
+            type="button"
+            className="constellation-3d-bloom-toggle"
+            aria-pressed={bloomOn}
+            title="Bloom softly spreads the glow of items, links and rings: as light on dark themes, as a tint of their color on light ones. It costs extra drawing time."
+            onClick={() => {
+              const next = !bloomOn;
+              setBloomOn(next);
+              saveBloomEnabled(next);
+            }}
+          >
+            {bloomOn ? 'Disable bloom' : 'Enable bloom'}
+          </button>
+        </div>
+        <ConstellationLegend nodes={scene.nodes} dynamicItems={scene.dynamicLegendItems} />
       </div>
-      <ConstellationLegend nodes={scene.nodes} dynamicItems={scene.dynamicLegendItems} />
     </div>
   );
 }

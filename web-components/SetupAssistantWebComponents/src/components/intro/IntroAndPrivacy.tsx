@@ -31,6 +31,7 @@ import {
 } from '@/services/api'
 import type { InteractionStyleGroup, InteractionStyleSelections } from '@/services/api'
 import type { SetupImportedContextSummary } from '@/state/setupAssistantStore'
+import { Chevron } from '@shared/icons/Chevron'
 import type {
   SetupAgentModelAccess,
   SetupAgentModelAccessMode,
@@ -978,7 +979,7 @@ function IntroModelStep({
           onClick={() => setIsHelpOpen(value => !value)}
         >
           <span>What's the difference?</span>
-          <span className="intro-help-chevron" aria-hidden="true">›</span>
+          <Chevron className="intro-help-chevron" direction={isHelpOpen ? 'down' : 'right'} size={12} />
         </button>
         <SmoothReveal open={isHelpOpen}>
           <div className="intro-help-body" id="intro-help-body">

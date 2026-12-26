@@ -1,14 +1,5 @@
 import type { GraphViewNodeLink } from './pensieveApi';
-
-const ENTITY_TYPE_LABELS: Record<string, string> = {
-  agent_task: 'Agent task',
-  checklist_item: 'Checklist item',
-  todo: 'To-do',
-  meeting: 'Meeting',
-  conversation: 'Conversation',
-  contact: 'Contact',
-  external_record: 'External link',
-};
+import { ENTITY_TYPE_LABELS, formatEntityTypeLabel } from './pensieveEntityTypeLabels';
 
 const WORK_STATE_LABELS: Record<string, string> = {
   open: 'Open',
@@ -35,12 +26,7 @@ const EDGE_TYPE_LABELS: Record<string, string> = {
 };
 
 export function formatEntityType(value: string): string {
-  return (
-    ENTITY_TYPE_LABELS[value] ??
-    value
-      .replace(/_/g, ' ')
-      .replace(/\b\w/g, (char) => char.toUpperCase())
-  );
+  return formatEntityTypeLabel(value);
 }
 
 export function formatAttributeCellValue(rawVal: unknown): string {

@@ -2,10 +2,9 @@
 
 Three cooperating parts:
 
-* A beat task on the event loop re-arms ``faulthandler.dump_traceback_later``. The default is 2 seconds, because a gap that long on a healthy loop means something is blocking it, and the Python stacks written at that moment name the blocking call.
-  The faulthandler timer runs on its own C thread and needs neither the GIL nor the loop, so if the loop stops beating, every thread's Python stack is written to ``loop_stalls.log`` after ``stall_dump_seconds``.
-  There is only one faulthandler timer per process; re-arming replaces the previous one.
-  The timer is used on macOS only. It reads other threads' frames without the GIL, which crashed the backend on Windows when a slow start stalled the loop, so elsewhere the watch thread writes the stacks itself while it holds the GIL (it cannot do that for a thread that holds the GIL forever, which is the cost of avoiding the crash).
+* A beat task on the event loop records that the loop is advancing. The default threshold is 2 seconds, because a gap that long on a healthy loop means something is blocking it, and the Python stacks written at that moment name the blocking call.
+  The watch thread below writes every thread's Python stack to ``loop_stalls.log`` after ``stall_dump_seconds`` while it holds the GIL, so the frames cannot change underneath it. It cannot do that for a thread that holds the GIL forever; the sidecar's native sample covers that case.
+  ``faulthandler.dump_traceback_later`` is not used by default. Its C thread reads other threads' frames without the GIL, and the beat task re-arming it waits for that thread while holding the GIL. A stall caused by a local model load made the dump thread spin forever and froze the whole backend on macOS, and the same race killed it on Windows. ``native_stall_timer=True`` still turns it on for tests.
 * A publish task broadcasts ``backend_heartbeat`` events so clients can tell a frozen backend (open socket, no heartbeats) from a healthy one.
 * A daemon thread notices a stalled beat, logs it, and on macOS captures native stacks with ``/usr/bin/sample``.
   ``sample`` is started with ``os.posix_spawn`` because ``subprocess`` can itself hang in a process that is already wedged.
@@ -67,8 +66,8 @@ class EventLoopWatchdog:
         sampler_stale_seconds: float = SAMPLER_STALE_SECONDS,
         native_stall_timer: Optional[bool] = None,
     ) -> None:
-        # faulthandler's timer thread reads other threads' frames without the GIL. On a slow Windows start it fires during startup and can read a frame whose code object was just released, which killed the backend with an access violation in python311.dll. Only macOS keeps it, where it also covers a thread that holds the GIL for good; elsewhere the watch thread writes the stacks while it holds the GIL.
-        self._use_native_stall_timer = (sys.platform == "darwin") if native_stall_timer is None else native_stall_timer
+        # faulthandler's timer thread reads other threads' frames without the GIL, and the beat task re-arming it waits for that thread while holding the GIL. If the dump fires while another thread is churning objects (a local model load parsing GGUF metadata stalls the loop for seconds), the dump thread can spin forever in PyCode_Addr2Line and the re-arm then blocks every thread, so /health never answers again. On Windows the same race read a freed code object and killed the backend with an access violation. It is therefore off everywhere unless a test asks for it: the watch thread writes the stacks while it holds the GIL, and the sidecar's native sample covers a thread that holds the GIL for good.
+        self._use_native_stall_timer = False if native_stall_timer is None else native_stall_timer
         self.heartbeat_interval = heartbeat_interval
         self.stall_dump_seconds = stall_dump_seconds
         self.publish_interval = publish_interval

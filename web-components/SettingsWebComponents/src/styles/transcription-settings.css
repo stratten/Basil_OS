@@ -222,6 +222,12 @@
   gap: 12px;
   overflow: visible;
   padding: 2px;
+  /* The offset parent for the list's enter, leave and slide animation. */
+  position: relative;
+}
+
+.transcription-history-row {
+  min-width: 0;
 }
 
 .transcription-history-item {

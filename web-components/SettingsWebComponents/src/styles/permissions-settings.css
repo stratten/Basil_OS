@@ -208,7 +208,9 @@
 }
 
 .permission-actions .primary-button {
-  background: color-mix(in srgb, var(--primary) 85%, transparent);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--primary) 85%, transparent);
+  color: var(--text-primary);
 }
 
 .permission-actions .secondary-button {

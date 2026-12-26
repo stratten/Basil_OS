@@ -28,6 +28,13 @@ vi.mock('../../services/api', () => ({
   deleteScheduledAgentTask: vi.fn(),
 }));
 
+const { listAttributeDefinitions, fetchAttributeValues } = vi.hoisted(() => ({
+  listAttributeDefinitions: vi.fn(),
+  fetchAttributeValues: vi.fn(),
+}));
+
+vi.mock('@shared/graph/entityGraphApi', () => ({ listAttributeDefinitions, fetchAttributeValues }));
+
 vi.mock('../../store/agentStore', () => ({
   useAllAgents: () => allAgentsRef.current,
   useSelectAgent: () => () => {},
@@ -104,6 +111,13 @@ describe('Sidebar task filters', () => {
     searchAgentTasks.mockReset();
     listScheduledAgentTasks.mockReset();
     listScheduledAgentTasks.mockResolvedValue({ agent_tasks: [] });
+    listAttributeDefinitions.mockReset();
+    fetchAttributeValues.mockReset();
+    listAttributeDefinitions.mockResolvedValue([
+      { id: 'd1', entity_type: null, key: 'region', label: 'Region', value_type: 'text', description: '', is_builtin: false, ui_filterable: true },
+      { id: 'd2', entity_type: null, key: 'hidden', label: 'Hidden', value_type: 'text', description: '', is_builtin: false, ui_filterable: false },
+    ]);
+    fetchAttributeValues.mockResolvedValue({ key: 'region', value_type: 'text', values: [{ value: 'emea', label: 'emea', count: 2 }] });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -131,6 +145,36 @@ describe('Sidebar task filters', () => {
     });
     expect(badge()).toBe('2');
     expect(filterButton()!.getAttribute('aria-label')).toBe('Task filters, 2 active');
+  });
+
+  it('offers the task fields in the panel and sends the chosen values with the request', async () => {
+    listAgentTasks.mockResolvedValue(listResponse(historyRow('t1', 'Summarize the report')));
+    await renderSidebar();
+    await vi.waitFor(() => expect(container.querySelector('.sidebar-row')).not.toBeNull());
+    expect(listAttributeDefinitions).not.toHaveBeenCalled();
+
+    await openPanel();
+    await vi.waitFor(() => expect(container.textContent).toContain('Region'));
+    expect(listAttributeDefinitions).toHaveBeenCalledWith('agent_task');
+    expect(container.textContent).not.toContain('Hidden');
+
+    await act(async () => {
+      Array.from(container.querySelectorAll<HTMLButtonElement>('.basil-disclosure-section__summary')).find(node => node.textContent?.startsWith('Region'))!.click();
+    });
+    await vi.waitFor(() => expect(fetchAttributeValues).toHaveBeenCalledWith('region', ['agent_task']));
+    await vi.waitFor(() => expect(container.querySelector('.attribute-filter-chip')).not.toBeNull());
+    await act(async () => {
+      Array.from(container.querySelectorAll<HTMLButtonElement>('.attribute-filter-chip')).find(node => node.textContent === 'emea (2)')!.click();
+    });
+
+    await vi.waitFor(() => {
+      expect(JSON.parse(lastListOptions().filters!.attribute_filters as string)).toEqual([{ key: 'region', op: 'in', value: ['emea'], include_missing: false }]);
+    });
+    expect(badge()).toBe('1');
+
+    await act(async () => { container.querySelector<HTMLButtonElement>('.sidebar-filters-clear')!.click(); });
+    await vi.waitFor(() => expect(lastListOptions()).toEqual({ archived: false }));
+    expect(badge()).toBeNull();
   });
 
   it('clears every filter from the panel and fetches the unfiltered list again', async () => {

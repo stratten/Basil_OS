@@ -3,6 +3,7 @@ import { BasilModalDialog } from '@shared/dialogs/BasilModalDialog';
 import EntityAttributeEditor from '@shared/graph/EntityAttributeEditor';
 import EntityLinkEditorPopover from '@shared/graph/EntityLinkEditorPopover';
 import EntityMergeDialog from '@shared/graph/EntityMergeDialog';
+import RecordAttributesChip from '@shared/graph/RecordAttributesChip';
 import { MERGEABLE_ENTITY_TYPES, type GraphEntity as SharedGraphEntity } from '@shared/graph/types';
 import '@shared/graph/entity-graph-panel.css';
 import { openAgentTaskOrigin, openDetachedAgentTask, openExternalUrl } from '../../services/bridge';
@@ -12,6 +13,7 @@ import {
   reviewEdgeAndRefresh,
   useTaskGraphContext,
 } from '../../store/entityGraphStore';
+import OverviewDockSection from '../OverviewDockSection';
 import './EntityLinksSection.css';
 
 interface EntityLinksSectionProps {
@@ -248,19 +250,25 @@ export default function EntityLinksSection({ rootTaskId }: EntityLinksSectionPro
 
   return (
     <>
-      <section className="entity-links-overview" aria-label="Shared Work and Linked Entities">
-        <header className="entity-links-overview__header">
-          <h3 className="entity-links-overview__title">Shared Work &amp; Links</h3>
-          <span className="entity-links-overview__count">
-            {totalCount} {totalCount === 1 ? 'item' : 'items'}
-          </span>
-          {suggestedCount > 0 && (
-            <span className="entity-links-overview__flag">
-              {suggestedCount} suggested
+      <OverviewDockSection
+        className="entity-links-overview"
+        ariaLabel="Shared Work and Linked Entities"
+        actions={<RecordAttributesChip entityType="agent_task" sourceRecordId={rootTaskId} />}
+        header={(
+          <>
+            <span className="entity-links-overview__title">Shared Work &amp; Links</span>
+            <span className="entity-links-overview__count">
+              {totalCount} {totalCount === 1 ? 'item' : 'items'}
             </span>
-          )}
-        </header>
-
+            {suggestedCount > 0 && (
+              <span className="entity-links-overview__flag">
+                {suggestedCount} suggested
+              </span>
+            )}
+            {state === 'error' && <span className="entity-links-overview__flag">Needs a retry</span>}
+          </>
+        )}
+      >
         {state === 'error' && error && (
           <div className="entity-links-overview__error-row" role="alert">
             <p className="entity-links-overview__error">{error}</p>
@@ -309,7 +317,7 @@ export default function EntityLinksSection({ rootTaskId }: EntityLinksSectionPro
             {totalCount > previewRows.length ? `Show all ${totalCount}` : 'Manage links'}
           </button>
         )}
-      </section>
+      </OverviewDockSection>
 
       {modalOpen && (
         <BasilModalDialog
@@ -359,6 +367,7 @@ export default function EntityLinksSection({ rootTaskId }: EntityLinksSectionPro
             {showAttrEditor && taskEntityId && (
               <EntityAttributeEditor
                 entityId={taskEntityId}
+                entityType="agent_task"
                 attributes={attributes}
                 onUpdated={() => void refreshTaskGraphContext(rootTaskId)}
                 onClose={() => setShowAttrEditor(false)}

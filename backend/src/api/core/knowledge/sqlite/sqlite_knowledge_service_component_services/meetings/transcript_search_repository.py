@@ -136,7 +136,7 @@ class MeetingTranscriptSearchRepository:
                 logger.debug("In-transaction entity graph sync failed for meeting %s", meeting_id, exc_info=True)
 
     def remove_meeting(self, meeting_id: str) -> None:
-        """Drop a meeting's indexed document and archive its Entity Graph node in the same transaction."""
+        """Drop a meeting's indexed document and delete its Entity Graph node and links in the same transaction."""
         if not meeting_id:
             return
         with self._get_connection() as conn:
@@ -145,11 +145,11 @@ class MeetingTranscriptSearchRepository:
                 (meeting_id,),
             )
             try:
-                from api.services.entity_graph.sync import archive_meeting_in_tx
+                from api.services.entity_graph.sync import remove_record_graph_entity_in_tx
 
-                archive_meeting_in_tx(conn, meeting_id=meeting_id)
+                remove_record_graph_entity_in_tx(conn, source_table="meetings", source_record_id=meeting_id)
             except Exception:
-                logger.debug("In-transaction entity graph archive failed for meeting %s", meeting_id, exc_info=True)
+                logger.debug("In-transaction entity graph cleanup failed for meeting %s", meeting_id, exc_info=True)
 
     def clear_all(self) -> None:
         """Empty the index (used before a full backfill)."""

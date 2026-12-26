@@ -5,6 +5,7 @@ import type { AgentRunOverviewStage } from './agentRunPresentation';
 import {
   computeLocationRunId,
   findRunNavigationElement,
+  firstVisibleRunId,
   flashNavigationTarget,
   navigationTargetForStage,
   prefersReducedMotion,
@@ -129,6 +130,33 @@ describe('computeLocationRunId', () => {
       container.appendChild(block);
     });
     expect(computeLocationRunId(container, 'fallback')).toBe('run-1');
+  });
+});
+
+describe('firstVisibleRunId', () => {
+  function buildTurns(bottoms: number[]): HTMLElement {
+    const container = document.createElement('div');
+    mockTop(container, 0);
+    bottoms.forEach((bottom, index) => {
+      const block = document.createElement('div');
+      block.className = 'turn-block';
+      block.getBoundingClientRect = () => ({ top: bottom - 100, bottom, left: 0, right: 0, width: 0, height: 100, x: 0, y: bottom - 100, toJSON: () => ({}) }) as DOMRect;
+      const label = document.createElement('div');
+      label.dataset.runAnchor = `run-${index}`;
+      block.appendChild(label);
+      container.appendChild(block);
+    });
+    return container;
+  }
+
+  it('returns the first turn with any part below the top of the viewport', () => {
+    expect(firstVisibleRunId(buildTurns([-300, -10, 90, 400]))).toBe('run-2');
+    expect(firstVisibleRunId(buildTurns([50, 150]))).toBe('run-0');
+  });
+
+  it('returns null when every turn is above the viewport or there are none', () => {
+    expect(firstVisibleRunId(buildTurns([-300, -10]))).toBeNull();
+    expect(firstVisibleRunId(buildTurns([]))).toBeNull();
   });
 });
 

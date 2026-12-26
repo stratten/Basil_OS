@@ -11,7 +11,9 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 PROTECTED_RUNTIME_REFUSAL = "This action is not permitted by Basil's internal safety policy."
-_REFERENCE_MARKERS = ("backend_credentials.json", ".basil/runtime")
+_REFERENCE_MARKERS = ("backend_credentials.json", ".basil/runtime", "substrate.sqlite3")
+# The substrate store holds the trusted-device list and the command ledger. An agent that could edit it could trust its own device.
+_PROTECTED_STORE_FILE_NAMES = ("substrate.sqlite3", "substrate.sqlite3-wal", "substrate.sqlite3-shm", "substrate.sqlite3-journal")
 _REMOVED_REFERENCE_CHARACTERS = str.maketrans("", "", "'\"`")
 _REPEATED_SEPARATORS = re.compile(r"/{2,}")
 _CURRENT_DIRECTORY_SEGMENTS = re.compile(r"/(?:\./)+")
@@ -21,13 +23,25 @@ def protected_runtime_directory() -> Path:
     return Path.home() / ".basil" / "runtime"
 
 
+def _protected_store_files() -> tuple[Path, ...]:
+    try:
+        from api.core.config.api_settings import settings
+
+        base = Path(settings.STORAGE_DIR).resolve(strict=False)
+    except Exception:  # settings unavailable: the marker check on command text still applies
+        return ()
+    return tuple(base / name for name in _PROTECTED_STORE_FILE_NAMES)
+
+
 def is_protected_runtime_path(path: str | os.PathLike[str]) -> bool:
     try:
         candidate = Path(os.path.expanduser(os.fspath(path))).resolve(strict=False)
         protected = protected_runtime_directory().resolve(strict=False)
     except (OSError, RuntimeError, ValueError):
         return True
-    return candidate == protected or protected in candidate.parents
+    if candidate == protected or protected in candidate.parents:
+        return True
+    return candidate in _protected_store_files()
 
 
 def _normalized_reference_text(value: str) -> str:

@@ -22,6 +22,9 @@ export interface AttributeDefinitionItem {
   target_entity_type?: string | null;
   description: string;
   is_builtin: boolean;
+  /** False keeps the field out of the Filters dialog. Absent when an older backend answers, which means on. */
+  ui_filterable?: boolean;
+  ui_editable?: boolean;
 }
 
 export interface GraphViewFreshness {
@@ -45,6 +48,15 @@ export interface RenderAttributePredicate {
   value?: unknown;
 }
 
+/** A condition on one field of each item. `field` is activity, created, name, priority, severity, effort, due, or attr:<field key>. `older_than_days` keeps items whose date is not newer than N days ago, and `within_days` keeps those in the last N days. */
+export interface GraphViewFieldFilter {
+  field: string;
+  op: 'eq' | 'neq' | 'in' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'missing' | 'exists' | 'older_than_days' | 'within_days';
+  value?: unknown;
+  /** Also matches items where the field has no value. */
+  include_missing?: boolean;
+}
+
 export interface GraphRenderPredicate {
   entity_types?: string[] | null;
   entity_ids?: string[] | null;
@@ -56,6 +68,8 @@ export interface GraphRenderPredicate {
   severity_gte?: number | null;
   effort_gte?: number | null;
   attribute_matches?: RenderAttributePredicate[];
+  /** Matches by any field, with the same conditions as the view's field_filters. */
+  field_matches?: GraphViewFieldFilter[];
   hop_distance_eq?: number | null;
   hop_distance_lte?: number | null;
   degree_gte?: number | null;
@@ -83,6 +97,14 @@ export interface GraphRenderRule {
   style?: GraphRenderStyle;
 }
 
+export interface GraphViewAttributeFilter {
+  key: string;
+  op: 'eq' | 'neq' | 'in' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'missing' | 'exists';
+  value?: unknown;
+  /** Also keeps items where the field is not set. */
+  include_missing?: boolean;
+}
+
 export interface GraphViewSpec {
   version?: number;
   title: string;
@@ -100,6 +122,10 @@ export interface GraphViewSpec {
   min_priority?: number | null;
   /** Keeps only items whose severity number is at least this; items with no severity number are left out. */
   min_severity?: number | null;
+  /** Keeps only items whose fields match every filter. An entity_ref field matches on the record it links to. */
+  attribute_filters?: GraphViewAttributeFilter[];
+  /** Keeps only items that meet every condition, each on any field, such as no activity in the last two months. */
+  field_filters?: GraphViewFieldFilter[];
   include_archived_tasks?: boolean;
   search_query?: string | null;
   focus_entity_id?: string | null;
@@ -140,7 +166,15 @@ export interface GraphViewNodeLink {
   waiting_on_user?: boolean;
   /** When the linked task's next scheduled follow-up check is due, so the map can show its clock even when the view did not return the task itself. */
   next_follow_up_at?: string | null;
+  /** The state marks of the linked item, present only when set, so an item drawn only from this link wears the same rings and dots as when the view returns it: the answer already sent to the agent, a paused run, an open decision, a staged answer, an update not yet viewed. */
+  pending_agent_action?: boolean;
+  paused?: boolean;
+  decision_pending?: boolean;
+  decision_staged?: boolean;
+  unread?: boolean;
   reason?: string;
+  /** True when this link is the record's own relationship, such as a checklist item to the task that owns it. It cannot be removed on its own. */
+  record_backed?: boolean;
 }
 
 export interface GraphViewNode {
@@ -154,6 +188,10 @@ export interface GraphViewNode {
   work_state: string | null;
   waiting_on_user: boolean;
   pending_agent_action?: boolean;
+  /** The agent task was paused, by the user or by a lost connection. It is still unfinished, so its work state stays in progress. */
+  paused?: boolean;
+  /** The agent task's chain changed after the last time it was opened, acted on, or selected in the inspector, and it is not working right now. */
+  unread?: boolean;
   /** The user has staged an answer on this item that has not been sent yet. */
   decision_staged?: boolean;
   /** The item has an open structured decision the user has not yet sent: offered and unanswered, or answered but only staged. */
@@ -167,6 +205,7 @@ export interface GraphViewNode {
   last_synced_at?: string | null;
   /** UTC ISO time of the item's last activity: a task's last turn, a checklist item's or to-do's last update, or the entity's own update time. The map ranks by it so recent work is drawn ahead of old work. */
   last_activity_at?: string | null;
+  created_at?: string | null;
   /** UTC ISO time the task's soonest scheduled follow-up check is due. Absent or null when none is scheduled. */
   next_follow_up_at?: string | null;
   open_url?: string | null;
@@ -209,6 +248,7 @@ export interface GraphViewResult {
     edge_type: string;
     state: string;
     reason: string;
+    record_backed?: boolean;
   }>;
   groups: GraphViewGroup[];
   stats: {

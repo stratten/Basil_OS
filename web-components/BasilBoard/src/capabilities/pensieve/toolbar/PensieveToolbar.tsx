@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { AnchoredPopoverModal } from '@shared/popover/AnchoredPopoverModal';
+import { useMemo, type MutableRefObject } from 'react';
+import IconButton from '@shared/controls/IconButton';
 import TokenizedSelect, { type TokenizedSelectOption } from '@shared/inputs/TokenizedSelect';
 import type { HistoricalRelinkProgress } from '@shared/graph/types';
 import type { PensieveLayoutMode, LensViewOption } from '../pensieveViews';
 import { LayoutGlyph } from './LayoutGlyphs';
+import { BackfillLinksGlyph, SpecJsonGlyph, TypesAndFieldsGlyph } from './ToolbarGlyphs';
 import './view-header.css';
 
 interface PensieveToolbarProps {
@@ -51,9 +52,6 @@ export default function PensieveToolbar({
   showSpec,
   onToggleSpec,
 }: PensieveToolbarProps) {
-  const moreAnchorRef = useRef<HTMLButtonElement | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
-
   const viewSelectOptions = useMemo<TokenizedSelectOption<string>[]>(
     () => viewOptions.map((view) => ({
       value: view.id,
@@ -62,11 +60,6 @@ export default function PensieveToolbar({
     })),
     [viewOptions],
   );
-
-  const runFromMenu = (action: () => void) => {
-    setMoreOpen(false);
-    action();
-  };
 
   return (
     <div className="pensieve-toolbar">
@@ -92,8 +85,6 @@ export default function PensieveToolbar({
         >
           Save view
         </button>
-      </div>
-      <div className="pensieve-controls" role="group" aria-label="Display options">
         <div className="pensieve-segmented" role="group" aria-label="Layout mode">
           {LAYOUT_OPTIONS.map(({ mode, label }) => (
             <button
@@ -109,6 +100,8 @@ export default function PensieveToolbar({
             </button>
           ))}
         </div>
+      </div>
+      <div className="pensieve-controls" role="group" aria-label="View tools">
         {relinkProgress?.active && (
           <button
             type="button"
@@ -119,56 +112,32 @@ export default function PensieveToolbar({
             Linking {relinkProgress.processed}/{relinkProgress.total} (Cancel)
           </button>
         )}
-        <button
-          ref={moreAnchorRef}
-          type="button"
-          className={`pensieve-btn pensieve-btn--quiet${moreOpen || schemaModalOpen || showSpec ? ' pensieve-btn--active' : ''}`}
-          aria-expanded={moreOpen}
+        <IconButton
+          ariaLabel="Types and fields"
+          tooltip="Types and fields: manage custom entity types, fields, and scoped local sweeps."
+          active={schemaModalOpen}
           aria-haspopup="dialog"
-          onClick={() => setMoreOpen((open) => !open)}
-          title="Types and fields, link backfill, and the view's spec"
+          onClick={onOpenSchemaModal}
         >
-          More
-        </button>
+          <TypesAndFieldsGlyph />
+        </IconButton>
+        <IconButton
+          ariaLabel="Backfill links"
+          tooltip="Backfill links: run Zettel graph linking on past finalized history entries."
+          disabled={Boolean(relinkProgress?.active)}
+          onClick={onStartBackfillLinks}
+        >
+          <BackfillLinksGlyph />
+        </IconButton>
+        <IconButton
+          ariaLabel={showSpec ? 'Hide spec JSON' : 'Inspect spec JSON'}
+          tooltip={showSpec ? 'Hide spec JSON: the exact query and rendering rules behind this view.' : 'Inspect spec JSON: the exact query and rendering rules behind this view.'}
+          active={showSpec}
+          onClick={onToggleSpec}
+        >
+          <SpecJsonGlyph />
+        </IconButton>
       </div>
-
-      <AnchoredPopoverModal
-        isOpen={moreOpen}
-        anchorRef={moreAnchorRef}
-        title="More"
-        preferredPlacement="below"
-        width={300}
-        onClose={() => setMoreOpen(false)}
-      >
-        <div className="pensieve-more-menu">
-          <button
-            type="button"
-            className="pensieve-more-menu__item"
-            onClick={() => runFromMenu(onOpenSchemaModal)}
-          >
-            <span className="pensieve-more-menu__title">Types &amp; Fields</span>
-            <span className="pensieve-more-menu__hint">Manage custom entity types, fields, and scoped local sweeps.</span>
-          </button>
-          <button
-            type="button"
-            className="pensieve-more-menu__item"
-            disabled={Boolean(relinkProgress?.active)}
-            onClick={() => runFromMenu(onStartBackfillLinks)}
-          >
-            <span className="pensieve-more-menu__title">Backfill links</span>
-            <span className="pensieve-more-menu__hint">Run Zettel graph linking on past finalized history entries.</span>
-          </button>
-          <button
-            type="button"
-            className="pensieve-more-menu__item"
-            aria-pressed={showSpec}
-            onClick={() => runFromMenu(onToggleSpec)}
-          >
-            <span className="pensieve-more-menu__title">{showSpec ? 'Hide Spec JSON' : 'Inspect Spec JSON'}</span>
-            <span className="pensieve-more-menu__hint">The exact query and rendering rules behind this view.</span>
-          </button>
-        </div>
-      </AnchoredPopoverModal>
     </div>
   );
 }

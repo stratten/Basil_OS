@@ -26,6 +26,23 @@
   font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
 }
 
+/* A notice about something just done (a removal and its Undo) is only as wide as its content and sits at the start of its line, instead of stretching across the whole area. */
+.constellation-banner--compact {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  justify-content: flex-start;
+}
+
+/* On the map the notice also floats at the top left of the canvas, so it never covers the zoom controls at the top right. The list view has no canvas, so its notice stays in the bar above the list. */
+.constellation-banner--toast {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 5;
+  max-width: calc(100% - 24px);
+}
+
 .constellation-banner__main {
   display: inline-flex;
   align-items: center;
@@ -122,6 +139,158 @@
   font-family: var(--font-family-medium, inherit);
   font-size: var(--font-size-footnote, calc(12px * var(--text-scale, 1)));
   white-space: nowrap;
+}
+
+.constellation-gravity {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Two decimals always, in digits of equal width, so the chip never changes width as the slider moves. */
+.constellation-gravity__chip {
+  min-width: 7.4ch;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.constellation-gravity__chip.is-pinned {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+/* The slider opens just below the chip, flush with it, so the pointer can travel from one to the other without leaving the control. */
+.constellation-gravity__popover {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 8px 10px 6px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
+
+.constellation-gravity__end {
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* A horizontal range turned on its end, so the track and thumb can be drawn with the ordinary pseudo-elements. The lowest value is at the bottom and the highest at the top. */
+.constellation-gravity__rail {
+  position: relative;
+  width: 20px;
+  height: 112px;
+}
+
+.constellation-gravity__slider {
+  position: absolute;
+  top: 112px;
+  left: 0;
+  width: 112px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  transform: rotate(-90deg);
+  transform-origin: 0 0;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.constellation-gravity__slider:focus {
+  outline: none;
+}
+
+/* The track is an outlined pill, tinted up to the thumb. */
+.constellation-gravity__slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--primary) 26%, var(--background-primary)) var(--gravity-fill, 50%),
+    var(--background-primary) var(--gravity-fill, 50%)
+  );
+}
+
+.constellation-gravity__slider::-moz-range-track {
+  height: 4px;
+  border: var(--border-thin, 1px) solid var(--field-border);
+  border-radius: 999px;
+  background: var(--background-primary);
+}
+
+.constellation-gravity__slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 26%, var(--background-primary));
+}
+
+.constellation-gravity__slider::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 2px solid var(--background-primary);
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 var(--border-thin, 1px) var(--primary);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.constellation-gravity__slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--background-primary);
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 var(--border-thin, 1px) var(--primary);
+}
+
+.constellation-gravity__slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 var(--border-thin, 1px) var(--primary), 0 0 0 4px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.constellation-gravity__slider:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 var(--border-thin, 1px) var(--primary), 0 0 0 4px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+/* A quiet text action: Reset is rarely used and must not compete with the slider. */
+.constellation-gravity__reset {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--corner-radius-small, 6px);
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-small, calc(11px * var(--text-scale, 1)));
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.constellation-gravity__reset:hover:not(:disabled),
+.constellation-gravity__reset:focus-visible {
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+}
+
+.constellation-gravity__reset:disabled {
+  color: var(--text-primary);
+  opacity: 0.4;
+  cursor: default;
 }
 
 .constellation-controls-divider {
@@ -362,11 +531,60 @@
   z-index: 2;
 }
 
-.constellation-3d-hint {
+/* The footer (hint and bloom button) and the key share one bar along the bottom of the map. They sit side by side while they fit; when they do not, the bar wraps so the footer stacks above the key instead of the key covering it, and the key then wraps within its own full-width line. */
+.constellation-3d-bottom-bar {
   position: absolute;
   bottom: 10px;
   left: 12px;
+  right: 12px;
   z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.constellation-3d-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.constellation-3d-bottom-bar .constellation-legend {
+  position: static;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.constellation-3d-bloom-toggle {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: var(--corner-radius-small, 6px);
+  border: var(--border-thin, 1px) solid var(--field-border);
+  background: color-mix(in srgb, var(--background-primary) 93%, transparent);
+  color: var(--text-primary);
+  font-family: var(--font-family-medium, inherit);
+  font-size: var(--font-size-status-tiny, calc(10.5px * var(--text-scale, 1)));
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.constellation-3d-bloom-toggle:hover {
+  border-color: var(--primary);
+}
+
+.constellation-3d-bloom-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.constellation-3d-hint {
   padding: 4px 9px;
   border-radius: var(--corner-radius-small, 6px);
   border: var(--border-thin, 1px) solid var(--field-border);
@@ -449,6 +667,14 @@
   height: 11px;
 }
 
+.constellation-legend__shape--answer-staged {
+  border-radius: 50%;
+  border: 1.5px solid var(--success-base, var(--secondary));
+  background: transparent;
+  width: 11px;
+  height: 11px;
+}
+
 .constellation-legend__shape--task-core {
   border-radius: 50%;
   border: 1.5px solid var(--warning-base, var(--primary));
@@ -519,8 +745,19 @@
   stroke-dasharray: 4 3;
 }
 
+/* An open question whose answer is staged but not yet sent: the amber needs-you ring turns green, and the green dot inside the node stays. */
+.constellation-node__halo--staged {
+  stroke: var(--success-base, var(--secondary));
+}
+
 .constellation-node__halo--running {
   stroke: var(--processing-base, var(--primary));
+  stroke-width: 2;
+}
+
+/* A paused task keeps the running ring and glow, in gray. */
+.constellation-node__halo--paused {
+  stroke: var(--text-secondary);
   stroke-width: 2;
 }
 
@@ -536,6 +773,10 @@
 .constellation-node__running-glow.is-running {
   opacity: 0.55;
   animation: constellation-running-glow 2.4s ease-in-out infinite;
+}
+
+.constellation-node__running-glow.is-paused {
+  fill: var(--text-secondary);
 }
 
 /* The yellow core of an agent task that is paused on the user, with the exclamation mark of its task-list badge. */
@@ -658,7 +899,7 @@
   border-radius: var(--corner-radius-medium, 8px);
   background: var(--background-primary);
   color: var(--text-primary);
-  padding: 12px 14px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
 }
@@ -666,7 +907,7 @@
 .constellation-inspector__body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   flex: 1 1 auto;
   min-height: 0;
   animation: constellation-inspector-swap var(--motion-quick, 180ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
@@ -683,29 +924,40 @@
   }
 }
 
-/* The type label and the window controls share the top row; the name spans the full width beneath them instead of wrapping beside the controls. */
+/* The type label and the item's controls (archive, delete, open in a window, close) share the top row; the name spans the full width beneath them, and a delete confirmation spans the full width beneath the name. The controls wrapper and the removal wrapper are `display: contents`, so each button is a direct item of this row and `order` places it. */
 .constellation-inspector__header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: 8px;
+  column-gap: 6px;
 }
 
-.constellation-inspector__header-controls {
-  grid-column: 2;
-  grid-row: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.constellation-inspector__header .constellation-inspector__header-controls,
+.constellation-inspector__header .constellation-removal--header {
+  display: contents;
+}
+
+.constellation-inspector__header .basil-icon-btn,
+.constellation-inspector__close {
+  order: 1;
 }
 
 .constellation-inspector__titles {
   display: contents;
 }
 
+/* The type label and the item's status chip share one group, so the chip sits right after the label and drops beneath it, not beside the buttons, when the sidebar is narrow. */
+.constellation-inspector__type-row {
+  order: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
 .constellation-inspector__type {
-  grid-column: 1;
-  grid-row: 1;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -716,42 +968,15 @@
 }
 
 .constellation-inspector__name {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  margin: 6px 0 0 0;
+  order: 2;
+  flex: 1 1 100%;
+  margin: 4px 0 0 0;
   font-family: var(--font-family-medium, inherit);
   font-size: var(--font-size-headline, calc(14.5px * var(--text-scale, 1)));
   font-weight: normal;
   line-height: 1.3;
   color: var(--text-primary);
   word-break: break-word;
-}
-
-.constellation-inspector__open-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: var(--border-thin, 1px) solid var(--field-border);
-  border-radius: var(--corner-radius-small, 6px);
-  background: transparent;
-  color: var(--secondary);
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-
-.constellation-inspector__open-btn:hover {
-  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-.constellation-inspector__open-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
 }
 
 /* Shared circular window-control close glyph matching ExecutionDetailTray and Basil windows. */
@@ -838,8 +1063,8 @@
 .constellation-inspector__section {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 10px;
+  gap: 6px;
+  padding-top: 6px;
   border-top: var(--border-thin, 1px) solid var(--separator-color);
 }
 
@@ -879,10 +1104,10 @@
   position: relative;
 }
 
-/* The open button floats over the row so idle titles use the full width; space is reserved only while the button is visible. */
+/* The row's icons (open in a window, remove link, delete) float over the row so idle titles use the full width; room for them is reserved only while the row is hovered or focused. `--row-actions` is how many the row draws. */
 .constellation-inspector__link-row:hover .shared-graph-row__main,
 .constellation-inspector__link-row:focus-within .shared-graph-row__main {
-  padding-right: 28px;
+  padding-right: calc(var(--row-actions, 1) * 28px);
 }
 
 .constellation-inspector__link-meta {
@@ -921,6 +1146,10 @@
   border-color: var(--warning-base, var(--primary));
 }
 
+.constellation-state-swatch--staged {
+  border-color: var(--success-base, var(--secondary));
+}
+
 .constellation-state-swatch--sent {
   border-color: var(--primary);
   border-style: dashed;
@@ -928,6 +1157,10 @@
 
 .constellation-state-swatch--running {
   border-color: var(--processing-base, var(--primary));
+}
+
+.constellation-state-swatch--paused {
+  border-color: var(--text-secondary);
 }
 
 .constellation-state-swatch__core {
@@ -952,6 +1185,26 @@
   border: 1.5px solid var(--background-primary);
   border-radius: 50%;
   background: var(--success-base, var(--secondary));
+}
+
+/* The blue dot of an agent task with an update not yet viewed, the same dot the task list shows. It sits at the upper left so it never meets the green staged dot at the upper right. */
+.constellation-state-swatch__unread {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--background-primary);
+  border-radius: 50%;
+  background: var(--secondary);
+}
+
+.constellation-node__unread-dot {
+  fill: var(--secondary);
+  stroke: var(--background-primary);
+  stroke-width: 1.6;
+  pointer-events: none;
 }
 
 .constellation-inspector__row-open {

@@ -51,6 +51,24 @@ describe('decisions dock placement and sizing contract', () => {
     expect(rule('.decisions__list--reserved .decision-card__actions')).toMatch(/margin-top:\s*auto/);
   });
 
+  it('lets the answer box take the spare height of a card that is shorter than the reserved room, whether it is the text-only box or the Other box', () => {
+    // One grouped rule, so it is found by the block that holds the last selector in the group.
+    const block = CSS.match(/(?:^|\})\s*([^{}]*\.checkpoint-clarification-input)\s*\{([^}]*)\}/g)
+      ?.map(found => found.replace(/^\}/, ''))
+      .find(found => found.includes('.decisions__list--reserved > .decision-card > .checkpoint-choice-with-clarification'));
+    expect(block, 'a grouped rule for the reserved answer box').toBeDefined();
+    const [selectors, declarations] = block!.split('{');
+    for (const selector of [
+      '.decisions__list--reserved > .decision-card > .checkpoint-clarification-input',
+      '.decisions__list--reserved > .decision-card > .checkpoint-choice-with-clarification',
+      '.decisions__list--reserved > .decision-card > .checkpoint-choice-with-clarification > .checkpoint-clarification',
+      '.decisions__list--reserved > .decision-card > .checkpoint-choice-with-clarification > .checkpoint-clarification > .checkpoint-clarification-input',
+    ]) {
+      expect(selectors.split(',').map(part => part.trim()), selector).toContain(selector);
+    }
+    expect(declarations).toMatch(/flex:\s*1 1 auto/);
+  });
+
   it('floats the actions of the one card on show at the foot of the scroll, just above the staged-answers bar, in the card background and inside the card', () => {
     const actions = rule('.decisions__list--single .decision-card__actions');
     expect(actions).toMatch(/position:\s*sticky/);
@@ -112,6 +130,19 @@ describe('decisions dock placement and sizing contract', () => {
     expect(rule('.decision-card__title')).toMatch(/font-size:\s*var\(--font-size-headline\)/);
     expect(rule('.decision-card__prompt')).toMatch(/font-size:\s*var\(--font-size-body\)/);
     expect(rule('.decision-card .decision-card__markdown')).toMatch(/font-size:\s*var\(--font-size-callout\)/);
+  });
+
+  it('draws the subject as a header band that runs the full width of the card, under a hairline', () => {
+    const header = rule('.decision-card__header');
+    expect(header).toMatch(/margin:\s*calc\(var\(--padding-s\) \* -1\) calc\(var\(--padding-m\) \* -1\)/);
+    expect(header).toMatch(/border-bottom:\s*var\(--border-thin\) solid/);
+    expect(header).toMatch(/border-radius:\s*calc\(var\(--corner-radius-small\) - var\(--border-thin\)\) calc\(var\(--corner-radius-small\) - var\(--border-thin\)\) 0 0/);
+  });
+
+  it('keeps the question and its caveat together and sets the card\'s groups apart with a larger gap', () => {
+    expect(rule('.decision-card')).toMatch(/gap:\s*var\(--padding-m\)/);
+    expect(rule('.decision-card__ask')).toMatch(/gap:\s*var\(--padding-xs\)/);
+    expect(rule('.decision-card__reason')).toMatch(/font-family:\s*var\(--font-family-medium\)/);
   });
 
   it('lets the proposal text hand the scroll on to the panel instead of containing it', () => {

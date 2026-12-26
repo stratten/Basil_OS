@@ -6,7 +6,6 @@ const symbolSources = {
   copied: new URL('../../../shared/assets/native-symbols/transcription-copied.png', import.meta.url).href,
   copy: new URL('../../../shared/assets/native-symbols/transcription-copy.png', import.meta.url).href,
   clear: new URL('../../../shared/assets/native-symbols/transcription-clear.png', import.meta.url).href,
-  chevronDown: new URL('../../../shared/assets/native-symbols/assistant-chevron-down.png', import.meta.url).href,
   expand: new URL('../../../shared/assets/native-symbols/transcription-expand.png', import.meta.url).href,
   micFill: new URL('../../../shared/assets/native-symbols/transcription-mic-fill.png', import.meta.url).href,
   minimize: new URL('../../../shared/assets/native-symbols/transcription-minimize.png', import.meta.url).href,

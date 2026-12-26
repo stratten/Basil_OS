@@ -229,6 +229,8 @@ def build_surface_context_prompt_section(surface_context: Optional[Dict[str, Any
                 "work_states",
                 "hide_finished",
                 "active_within_days",
+                "field_filters",
+                "attribute_filters",
                 "waiting_on_user_only",
                 "include_archived_tasks",
             )
@@ -247,7 +249,10 @@ def build_surface_context_prompt_section(surface_context: Optional[Dict[str, Any
         "- The user is looking directly at this Basil UI view (not an external browser or desktop app). If the user wants to reshape, filter, focus, group, apply conditional visual styling (via view_spec.render_rules for color, glow, scale, or opacity), or change layout on this view, resolve any named entity via work_ledger(action='find_related_work' or 'query_view') if needed, call work_ledger(action='steer_view', view_spec=..., reason='1-sentence summary') so the view updates live immediately, and STOP right after steer_view succeeds with a brief 1-sentence confirmation. Do NOT inspect desktop windows, open browsers, or run AppleScript or shell commands to locate this view."
     )
     lines.append(
-        "- A state or condition of existing items (waiting on the user, overdue, open, done, stale) is a filter or render rule on the view (work_states, hide_finished to leave out done and canceled items while keeping people and topics, active_within_days for recency such as tasks with a turn in the last four days, waiting_on_user_only, render_rules), never an entity. The view spec can already filter by state and by recency, so those requests are steer_view or query_view calls, never an agent to delegate. Do not create entities, hub types, or attributes to represent a state."
+        "- A state or condition of existing items (waiting on the user, overdue, open, done, stale) is a filter or render rule on the view (work_states, hide_finished to leave out done and canceled items while keeping people and topics, active_within_days for recent activity such as tasks with a turn in the last four days, field_filters for a condition on any field such as no activity in the last two months (field 'activity', op 'older_than_days') or due before a date, attribute_filters for the fields the user defined, waiting_on_user_only, render_rules, and field_matches inside a render rule to style items by any field), never an entity. The view spec can already filter by state, by recent activity, and by any field, so those requests are steer_view or query_view calls, never an agent to delegate. Do not create entities, hub types, or attributes to represent a state."
+    )
+    lines.append(
+        "- Apply every condition in the user's request to the view. Use sort_by only to order the items, never as a stand-in for a condition such as an age or a date range: express that with field_filters. If part of the request still cannot be expressed in the view spec, say which part in your one-sentence reply instead of applying the rest silently."
     )
     lines.append(
         "- Create a hub entity only for a real-world subject that items should be grouped around and that does not exist yet, such as a client, project, person, or topic. If the user asks to graph or map such a subject that does not exist or is sparsely linked, check work_ledger(action='list_schema'), reuse or define a hub entity type, create/resolve the entity, run work_ledger(action='sweep_entity_links') once to link matching local history automatically, and then steer_view (and optionally save_view with refresh_kind='local_derived')."

@@ -78,6 +78,10 @@ vi.mock('../../store/lateNoteStore', () => {
   };
 });
 
+vi.mock('../../store/taskIndependenceStore', () => ({
+  useTaskIndependence: () => ({ loaded: true, level: 'independent', defaultLevel: 'independent', pending: false, error: null, setLevel: vi.fn() }),
+}));
+
 vi.mock('../../services/bridge', () => ({
   pickFiles: mocks.pickFiles,
   registerFilesPickedHandler: (handler: (paths: string[]) => void) => {

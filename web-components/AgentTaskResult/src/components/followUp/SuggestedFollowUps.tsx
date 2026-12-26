@@ -1,7 +1,9 @@
+import { useRef } from 'react';
 import { requestFollowUpLineAdded, requestFollowUpLineRemoved, useFollowUpDraft } from '../../store/followUpPrefillStore';
 import { useChecklistItemIndex } from '../../store/checklistStore';
 import { resolveChecklistItemRefsInText } from '../checklist/resolveChecklistItemRefs';
 import { hasDraftLine } from './followUpDraftLines';
+import { useSuggestionsFloating } from './useSuggestionsFloating';
 
 interface SuggestedFollowUpsProps {
   /** Chain root the follow-up box belongs to. */
@@ -13,9 +15,12 @@ interface SuggestedFollowUpsProps {
 export function SuggestedFollowUps({ taskKey, suggestions }: SuggestedFollowUpsProps) {
   const draft = useFollowUpDraft(taskKey);
   const itemIndex = useChecklistItemIndex();
+  const restingMarkerRef = useRef<HTMLDivElement>(null);
+  const floating = useSuggestionsFloating(restingMarkerRef, Boolean(suggestions && suggestions.length > 0));
   if (!suggestions || suggestions.length === 0) return null;
   return (
-    <div className="suggested-follow-ups" role="group" aria-label="Suggested follow-ups" data-testid="suggested-follow-ups">
+    <>
+    <div className={`suggested-follow-ups${floating ? ' suggested-follow-ups--floating' : ''}`} role="group" aria-label="Suggested follow-ups" data-testid="suggested-follow-ups">
       {suggestions.map(text => {
         const picked = hasDraftLine(draft, text);
         const shown = resolveChecklistItemRefsInText(text, itemIndex);
@@ -37,5 +42,7 @@ export function SuggestedFollowUps({ taskKey, suggestions }: SuggestedFollowUpsP
         );
       })}
     </div>
+    <div ref={restingMarkerRef} className="suggested-follow-ups-resting-marker" aria-hidden="true" />
+    </>
   );
 }

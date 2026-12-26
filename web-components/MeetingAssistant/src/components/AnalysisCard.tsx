@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import PresenceRegion from '@shared/motion/PresenceRegion';
+import { Chevron } from '@shared/icons/Chevron';
 import { InlineDeleteConfirm } from '@shared/dialogs/InlineDeleteConfirm';
 import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
 import { formatBackendTimestampForDisplay } from '@shared/format/timestampDisplay';
@@ -163,7 +164,7 @@ export default function AnalysisCard({ ui, analysisHistory }: { ui: MeetingUISta
 }
 
 function ChevronIcon({ expanded }: { expanded: boolean }) {
-  return <svg className={`meeting-analysis-chevron${expanded ? ' is-expanded' : ''}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <Chevron className="meeting-analysis-chevron" direction={expanded ? 'down' : 'right'} size={14} />;
 }
 
 function SparklesIcon() {

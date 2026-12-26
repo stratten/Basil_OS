@@ -102,22 +102,22 @@
   gap: var(--padding-s);
 }
 
-/* The same button as the agent task dialog's .action-btn: 6px by 12px, small radius, no border. The quiet variant is for every action that is not the one the dialog is asking for. */
+/* The same button as the agent task dialog's .action-btn: 6px by 12px, small radius. Buttons are outlined, never filled (fill is for tags and badges): the action the dialog is asking for has a secondary hairline, and the quiet variant, for every other action, has the separator hairline. */
 .basil-modal-button {
   padding: calc(var(--padding-xs) + 2px) var(--padding-m);
-  border: none;
+  border: var(--border-thin) solid var(--secondary);
   border-radius: var(--corner-radius-small);
-  background: color-mix(in srgb, var(--secondary) 85%, transparent);
-  color: var(--text-on-secondary, var(--background-primary));
+  background: transparent;
+  color: var(--text-primary);
   font-family: var(--font-family-light);
   font-size: var(--font-size-callout);
   line-height: 1.3;
   cursor: pointer;
-  transition: opacity var(--motion-quick, 150ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  transition: background-color var(--motion-quick, 150ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
 
 .basil-modal-button:hover:not(:disabled) {
-  opacity: 0.9;
+  background: color-mix(in srgb, var(--secondary) 8%, transparent);
 }
 
 .basil-modal-button:disabled {

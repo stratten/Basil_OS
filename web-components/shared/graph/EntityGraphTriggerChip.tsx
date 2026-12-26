@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BasilModalDialog } from '../dialogs/BasilModalDialog';
 import { fetchRecordGraphContext } from './entityGraphApi';
 import EntityGraphPanel from './EntityGraphPanel';
+import RecordTriggerChip from './RecordTriggerChip';
 import type { GraphNavigationAdapter } from './types';
 import './entity-graph-panel.css';
 
@@ -64,39 +65,32 @@ export default function EntityGraphTriggerChip({
 
   return (
     <>
-      <button
-        type="button"
-        className={`shared-graph-trigger-chip${totalCount > 0 ? ' shared-graph-trigger-chip--active' : ''}`}
+      <RecordTriggerChip
+        icon={(
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.35"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="4" cy="4.5" r="2" />
+            <circle cx="12" cy="4.5" r="2" />
+            <circle cx="8" cy="12" r="2" />
+            <path d="M6 4.5h4M5.1 6.2l1.8 4M10.9 6.2l-1.8 4" />
+          </svg>
+        )}
+        count={totalCount}
+        flagged={suggestedCount > 0}
+        label={tooltip}
+        expanded={modalOpen}
         disabled={disabled}
-        title={tooltip}
-        aria-label={tooltip}
-        aria-haspopup="dialog"
-        aria-expanded={modalOpen}
         onClick={() => setModalOpen(true)}
-      >
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.35"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="4" cy="4.5" r="2" />
-          <circle cx="12" cy="4.5" r="2" />
-          <circle cx="8" cy="12" r="2" />
-          <path d="M6 4.5h4M5.1 6.2l1.8 4M10.9 6.2l-1.8 4" />
-        </svg>
-        {totalCount > 0 && (
-          <span className="shared-graph-trigger-chip__count">{totalCount}</span>
-        )}
-        {suggestedCount > 0 && (
-          <span className="shared-graph-trigger-chip__dot" aria-hidden="true" />
-        )}
-      </button>
+      />
 
       {modalOpen && (
         <BasilModalDialog

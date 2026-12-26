@@ -5,6 +5,7 @@ import {
   onReasoningDefaultsEvent,
   requestUpdateAgentTaskAutoReopenOnCompletion,
   requestUpdateAgentTaskDefaultModality,
+  requestUpdateAgentTaskIndependenceDefault,
   requestUpdateAgentTaskPushToTalk,
   requestUpdateAgentTaskPushToTalkThreshold,
   requestUpdateAgentTaskStopBackgroundJobsOnQuit,
@@ -62,6 +63,11 @@ describe('reasoningDefaultsBridge', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'requestUpdateAgentTaskPushToTalk', requestId: pttId, enabled: true })
     const thresholdId = requestUpdateAgentTaskPushToTalkThreshold(1200)
     expect(postMessage).toHaveBeenCalledWith({ type: 'requestUpdateAgentTaskPushToTalkThreshold', requestId: thresholdId, thresholdMs: 1200 })
+  })
+
+  it('sends the independence default with the raw level', () => {
+    const id = requestUpdateAgentTaskIndependenceDefault('careful')
+    expect(postMessage).toHaveBeenCalledWith({ type: 'requestUpdateAgentTaskIndependenceDefault', requestId: id, level: 'careful' })
   })
 
   it('sends the stop-jobs-on-quit request with the boolean', () => {

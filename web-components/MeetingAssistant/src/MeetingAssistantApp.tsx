@@ -9,6 +9,7 @@ import {
   toggleWindowCollapse,
 } from './bridge/meetingBridge';
 import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
+import RecordAttributesChip from '@shared/graph/RecordAttributesChip';
 import { PaneModalHost } from '@shared/dialogs/PaneModalHost';
 import { initialMeetingState } from './state/meetingReducer';
 import { useMeetingBridgeState } from './state/useMeetingBridgeState';
@@ -69,6 +70,8 @@ export default function MeetingAssistantApp() {
 
   const linkedWorkMeetingId = ui ? (ui.displayedMeetingWorkOwnerId || ui.selectedMeetingId) : null;
   const linkedWorkChip = useMemo(() => (linkedWorkMeetingId ? (
+    <>
+    <RecordAttributesChip entityType="meeting" sourceRecordId={linkedWorkMeetingId} />
     <EntityGraphTriggerChip
       entityType="meeting"
       sourceRecordId={linkedWorkMeetingId}
@@ -80,6 +83,7 @@ export default function MeetingAssistantApp() {
         openExternalUrl: (url) => openExternalUrl(url),
       }}
     />
+    </>
   ) : null), [linkedWorkMeetingId]);
 
   const content = useMemo<ReactElement<HTMLAttributes<HTMLDivElement>>>(() => {

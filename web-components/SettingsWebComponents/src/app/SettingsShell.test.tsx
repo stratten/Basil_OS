@@ -36,6 +36,7 @@ beforeEach(() => {
       basilTranscriptionHistoryBridge: { postMessage },
       basilPermissionsApplicationBridge: { postMessage },
       basilPermissionsCommandSecurityBridge: { postMessage },
+      basilPhoneControlSettingsBridge: { postMessage },
       basilConnectionsSettingsBridge: { postMessage },
       basilSettingsShellBridge: { postMessage },
       basilHomeSettingsBridge: { postMessage },
@@ -58,8 +59,9 @@ describe('SettingsShell', () => {
     expect(container.querySelector('.basil-window-title')?.textContent).toBe('Settings')
     expect(Array.from(container.querySelectorAll('.settings-shell-navigation-heading')).map((heading) => heading.textContent))
       .toEqual(['General', 'Personalization', 'Capabilities', 'System'])
-    expect(container.querySelectorAll('.settings-shell-nav-item')).toHaveLength(15)
+    expect(container.querySelectorAll('.settings-shell-nav-item')).toHaveLength(16)
     expect(navigationButton('Entity Types')).not.toBeNull()
+    expect(navigationButton('Phone Control')).not.toBeNull()
     expect(navigationButton('Appearance & Format')).not.toBeNull()
   })
 
@@ -644,5 +646,14 @@ describe('SettingsShell', () => {
       handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     })
     expect(Number.parseInt(shell.style.getPropertyValue('--settings-sidebar-width'), 10)).toBe(initialWidth)
+  })
+})
+
+describe('SettingsShell Phone Control tab', () => {
+  it('opens the Phone Control tab and asks its bridge for the status', () => {
+    act(() => { navigationButton('Phone Control').click() })
+    expect(navigationButton('Phone Control').getAttribute('aria-current')).toBe('page')
+    expect(postMessage).toHaveBeenCalledWith({ type: 'reactReady', protocolVersion: 1 })
+    expect(container.textContent).toContain('Loading Phone Control...')
   })
 })

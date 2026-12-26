@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { ConstellationNode } from './constellationScene';
+import { TODO_BOX_HALF_EXTENT, TODO_CORNER_RADIUS } from './constellation3dSurface';
 
 // A circle of on-screen radius r drawn with n segments deviates from the true curve by about r * pi^2 / (2 * n^2) px, so each tier keeps silhouette error under half a device pixel up to its radius.
 const ROUND_DETAIL_TIERS: ReadonlyArray<{ maxRadiusPx: number; segments: number }> = [
@@ -13,7 +14,6 @@ const ROUND_DETAIL_TIERS: ReadonlyArray<{ maxRadiusPx: number; segments: number 
 // Orbit paths pass right by the camera at close zoom; line vertices are cheap enough to stay dense instead of tiering.
 const ORBIT_PATH_POINTS = 512;
 
-const TODO_CORNER_RADIUS = 0.36;
 const HALO_RING_OUTER = 1.44;
 
 function roundDetailTierIndex(radiusPx: number): number {
@@ -62,7 +62,7 @@ export function createConstellationGeometrySet(): ConstellationGeometrySet {
   const sphereGeos = createTieredGeometryCache((segments) => new THREE.SphereGeometry(1, segments, Math.round(segments * 0.75)));
   // Each rounded corner is a quarter circle, so it takes a quarter of the full-circle segment budget for its own on-screen radius.
   const todoGeos = createTieredGeometryCache(
-    (segments) => new RoundedBoxGeometry(1.62, 1.62, 1.62, Math.max(2, segments / 4), TODO_CORNER_RADIUS),
+    (segments) => new RoundedBoxGeometry(TODO_BOX_HALF_EXTENT * 2, TODO_BOX_HALF_EXTENT * 2, TODO_BOX_HALF_EXTENT * 2, Math.max(2, segments / 4), TODO_CORNER_RADIUS),
   );
   const haloRingGeos = createTieredGeometryCache((segments) => new THREE.RingGeometry(1.28, HALO_RING_OUTER, segments));
   const initialTodoGeo = todoGeos.forRadiusPx(0);
@@ -107,20 +107,47 @@ export function createOrbitPathPoints(radius: number): THREE.Vector3[] {
   return pts;
 }
 
+const GLOW_TEXTURE_SIZE = 256;
+const GLOW_PEAK_ALPHA = 0.8;
+/** Share of the glow carried by the tight Gaussian core; the rest is the long exponential tail that makes the light feel like it scatters instead of ending at an edge. */
+const GLOW_CORE_SHARE = 0.5;
+const GLOW_CORE_SHARPNESS = 7;
+const GLOW_TAIL_DECAY = 2.2;
+/** Radius (0 at the center, 1 at the texture edge) where the glow starts easing to exactly nothing, so no square edge can show. */
+const GLOW_FADE_START = 0.68;
+
+/** Alpha of the glow at a radius from 0 (center) to 1 (texture edge): a bright core over a long soft tail, easing to zero at the edge. */
+export function glowFalloffAlpha(radius: number): number {
+  if (radius >= 1) return 0;
+  const core = Math.exp(-GLOW_CORE_SHARPNESS * radius * radius);
+  const tail = Math.exp(-GLOW_TAIL_DECAY * radius);
+  const fadeT = Math.min(1, Math.max(0, (radius - GLOW_FADE_START) / (1 - GLOW_FADE_START)));
+  const edgeFade = 1 - fadeT * fadeT * (3 - 2 * fadeT);
+  return GLOW_PEAK_ALPHA * (GLOW_CORE_SHARE * core + (1 - GLOW_CORE_SHARE) * tail) * edgeFade;
+}
+
+/** The shared white glow sprite. It is drawn per pixel with a little noise on the 8-bit alpha, because a smooth falloff in only 256 alpha levels would otherwise show faint rings, most visibly where several halos add together. */
 export function createSoftGlowTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
-  const size = 96;
+  const size = GLOW_TEXTURE_SIZE;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-  grad.addColorStop(0.32, 'rgba(255, 255, 255, 0.32)');
-  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  const image = ctx.createImageData(size, size);
+  const half = size / 2;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const radius = Math.hypot(x + 0.5 - half, y + 0.5 - half) / half;
+      const index = (y * size + x) * 4;
+      image.data[index] = 255;
+      image.data[index + 1] = 255;
+      image.data[index + 2] = 255;
+      image.data[index + 3] = Math.max(0, Math.min(255, Math.floor(glowFalloffAlpha(radius) * 255 + Math.random())));
+    }
+  }
+  ctx.putImageData(image, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
   return texture;

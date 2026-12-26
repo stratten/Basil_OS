@@ -10,10 +10,13 @@ export const BACKEND_HEARTBEAT_EVENT_TYPE = 'backend_heartbeat';
 const SUBSCRIBE_HEARTBEAT_MESSAGE = { type: 'subscribe_backend_heartbeat' };
 /** A restarted backend usually answers again within fifteen to twenty seconds, so a longer wait between attempts only adds dead time after it is back. */
 export const DEFAULT_MAX_RECONNECT_DELAY_MS = 10_000;
+/** A frozen backend still completes the TCP handshake in the kernel but never answers the WebSocket upgrade, so an attempt can stay connecting forever and block every later retry. */
+export const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
 
 export interface ReconnectingWebSocketOptions {
   initialReconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
+  connectTimeoutMs?: number;
   logLabel?: string;
   staleAfterMs?: number;
   livenessCheckIntervalMs?: number;
@@ -47,8 +50,11 @@ export class ReconnectingWebSocket<TEvent extends { event_type?: string }> {
   private hasAttemptedConnection = false;
   private readonly staleAfterMs: number;
   private readonly livenessCheckIntervalMs: number;
+  private readonly connectTimeoutMs: number;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: ReconnectingWebSocketOptions = {}) {
+    this.connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
     this.initialReconnectDelayMs = options.initialReconnectDelayMs ?? 1000;
     this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;
     this.logLabel = options.logLabel ?? '[WS]';
@@ -105,8 +111,10 @@ export class ReconnectingWebSocket<TEvent extends { event_type?: string }> {
     try {
       const socket = new WebSocket(this.url);
       this.ws = socket;
+      this.startConnectTimer(socket);
       socket.onopen = () => {
         if (this.ws !== socket) return;
+        this.clearConnectTimer();
         this.reconnectDelay = this.initialReconnectDelayMs;
         this.lastHeartbeatAt = null;
         this.setConnectionState('open');
@@ -131,6 +139,7 @@ export class ReconnectingWebSocket<TEvent extends { event_type?: string }> {
       };
       socket.onclose = () => {
         if (this.ws !== socket) return;
+        this.clearConnectTimer();
         this.ws = null;
         this.lastHeartbeatAt = null;
         this.setConnectionState('closed');
@@ -143,6 +152,22 @@ export class ReconnectingWebSocket<TEvent extends { event_type?: string }> {
       this.setConnectionState('closed');
       this.scheduleReconnect();
     }
+  }
+
+  private startConnectTimer(socket: WebSocket): void {
+    this.clearConnectTimer();
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (this.ws !== socket || socket.readyState !== WebSocket.CONNECTING) return;
+      console.warn(`${this.logLabel} Connection attempt did not complete in ${this.connectTimeoutMs} ms; retrying`);
+      socket.close();
+    }, this.connectTimeoutMs);
+  }
+
+  private clearConnectTimer(): void {
+    if (!this.connectTimer) return;
+    clearTimeout(this.connectTimer);
+    this.connectTimer = null;
   }
 
   private scheduleReconnect(): void {
@@ -196,6 +221,7 @@ export class ReconnectingWebSocket<TEvent extends { event_type?: string }> {
 
   disconnect(): void {
     this.shouldReconnect = false;
+    this.clearConnectTimer();
     this.stopLivenessTimer();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);

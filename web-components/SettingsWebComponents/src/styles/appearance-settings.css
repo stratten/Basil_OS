@@ -360,10 +360,6 @@ body,
   gap: 12px;
 }
 
-.appearance-reset-button {
-  color: var(--error-text);
-}
-
 .appearance-save-bar-error {
   color: var(--error-text);
 }
@@ -442,6 +438,30 @@ body,
 
 .appearance-save-theme-error {
   color: var(--error-text);
+}
+
+.appearance-update-theme-offer {
+  align-items: center;
+  border: var(--border-thin, 1px) solid var(--primary);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+}
+
+.appearance-update-theme-message {
+  color: var(--text-primary);
+  flex: 1 1 18em;
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 0;
+}
+
+.appearance-update-theme-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .appearance-delete-theme-confirm {

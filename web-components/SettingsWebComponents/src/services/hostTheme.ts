@@ -27,6 +27,8 @@ export function applyHostTheme(theme: ThemePayload, fonts: FontPayload) {
   // circular reference), so the raw palette value has to land under a
   // different name for the derivation to read it.
   root.style.setProperty('--host-text-primary', theme.textPrimary)
+  // The window's preload paints the theme it opened with as an inline --text-primary, which would beat appearance-settings.css's derivation from --host-text-primary for as long as the window stays open, so a text color changed here would never reach anything that reads --text-primary. Removing it lets the derivation apply and follow every change.
+  root.style.removeProperty('--text-primary')
   root.style.setProperty('--text-secondary', theme.textSecondary)
   root.style.setProperty('--text-tertiary', theme.textTertiary)
   root.style.setProperty('--host-separator-color', theme.separatorColor)

@@ -42,6 +42,7 @@ describe('applyUserScope', () => {
       minSeverity: 2,
       activeWithinDays: 7,
       keepFinishedOnOpenTasks: false,
+      attributeFilters: [],
     });
     expect(next).toMatchObject({
       work_states: ['waiting_user', 'in_progress'],
@@ -60,6 +61,36 @@ describe('applyUserScope', () => {
     expect(next.work_states).toEqual(['open']);
     expect(next.active_within_days).toBe(30);
     expect(next.min_priority).toBe(4);
+  });
+
+  it('adds the field filters after the view\'s own and counts each field once', () => {
+    const scope = {
+      ...EMPTY_USER_SCOPE,
+      attributeFilters: [
+        { key: 'region', label: 'Region', values: [{ value: 'emea', label: 'EMEA' }], includeMissing: true },
+        { key: 'project', label: 'Project', values: [], includeMissing: true },
+      ],
+    };
+    const withOwn: GraphViewSpec = { ...BASE, attribute_filters: [{ key: 'stage', op: 'eq', value: 'draft' }] };
+    expect(applyUserScope(withOwn, scope).attribute_filters).toEqual([
+      { key: 'stage', op: 'eq', value: 'draft' },
+      { key: 'region', op: 'in', value: ['emea'], include_missing: true },
+      { key: 'project', op: 'missing' },
+    ]);
+    expect(withOwn.attribute_filters).toHaveLength(1);
+    expect(countActiveFilters(scope)).toBe(2);
+  });
+
+  it('sends a rule on a field as comparisons the view query understands, and keeps it across a reload', () => {
+    const decisions = { key: 'decisions', label: 'Decisions', values: [], includeMissing: false, condition: { kind: 'number' as const, op: 'between' as const, value: '2', value2: '5' } };
+    const scope = { ...EMPTY_USER_SCOPE, attributeFilters: [decisions] };
+    expect(applyUserScope(BASE, scope).attribute_filters).toEqual([
+      { key: 'decisions', op: 'gte', value: '2' },
+      { key: 'decisions', op: 'lte', value: '5' },
+    ]);
+    expect(countActiveFilters(scope)).toBe(1);
+    saveUserViewControls({ scope, highlights: [] });
+    expect(loadUserViewControls().scope.attributeFilters).toEqual([decisions]);
   });
 
   it('counts each filter once', () => {
@@ -127,6 +158,13 @@ describe('stored controls', () => {
     expect(window.localStorage.length).toBe(0);
   });
 
+  it('keeps field choices through storage and drops malformed ones', () => {
+    const attributeFilters = [{ key: 'region', label: 'Region', values: [{ value: 'emea', label: 'EMEA' }], includeMissing: false }];
+    saveUserViewControls({ scope: { ...EMPTY_USER_SCOPE, attributeFilters }, highlights: [] });
+    expect(loadUserViewControls().scope.attributeFilters).toEqual(attributeFilters);
+    expect(sanitizeUserViewControls({ scope: { attributeFilters: [{ key: 'x', values: 'nope' }, 4] } }).scope.attributeFilters).toEqual([]);
+  });
+
   it('survives malformed storage', () => {
     window.localStorage.setItem('basil.pensieve.userViewControls', '{not json');
     expect(loadUserViewControls()).toEqual(EMPTY_USER_CONTROLS);
@@ -151,6 +189,7 @@ describe('stored controls', () => {
       minSeverity: 4,
       activeWithinDays: null,
       keepFinishedOnOpenTasks: false,
+      attributeFilters: [],
     });
     expect(cleaned.highlights).toEqual([
       { id: 'ok', condition: 'overdue', threshold: 3, ring: 'pulse', color: null, fade: true },

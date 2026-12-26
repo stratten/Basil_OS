@@ -1,4 +1,4 @@
-/* The question beside an auto-approve switch (see TaskAutoApproveConfirmPopover.tsx). Tokens only, copied onto the element from the switch it belongs to, with fallbacks for a host that defines none. Turning auto-approve on is a standing risk, so the popover is a shadowed panel with one even amber hairline border (the app's 1px, like every other card) on all four sides and a solid amber action, not a quiet menu. The border is the same width everywhere: a thicker edge on one side of a rounded box tapers into the corners, and this app does not use that treatment. */
+/* The question beside an auto-approve switch (see TaskAutoApproveConfirmPopover.tsx). Tokens only, copied onto the element from the switch it belongs to, with fallbacks for a host that defines none. Turning auto-approve on is a standing risk, so the popover is a shadowed panel with one even amber hairline border (the app's 1px, like every other card) on all four sides and an amber-outlined action, not a quiet menu. The border is the same width everywhere: a thicker edge on one side of a rounded box tapers into the corners, and this app does not use that treatment. */
 .task-auto-approve-popover {
   box-sizing: border-box;
   z-index: 10000;
@@ -92,12 +92,13 @@
   outline-offset: 1px;
 }
 
+/* The confirming action is outlined, not filled, like the other confirm buttons in the app: an amber hairline on the popover's own surface with primary text, so it still reads as the standing-risk action beside the quieter Cancel, and a faint amber tint on hover. */
 .task-auto-approve-popover__btn--allow {
   border-color: var(--notice-base, #b45309);
-  background: var(--notice-base, #b45309);
-  color: var(--background-primary);
+  background: var(--background-primary);
+  color: var(--text-primary, #111);
 }
 
 .task-auto-approve-popover__btn--allow:hover {
-  background: color-mix(in srgb, var(--notice-base, #b45309) 88%, var(--text-primary, #111));
+  background: color-mix(in srgb, var(--notice-base, #b45309) 10%, var(--background-primary));
 }

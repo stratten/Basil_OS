@@ -45,12 +45,32 @@ describe('Run overview layout contract', () => {
     expect(rule(mapCss, '.agent-run-map-header')).toMatch(/top:\s*0;/);
     const edge = rule(
       panelCss,
-      '.run-overview-body > .checklist-overview,\n.run-overview-checklist-anchor > .checklist-overview,\n.run-overview-body > .entity-links-overview,\n.run-overview-body > .standing-rules-overview,\n.run-overview-body > .agent-run-map',
+      '.run-overview-body > .checklist-overview,\n.run-overview-checklist-anchor > .checklist-overview,\n.run-overview-dock > .entity-links-overview,\n.run-overview-dock > .standing-rules-overview,\n.run-overview-body > .agent-run-map',
     );
     expect(edge).toMatch(/margin-right:\s*0;/);
     expect(edge).toMatch(/border-right:\s*0;/);
     expect(edge).toMatch(/border-top-right-radius:\s*0;/);
     expect(edge).toMatch(/border-bottom-right-radius:\s*0;/);
+  });
+
+  it('docks shared work and Standing Rules at the foot of the tray, outside the one region that scrolls', () => {
+    expect(rule(panelCss, '.run-overview-body')).toMatch(/overflow-y:\s*auto/);
+    const dock = rule(panelCss, '.run-overview-dock');
+    expect(dock).toMatch(/flex:\s*0 0 auto/);
+    expect(dock).toMatch(/max-height:\s*50%/);
+    expect(dock).toMatch(/overflow-y:\s*auto/);
+    expect(rule(panelCss, '.run-overview-dock:empty')).toMatch(/display:\s*none/);
+  });
+
+  it('gives each docked bar the margins and padding of the pinned checklist bar, not the card spacing it also carries', () => {
+    const checklistBar = rule(read('../../styles/components/detail-tray/checklist.css'), '.checklist-overview--pinned');
+    const dockBar = rule(panelCss, '.run-overview-dock > .overview-dock-section');
+    expect(dockBar).toMatch(/margin:\s*var\(--padding-xs\) 0 0 var\(--padding-m\);/);
+    expect(checklistBar).toMatch(/margin:\s*var\(--padding-xs\) 0 0 var\(--padding-m\);/);
+    expect(dockBar).toMatch(/padding:\s*0;/);
+    expect(checklistBar).toMatch(/padding:\s*0;/);
+    expect(rule(panelCss, '.overview-dock-section__toggle')).toMatch(/padding:\s*var\(--padding-xs\) var\(--padding-s\);/);
+    expect(rule(read('../../styles/components/detail-tray/checklist.css'), '.checklist-overview__pinned-toggle')).toMatch(/padding:\s*var\(--padding-xs\) var\(--padding-s\);/);
   });
 
   it('does not double the vertical rhythm between overview rows', () => {

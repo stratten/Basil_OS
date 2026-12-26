@@ -46,9 +46,9 @@ def test_block_lists_agent_owned_items_first_and_tags_user_edits():
 
     lines = section.splitlines()
     assert "1 of 4 done, 1 waiting on the user" in lines[0]
-    assert lines[1].startswith("- [in_progress] Draft summary (id 00000004)")
+    assert lines[1].startswith("- [in_progress] Draft summary (id item-00000004)")
     assert lines[2].startswith("- [pending] Item 1")
-    assert lines[3].startswith("- [waiting_user] Book GP visit (id 00000002)")
+    assert lines[3].startswith("- [waiting_user] Book GP visit (id item-00000002)")
     assert "waiting on: Pick a visit time" in lines[3] and "(edited by the user)" in lines[3]
     assert "Item 3" not in section
 
@@ -285,7 +285,7 @@ async def test_tool_round_trip_by_short_id_with_references_and_live_event(wired)
     listed = await _call(tool, action="list")
     duplicate = await _call(tool, action="add", title="Again", refs=[{"ref_kind": "gmail_thread", "source_system": "gmail", "external_id": "thread-9"}])
 
-    assert added["created"] and len(short) == 8
+    assert added["created"] and short.startswith("item-") and len(short) == 13
     assert updated["item"]["status"] == "waiting_user" and updated["item"]["waiting_on"] == "Choose a slot"
     assert [item["id"] for item in found["items"]] == [short] and found["items"][0]["refs"][0]["label"] == "Clinic"
     assert listed["counts"]["waiting_user"] == 1 and len(listed["items"]) == 1

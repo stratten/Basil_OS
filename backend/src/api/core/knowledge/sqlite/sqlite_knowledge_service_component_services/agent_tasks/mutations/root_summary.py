@@ -64,11 +64,12 @@ def get_finalizer_preview(result_data: Dict[str, Any]) -> Optional[str]:
     return summary if isinstance(summary, str) and summary.strip() else None
 
 
-def extract_result_preview(result_data: Any) -> Tuple[Optional[str], int]:
+def extract_result_text(result_data: Any) -> Optional[str]:
+    """The full, unflattened result text of one turn, exactly as the agent wrote it (Markdown and line breaks intact), or None when the turn has no text result. The one place that decides which field of ``result_data`` is the result; ``extract_result_preview`` is this text flattened and cut for list rows."""
     if not isinstance(result_data, dict):
-        return None, 0
+        return None
 
-    preview = get_finalizer_preview(result_data) or (
+    text = get_finalizer_preview(result_data) or (
         result_data.get("message") or
         result_data.get("result") or
         result_data.get("workflow_result") or
@@ -76,17 +77,23 @@ def extract_result_preview(result_data: Any) -> Tuple[Optional[str], int]:
         result_data.get("agent_output") or
         result_data.get("full_content")
     )
-    if not preview:
+    if not text:
         failure_info = result_data.get("failure_info")
         if isinstance(failure_info, dict):
-            preview = failure_info.get("error")
+            text = failure_info.get("error")
 
-    if isinstance(preview, str):
+    return text if isinstance(text, str) and text.strip() else None
+
+
+def extract_result_preview(result_data: Any) -> Tuple[Optional[str], int]:
+    if not isinstance(result_data, dict):
+        return None, 0
+
+    preview = extract_result_text(result_data)
+    if preview is not None:
         preview = " ".join(preview.split())
         if len(preview) > 160:
             preview = preview[:157] + "..."
-    else:
-        preview = None
 
     file_count = get_finalizer_file_count(result_data)
     if file_count == 0:

@@ -14,6 +14,7 @@ import { HotkeySettingsApp } from './HotkeySettingsApp'
 import { MeetingsSettingsApp } from './MeetingsSettingsApp'
 import { MemoryIntelligenceSettingsApp } from './context/MemoryIntelligenceSettingsApp'
 import { ModelsSettingsApp, MODELS_SUB_TABS, type ModelsSubTab } from './ModelsSettingsApp'
+import { PhoneControlSettingsApp } from './PhoneControlSettingsApp'
 import { PermissionsSettingsApp, PERMISSIONS_SUB_TABS, type PermissionsSubTab } from './PermissionsSettingsApp'
 import { ProfileSettingsApp } from './context/ProfileSettingsApp'
 import { EntityTypesSettingsApp } from './context/EntityTypesSettingsApp'
@@ -37,6 +38,7 @@ export type SettingsTabId =
   | 'transcription'
   | 'connections'
   | 'permissions'
+  | 'phone-control'
   | 'account'
   | 'appearance'
 
@@ -117,6 +119,7 @@ const SETTINGS_NAVIGATION: readonly SettingsNavigationGroup[] = [
     tabs: [
       { id: 'connections', label: 'Connections', migrated: true, subTabs: CONNECTIONS_SUB_TABS },
       { id: 'permissions', label: 'Permissions', migrated: true, subTabs: PERMISSIONS_SUB_TABS },
+      { id: 'phone-control', label: 'Phone Control', migrated: true },
       { id: 'account', label: 'Account', migrated: true },
       { id: 'appearance', label: 'Appearance & Format', migrated: true },
     ],
@@ -294,6 +297,7 @@ export function SettingsShell() {
             />
           )}
           {selectedTab === 'appearance' && <AppearanceSettingsApp />}
+          {selectedTab === 'phone-control' && <PhoneControlSettingsApp />}
           {selectedTab === 'meetings' && <MeetingsSettingsApp />}
           {selectedTab === 'account' && <AccountSettingsApp />}
           {selectedTab === 'transcription' && (
@@ -314,7 +318,7 @@ export function SettingsShell() {
               onSubTabChange={(subTabId) => recordSubTab('connections', subTabId)}
             />
           )}
-          {selectedTab !== 'home' && selectedTab !== 'hotkeys' && selectedTab !== 'profile' && selectedTab !== 'memory-intelligence' && selectedTab !== 'writing-examples' && selectedTab !== 'entity-types' && selectedTab !== 'models' && selectedTab !== 'reasoning' && selectedTab !== 'capture' && selectedTab !== 'appearance' && selectedTab !== 'meetings' && selectedTab !== 'account' && selectedTab !== 'transcription' && selectedTab !== 'permissions' && selectedTab !== 'connections' && (
+          {selectedTab !== 'home' && selectedTab !== 'hotkeys' && selectedTab !== 'profile' && selectedTab !== 'memory-intelligence' && selectedTab !== 'writing-examples' && selectedTab !== 'entity-types' && selectedTab !== 'models' && selectedTab !== 'reasoning' && selectedTab !== 'capture' && selectedTab !== 'appearance' && selectedTab !== 'meetings' && selectedTab !== 'account' && selectedTab !== 'transcription' && selectedTab !== 'permissions' && selectedTab !== 'connections' && selectedTab !== 'phone-control' && (
             <div className="settings-shell-placeholder">{activeTab.label} settings have not been migrated to React yet.</div>
           )}
         </main>

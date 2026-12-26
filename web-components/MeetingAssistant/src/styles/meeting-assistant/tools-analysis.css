@@ -184,14 +184,7 @@
 }
 
 .meeting-analysis-chevron {
-  width: 14px;
-  height: 14px;
   color: var(--secondary);
-  transition: transform 0.18s ease;
-}
-
-.meeting-analysis-chevron.is-expanded {
-  transform: rotate(90deg);
 }
 
 .meeting-analysis-running {

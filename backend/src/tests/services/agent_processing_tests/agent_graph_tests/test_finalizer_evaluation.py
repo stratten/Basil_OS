@@ -162,6 +162,7 @@ def test_prompt_and_schema_describe_suggested_follow_ups():
     assert "SUGGESTED FOLLOW-UPS" in prompt
     assert '"suggested_follow_ups"' in prompt
     assert "Never put a checklist item id" in prompt
+    assert "make that step the first suggestion" in prompt
 
 
 def test_parse_keeps_up_to_three_short_distinct_suggestions_on_success():

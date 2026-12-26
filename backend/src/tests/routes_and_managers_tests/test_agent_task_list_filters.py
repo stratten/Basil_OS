@@ -213,3 +213,102 @@ async def test_history_routes_pass_the_filters_through(database):
         limit=50, offset=0, status=None, archived=False, source="scheduled", knowledge_service=database
     )
     assert sorted(item.id for item in scheduled.agentTasks) == ["sched-origin", "sched-run"]
+
+
+async def _tag(database, task_id, key, value):
+    entity = await database.entity_graph_repository.find_by_source("agent_tasks", task_id)
+    assert entity is not None, task_id
+    await database.entity_graph_repository.set_attribute(entity_id=entity["id"], attr_key=key, value=value, origin="user", actor="user")
+
+
+@pytest_asyncio.fixture
+async def tagged(database):
+    await database.entity_graph_repository.define_attribute(key="region", label="Region", value_type="text")
+    await database.entity_graph_repository.define_attribute(key="score", label="Score", value_type="number")
+    await _tag(database, "direct-done", "region", "emea")
+    await _tag(database, "conv-failed", "region", "apac")
+    await _tag(database, "direct-done", "score", 8)
+    return database
+
+
+def _field(key, *values, include_missing=False, value_type=None, op="in"):
+    from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.agent_tasks.list_filters import (
+        AgentTaskAttributeFilter,
+    )
+
+    return AgentTaskAttributeFilter(key=key, values=tuple(values), include_missing=include_missing, value_type=value_type, op=op)
+
+
+@pytest.mark.asyncio
+async def test_field_filters_narrow_the_list_and_the_search_the_same_way(tagged):
+    for run in (_list, _search):
+        assert _ids(await run(tagged, attribute_filters=(_field("region", "emea"),))) == ["direct-done"]
+        assert _ids(await run(tagged, attribute_filters=(_field("region", "emea", "apac"),))) == ["conv-failed", "direct-done"]
+
+
+@pytest.mark.asyncio
+async def test_no_value_matches_chains_without_the_field_and_combines_with_picked_values(tagged):
+    assert _ids(await _list(tagged, attribute_filters=(_field("region", include_missing=True),))) == sorted(
+        [task for task in ALL_ROOTS if task not in ("direct-done", "conv-failed")]
+    )
+    assert _ids(await _list(tagged, attribute_filters=(_field("region", "emea", include_missing=True),))) == sorted(
+        [task for task in ALL_ROOTS if task != "conv-failed"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_field_filters_are_typed_and_combine_with_the_other_filters(tagged):
+    assert _ids(await _list(tagged, attribute_filters=(_field("score", "8", value_type="number"),))) == ["direct-done"]
+    assert _ids(await _list(tagged, source="conversation", attribute_filters=(_field("region", "emea"),))) == []
+    assert _ids(await _list(tagged, attribute_filters=(_field("region", "emea"), _field("score", "8", value_type="number")))) == ["direct-done"]
+
+
+@pytest.mark.asyncio
+async def test_the_history_route_parses_field_filters_and_rejects_malformed_json(tagged):
+    from fastapi import HTTPException
+
+    response = await history_routes.get_agent_task_history(
+        limit=50, offset=0, status=None, archived=False, start_date=None, end_date=None, source=None, app=None,
+        has_documents=None, turns=None,
+        attribute_filters='[{"key": "region", "value": ["emea"]}, {"key": "score", "value": ["8"]}, {"key": "ignored", "value": []}]',
+        knowledge_service=tagged,
+    )
+    assert [item.id for item in response.agentTasks] == ["direct-done"]
+    with pytest.raises(HTTPException) as caught:
+        await history_routes.get_agent_task_history(
+            limit=50, offset=0, status=None, archived=False, start_date=None, end_date=None, source=None, app=None,
+            has_documents=None, turns=None, attribute_filters="{not json", knowledge_service=tagged,
+        )
+    assert caught.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_comparison_and_contains_filters_narrow_the_list_and_combine_with_no_value(tagged):
+    assert _ids(await _list(tagged, attribute_filters=(_field("score", "5", value_type="number", op="gte"),))) == ["direct-done"]
+    assert _ids(await _list(tagged, attribute_filters=(_field("score", "9", value_type="number", op="gt"),))) == []
+    assert _ids(await _list(tagged, attribute_filters=(_field("region", "mea", op="contains"),))) == ["direct-done"]
+    # "More than 9, or no value" keeps every chain that has no score, and drops the one scored 8.
+    assert _ids(await _list(tagged, attribute_filters=(_field("score", "9", value_type="number", op="gt", include_missing=True),))) == sorted(
+        [task for task in ALL_ROOTS if task != "direct-done"]
+    )
+    assert _ids(await _list(tagged, attribute_filters=(_field("region", "zzz", op="contains", include_missing=True),))) == sorted(
+        [task for task in ALL_ROOTS if task not in ("direct-done", "conv-failed")]
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_history_route_accepts_an_op_and_treats_a_comparison_with_no_value_as_no_value(tagged):
+    response = await history_routes.get_agent_task_history(
+        limit=50, offset=0, status=None, archived=False, start_date=None, end_date=None, source=None, app=None,
+        has_documents=None, turns=None,
+        attribute_filters='[{"key": "score", "op": "gte", "value": ["5"]}]',
+        knowledge_service=tagged,
+    )
+    assert [item.id for item in response.agentTasks] == ["direct-done"]
+    response = await history_routes.get_agent_task_history(
+        limit=50, offset=0, status=None, archived=False, start_date=None, end_date=None, source=None, app=None,
+        has_documents=None, turns=None,
+        attribute_filters='[{"key": "score", "op": "gte", "value": [], "include_missing": true}]',
+        knowledge_service=tagged,
+    )
+    assert "direct-done" not in [item.id for item in response.agentTasks]

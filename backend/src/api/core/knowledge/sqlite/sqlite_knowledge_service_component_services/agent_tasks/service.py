@@ -5,7 +5,7 @@ Internally delegates to events, mutations, and queries modules.
 """
 
 import logging
-from typing import List, Dict, Any, Optional, Callable, Tuple
+from typing import List, Dict, Any, Optional, Callable, Sequence, Tuple
 from datetime import datetime
 
 from ....models import AgentTask
@@ -332,6 +332,10 @@ class AgentTaskService:
         """The unsent follow-up and note drafts for the chain containing the task, or None when the task does not exist."""
         return await self._mutations.get_composer_drafts(agent_task_id)
 
+    async def mark_agent_task_chain_viewed(self, agent_task_id: str) -> str:
+        """Record that the chain containing the task was just viewed; returns "ok" or "not_found"."""
+        return await self._mutations.mark_agent_task_chain_viewed(agent_task_id)
+
     async def set_composer_draft(self, agent_task_id: str, kind: str, html: str, reference_paths: List[str]) -> str:
         """Replace one box's draft for the chain containing the task ("ok", "not_found" or "invalid_kind"); an empty draft removes it."""
         return await self._mutations.set_composer_draft(agent_task_id, kind, html, reference_paths)
@@ -360,9 +364,9 @@ class AgentTaskService:
         """
         return await self._queries.get_agent_task_chain(root_task_id)
 
-    async def get_agent_task_chain_for_detail(self, root_task_id: str) -> List[AgentTask]:
-        """Retrieve a chain for the task page: each task's `accumulated_artifacts` holds only `reference_paths`, `connection_ids` and `model_id`, so the copy of the chain that follow-ups carry is not read."""
-        return await self._queries.get_agent_task_chain_for_detail(root_task_id)
+    async def get_agent_task_chain_for_detail(self, root_task_id: str, only_ids: Optional[Sequence[str]] = None) -> List[AgentTask]:
+        """Retrieve a chain for the task page: each task's `accumulated_artifacts` holds only `reference_paths`, `connection_ids` and `model_id`, so the copy of the chain that follow-ups carry is not read. With `only_ids`, only those turns are read."""
+        return await self._queries.get_agent_task_chain_for_detail(root_task_id, only_ids)
 
     async def get_agent_task_chain_fingerprint(self, root_task_id: str):
         """Describe the stored state of a chain cheaply, or return None when it does not exist."""

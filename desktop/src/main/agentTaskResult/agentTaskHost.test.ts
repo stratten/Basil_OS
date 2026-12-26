@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { AgentTaskHost, riskConfirmationPrompt, taskAutoApproveEndpoint, writePastedImageDataUrls } from './agentTaskHost';
+import { AgentTaskHost, riskConfirmationPrompt, taskAutoApproveEndpoint, taskIndependenceEndpoint, writePastedImageDataUrls } from './agentTaskHost';
 import type { WindowManager } from '../windows/windowManager';
 
 const dataUrl = (text: string) => `data:image/png;base64,${Buffer.from(text).toString('base64')}`;
@@ -26,6 +26,11 @@ describe('agent task host helpers', () => {
   it('encodes the auto-approve route id as a single path segment', () => {
     expect(taskAutoApproveEndpoint(' root/1 ')).toBe('/api/v1/agent-tasks/auto-approve/root%2F1');
     expect(taskAutoApproveEndpoint('  ')).toBeNull();
+  });
+
+  it('encodes the independence route id as a single path segment', () => {
+    expect(taskIndependenceEndpoint(' root/1 ')).toBe('/api/v1/agent-tasks/independence/root%2F1');
+    expect(taskIndependenceEndpoint('  ')).toBeNull();
   });
 
   it('reads only a well-formed 428 risk confirmation body', () => {
@@ -146,5 +151,59 @@ describe('AgentTaskHost detached windows', () => {
     expect(openConversation).toHaveBeenCalledWith('c1');
     expect(host.openOrigin('unknown', 'x')).toBe(false);
     expect(host.openOrigin('todo', '')).toBe(false);
+  });
+});
+
+describe('AgentTaskHost independence level', () => {
+  function hostWith(requestRaw: ReturnType<typeof vi.fn>) {
+    const wm = fakeWindowManager();
+    const host = new AgentTaskHost({
+      api: { requestRaw } as never,
+      windowManager: wm.manager,
+      navigateBoardToOrigin: vi.fn(),
+      openMeetingWorkspace: vi.fn(),
+      openConversation: vi.fn(),
+    });
+    return { host, wm };
+  }
+
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('saves the level with a PUT through the host and reports the saved level to the window', async () => {
+    const requestRaw = vi.fn().mockResolvedValue({ status: 200, data: { level: 'careful', source: 'chain', default_level: 'balanced' } });
+    const { host, wm } = hostWith(requestRaw);
+
+    host.handleIntent('agentTaskResult', { type: 'setTaskIndependence', requestId: 'r1', rootTaskId: 'root-1', level: 'careful' });
+    await flush();
+
+    expect(requestRaw).toHaveBeenCalledWith('PUT', '/api/v1/agent-tasks/independence/root-1', { level: 'careful' }, {}, 30_000);
+    expect(wm.calls.at(-1)).toEqual([
+      'agentTaskResult',
+      'window.basilAgentTask.onTaskIndependenceResult',
+      [{ requestId: 'r1', rootTaskId: 'root-1', status: 'applied', level: 'careful', source: 'chain', defaultLevel: 'balanced' }],
+    ]);
+  });
+
+  it('reports a failure when the backend refuses or is unreachable', async () => {
+    const refused = hostWith(vi.fn().mockResolvedValue({ status: 403, data: { detail: 'host_credential_required' } }));
+    refused.host.handleIntent('agentTaskResult', { type: 'setTaskIndependence', requestId: 'r1', rootTaskId: 'root-1', level: 'careful' });
+    await flush();
+    expect(refused.wm.calls.at(-1)?.[2]).toEqual([{ requestId: 'r1', rootTaskId: 'root-1', status: 'failed', message: 'The independence setting could not be changed.' }]);
+
+    const down = hostWith(vi.fn().mockRejectedValue(new Error('offline')));
+    down.host.handleIntent('agentTaskResult', { type: 'setTaskIndependence', requestId: 'r2', rootTaskId: 'root-1', level: 'careful' });
+    await flush();
+    expect((down.wm.calls.at(-1)?.[2] as Array<{ status: string }>)[0].status).toBe('failed');
+  });
+
+  it('ignores a request with an unknown level or no task id and never calls the backend', async () => {
+    const requestRaw = vi.fn();
+    const { host } = hostWith(requestRaw);
+
+    host.handleIntent('agentTaskResult', { type: 'setTaskIndependence', requestId: 'r1', rootTaskId: 'root-1', level: 'reckless' });
+    host.handleIntent('agentTaskResult', { type: 'setTaskIndependence', requestId: 'r2', rootTaskId: '', level: 'careful' });
+    await flush();
+
+    expect(requestRaw).not.toHaveBeenCalled();
   });
 });

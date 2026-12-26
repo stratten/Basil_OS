@@ -37,6 +37,7 @@ class AgentTaskSettingsUpdate(BaseModel):
     default_input_modality: Optional[Literal["voice", "text"]] = None
     auto_reopen_on_completion: Optional[bool] = None
     stop_background_jobs_on_quit: Optional[bool] = None
+    independence_default: Optional[Literal["careful", "balanced", "independent"]] = None
 
 class AssistantSessionSettingsUpdate(BaseModel):
     """Model for updating assistant-session settings."""
@@ -97,6 +98,10 @@ async def update_agent_task_settings(settings: AgentTaskSettingsUpdate) -> Updat
         if settings.stop_background_jobs_on_quit is not None:
             preferences.agent_task.stop_background_jobs_on_quit = settings.stop_background_jobs_on_quit
             api_logger.debug(f"🛑 Updated agent-task stop background jobs on quit: {settings.stop_background_jobs_on_quit}")
+
+        if settings.independence_default is not None:
+            preferences.agent_task.independence_default = settings.independence_default
+            api_logger.debug(f"🧭 Updated agent-task independence default: {settings.independence_default}")
 
         save_preferences(preferences)
         

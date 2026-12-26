@@ -48,6 +48,8 @@ const chainTask: DisplayableAgentTask = {
   agentTaskHistory: [
     priorTurn('root-task', 'First question', 'First answer about Madrid.'),
     priorTurn('turn-2', 'Second question', 'Second answer about Lisbon harbor.'),
+    priorTurn('turn-a', 'Fourth question', 'Fourth answer.'),
+    priorTurn('turn-b', 'Fifth question', 'Fifth answer.'),
   ],
   progressSteps: [],
   executionTimeline: [],
@@ -121,14 +123,14 @@ describe('ResultContent find', () => {
 
   it('opens a folded earlier turn that contains the query, counts its text, and folds it again on close', async () => {
     const view = mountResult();
-    expect(expandedRunIds(view.container)).toEqual([]);
+    expect(expandedRunIds(view.container)).toEqual(['turn-a', 'turn-b']);
     pressCommandF();
     typeQuery(view.container, 'lisbon');
-    expect(expandedRunIds(view.container)).toEqual(['turn-2']);
+    expect(expandedRunIds(view.container)).toEqual(['turn-2', 'turn-a', 'turn-b']);
     await settleRescan();
     expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toMatch(/^1 of [1-9]\d*$/);
     act(() => { view.container.querySelector<HTMLButtonElement>('button[aria-label="Close search"]')!.click(); });
-    expect(expandedRunIds(view.container)).toEqual([]);
+    expect(expandedRunIds(view.container)).toEqual(['turn-a', 'turn-b']);
     view.cleanup();
   });
 
@@ -137,7 +139,7 @@ describe('ResultContent find', () => {
     pressCommandF();
     typeQuery(view.container, 'zzz-not-here');
     expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toBe('No results');
-    expect(expandedRunIds(view.container)).toEqual([]);
+    expect(expandedRunIds(view.container)).toEqual(['turn-a', 'turn-b']);
     view.cleanup();
   });
 
@@ -147,7 +149,7 @@ describe('ResultContent find', () => {
     typeQuery(view.container, 'third answer');
     await settleRescan();
     expect(view.container.querySelector('.basil-find-bar__count')?.textContent).toMatch(/^1 of [1-9]\d*$/);
-    expect(expandedRunIds(view.container)).toEqual([]);
+    expect(expandedRunIds(view.container)).toEqual(['turn-a', 'turn-b']);
     view.cleanup();
   });
 });

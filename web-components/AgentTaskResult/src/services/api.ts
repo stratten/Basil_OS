@@ -203,6 +203,11 @@ export async function getTaskAutoApprove(rootTaskId: string): Promise<{ enabled:
   return request('GET', `/api/v1/agent-tasks/auto-approve/${encodeURIComponent(rootTaskId)}`);
 }
 
+/** The independence level that applies to the chain, where it came from, and the Settings default. Reading is open to this window; changing it goes through native, which holds the credential. */
+export async function getTaskIndependence(rootTaskId: string): Promise<{ level: 'careful' | 'balanced' | 'independent'; source: 'chain' | 'default'; default_level: 'careful' | 'balanced' | 'independent' }> {
+  return request('GET', `/api/v1/agent-tasks/independence/${encodeURIComponent(rootTaskId)}`);
+}
+
 /** What the reader has typed into one of a chain's boxes and not sent, as the backend stores it on the chain's root task. */
 export interface ComposerDraftPayload {
   html: string;

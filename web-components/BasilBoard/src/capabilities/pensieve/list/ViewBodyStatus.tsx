@@ -1,4 +1,5 @@
 import CollapsibleRegion from '@shared/disclosure/CollapsibleRegion';
+import type { EmptyViewNotice } from '../emptyViewNotice';
 import type { GraphViewResult } from '../pensieveApi';
 
 interface ViewBodyStatusProps {
@@ -8,10 +9,13 @@ interface ViewBodyStatusProps {
   error: string | null;
   visibleNodeCount: number;
   onRetry: () => void;
+  /** Why the view may be empty because of its own limits on state, with the action that lifts them. Shown only when nothing is on screen. */
+  emptyNotice?: EmptyViewNotice | null;
+  onEmptyNoticeAction?: () => void;
 }
 
 /** Everything that sits above the view's items: coverage notices, the spec preview, the loading skeleton, errors, and the empty state. */
-export default function ViewBodyStatus({ result, showSpec, loading, error, visibleNodeCount, onRetry }: ViewBodyStatusProps) {
+export default function ViewBodyStatus({ result, showSpec, loading, error, visibleNodeCount, onRetry, emptyNotice = null, onEmptyNoticeAction }: ViewBodyStatusProps) {
   return (
     <>
       {result && result.coverage_warnings.length > 0 && (
@@ -52,7 +56,19 @@ export default function ViewBodyStatus({ result, showSpec, loading, error, visib
       )}
 
       {!loading && !error && result && visibleNodeCount === 0 && (
-        <p className="pensieve-status">No matching items for this view.</p>
+        <div className="pensieve-empty-notice" role="status">
+          <p className="pensieve-status">No matching items for this view.</p>
+          {emptyNotice && (
+            <>
+              <p className="pensieve-status pensieve-empty-notice__why">{emptyNotice.message}</p>
+              {onEmptyNoticeAction && (
+                <button type="button" className="pensieve-btn pensieve-btn--active" onClick={onEmptyNoticeAction}>
+                  {emptyNotice.actionLabel}
+                </button>
+              )}
+            </>
+          )}
+        </div>
       )}
     </>
   );

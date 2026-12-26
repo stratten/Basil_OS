@@ -8,9 +8,11 @@ export interface ViewExtras {
   sortDir: SortDirection;
   /** The entity types to show, replacing the view's own list. Null follows the view. */
   entityTypes: string[] | null;
+  /** Types the map draws only as context, linked from the items in view, that the user switched off in the Types menu. A type the view itself lists is never hidden by this. */
+  hiddenContextTypes: string[];
 }
 
-export const EMPTY_VIEW_EXTRAS: ViewExtras = { sortBy: null, sortDir: 'desc', entityTypes: null };
+export const EMPTY_VIEW_EXTRAS: ViewExtras = { sortBy: null, sortDir: 'desc', entityTypes: null, hiddenContextTypes: [] };
 
 /** The spec with the user's sort laid over it. No sort returns the same object so memoized consumers do not reload. */
 export function applyViewExtras(spec: GraphViewSpec, extras: ViewExtras): GraphViewSpec {

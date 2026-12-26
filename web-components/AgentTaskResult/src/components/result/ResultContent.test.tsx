@@ -873,6 +873,9 @@ describe('ResultContent turn chain and run details', () => {
       const view = renderChain({ onLocationChange, navigationRequest: null });
 
       try {
+        // The newest earlier turn starts open, so close it first to see the navigation open it again.
+        expect(view.container.querySelector('[data-run-content="root-task"] [data-run-section="result"]')).not.toBeNull();
+        act(() => { view.container.querySelector<HTMLElement>('[data-run-content="root-task"]')!.click(); });
         expect(view.container.querySelector('[data-run-content="root-task"] [data-run-section="result"]')).toBeNull();
         const request = { nonce: 1, runId: 'root-task', target: { kind: 'section' as const, section: 'result' as const } };
         view.render({ navigationRequest: request });
@@ -887,8 +890,9 @@ describe('ResultContent turn chain and run details', () => {
         view.render({ navigationRequest: { ...request } });
         expect(scrollToSpy).toHaveBeenCalledTimes(1);
 
+        // Going to the current turn scrolls there and leaves the earlier turn as it is.
         view.render({ navigationRequest: { nonce: 2, runId: 'follow-up-1', target: { kind: 'run' } } });
-        expect(view.container.querySelector('[data-run-content="root-task"] [data-run-section="result"]')).toBeNull();
+        expect(view.container.querySelector('[data-run-content="root-task"] [data-run-section="result"]')).not.toBeNull();
         expect(scrollToSpy).toHaveBeenCalledTimes(2);
       } finally {
         view.cleanup();

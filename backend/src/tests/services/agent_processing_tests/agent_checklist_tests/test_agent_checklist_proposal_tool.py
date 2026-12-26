@@ -17,7 +17,9 @@ PROPOSAL = {
     "input_type": "yes_no",
     "details_markdown": "Hi Dana, Thursday works for me.",
     "suggested": {"selected": ["Yes"]},
+    "why_user_decides": "Sending this reply puts words in the user's name that only they can approve.",
 }
+STATED = {"suggested": {"selected": ["Yes"]}, "why_user_decides": "Only the user can approve this."}
 
 
 @pytest_asyncio.fixture
@@ -43,7 +45,7 @@ async def _call(tool, **arguments):
 async def _stored(service, short_id):
     session = await AgentChecklistService(service).session_for_context(CONTEXT, create=False)
     items = await service.agent_checklist_repository.list_items(session["id"], statuses=None, limit=50)
-    return next(item for item in items if item["id"].startswith(short_id))
+    return next(item for item in items if item["id"].startswith(short_id.removeprefix("item-")))
 
 
 @pytest.mark.asyncio
@@ -84,7 +86,7 @@ async def test_batch_add_attaches_proposals_per_entry_and_reports_bad_ones(wired
         action="add",
         items=[
             {"title": "Reply to Dana", "proposal": PROPOSAL},
-            {"title": "Archive newsletter", "proposal": {"prompt": "Archive it?"}},
+            {"title": "Archive newsletter", "proposal": {"prompt": "Archive it?", **STATED}},
             {"title": "Bad one", "proposal": {"prompt": ""}},
             {"title": "Plain item"},
         ],
@@ -102,7 +104,7 @@ async def test_update_can_attach_and_replace_a_proposal_without_other_changes(wi
     item_id = added["item"]["id"]
 
     first = await _call(tool, action="update", item=item_id, proposal=PROPOSAL)
-    second = await _call(tool, action="update", item=item_id, proposal={"prompt": "Send the shorter reply instead?"})
+    second = await _call(tool, action="update", item=item_id, proposal={"prompt": "Send the shorter reply instead?", **STATED})
 
     assert first["success"] is True and first["item"]["status"] == "waiting_user"
     assert second["item"]["proposal_prompt"] == "Send the shorter reply instead?"

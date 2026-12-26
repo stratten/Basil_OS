@@ -19,7 +19,7 @@ def _items():
 
 def test_turn_block_still_shows_the_id_and_says_it_is_for_tool_calls_only():
     section = build_checklist_prompt_section(_items(), COUNTS, EMPTY_NOTES, prompt_budget_tokens=20000)
-    assert "(id 3debdfcb)" in section
+    assert "(id item-3debdfcb)" in section
     assert "Ids are for tool calls only" in section
     assert "never write an id" in section
 
@@ -42,5 +42,5 @@ def test_gate_message_tells_the_model_not_to_write_the_bracketed_ids_to_the_user
     from api.services.agent_processing.lifecycle.runtime.agent_checklist_gate import build_gate_message
 
     message = build_gate_message([{"id": "3debdfcb-aaaa", "title": "Confirm the venue", "status": "pending"}])
-    assert "- [3debdfcb] Confirm the venue" in message
+    assert "- [item-3debdfcb] Confirm the venue" in message
     assert "never write its id" in message

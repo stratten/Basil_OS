@@ -62,7 +62,10 @@ describe('The Quit window is drawn like every other Basil web window', () => {
     const edge = rules.match(/\.basil-webkit-window-frame:has\(> \.quit-jobs-window\)::before \{[^}]*\}/)![0];
     expect(edge).toContain('0 0 0 var(--border-thin) var(--secondary)');
     expect(edge).toContain('color-mix(in srgb, var(--secondary)');
-    const action = rules.match(/\.quit-jobs__footer \.basil-modal-button:not\(\.basil-modal-button--quiet\) \{[^}]*\}/)![0];
+    // The window takes its action button from the shared dialog style, which is outlined for every dialog, so it needs no override of its own.
+    expect(rules).not.toContain('.basil-modal-button');
+    const dialogCss = stripComments(read('../../../../shared/dialogs/basil-modal-dialog.css'));
+    const action = dialogCss.match(/\.basil-modal-button \{[^}]*\}/)![0];
     expect(action).toContain('border: var(--border-thin) solid var(--secondary);');
     expect(action).toContain('background: transparent;');
   });

@@ -28,6 +28,10 @@ vi.mock('../../store/taskAutoApproveStore', () => ({
   useTaskAutoApprove: () => ({ enabled: false, pending: false, error: null, setEnabled: vi.fn() }),
 }));
 
+vi.mock('../../store/taskIndependenceStore', () => ({
+  useTaskIndependence: () => ({ loaded: true, level: 'independent', defaultLevel: 'independent', pending: false, error: null, setLevel: vi.fn() }),
+}));
+
 vi.mock('../../services/bridge', () => ({
   pickFiles: vi.fn(),
   registerFilesPickedHandler: () => () => undefined,

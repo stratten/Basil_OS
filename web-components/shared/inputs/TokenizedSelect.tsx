@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Chevron } from '../icons/Chevron';
 import './tokenized-select.css';
 
 export interface TokenizedSelectOption<T extends string | number> {
@@ -211,7 +212,7 @@ export default function TokenizedSelect<T extends string | number>({
         onKeyDown={handleTriggerKeyDown}
       >
         <span className="tokenized-select__label">{busy ? 'Updating…' : selectedOption?.label ?? placeholder}</span>
-        <span className="tokenized-select__chevron" aria-hidden="true">⌄</span>
+        <Chevron className="tokenized-select__chevron" direction="down" size={11} />
       </button>
       {isOpen ? createPortal(
         <div

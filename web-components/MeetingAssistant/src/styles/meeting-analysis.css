@@ -59,6 +59,8 @@
 
 .meeting-analysis-linked-work {
   display: inline-flex;
+  align-items: center;
+  gap: var(--padding-xs);
   margin-left: auto;
 }
 
@@ -370,13 +372,6 @@
 .meeting-proposal-card-chevron {
   flex: 0 0 auto;
   color: var(--secondary);
-  font-family: var(--font-family-medium);
-  transform: rotate(0deg);
-  transition: transform 0.18s ease-in-out;
-}
-
-.meeting-proposal-card-chevron.is-collapsed {
-  transform: rotate(-90deg);
 }
 
 .meeting-proposal-draft-input {

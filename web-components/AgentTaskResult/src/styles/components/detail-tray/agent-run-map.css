@@ -95,8 +95,6 @@
   background: transparent;
   color: var(--secondary);
   cursor: pointer;
-  font-size: calc(16px * var(--text-scale, 1));
-  line-height: 1;
 }
 
 .agent-run-map-turn-toggle--static {

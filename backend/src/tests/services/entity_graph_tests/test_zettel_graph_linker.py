@@ -290,3 +290,60 @@ async def test_cancel_pending_live_enrichments_only_cancels_local_tasks():
         _PENDING_LIVE_TASKS.discard(local_task)
         _PENDING_LIVE_TASKS.discard(cloud_task)
         _LOCAL_LIVE_TASKS.discard(local_task)
+
+
+def test_prompt_defines_effort_as_size_of_work_and_forbids_a_second_link_type():
+    prompt = build_prompt(
+        {"source_kind": "agent_task", "title": "Plan fixes"},
+        {"result_data": "eight proposed fixes"},
+        graph_catalog={"conceptual_entities": [], "active_work": [], "existing_links": ["relates_to topic: prompt assistant"]},
+    )
+    assert "effort is the estimated size of the work" in prompt
+    assert "never a count of items" in prompt
+    assert "Never propose a link to an entity that already appears in already_linked, under any edge_type" in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_second_edge_type_to_an_already_linked_entity_is_skipped_even_after_undo(tmp_path):
+    db_path = str(tmp_path / "basil_linker_dupes.db")
+    ks = SQLiteKnowledgeService(db_path=db_path)
+    service = EntityGraphService(ks)
+    with get_sync_connection(db_path) as conn:
+        conn.execute(
+            "INSERT INTO agent_tasks (id, root_task_id, original_prompt, transcribed_prompt, title, status, timestamp) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+            ("root-1", "root-1", "Improve the shot planner", "Improve the shot planner", "Improve the shot planner", "completed"),
+        )
+        conn.commit()
+    existing = await service.resolve_record_entity(entity_type="concept", display_name="prompt assistant")
+    kwargs = dict(source_kind="agent_task", source_id="root-1", payload={"root_task_id": "root-1"}, source_agent_task_id="root-1")
+
+    def _bundle(edge_type: str, confidence: float):
+        return parse_graph_link_bundle(
+            {"conceptual_links": [{"entity_type": "concept", "display_name": "prompt assistant", "existing_entity_id": existing["id"], "edge_type": edge_type, "confidence": confidence, "reason": "Named in the request"}]},
+            allowed_entity_types={"topic", "concept"},
+        )
+
+    first = await apply_zettel_graph_links(ks, bundle=_bundle("relates_to", 0.9), **kwargs)
+    assert first["applied_edges"] == 1
+
+    # The same entity under another edge type, suggested or confident, adds nothing.
+    second = await apply_zettel_graph_links(ks, bundle=_bundle("about", 0.7), **kwargs)
+    third = await apply_zettel_graph_links(ks, bundle=_bundle("about", 0.95), **kwargs)
+    assert second["suggested_edges"] == 0 and second["applied_edges"] == 0
+    assert third["suggested_edges"] == 0 and third["applied_edges"] == 0
+    with get_sync_connection(db_path) as conn:
+        rows = conn.execute("SELECT edge_type, state FROM graph_edges WHERE to_entity_id = ?", (existing["id"],)).fetchall()
+    assert [(r["edge_type"], r["state"]) for r in rows] == [("relates_to", "active")]
+
+    # A link the reader removed does not come back under a different type either.
+    await service.undo_or_review_edge(edge_id=conn_edge_id(db_path, existing["id"]), action="undo", actor="user")
+    fourth = await apply_zettel_graph_links(ks, bundle=_bundle("about", 0.95), **kwargs)
+    assert fourth["applied_edges"] == 0 and fourth["suggested_edges"] == 0
+    with get_sync_connection(db_path) as conn:
+        count = conn.execute("SELECT COUNT(*) AS n FROM graph_edges WHERE to_entity_id = ?", (existing["id"],)).fetchone()["n"]
+    assert count == 1
+
+
+def conn_edge_id(db_path: str, to_entity_id: str) -> str:
+    with get_sync_connection(db_path) as conn:
+        return conn.execute("SELECT id FROM graph_edges WHERE to_entity_id = ?", (to_entity_id,)).fetchone()["id"]

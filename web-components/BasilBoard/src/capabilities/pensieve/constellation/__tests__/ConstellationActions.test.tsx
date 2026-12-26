@@ -212,6 +212,34 @@ describe('Constellation right-click menu and triage', () => {
     }
   });
 
+  it('removes a graph-only item from its right-click menu in one click and puts it back from the notice', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ removed: true, restored: true }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const onGraphChanged = vi.fn();
+    try {
+      render(
+        <ConstellationView
+          result={makeResult([makeNode('t', 'Topic X', { entity_type: 'topic', source_record_id: null, owner_session_id: null, work_state: 'open', waiting_on_user: false })])}
+          navigation={{}}
+          onGraphChanged={onGraphChanged}
+        />,
+      );
+      fireEvent.contextMenu(screen.getByRole('button', { name: /Topic X/ }), { clientX: 120, clientY: 80 });
+      const menu = screen.getByRole('dialog', { name: 'Actions for Topic X' });
+      fireEvent.click(within(menu).getByRole('button', { name: 'Remove from Pensieve' }));
+      await waitFor(() => expect(onGraphChanged).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/graph\/entities\/t\/remove$/);
+      expect(screen.getByText('Removed "Topic X" from Pensieve.')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(onGraphChanged).toHaveBeenCalledTimes(2));
+      expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/v1\/graph\/entities\/t\/restore$/);
+      expect(screen.queryByText('Removed "Topic X" from Pensieve.')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('deletes a task from its right-click menu only after the question is answered', async () => {
     vi.mocked(replyApi.fetchEntityReplyContext).mockImplementation(async (id) => replyContext(id, 'Task Alpha'));
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
@@ -239,7 +267,7 @@ describe('Constellation right-click menu and triage', () => {
     }
   });
 
-  it('offers no archive or delete in the menu of an item that mirrors a record kept elsewhere', () => {
+  it('offers Delete but no Archive in the menu of a To-Do, which is a record kept elsewhere', () => {
     render(
       <ConstellationView
         result={makeResult([makeNode('t', 'Buy milk', { entity_type: 'todo', waiting_on_user: false })])}
@@ -249,7 +277,8 @@ describe('Constellation right-click menu and triage', () => {
     );
     fireEvent.contextMenu(screen.getByRole('button', { name: /Buy milk/ }), { clientX: 10, clientY: 10 });
     const menu = screen.getByRole('dialog', { name: 'Actions for Buy milk' });
-    expect(within(menu).queryByRole('button', { name: /Archive|Delete/ })).toBeNull();
+    expect(within(menu).queryByRole('button', { name: /Archive/ })).toBeNull();
+    expect(within(menu).getByRole('button', { name: /Delete To-Do/ })).toBeTruthy();
   });
 
   it('shows no Triage button when nothing is waiting on the user', () => {

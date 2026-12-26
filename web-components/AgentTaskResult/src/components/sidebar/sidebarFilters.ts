@@ -3,6 +3,7 @@ import {
   endOfLocalDayIso,
   startOfLocalDayIso,
 } from '@shared/historyFilters/historyFilterDates';
+import { isActiveSelection, toAttributeFilterRequests, type AttributeFilterSelection } from '@shared/graph/attributeFilters';
 import type { AgentState } from '../../types';
 
 // The date helpers live in shared/historyFilters; re-exported so existing imports and tests keep working.
@@ -23,6 +24,8 @@ export interface SidebarFilters {
   app: string;
   documents: DocumentsFilter;
   turns: TurnsFilter;
+  /** Field values picked in the Fields section. A task must match every field that has a choice. */
+  attributeFilters: AttributeFilterSelection[];
 }
 
 export const EMPTY_SIDEBAR_FILTERS: SidebarFilters = {
@@ -33,6 +36,7 @@ export const EMPTY_SIDEBAR_FILTERS: SidebarFilters = {
   app: '',
   documents: 'any',
   turns: 'any',
+  attributeFilters: [],
 };
 
 /** The query parameters of the history list and search routes that the filters map onto. */
@@ -44,6 +48,8 @@ export interface AgentTaskFilterParams {
   app?: string;
   has_documents?: boolean;
   turns?: string;
+  /** JSON list of `{ key, op, value, include_missing }`, one per condition on a field. */
+  attribute_filters?: string;
 }
 
 export function countActiveFilters(filters: SidebarFilters): number {
@@ -55,6 +61,7 @@ export function countActiveFilters(filters: SidebarFilters): number {
     filters.app.trim(),
     filters.documents !== 'any',
     filters.turns !== 'any',
+    ...filters.attributeFilters.filter(isActiveSelection),
   ]);
 }
 
@@ -74,6 +81,14 @@ export function toFilterParams(filters: SidebarFilters): AgentTaskFilterParams {
   if (app) params.app = app;
   if (filters.documents !== 'any') params.has_documents = filters.documents === 'yes';
   if (filters.turns !== 'any') params.turns = filters.turns;
+  // The history route reads every value as a list: the picked values for `in`, and the one value to compare with for the rest.
+  const fieldFilters = toAttributeFilterRequests(filters.attributeFilters.filter(isActiveSelection)).map(request => ({
+    key: request.key,
+    op: request.op,
+    value: request.value === undefined ? [] : Array.isArray(request.value) ? request.value : [request.value],
+    include_missing: request.include_missing === true,
+  }));
+  if (fieldFilters.length > 0) params.attribute_filters = JSON.stringify(fieldFilters);
   return params;
 }
 
@@ -118,6 +133,12 @@ export function liveAgentMatchesFilters(
   if (!liveStatusMatches(agent, filters.status)) return false;
   if (filters.source !== 'any' && liveSource(agent) !== filters.source) return false;
   if (filters.app.trim()) {
+    const matchedByBackend = backendMatchedIds.has(agent.agentTaskId)
+      || (agent.rootTaskId !== undefined && backendMatchedIds.has(agent.rootTaskId));
+    if (!matchedByBackend) return false;
+  }
+  // The store does not hold a task's fields either, so a field filter keeps a live task only when the backend's filtered rows include its chain.
+  if (filters.attributeFilters.some(isActiveSelection)) {
     const matchedByBackend = backendMatchedIds.has(agent.agentTaskId)
       || (agent.rootTaskId !== undefined && backendMatchedIds.has(agent.rootTaskId));
     if (!matchedByBackend) return false;

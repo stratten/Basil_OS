@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildConstellationScene } from '../constellationScene';
 import { MAX_DETAIL_LEVEL, MIN_DETAIL_LEVEL, clampDetailLevel, detailCapsForLevel, pageLimitForDetailLevel } from '../constellationDetailLevels';
-import { compareNewestFirst } from '../constellationRanking';
+import { compareChosenSort, compareNewestFirst } from '../constellationRanking';
 import type { ConstellationNode } from '../constellationTypes';
 import type { GraphViewNode, GraphViewNodeLink, GraphViewResult } from '../../pensieveApi';
 
@@ -260,5 +260,41 @@ describe('detail levels keep what is loaded and what is drawn together', () => {
     expect(countLinked(0)).toBe(detailCapsForLevel(0).solarDirect);
     expect(countLinked(2)).toBe(detailCapsForLevel(2).solarDirect);
     expect(countLinked(2)).toBeGreaterThan(countLinked(0));
+  });
+});
+
+describe('a chosen sort decides which items are drawn', () => {
+  // Twenty tasks, t0 the oldest (200 days) to t19 the newest (10 days), listed in that order the way the server returns them for "oldest first".
+  const oldestFirst = Array.from({ length: 20 }, (_unused, index) => agentTask(`t${index}`, 200 - index * 10, []));
+  const centers = (nodes: GraphViewNode[], sortBy: string | null) => {
+    const base = resultOf(nodes);
+    const result: GraphViewResult = { ...base, spec: { ...base.spec, ...(sortBy ? { sort_by: sortBy, sort_dir: 'asc' as const } : {}) } };
+    return buildConstellationScene(result, { mode: 'clusters' }).nodes.filter((node) => node.ring === 0).map((node) => node.id);
+  };
+
+  it('draws the oldest items as cluster centers when the sort is oldest first', () => {
+    const drawn = centers(oldestFirst, 'activity');
+    expect(drawn).toHaveLength(16);
+    expect(drawn).toContain('t0');
+    expect(drawn).not.toContain('t19');
+  });
+
+  it('keeps drawing the newest when no sort is chosen', () => {
+    const drawn = centers(oldestFirst, null);
+    expect(drawn).toContain('t19');
+    expect(drawn).not.toContain('t0');
+  });
+
+  it('draws the newest when the sort is newest first', () => {
+    const newestFirst = [...oldestFirst].reverse();
+    const drawn = centers(newestFirst, 'activity');
+    expect(drawn).toContain('t19');
+    expect(drawn).not.toContain('t0');
+  });
+
+  it('puts an item with no position after every item that has one, and answers null with no sort', () => {
+    const at = (rank: number | null) => ({ sortRank: rank }) as ConstellationNode;
+    expect([at(null), at(2), at(0), at(1)].sort((a, b) => compareChosenSort(a, b) ?? 0).map((node) => node.sortRank)).toEqual([0, 1, 2, null]);
+    expect(compareChosenSort(at(null), at(null))).toBeNull();
   });
 });

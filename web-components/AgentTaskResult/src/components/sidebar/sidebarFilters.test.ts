@@ -100,6 +100,34 @@ describe('sidebarFilters', () => {
     expect(liveAgentMatchesFilters(liveAgent({ rootTaskId: 'root-9' }), filters({ app: 'Safari' }), new Set(['root-9']))).toBe(true);
   });
 
+  it('counts and sends each field choice, and keeps a live task only when the backend matched its chain', () => {
+    const region = { key: 'region', label: 'Region', values: [{ value: 'emea', label: 'EMEA' }], includeMissing: true };
+    const project = { key: 'project', label: 'Project', values: [], includeMissing: true };
+    const withFields = filters({ attributeFilters: [region, project, { key: 'empty', label: 'Empty', values: [], includeMissing: false }] });
+    expect(countActiveFilters(withFields)).toBe(2);
+    expect(hasActiveFilters(withFields)).toBe(true);
+    expect(JSON.parse(toFilterParams(withFields).attribute_filters as string)).toEqual([
+      { key: 'region', op: 'in', value: ['emea'], include_missing: true },
+      { key: 'project', op: 'missing', value: [], include_missing: false },
+    ]);
+    expect(toFilterParams(filters({ attributeFilters: [] }))).toEqual({});
+    expect(liveAgentMatchesFilters(liveAgent(), withFields)).toBe(false);
+    expect(liveAgentMatchesFilters(liveAgent(), withFields, new Set(['live-1']))).toBe(true);
+    expect(liveAgentMatchesFilters(liveAgent({ rootTaskId: 'root-9' }), withFields, new Set(['root-9']))).toBe(true);
+  });
+
+  it('sends a rule on a field as one comparison per bound, each carrying "No value" when it was picked', () => {
+    const decisions = { key: 'decisions', label: 'Decisions', values: [], includeMissing: true, condition: { kind: 'number' as const, op: 'between' as const, value: '2', value2: '5' } };
+    const contact = { key: 'contact', label: 'Contact', values: [], includeMissing: false, condition: { kind: 'text' as const, op: 'contains' as const, value: 'ann' } };
+    const sent = JSON.parse(toFilterParams(filters({ attributeFilters: [decisions, contact] })).attribute_filters as string);
+    expect(sent).toEqual([
+      { key: 'decisions', op: 'gte', value: ['2'], include_missing: true },
+      { key: 'decisions', op: 'lte', value: ['5'], include_missing: true },
+      { key: 'contact', op: 'contains', value: ['ann'], include_missing: false },
+    ]);
+    expect(countActiveFilters(filters({ attributeFilters: [decisions, contact] }))).toBe(2);
+  });
+
   it('applies the local-day bounds to the live task timestamp inclusively', () => {
     expect(liveAgentMatchesFilters(liveAgent(), filters({ startDate: '2026-03-10', endDate: '2026-03-10' }))).toBe(true);
     expect(liveAgentMatchesFilters(liveAgent(), filters({ startDate: '2026-03-11' }))).toBe(false);

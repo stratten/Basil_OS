@@ -307,7 +307,7 @@
 
 .assistant-session-actions__btn,
 .assistant-session-actions__icon-btn {
-  border: var(--border-thin, 1px) solid color-mix(in srgb, var(--secondary) 48%, transparent);
+  border: var(--border-thin, 1px) solid var(--secondary);
   border-radius: var(--corner-radius-medium, 8px);
   height: 28px;
   padding: 0 12px;
@@ -342,15 +342,16 @@
   align-self: center;
 }
 
+/* Edit, Save as Sample and the refine buttons are drawn like Submit Now in the Agent Task Decisions area (`.decision-btn--primary`): the full-strength secondary hairline and glyph color, with a light secondary tint at rest that deepens on hover. */
 .assistant-session-actions__btn--primary {
-  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
-  background: var(--background-primary);
-  color: var(--primary);
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 12%, var(--background-primary));
+  color: var(--secondary);
 }
 
 .assistant-session-actions__btn--primary:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 22%, var(--background-primary));
 }
 
 .assistant-session-actions__btn--success {
@@ -394,17 +395,17 @@
 .assistant-session-actions__icon-btn {
   width: 28px;
   padding: 0;
-  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
-  background: var(--background-primary);
-  color: var(--primary);
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 12%, var(--background-primary));
+  color: var(--secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .assistant-session-actions__icon-btn:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  border-color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 22%, var(--background-primary));
 }
 
 .assistant-session-refinement--recording,

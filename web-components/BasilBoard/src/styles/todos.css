@@ -546,6 +546,8 @@
 
 .todo-detail-linked-work {
   display: inline-flex;
+  align-items: center;
+  gap: var(--padding-xs);
   margin-left: auto;
 }
 
@@ -597,7 +599,7 @@
 }
 
 .todo-detail-status-menu .tokenized-select__option.is-selected::before {
-  border-color: var(--text-on-primary, var(--background-primary));
+  border-color: var(--option-selected-color, var(--text-primary));
 }
 
 .tokenized-select__trigger.todo-detail-status:focus-visible {
@@ -607,7 +609,6 @@
 
 .tokenized-select__trigger.todo-detail-status .tokenized-select__chevron {
   color: inherit;
-  font-size: inherit;
 }
 
 .todo-detail-save-status {
@@ -832,13 +833,12 @@
 
 .todo-delete-confirmation .todo-delete-confirmation__confirm {
   border-color: var(--error-base);
-  background: var(--error-base);
-  color: var(--text-on-error, var(--background-primary));
-  box-shadow: 0 2px 5px color-mix(in srgb, var(--error-base) 35%, transparent);
+  background: var(--background-primary);
+  color: var(--error-text);
 }
 
 .todo-delete-confirmation .todo-delete-confirmation__confirm:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--error-base) 86%, var(--text-primary));
+  background: color-mix(in srgb, var(--error-base) 12%, var(--background-primary));
 }
 
 .todo-list-delete-confirmation {

@@ -424,6 +424,20 @@
   background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
 }
 
+/* An item id the agent wrote that no loaded item owns: the item may have been deleted or moved. It keeps the same even hairline on all four sides as every chip, in the error color, and it does not open anything. */
+.result-section .checklist-item-ref.checklist-item-ref--missing {
+  border-color: color-mix(in srgb, var(--error-base) 55%, transparent);
+  background: color-mix(in srgb, var(--error-base) 7%, var(--background-primary));
+  font-family: var(--font-family-mono);
+  cursor: help;
+}
+
+.result-section .checklist-item-ref.checklist-item-ref--missing:hover,
+.result-section .checklist-item-ref.checklist-item-ref--missing:focus-visible {
+  border-color: var(--error-base);
+  background: color-mix(in srgb, var(--error-base) 12%, var(--background-primary));
+}
+
 /* Action buttons row — matches Swift's actionButtonsSection layout */
 .result-actions {
   display: flex;
@@ -461,11 +475,83 @@
   margin-left: auto;
 }
 
-/* Beside suggestions, the buttons start level with the top of the first row of them and are centered in that row's height: the pill's text line, its vertical padding and its border. */
-.suggested-follow-ups + .result-actions--feedback {
+/* Beside suggestions the row is not a box of its own: the buttons float to the right of the suggestions and the suggestions are a direct child of this turn's response, which is what lets them float on their own below. The buttons start level with the top of the first row of suggestions and are centered in that row's height: the pill's text line, its vertical padding and its border. */
+.result-follow-up-row:has(> .suggested-follow-ups) {
+  display: contents;
+}
+
+.result-follow-up-row:has(> .suggested-follow-ups) > .result-actions--feedback {
+  float: right;
   box-sizing: border-box;
+  margin-left: var(--padding-s);
   padding-top: var(--padding-s);
   min-height: calc(var(--padding-s) + var(--font-size-callout) * 1.3 + 8px + var(--border-thin) * 2);
+}
+
+/* A long answer keeps its suggestions in view while it is being read: the suggestions float at the foot of the scrolling area, so one can be weighed against the part of the answer on screen instead of waiting below the fold. They stick inside this turn's response, so they rest at the end of the answer and never follow the reader into another turn. Only the pills float. The strip around them has no fill, shadow or border and does not take clicks, so the answer shows between the pills and stays selectable, and the save, good and not-useful buttons stay where they are on the page. The scrolling area has bottom padding that a sticky inset would otherwise stop short of, so the inset reaches that far below and the strip's own bottom padding gives the pills room, with an equal negative margin so nothing moves where the strip rests. */
+.result-follow-up-row > .suggested-follow-ups {
+  position: sticky;
+  bottom: calc(var(--padding-s) * -1);
+  z-index: 1;
+  margin-bottom: calc(var(--padding-xs) * -1);
+  padding-bottom: var(--padding-xs);
+  pointer-events: none;
+}
+
+.result-follow-up-row > .suggested-follow-ups > .suggested-follow-up-chip {
+  pointer-events: auto;
+}
+
+/* While the pills are floating above the place where they rest (the script adds --floating, see useSuggestionsFloating), each one sits in a soft cloud of frosted glass so it does not read as lettering laid over lettering. The cloud has the modal's dim and a blur stronger than a modal's (shared/dialogs/modal-surface-tokens.css uses 6px). Its strength is full from the pill's own outline out to 10px, then falls off linearly to nothing at 20px, which is as far as the scrolling area's side padding plus the strip's own inset, so the cloud ends at the window's edge on the left instead of stopping short of it, and the text is not uncovered right at the border and the cloud has the pill's shape: straight along the long sides and round around the ends, with no corner or edge to see. The mask is nine layers (four quarter-circle corners, four linear edges and the middle) because a mask made from two crossed linear ramps has square corners. The pill's radius is its own: the large corner radius, limited to half the pill's height. The cloud sits behind every pill, in the strip's own stacking context (the pills are positioned but have no z-index, so their clouds fall behind all of them), and takes no clicks. At rest there is no cloud, so the dim never shows as a smudge around pills that have nothing under them. */
+.result-follow-up-row > .suggested-follow-ups--floating > .suggested-follow-up-chip::before {
+  --cloud-reach: calc(var(--padding-l) + var(--padding-xs));
+  --cloud-hold: calc(var(--padding-m) - 2px);
+  --cloud-pill-radius: min(var(--corner-radius-large, 999px), calc((var(--font-size-callout) * 1.3 + 8px + var(--border-thin) * 2) / 2));
+  --cloud-tile: calc(var(--cloud-pill-radius) + var(--cloud-reach));
+  content: '';
+  position: absolute;
+  inset: calc(var(--cloud-reach) * -1);
+  z-index: -1;
+  border-radius: var(--cloud-tile);
+  background: var(--modal-scrim-background);
+  /* Only the standard property: the CSS minifier adds the -webkit- copy for WebKit, and a hand-written -webkit- line after this one makes it drop this line, which Chromium needs. */
+  backdrop-filter: blur(16px);
+  mask-image:
+    radial-gradient(circle at 100% 100%, #000 calc(var(--cloud-pill-radius) + var(--cloud-hold)), transparent var(--cloud-tile)),
+    radial-gradient(circle at 0 100%, #000 calc(var(--cloud-pill-radius) + var(--cloud-hold)), transparent var(--cloud-tile)),
+    radial-gradient(circle at 100% 0, #000 calc(var(--cloud-pill-radius) + var(--cloud-hold)), transparent var(--cloud-tile)),
+    radial-gradient(circle at 0 0, #000 calc(var(--cloud-pill-radius) + var(--cloud-hold)), transparent var(--cloud-tile)),
+    linear-gradient(to bottom, transparent, #000 calc(var(--cloud-reach) - var(--cloud-hold))),
+    linear-gradient(to top, transparent, #000 calc(var(--cloud-reach) - var(--cloud-hold))),
+    linear-gradient(to right, transparent, #000 calc(var(--cloud-reach) - var(--cloud-hold))),
+    linear-gradient(to left, transparent, #000 calc(var(--cloud-reach) - var(--cloud-hold))),
+    linear-gradient(#000, #000);
+  mask-size:
+    var(--cloud-tile) var(--cloud-tile),
+    var(--cloud-tile) var(--cloud-tile),
+    var(--cloud-tile) var(--cloud-tile),
+    var(--cloud-tile) var(--cloud-tile),
+    calc(100% - 2 * var(--cloud-tile)) var(--cloud-tile),
+    calc(100% - 2 * var(--cloud-tile)) var(--cloud-tile),
+    var(--cloud-tile) calc(100% - 2 * var(--cloud-tile)),
+    var(--cloud-tile) calc(100% - 2 * var(--cloud-tile)),
+    calc(100% - 2 * var(--cloud-tile)) calc(100% - 2 * var(--cloud-tile));
+  mask-position:
+    left top,
+    right top,
+    left bottom,
+    right bottom,
+    var(--cloud-tile) top,
+    var(--cloud-tile) bottom,
+    left var(--cloud-tile),
+    right var(--cloud-tile),
+    var(--cloud-tile) var(--cloud-tile);
+  mask-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.suggested-follow-ups-resting-marker {
+  height: 0;
 }
 
 .result-actions--feedback .action-icon-btn svg {
@@ -505,12 +591,27 @@
   color: var(--error-text);
 }
 
+/* The shared .action-btn is an outlined button, and these two keep it outlined in their color: a hairline in the color on the page surface with the color's text, and a light tint on hover. */
 .action-btn.success {
-  background: color-mix(in srgb, var(--success-base) 85%, transparent);
+  border-color: color-mix(in srgb, var(--success-base) 65%, transparent);
+  background: var(--background-primary);
+  color: var(--text-primary);
+}
+
+.action-btn.success:hover:not(:disabled) {
+  border-color: var(--success-base);
+  background: color-mix(in srgb, var(--success-base) 12%, var(--background-primary));
 }
 
 .action-btn.danger {
-  background: var(--error-base);
+  border-color: color-mix(in srgb, var(--error-base) 65%, transparent);
+  background: var(--background-primary);
+  color: var(--error-text);
+}
+
+.action-btn.danger:hover:not(:disabled) {
+  border-color: var(--error-base);
+  background: color-mix(in srgb, var(--error-base) 12%, var(--background-primary));
 }
 
 .action-icon-btn {

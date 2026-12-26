@@ -220,8 +220,8 @@
 
 .standing-rule-btn--primary {
   border-color: var(--primary, #33559b);
-  background: var(--primary, #33559b);
-  color: var(--text-on-primary);
+  background: color-mix(in srgb, var(--primary, #33559b) 10%, var(--background-primary));
+  color: var(--text-primary, #111111);
 }
 
 .standing-rule-btn--danger {
@@ -325,14 +325,6 @@
   border-radius: var(--corner-radius-medium, 8px);
   background: var(--background-primary);
   color: var(--text-primary, #111111);
-}
-
-.standing-rules-overview__header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
 }
 
 .standing-rules-overview__title {

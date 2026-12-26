@@ -14,6 +14,10 @@ from api.core.knowledge.sqlite.sqlite_knowledge_service_component_services.infra
     get_sync_connection,
 )
 
+from .entity_details_record import aliases_of, editable_fields, fact_value_label, record_block, record_facts
+from .entity_details_links import reference_links
+from .entity_details_result import latest_task_result
+
 TEXT_CLIP_CHARS = 600
 MAX_ATTRIBUTES = 50
 _IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -32,7 +36,7 @@ _SOURCE_FIELDS: Dict[str, List[tuple]] = {
     ],
     "agent_checklist_items": [
         ("created_at", "Created", "datetime"),
-        ("updated_at", "Last changed", "datetime"),
+        ("updated_at", "Last updated", "datetime"),
         ("status", "Status", "text"),
         ("required", "Required", "boolean"),
         ("waiting_on", "Waiting on", "text"),
@@ -43,19 +47,25 @@ _SOURCE_FIELDS: Dict[str, List[tuple]] = {
     ],
     "todo_items": [
         ("created_at", "Created", "datetime"),
-        ("updated_at", "Last changed", "datetime"),
-        ("completed_at", "Completed", "datetime"),
-        ("due_at", "Due", "datetime"),
+        ("updated_at", "Last updated", "datetime"),
+        ("completed_at", "Completed", "date"),
+        ("due_at", "Due", "date"),
         ("status", "Status", "text"),
         ("priority", "Priority", "text"),
         ("responsibility", "Responsibility", "text"),
+    ],
+    "conversations": [
+        ("created_at", "Created", "datetime"),
+        ("updated_at", "Last updated", "datetime"),
+        ("message_count", "Messages", "number"),
+        ("is_active", "Active", "boolean"),
     ],
 }
 
 # For a source table with no entry above, only columns with these names are read, and only if the table has them.
 _GENERIC_TIME_FIELDS = (
     ("created_at", "Created"),
-    ("updated_at", "Last changed"),
+    ("updated_at", "Last updated"),
     ("timestamp", "Recorded"),
     ("started_at", "Started"),
     ("ended_at", "Ended"),
@@ -95,6 +105,11 @@ def _field(key: str, label: str, value: Any, kind: str) -> Optional[Dict[str, An
         value = _iso_utc(value)
         if value is None:
             return None
+    elif kind == "date":
+        value = _iso_utc(value)
+        if value is None:
+            return None
+        value = value[:10]
     elif kind == "number":
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return None
@@ -133,7 +148,7 @@ def _source_fields(conn: Any, table: str, record_id: str) -> List[Dict[str, Any]
         return []
     fields: List[Dict[str, Any]] = []
     for name, label, kind in present:
-        item = _field(name, label, row[name], kind)
+        item = _field(name, label, fact_value_label(table, name, row[name]), kind)
         if item:
             fields.append(item)
     return fields
@@ -250,6 +265,10 @@ def _entity_details_sync(db_path: str, entity_id: str) -> Optional[Dict[str, Any
                 item = _field(key, label, value, kind)
                 if item:
                     fields.append(item)
+        fields.extend(record_facts(entity))
+        latest_result = None
+        if entity["source_table"] == "agent_tasks" and entity["source_record_id"]:
+            latest_result = latest_task_result(conn, str(entity["source_record_id"]))
         return {
             "entity_id": str(entity["id"]),
             "entity_type": str(entity["entity_type"]),
@@ -257,6 +276,11 @@ def _entity_details_sync(db_path: str, entity_id: str) -> Optional[Dict[str, Any
             "fields": fields,
             "attributes": _attributes(conn, entity_id, str(entity["entity_type"])),
             "owner_task": _owner_task(conn, entity, owner_session_id),
+            "record": record_block(conn, entity),
+            "editable_fields": editable_fields(conn, entity),
+            "aliases": aliases_of(conn, entity),
+            "latest_result": latest_result,
+            "reference_links": reference_links(conn, entity_id),
         }
 
 

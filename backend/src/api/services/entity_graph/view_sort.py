@@ -50,6 +50,8 @@ BUILTIN_SORTS: Sequence[BuiltinSort] = (
     BuiltinSort("due", "Due date", "date", "datetime(NULLIF(ws.due_at, ''))"),
 )
 _BUILTIN_BY_KEY: Dict[str, BuiltinSort] = {item.key: item for item in BUILTIN_SORTS}
+# The same table, public, so the field filters resolve a field to exactly the SQL its sort key uses.
+BUILTIN_BY_KEY = _BUILTIN_BY_KEY
 _ALWAYS_OFFERED = ("activity", "created", "name")
 _OFFERED_WHEN_PRESENT = ("priority", "severity", "effort", "due")
 
@@ -168,5 +170,22 @@ def load_last_activity(conn: Any, entity_ids: Sequence[str]) -> Dict[str, Option
         ).fetchall()
         for row in rows:
             value = row["last_activity"]
+            result[row["entity_id"]] = f"{str(value).replace(' ', 'T')}Z" if value else None
+    return result
+
+
+def load_created_at(conn: Any, entity_ids: Sequence[str]) -> Dict[str, Optional[str]]:
+    """The created time of each item as a UTC ISO timestamp, defined exactly as the "created" sort defines it, or None when the item has no time to go on."""
+    ids = list(entity_ids)
+    result: Dict[str, Optional[str]] = {}
+    for start in range(0, len(ids), 400):
+        chunk = ids[start:start + 400]
+        placeholders = ",".join("?" for _ in chunk)
+        rows = conn.execute(
+            f"SELECT e.id AS entity_id, {_CREATED_SQL} AS created FROM graph_entities e {SORT_JOINS_SQL} WHERE e.id IN ({placeholders})",
+            chunk,
+        ).fetchall()
+        for row in rows:
+            value = row["created"]
             result[row["entity_id"]] = f"{str(value).replace(' ', 'T')}Z" if value else None
     return result

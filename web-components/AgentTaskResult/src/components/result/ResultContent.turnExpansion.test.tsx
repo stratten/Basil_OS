@@ -63,6 +63,11 @@ const chainTask: DisplayableAgentTask = {
   delegatedProviderReportCards: [],
 } as DisplayableAgentTask;
 
+const longChainTask: DisplayableAgentTask = {
+  ...chainTask,
+  agentTaskHistory: ['p1', 'p2', 'p3', 'p4', 'p5'].map(id => priorTurn(id, `Question ${id}`)),
+} as DisplayableAgentTask;
+
 function mountResult(props: Partial<React.ComponentProps<typeof ResultContent>> = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -81,6 +86,10 @@ function mountResult(props: Partial<React.ComponentProps<typeof ResultContent>> 
       container.remove();
     },
   };
+}
+
+function mountLongResult(props: Partial<React.ComponentProps<typeof ResultContent>> = {}) {
+  return mountResult({ agentTask: longChainTask, ...props });
 }
 
 function expandedRunIds(container: HTMLElement): string[] {
@@ -107,16 +116,45 @@ describe('ResultContent earlier turn expansion', () => {
     applyHostChainExpansion(undefined);
   });
 
-  it('keeps one earlier turn open at a time in single mode and offers only a collapse button while one is open', () => {
+  it('starts with the two most recent earlier turns open and the older ones collapsed', () => {
+    const view = mountLongResult();
+    try {
+      expect(expandedRunIds(view.container)).toEqual(['p4', 'p5']);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('opens every earlier turn of a chain with no more than two, so none is collapsed behind the current turn', () => {
     const view = mountResult();
     try {
-      expect(expandedRunIds(view.container)).toEqual([]);
-      expect(controlButton(view.container, 'Collapse all earlier turns')).toBeNull();
-      expect(controlButton(view.container, 'Expand all earlier turns')).toBeNull();
+      expect(expandedRunIds(view.container)).toEqual(['root-task', 'turn-2']);
+    } finally {
+      view.cleanup();
+    }
+  });
 
-      clickCard(view.container, 'root-task');
-      clickCard(view.container, 'turn-2');
-      expect(expandedRunIds(view.container)).toEqual(['turn-2']);
+  it('slides the open pair forward when a follow-up arrives, closing the oldest of the pair', () => {
+    const view = mountLongResult();
+    try {
+      view.render({
+        agentTask: {
+          ...longChainTask,
+          agentTaskHistory: [...longChainTask.agentTaskHistory, priorTurn('p6', 'Sixth question')],
+        } as DisplayableAgentTask,
+      });
+      expect(expandedRunIds(view.container)).toEqual(['p5', 'p6']);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('keeps one older turn open at a time in single mode, beside the two recent ones', () => {
+    const view = mountLongResult();
+    try {
+      clickCard(view.container, 'p1');
+      clickCard(view.container, 'p2');
+      expect(expandedRunIds(view.container)).toEqual(['p2', 'p4', 'p5']);
       expect(controlButton(view.container, 'Expand all earlier turns')).toBeNull();
 
       act(() => { controlButton(view.container, 'Collapse all earlier turns')!.click(); });
@@ -127,18 +165,29 @@ describe('ResultContent earlier turn expansion', () => {
     }
   });
 
-  it('keeps several earlier turns open in multiple mode and toggles each independently', () => {
-    applyHostChainExpansion('multiple');
-    const view = mountResult();
+  it('lets the reader close a recent turn and open it again', () => {
+    const view = mountLongResult();
     try {
-      clickCard(view.container, 'root-task');
-      clickCard(view.container, 'turn-2');
-      expect(expandedRunIds(view.container).sort()).toEqual(['root-task', 'turn-2']);
-      expect(controlButton(view.container, 'Expand all earlier turns')!.disabled).toBe(true);
+      clickCard(view.container, 'p5');
+      expect(expandedRunIds(view.container)).toEqual(['p4']);
+      clickCard(view.container, 'p5');
+      expect(expandedRunIds(view.container)).toEqual(['p4', 'p5']);
+    } finally {
+      view.cleanup();
+    }
+  });
 
-      clickCard(view.container, 'root-task');
-      expect(expandedRunIds(view.container)).toEqual(['turn-2']);
+  it('keeps several older turns open in multiple mode and toggles each independently', () => {
+    applyHostChainExpansion('multiple');
+    const view = mountLongResult();
+    try {
+      clickCard(view.container, 'p1');
+      clickCard(view.container, 'p2');
+      expect(expandedRunIds(view.container).sort()).toEqual(['p1', 'p2', 'p4', 'p5']);
       expect(controlButton(view.container, 'Expand all earlier turns')!.disabled).toBe(false);
+
+      clickCard(view.container, 'p1');
+      expect(expandedRunIds(view.container).sort()).toEqual(['p2', 'p4', 'p5']);
     } finally {
       view.cleanup();
     }
@@ -146,28 +195,30 @@ describe('ResultContent earlier turn expansion', () => {
 
   it('expands and collapses every earlier turn from the toolbar in multiple mode', () => {
     applyHostChainExpansion('multiple');
-    const view = mountResult();
+    const view = mountLongResult();
     try {
-      expect(controlButton(view.container, 'Collapse all earlier turns')!.disabled).toBe(true);
+      expect(controlButton(view.container, 'Collapse all earlier turns')!.disabled).toBe(false);
 
       act(() => { controlButton(view.container, 'Expand all earlier turns')!.click(); });
-      expect(expandedRunIds(view.container).sort()).toEqual(['root-task', 'turn-2']);
+      expect(expandedRunIds(view.container).sort()).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
+      expect(controlButton(view.container, 'Expand all earlier turns')!.disabled).toBe(true);
 
       act(() => { controlButton(view.container, 'Collapse all earlier turns')!.click(); });
       expect(expandedRunIds(view.container)).toEqual([]);
+      expect(controlButton(view.container, 'Collapse all earlier turns')!.disabled).toBe(true);
     } finally {
       view.cleanup();
     }
   });
 
-  it('trims to the most recently opened turn when the setting changes from multiple to single', () => {
+  it('trims to the most recently opened older turn when the setting changes from multiple to single', () => {
     applyHostChainExpansion('multiple');
-    const view = mountResult();
+    const view = mountLongResult();
     try {
-      clickCard(view.container, 'root-task');
-      clickCard(view.container, 'turn-2');
+      clickCard(view.container, 'p1');
+      clickCard(view.container, 'p2');
       act(() => { applyHostChainExpansion('single'); });
-      expect(expandedRunIds(view.container)).toEqual(['turn-2']);
+      expect(expandedRunIds(view.container)).toEqual(['p2', 'p4', 'p5']);
     } finally {
       view.cleanup();
     }
@@ -175,23 +226,57 @@ describe('ResultContent earlier turn expansion', () => {
 
   it('opens a navigated earlier turn without closing the others in multiple mode', () => {
     applyHostChainExpansion('multiple');
-    const view = mountResult();
+    const view = mountLongResult();
     try {
-      clickCard(view.container, 'root-task');
-      view.render({ navigationRequest: { nonce: 1, runId: 'turn-2', target: { kind: 'run' } } });
-      expect(expandedRunIds(view.container).sort()).toEqual(['root-task', 'turn-2']);
+      clickCard(view.container, 'p1');
+      view.render({ navigationRequest: { nonce: 1, runId: 'p2', target: { kind: 'run' } } });
+      expect(expandedRunIds(view.container).sort()).toEqual(['p1', 'p2', 'p4', 'p5']);
     } finally {
       view.cleanup();
     }
   });
 
-  it('replaces the open turn with a navigated earlier turn in single mode', () => {
-    const view = mountResult();
+  it('replaces the older open turn with a navigated older turn in single mode, and leaves the recent ones', () => {
+    const view = mountLongResult();
     try {
-      clickCard(view.container, 'root-task');
-      view.render({ navigationRequest: { nonce: 1, runId: 'turn-2', target: { kind: 'run' } } });
-      expect(expandedRunIds(view.container)).toEqual(['turn-2']);
+      clickCard(view.container, 'p1');
+      view.render({ navigationRequest: { nonce: 1, runId: 'p2', target: { kind: 'run' } } });
+      expect(expandedRunIds(view.container)).toEqual(['p2', 'p4', 'p5']);
     } finally {
+      view.cleanup();
+    }
+  });
+
+  it('does not close any turn when navigating to the current run', () => {
+    const view = mountLongResult();
+    try {
+      clickCard(view.container, 'p1');
+      view.render({ navigationRequest: { nonce: 1, runId: 'turn-3', target: { kind: 'run' } } });
+      expect(expandedRunIds(view.container)).toEqual(['p1', 'p4', 'p5']);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  it('keeps an open turn the reader can see when a new turn arrives, and closes it once it is above the viewport', () => {
+    const view = mountLongResult();
+    const main = view.container.querySelector<HTMLElement>('.main-content')!;
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === main) return rect(0, 600);
+      if (this.classList.contains('turn-block')) {
+        // The reader has scrolled up so that turn p4 fills the top of the window and everything before it is above.
+        const order = ['p1', 'p2', 'p3', 'p4', 'p5'].indexOf(this.querySelector<HTMLElement>('[data-run-anchor]')?.dataset.runAnchor ?? '');
+        return rect((order - 3) * 300, (order - 3) * 300 + 280);
+      }
+      return rect(0, 0);
+    });
+    try {
+      expect(expandedRunIds(view.container)).toEqual(['p4', 'p5']);
+      view.render({ agentTask: { ...longChainTask, agentTaskHistory: [...longChainTask.agentTaskHistory, priorTurn('p6', 'Sixth question')] } as DisplayableAgentTask });
+      expect(expandedRunIds(view.container)).toEqual(['p4', 'p5', 'p6']);
+    } finally {
+      spy.mockRestore();
       view.cleanup();
     }
   });

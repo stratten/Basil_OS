@@ -1,0 +1,7 @@
+/* The one definition of how a row in an open dropdown list looks when it is the current choice and when it is pointed at. Every dropdown family (TokenizedSelect, the model selector list used by the Agent Task Dropdown) reads these tokens, so restyling a selected row is an edit here and nowhere else. They are derived only from canonical theme tokens and are declared here, not in theme-layout-tokens.css, because that file is contract-tested against every package's local declarations. */
+:root {
+  --option-selected-background: transparent;
+  --option-selected-outline: inset 0 0 0 var(--border-thin, 1px) var(--primary);
+  --option-selected-color: var(--text-primary);
+  --option-hover-background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+}

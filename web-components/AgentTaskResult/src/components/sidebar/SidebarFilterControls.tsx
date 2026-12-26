@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import AttributeFilterSection from '@shared/graph/AttributeFilterSection';
+import { useAttributeDefinitions } from '@shared/graph/useAttributeDefinitions';
 import {
   HistoryFilterButton,
   HistoryFilterPanel,
@@ -13,6 +16,8 @@ import {
 } from './sidebarFilters';
 
 export const SIDEBAR_FILTER_PANEL_ID = 'task-sidebar-filters';
+
+const TASK_ENTITY_TYPES = ['agent_task'] as const;
 
 const SOURCE_OPTIONS = [
   { value: 'any', label: 'Any source' },
@@ -70,6 +75,23 @@ interface FilterPanelProps {
   onClear: () => void;
 }
 
+/** The Fields section for tasks. The fields are fetched the first time the panel opens, not on every launch, and kept after it closes so the section does not vanish mid-animation. */
+function SidebarFieldFilters({ filters, expanded, onChange }: Pick<FilterPanelProps, 'filters' | 'expanded' | 'onChange'>) {
+  const [wasExpanded, setWasExpanded] = useState(expanded);
+  useEffect(() => {
+    if (expanded) setWasExpanded(true);
+  }, [expanded]);
+  const { definitions } = useAttributeDefinitions(wasExpanded ? 'agent_task' : null);
+  return (
+    <AttributeFilterSection
+      definitions={definitions}
+      entityTypes={TASK_ENTITY_TYPES}
+      selections={filters.attributeFilters}
+      onChange={attributeFilters => onChange({ attributeFilters })}
+    />
+  );
+}
+
 export function SidebarFilterPanel({ filters, expanded, onChange, onClear }: FilterPanelProps) {
   const fieldRows: HistoryFilterField[][] = [
     [{ kind: 'select', key: 'source', label: 'Source', value: filters.source, options: SOURCE_OPTIONS }],
@@ -92,6 +114,8 @@ export function SidebarFilterPanel({ filters, expanded, onChange, onClear }: Fil
       // Every key the panel reports is a SidebarFilters key whose value type matches the field that produced it.
       onChange={change => onChange(change as Partial<SidebarFilterState>)}
       onClear={onClear}
-    />
+    >
+      <SidebarFieldFilters filters={filters} expanded={expanded} onChange={onChange} />
+    </HistoryFilterPanel>
   );
 }

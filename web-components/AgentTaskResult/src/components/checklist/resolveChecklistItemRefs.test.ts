@@ -74,6 +74,45 @@ describe('resolveChecklistItemRefs', () => {
   });
 });
 
+describe('resolveChecklistItemRefs with the item prefix', () => {
+  it('resolves a prefixed id of a known item to its title chip, and accepts the bare and prefixed forms alike', () => {
+    const out = parse(resolveChecklistItemRefs('<p>item-d398759e and d398759e</p>', indexOf(['d398759e', { itemId: FULL_ID }])));
+
+    expect(Array.from(out.querySelectorAll('button.checklist-item-ref')).map(chip => chip.textContent)).toEqual(['Confirm the venue', 'Confirm the venue']);
+    expect(out.textContent).toBe('Confirm the venue and Confirm the venue');
+  });
+
+  it('shows a prefixed id no loaded item owns as a titled, non-clickable missing chip, even when nothing is loaded', () => {
+    const out = parse(resolveChecklistItemRefs('<p>Waiting on item-deadbeef to finish.</p>', new Map()));
+
+    const chip = out.querySelector<HTMLElement>('.checklist-item-ref--missing');
+    expect(chip?.tagName).toBe('SPAN');
+    expect(chip?.textContent).toBe('item-deadbeef');
+    expect(chip?.title).toBe('This checklist item may have been deleted or moved.');
+    expect(chip?.dataset.rootId).toBeUndefined();
+    expect(out.querySelector('button')).toBeNull();
+  });
+
+  it('leaves a bare unknown hexadecimal string alone, so a commit hash or a color is never flagged', () => {
+    const html = '<p>commit deadbeef and #cafebabe</p>';
+
+    expect(resolveChecklistItemRefs(html, indexOf(['d398759e', {}]))).toBe(html);
+  });
+
+  it('flags a prefixed id inside an inline code span, but not inside a code block or a link', () => {
+    const out = parse(resolveChecklistItemRefs('<p><code>item-deadbeef</code></p><pre><code>item-deadbeef</code></pre><p><a href="#x">item-deadbeef</a></p>', new Map()));
+
+    expect(out.querySelectorAll('.checklist-item-ref--missing')).toHaveLength(1);
+    expect(out.querySelector('pre code')?.textContent).toBe('item-deadbeef');
+  });
+
+  it('does not treat a longer hexadecimal run after the prefix as an item id', () => {
+    const html = '<p>item-deadbeefcafe</p>';
+
+    expect(resolveChecklistItemRefs(html, new Map())).toBe(html);
+  });
+});
+
 describe('resolveChecklistItemRefsInText', () => {
   it('shows a known id as its title, cuts a long title with an ellipsis, and leaves unknown ids alone', () => {
     const index = indexOf(['90d4c589', { title: 'Sign off four production items' }], ['18e7e5dc', { title: 'Short one' }]);

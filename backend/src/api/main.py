@@ -970,6 +970,18 @@ async def startup_event():
         except Exception as reindex_exc:
             logger.error("Startup: failed to start the background search re-index: %s", reindex_exc, exc_info=True)
 
+        try:
+            # Phone control (shared substrate). Off by default: configure() is a no-op until the owner turns it on in Settings.
+            from .core.preferences.preferences_io import load_preferences as _load_substrate_preferences
+            from .services.substrate.runtime import SubstrateRuntime
+
+            app.state.substrate_runtime = SubstrateRuntime(
+                settings.STORAGE_DIR / "substrate.sqlite3", lambda: _load_substrate_preferences().substrate
+            )
+            app.state.substrate_configure_task = asyncio.create_task(app.state.substrate_runtime.configure())
+        except Exception as substrate_exc:
+            logger.error("Startup: phone control could not be prepared: %s", substrate_exc, exc_info=True)
+
         await _update_startup_status_file("Launching interface...")
     except Exception as e:
         logger.error(f"🚨 Startup event error: {e}", exc_info=True)
@@ -1001,6 +1013,12 @@ async def shutdown_event():
             await voice_services_module.release_voice_services()
         except Exception as exc:
             logger.warning("Shutdown: Error releasing Voice Mode services: %s", exc)
+    substrate_runtime = getattr(app.state, "substrate_runtime", None)
+    if substrate_runtime is not None:
+        try:
+            await substrate_runtime.shutdown()
+        except Exception as exc:
+            logger.warning("Shutdown: Error stopping phone control: %s", exc)
     maintenance_task = getattr(app.state, "deferred_startup_maintenance_task", None)
     if maintenance_task is not None and not maintenance_task.done():
         maintenance_task.cancel()

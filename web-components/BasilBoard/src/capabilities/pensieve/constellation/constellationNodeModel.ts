@@ -46,8 +46,13 @@ export function isFinishedWorkState(workState: string | null | undefined): boole
 }
 
 /** An agent task that is running right now, which is when its status bubble would show the purple processing state if the task were open. The graph marks every unfinished task that is not waiting on the user as in progress, so this is that state; both canvases glow it. */
-export function isRunningAgentTask(node: { entityType: string; workState?: string | null }): boolean {
-  return node.entityType === 'agent_task' && node.workState === 'in_progress';
+export function isRunningAgentTask(node: { entityType: string; workState?: string | null; paused?: boolean }): boolean {
+  return node.entityType === 'agent_task' && node.workState === 'in_progress' && !node.paused;
+}
+
+/** An agent task that was paused, by the user or by a lost connection. The graph keeps it in progress, because it is neither finished nor waiting on the user, so it carries a separate flag. Both canvases draw the running ring and glow in gray. */
+export function isPausedAgentTask(node: { entityType: string; workState?: string | null; paused?: boolean }): boolean {
+  return node.entityType === 'agent_task' && node.workState === 'in_progress' && Boolean(node.paused);
 }
 
 /** An agent task that is paused on the user: a command or tool approval, a question, or a request for clarification. Both canvases draw a yellow core with an exclamation mark in it, the same orange "!" the task list shows beside such a task. Finished tasks never wait. */
@@ -67,19 +72,22 @@ export function entityNeedsAnswer(node: {
   return node.waitingOnUser;
 }
 
-/** The state ring an item shows on the map, in the map's own order of precedence: purple while an agent task runs, a dashed blue ring once the user's answer is with the agent, and the amber ring for an open question. Anything that lists items beside the map reads this so the two cannot disagree. */
-export type NodeStateRing = 'running' | 'sent' | 'decision';
+/** The state ring an item shows on the map, in the map's own order of precedence: purple while an agent task runs, the same ring in gray while it is paused, a dashed blue ring once the user's answer is with the agent, a green ring for an open question whose answer is staged but not yet sent, and the amber ring for an open question with no answer yet. Anything that lists items beside the map reads this so the two cannot disagree. */
+export type NodeStateRing = 'running' | 'paused' | 'sent' | 'staged' | 'decision';
 
 export function nodeStateRing(node: {
   entityType: string;
   waitingOnUser: boolean;
   decisionPending?: boolean;
+  decisionStaged?: boolean;
   pendingAgentAction?: boolean;
+  paused?: boolean;
   workState?: string | null;
 }): NodeStateRing | null {
   if (isRunningAgentTask(node)) return 'running';
+  if (isPausedAgentTask(node)) return 'paused';
   if (node.pendingAgentAction) return 'sent';
-  if (entityNeedsAnswer(node)) return 'decision';
+  if (entityNeedsAnswer(node)) return node.decisionStaged ? 'staged' : 'decision';
   return null;
 }
 

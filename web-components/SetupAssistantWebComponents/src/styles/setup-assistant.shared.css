@@ -399,10 +399,11 @@ h3 {
   padding: calc(var(--padding-xs) + 2px) var(--padding-m);
 }
 
+/* Buttons are outlined, never filled: the primary button has the accent hairline, and the secondary one beside it a fainter hairline with a light tint. */
 .primary-button {
-  background: var(--primary);
-  border: 0.5px solid color-mix(in srgb, var(--primary) 82%, var(--text-primary));
-  color: var(--text-on-primary, var(--background-primary));
+  background: var(--background-primary);
+  border: var(--border-thin, 1px) solid var(--primary);
+  color: var(--text-primary);
 }
 
 .secondary-button {
@@ -412,7 +413,7 @@ h3 {
 }
 
 .primary-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 92%, var(--text-primary));
+  background: color-mix(in srgb, var(--primary) 12%, var(--background-primary));
 }
 
 .secondary-button:hover:not(:disabled) {

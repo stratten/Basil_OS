@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
 import { useDateDisplayPreferences } from '@shared/format/dateDisplayStore';
+import EntityFactsList from '@shared/graph/EntityFactsList';
 import type { GraphNavigationAdapter } from '@shared/graph/types';
-import { fetchEntityDetails, type EntityDetails } from '../entityDetailsApi';
+import type { EntityDetails } from '../entityDetailsApi';
+import { useEntityDetails } from '../useEntityDetails';
 import { formatDetailValue, relativeAge } from '../entityDetailsFormat';
 import './constellation-inspector-actions.css';
 
@@ -10,6 +11,8 @@ interface ConstellationInspectorDetailsProps {
   /** Changes when the item's state changes, so the details are fetched again instead of going stale. */
   version: string;
   navigation: GraphNavigationAdapter;
+  /** Called with each result, so the inspector can offer the editable fields and the right controls from the same data without a second request. */
+  onLoaded?: (details: EntityDetails | null) => void;
 }
 
 function DetailRow({ label, text, age }: { label: string; text: string; age: string | null }) {
@@ -25,25 +28,9 @@ function DetailRow({ label, text, age }: { label: string; text: string; age: str
 }
 
 /** What is stored about the selected item, resolved from its base record. Each row appears only when there is a value. */
-export default function ConstellationInspectorDetails({ entityId, version, navigation }: ConstellationInspectorDetailsProps) {
+export default function ConstellationInspectorDetails({ entityId, version, navigation, onLoaded }: ConstellationInspectorDetailsProps) {
   const dateDisplay = useDateDisplayPreferences();
-  const [details, setDetails] = useState<EntityDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let canceled = false;
-    setLoading(true);
-    void fetchEntityDetails(entityId, controller.signal).then((loaded) => {
-      if (canceled) return;
-      setDetails(loaded);
-      setLoading(false);
-    });
-    return () => {
-      canceled = true;
-      controller.abort();
-    };
-  }, [entityId, version]);
+  const { details, loading } = useEntityDetails(entityId, version, { onLoaded });
 
   if (!details) {
     return loading ? <p className="constellation-inspector__details-status" role="status">Loading details...</p> : null;
@@ -56,12 +43,7 @@ export default function ConstellationInspectorDetails({ entityId, version, navig
       {details.fields.length > 0 && (
         <div className="constellation-inspector__section constellation-inspector__details" aria-label="Details">
           <h4 className="constellation-inspector__section-label">Details</h4>
-          <dl className="constellation-inspector__details-list">
-            {details.fields.map((field) => {
-              const { text, age } = formatDetailValue(field, Date.now(), dateDisplay);
-              return <DetailRow key={field.key} label={field.label} text={text} age={age} />;
-            })}
-          </dl>
+          <EntityFactsList fields={details.fields} ariaLabel="Facts" />
         </div>
       )}
 
@@ -73,7 +55,13 @@ export default function ConstellationInspectorDetails({ entityId, version, navig
               <DetailRow
                 key={attribute.key}
                 label={attribute.label}
-                text={typeof attribute.value === 'boolean' ? (attribute.value ? 'Yes' : 'No') : String(attribute.value)}
+                text={
+                  attribute.value_type === 'date'
+                    ? formatDetailValue({ kind: 'date', value: attribute.value }, Date.now(), dateDisplay).text
+                    : typeof attribute.value === 'boolean'
+                      ? (attribute.value ? 'Yes' : 'No')
+                      : String(attribute.value)
+                }
                 age={null}
               />
             ))}

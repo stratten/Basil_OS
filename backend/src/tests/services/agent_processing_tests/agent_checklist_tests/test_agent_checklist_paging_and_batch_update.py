@@ -137,7 +137,7 @@ async def test_required_and_proposal_filters(wired):
     tool = create_checklist_tool()
     await _seed(tool, count=30)
     first = (await _call(tool, action="list", query="Task 001"))["items"][0]["id"]
-    await _call(tool, action="update", item=first, proposal={"prompt": "Keep this?", "input_type": "yes_no"})
+    await _call(tool, action="update", item=first, proposal={"prompt": "Keep this?", "input_type": "yes_no", "suggested": {"selected": ["Yes"]}, "why_user_decides": "Only the user can say whether to keep it."})
 
     required = await _call(tool, action="list", required=True)
     optional = await _call(tool, action="list", required=False, limit=50)

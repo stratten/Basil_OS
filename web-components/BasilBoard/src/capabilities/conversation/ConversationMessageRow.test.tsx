@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationMessageItem } from '../../contracts';
+import { CHEVRON_PATH } from '@shared/icons/Chevron';
 import ConversationMessageRow from './ConversationMessageRow';
 
 vi.mock('../../services/bridge', () => ({ openExistingAgentTaskWidget: vi.fn() }));
@@ -92,7 +93,7 @@ describe('ConversationMessageRow Thinking toggle', () => {
     expect(svg).not.toBeNull();
     expect(svg?.getAttribute('fill')).toBe('none');
     expect(svg?.getAttribute('stroke')).toBe('var(--secondary, #33559b)');
-    expect(svg?.querySelector('path')?.getAttribute('d')).toBe('M4 6l4 4 4-4');
+    expect(svg?.querySelector('path')?.getAttribute('d')).toBe(CHEVRON_PATH);
     expect(svg?.style.transform).toBe('rotate(-90deg)');
     expect(toggle.textContent ?? '').not.toMatch(/[\u25B6\u25B8\u25BA\u25BC\u25BE]/);
 
@@ -157,5 +158,63 @@ describe('ConversationMessageRow card presentation', () => {
     fireEvent.click(screen.getByRole('button', { name: /view thinking/i }));
     expect(container.querySelector('.chats-thinking .basil-collapsible-region')?.getAttribute('aria-hidden')).toBeNull();
     expect(container.querySelector('.chats-thinking')?.textContent).toContain('Weighing the options.');
+  });
+});
+
+describe('ConversationMessageRow model substitution', () => {
+  const substitution = {
+    requested_model_id: 'llama-3.3-70b-versatile',
+    answered_model_id: 'claude-sonnet-5-5',
+    reason: 'API key required for llama-3.3-70b-versatile but not available',
+  };
+  const displayNames = new Map([
+    ['llama-3.3-70b-versatile', 'Groq Llama 3.3 70N'],
+    ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (Anthropic)'],
+  ]);
+
+  function renderWithNames(message: ConversationMessageItem) {
+    return render(
+      <ConversationMessageRow
+        message={message}
+        modelDisplayNames={displayNames}
+        onCopy={vi.fn()}
+        onPreviewArtifact={vi.fn()}
+        onViewAllArtifacts={vi.fn()}
+      />,
+    );
+  }
+
+  it('says which model was unavailable, why, and which model wrote the reply', () => {
+    renderWithNames({
+      ...assistantMessage('substituted-1', 'Hello', { model_substitution: substitution }),
+      model_id: 'llama-3.3-70b-versatile',
+    });
+
+    const note = screen.getByRole('note');
+    expect(note.textContent).toBe(
+      'Groq Llama 3.3 70N was unavailable (API key required for llama-3.3-70b-versatile but not available). This reply was written by Claude Sonnet 5.5 (Anthropic).',
+    );
+    expect(document.querySelector('time')?.textContent).toContain('Claude Sonnet 5.5 (Anthropic)');
+    expect(document.querySelector('time')?.textContent).not.toContain('Groq Llama 3.3 70N');
+  });
+
+  it('shows no note and the stored model when nothing was substituted', () => {
+    renderWithNames({ ...assistantMessage('plain-1', 'Hello'), model_id: 'claude-sonnet-5-5' });
+
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(document.querySelector('time')?.textContent).toContain('Claude Sonnet 5.5 (Anthropic)');
+  });
+
+  it('still explains the swap when the answering model is unknown, and ignores malformed metadata', () => {
+    const { unmount } = renderWithNames(
+      assistantMessage('substituted-2', 'Hello', {
+        model_substitution: { requested_model_id: 'llama-3.3-70b-versatile', reason: '' },
+      }),
+    );
+    expect(screen.getByRole('note').textContent).toBe('Groq Llama 3.3 70N was unavailable, so a different model answered.');
+    unmount();
+
+    renderWithNames(assistantMessage('malformed-1', 'Hello', { model_substitution: 'nope' }));
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });

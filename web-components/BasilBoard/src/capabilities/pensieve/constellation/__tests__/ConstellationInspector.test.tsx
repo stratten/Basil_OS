@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ConstellationInspector from '../ConstellationInspector';
 import ConstellationView from '../ConstellationView';
 import type { ConstellationEdge, ConstellationNode } from '../constellationScene';
 import type { GraphViewResult } from '../../pensieveApi';
+import { fetchEntityDetails, type EntityDetails } from '../../entityDetailsApi';
 
 vi.mock('../../entityDetailsApi', () => ({ fetchEntityDetails: vi.fn().mockResolvedValue(null) }));
 
@@ -215,8 +216,11 @@ describe('ConstellationInspector rich summary rendering', () => {
 
     const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
     expect(row('Asks you').querySelector('.constellation-state-swatch--decision')).not.toBeNull();
-    expect(row('Staged answer').querySelector('.constellation-state-swatch--decision')).not.toBeNull();
+    // A staged answer turns the amber ring green, and keeps the green dot.
+    expect(row('Staged answer').querySelector('.constellation-state-swatch--staged')).not.toBeNull();
+    expect(row('Staged answer').querySelector('.constellation-state-swatch--decision')).toBeNull();
     expect(row('Staged answer').querySelector('.constellation-state-swatch__staged')).not.toBeNull();
+    expect(row('Asks you').querySelector('.constellation-state-swatch--staged')).toBeNull();
     expect(row('Sent answer').querySelector('.constellation-state-swatch--sent')).not.toBeNull();
     expect(row('Running task').querySelector('.constellation-state-swatch--running')).not.toBeNull();
     expect(row('Plain waiting').querySelector('.constellation-state-swatch')).toBeNull();
@@ -297,10 +301,10 @@ describe('ConstellationInspector rich summary rendering', () => {
 
     render(<ConstellationView result={viewResult} navigation={{}} onGraphChanged={vi.fn()} />);
 
-    // Verify 2D zoom buttons are ordered Zoom out (−) on the left, Zoom in (+) on the right, with the links toggle beside Reset.
+    // Verify 2D zoom buttons are ordered Zoom out (−) on the left, Zoom in (+) on the right, with the links toggle beside Reset, and the G chip first.
     const zoomGroup = screen.getByRole('group', { name: 'Map zoom controls' });
     const zoomButtons = Array.from(zoomGroup.querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
-    expect(zoomButtons).toEqual(['Zoom out', 'Zoom in', 'Links', 'View all', 'Reset']);
+    expect(zoomButtons).toEqual(['G: 1.00', 'Zoom out', 'Zoom in', 'Links', 'View all', 'Reset']);
 
     // Verify top-left Back/Forward history navigator tracks layout/focus changes.
     const backBtn = screen.getByRole('button', { name: 'Navigate back' }) as HTMLButtonElement;
@@ -382,12 +386,11 @@ describe('ConstellationInspector removal', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
-  it('keeps its own delete for the other item kinds', () => {
+  it('offers Remove from Pensieve, not a task action, for an item that exists only in the graph', () => {
     const node = makeNode('', { id: 'topic-1', entityType: 'topic', sourceRecordId: null });
     render(<ConstellationInspector {...baseProps(node)} />);
     expect(screen.queryByRole('button', { name: 'Archive task' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(screen.getByRole('button', { name: 'Confirm delete' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove from Pensieve' })).toBeTruthy();
   });
 
   it('hands a removal to the map, which closes the inspector and says what happened', async () => {
@@ -397,9 +400,125 @@ describe('ConstellationInspector removal', () => {
       const onRemoved = vi.fn();
       render(<ConstellationInspector {...baseProps(node)} onRemoved={onRemoved} />);
       fireEvent.click(screen.getByRole('button', { name: 'Archive task' }));
-      await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledWith(expect.objectContaining({ id: 'task-1' }), 'Archived "Document cleanup".'));
+      await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledWith(expect.objectContaining({ id: 'task-1' }), 'Archived "Document cleanup".', undefined));
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('ConstellationInspector header and tools layout', () => {
+  function renderInspector(node: ConstellationNode) {
+    return render(
+      <ConstellationInspector
+        node={node}
+        connectedEdges={[]}
+        nodeById={new Map([[node.id, node]])}
+        isConnecting={false}
+        navigation={{}}
+        onClose={vi.fn()}
+        onFocusHere={vi.fn()}
+        onToggleConnectMode={vi.fn()}
+        onSelectNeighbor={vi.fn()}
+        onGraphChanged={vi.fn()}
+      />,
+    );
+  }
+
+  it('puts the status chip beside the type label in the header, not among the badges', () => {
+    const { container } = renderInspector(makeNode('Summary', { workState: 'open' }));
+    const typeRow = container.querySelector('.constellation-inspector__type-row');
+    expect(typeRow).not.toBeNull();
+    expect(typeRow?.querySelector('.pensieve-stat-pill')).not.toBeNull();
+    expect(typeRow?.querySelector('.pensieve-stat-pill')?.textContent).toBe('Open');
+    const badgeTexts = Array.from(container.querySelectorAll('.constellation-inspector__badges .pensieve-stat-pill')).map((pill) => pill.textContent);
+    expect(badgeTexts).not.toContain('Open');
+  });
+
+  it('shares one row between the graph tools and the reply group, with the reply group after a divider', () => {
+    const { container } = renderInspector(makeNode('Summary', { entityType: 'agent_task', workState: 'open' }));
+    const tools = container.querySelector('.constellation-inspector__tools');
+    expect(tools).not.toBeNull();
+    const group = tools?.querySelector('.constellation-inspector__respond-group');
+    expect(group).not.toBeNull();
+    expect(group?.querySelector('.constellation-inspector__tools-divider')).not.toBeNull();
+    expect(group?.querySelector('button[aria-label="Reply or follow up"]')).not.toBeNull();
+    expect(container.querySelector('.constellation-inspector__section.constellation-inspector__respond')).toBeNull();
+  });
+
+  it('gives every icon tool an accessible name and an instant tooltip', () => {
+    const { container } = renderInspector(makeNode('Summary', { workState: 'open' }));
+    const iconButtons = Array.from(container.querySelectorAll<HTMLButtonElement>('.basil-icon-btn'));
+    expect(iconButtons.length).toBeGreaterThanOrEqual(5);
+    for (const button of iconButtons) {
+      expect(button.getAttribute('aria-label'), button.outerHTML).toBeTruthy();
+      expect(button.hasAttribute('data-tooltip-instant'), button.outerHTML).toBe(true);
+    }
+  });
+});
+
+describe('ConstellationInspector latest result', () => {
+  afterEach(() => {
+    vi.mocked(fetchEntityDetails).mockResolvedValue(null);
+  });
+
+  function taskDetails(latestResult: EntityDetails['latest_result']): EntityDetails {
+    return {
+      entity_id: 'task-1',
+      entity_type: 'agent_task',
+      display_name: 'Weekly Status Consolidation',
+      fields: [],
+      attributes: [],
+      owner_task: null,
+      latest_result: latestResult,
+    };
+  }
+
+  function renderTask(openTask = vi.fn()) {
+    const node = makeNode('One-line preview that is cut off...', { id: 'task-1', entityType: 'agent_task', displayName: 'Weekly Status Consolidation', sourceRecordId: 'task-rec-1' });
+    const view = render(
+      <ConstellationInspector
+        node={node}
+        connectedEdges={[]}
+        nodeById={new Map([[node.id, node]])}
+        isConnecting={false}
+        navigation={{ openTask }}
+        onClose={vi.fn()}
+        onFocusHere={vi.fn()}
+        onToggleConnectMode={vi.fn()}
+        onSelectNeighbor={vi.fn()}
+        onGraphChanged={vi.fn()}
+      />,
+    );
+    return { ...view, openTask };
+  }
+
+  it('replaces the one-line preview with the rendered latest result once the details load', async () => {
+    vi.mocked(fetchEntityDetails).mockResolvedValue(
+      taskDetails({ text: '## Answer\n\n- one\n- two', truncated: false, turn_id: 'task-rec-1', turn_number: 1, turn_count: 1, is_latest_turn: true, status: 'completed', timestamp: null }),
+    );
+    const { container } = renderTask();
+    expect(container.querySelector('.constellation-inspector__summary')?.textContent).toContain('One-line preview');
+    await waitFor(() => expect(screen.getByLabelText('Latest result')).toBeTruthy());
+    expect(container.querySelector('h2')?.textContent).toBe('Answer');
+    expect(container.textContent).not.toContain('One-line preview');
+  });
+
+  it('keeps the preview for a task that has no result text', async () => {
+    vi.mocked(fetchEntityDetails).mockResolvedValue(taskDetails(null));
+    const { container } = renderTask();
+    await waitFor(() => expect(fetchEntityDetails).toHaveBeenCalled());
+    await waitFor(() => expect(container.querySelector('.constellation-inspector__details-status')).toBeNull());
+    expect(screen.queryByLabelText('Latest result')).toBeNull();
+    expect(container.querySelector('.constellation-inspector__summary')?.textContent).toContain('One-line preview');
+  });
+
+  it('opens the task window with the root task id from the full-result link when the text was cut', async () => {
+    vi.mocked(fetchEntityDetails).mockResolvedValue(
+      taskDetails({ text: 'Cut text', truncated: true, turn_id: 'task-rec-1', turn_number: 1, turn_count: 1, is_latest_turn: true, status: 'completed', timestamp: null }),
+    );
+    const { openTask } = renderTask();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the full result' }));
+    expect(openTask).toHaveBeenCalledWith('task-rec-1');
   });
 });

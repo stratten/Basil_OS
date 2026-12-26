@@ -1,3 +1,4 @@
+import { parseBackendTimestamp } from '@shared/format/timestampDisplay';
 import type { ChecklistItem, ChecklistRef, ChecklistStatus } from '../../services/checklistApi';
 import type { ChecklistLiveCounts } from '../../store/checklistStore';
 
@@ -44,6 +45,75 @@ export function prioritizeChecklistItems(items: readonly ChecklistItem[]): Check
   return items
     .filter(item => !item.archived_at)
     .sort((left, right) => OPEN_RANK[left.status] - OPEN_RANK[right.status] || left.sort_order - right.sort_order || left.created_at.localeCompare(right.created_at));
+}
+
+/** What the checklist list can be ordered by. `default` is the reading order of `prioritizeChecklistItems`, which the reader's own choice replaces only when they pick another column. */
+export type ChecklistSortColumn = 'default' | 'created_at' | 'updated_at' | 'title';
+export type ChecklistSortDirection = 'asc' | 'desc';
+export interface ChecklistSort {
+  column: ChecklistSortColumn;
+  direction: ChecklistSortDirection;
+}
+
+export const CHECKLIST_SORT_COLUMN_LABEL: Record<ChecklistSortColumn, string> = {
+  default: 'Basil\'s order',
+  created_at: 'Date created',
+  updated_at: 'Last updated',
+  title: 'Title',
+};
+
+/** The direction a column starts in when picked: the newest first for dates, A to Z for titles. The reader can flip it. */
+export const CHECKLIST_SORT_DEFAULT_DIRECTION: Record<ChecklistSortColumn, ChecklistSortDirection> = {
+  default: 'asc',
+  created_at: 'desc',
+  updated_at: 'desc',
+  title: 'asc',
+};
+
+export const DEFAULT_CHECKLIST_SORT: ChecklistSort = { column: 'default', direction: 'asc' };
+
+function timestampValue(value: string): number {
+  return parseBackendTimestamp(value)?.getTime() ?? Number.NEGATIVE_INFINITY;
+}
+
+/** The items in the reader's chosen order. `default` returns them as given, which is already the reading order. A tie falls back to the list's own order, so equal dates and equal titles never shuffle between renders. */
+export function sortChecklistItems(items: readonly ChecklistItem[], sort: ChecklistSort): ChecklistItem[] {
+  if (sort.column === 'default') return [...items];
+  const sign = sort.direction === 'asc' ? 1 : -1;
+  const compare = (left: ChecklistItem, right: ChecklistItem): number => {
+    if (sort.column === 'title') return left.title.localeCompare(right.title, undefined, { sensitivity: 'base', numeric: true });
+    const field = sort.column === 'updated_at' ? 'updated_at' : 'created_at';
+    return timestampValue(left[field]) - timestampValue(right[field]);
+  };
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => sign * compare(left.item, right.item) || left.index - right.index)
+    .map(entry => entry.item);
+}
+
+/** The label of the direction button for a column: dates read newest or oldest first and titles read A to Z. */
+export function checklistSortDirectionLabel(column: ChecklistSortColumn, direction: ChecklistSortDirection): string {
+  if (column === 'title') return direction === 'asc' ? 'A to Z' : 'Z to A';
+  return direction === 'desc' ? 'Newest first' : 'Oldest first';
+}
+
+const AGE_MINUTE = 60;
+const AGE_HOUR = 3600;
+const AGE_DAY = 86400;
+
+/** How long ago a backend timestamp was, in the words the Constellation inspector uses, or null for a time that cannot be read or is in the future. */
+export function checklistAge(value: string | null | undefined, now: number = Date.now()): string | null {
+  const then = parseBackendTimestamp(value)?.getTime();
+  if (then === undefined) return null;
+  const seconds = Math.round((now - then) / 1000);
+  if (seconds < 0) return null;
+  if (seconds < AGE_MINUTE) return 'just now';
+  if (seconds < AGE_HOUR) return `${Math.floor(seconds / AGE_MINUTE)} min ago`;
+  if (seconds < AGE_DAY) return `${Math.floor(seconds / AGE_HOUR)} hr ago`;
+  const days = Math.floor(seconds / AGE_DAY);
+  if (days < 60) return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+  if (days < 730) return `${Math.floor(days / 30)} months ago`;
+  return `${Math.floor(days / 365)} years ago`;
 }
 
 export function checklistCounterText(counts: Pick<ChecklistLiveCounts, 'done' | 'total'>): string {

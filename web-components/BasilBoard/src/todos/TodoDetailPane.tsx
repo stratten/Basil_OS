@@ -14,6 +14,7 @@ import {
 } from '../services/bridge';
 import { basilBoardWebSocket } from '../services/websocket';
 import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
+import RecordAttributesChip from '@shared/graph/RecordAttributesChip';
 import { PaneModalHost } from '@shared/dialogs/PaneModalHost';
 import AttachmentArea from '../../../shared/attachments/AttachmentArea';
 import { pastedImageFiles } from '../../../shared/attachments/pastedImages';
@@ -27,6 +28,8 @@ import TodoDeleteConfirmation from './TodoDeleteConfirmation';
 import TodoWorkerStatusCard from './TodoWorkerStatusCard';
 import type { TodoWorkerLiveState } from './useTodoWorkerProgress';
 import useAutosaveField, { type AutosaveStatus } from './useAutosaveField';
+import EntityFactsList from '@shared/graph/EntityFactsList';
+import { todoFacts } from '@shared/graph/recordFacts';
 
 interface TodoDetailPaneProps {
   item: TodoItemDetail | null;
@@ -59,6 +62,9 @@ const TODO_STATUS_OPTIONS: Array<{ value: TodoStatus; label: string }> = [
   { value: 'dismissed', label: 'Dismissed' },
   { value: 'canceled', label: 'Canceled' },
 ];
+
+/** The facts the inspector lists that the pane does not already show as a control: its status, due date, and completed date are controls, and Created has its own row. */
+const TODO_EXTRA_FACT_KEYS: readonly string[] = ['updated_at', 'priority', 'responsibility'];
 
 function formatTodoDate(value: string, dateDisplay: DateDisplayPreferences): string {
   return formatDateOnlyForDisplay(new Date(value), dateDisplay);
@@ -290,6 +296,7 @@ export default function TodoDetailPane({
               {SAVE_STATUS_LABELS[saveStatus]}
             </span>
             <span className="todo-detail-linked-work">
+              <RecordAttributesChip entityType="todo" sourceRecordId={item.id} refreshToken={graphRefreshToken} />
               <EntityGraphTriggerChip
                 entityType="todo"
                 sourceRecordId={item.id}
@@ -345,6 +352,11 @@ export default function TodoDetailPane({
           </div>
         )}
       </section>
+      <EntityFactsList
+        className="todo-detail-facts"
+        fields={todoFacts(item).filter(fact => TODO_EXTRA_FACT_KEYS.includes(fact.key))}
+        ariaLabel="More facts"
+      />
       {conflictMessage && (
         <div className="todo-detail-conflict" role="alert">
           <p>{conflictMessage}</p>

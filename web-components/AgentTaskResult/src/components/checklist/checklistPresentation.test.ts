@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   checklistActorLabel,
+  checklistAge,
+  checklistSortDirectionLabel,
   checklistCounterLabel,
   checklistCounterText,
   checklistEventSummary,
   checklistItemAriaLabel,
   checklistPillTone,
   prioritizeChecklistItems,
+  sortChecklistItems,
   safeChecklistRefUrl,
 } from './checklistPresentation';
 import { makeChecklistItem } from './checklistTestData';
@@ -69,5 +72,62 @@ describe('checklist presentation', () => {
     expect(safeChecklistRefUrl(ref('file:///etc/passwd'))).toBeNull();
     expect(safeChecklistRefUrl(ref('not a url'))).toBeNull();
     expect(safeChecklistRefUrl(ref(null))).toBeNull();
+  });
+
+  describe('sortChecklistItems', () => {
+    const items = [
+      makeChecklistItem({ id: 'b', title: 'beta', created_at: '2026-11-02 09:00:00', updated_at: '2026-11-05 09:00:00' }),
+      makeChecklistItem({ id: 'a', title: 'Alpha', created_at: '2026-11-03 09:00:00', updated_at: '2026-11-04 09:00:00' }),
+      makeChecklistItem({ id: 'c', title: 'Step 10', created_at: '2026-11-01 09:00:00', updated_at: '2026-11-06 09:00:00' }),
+      makeChecklistItem({ id: 'd', title: 'Step 2', created_at: '2026-11-01 09:00:00', updated_at: '2026-11-03 09:00:00' }),
+    ];
+    const ids = (sorted: ReturnType<typeof sortChecklistItems>) => sorted.map(item => item.id);
+
+    it('keeps the given order for the default column and never changes the input', () => {
+      const given = [...items];
+      expect(ids(sortChecklistItems(items, { column: 'default', direction: 'desc' }))).toEqual(['b', 'a', 'c', 'd']);
+      expect(items).toEqual(given);
+    });
+
+    it('orders by when each item was created, in either direction, with ties kept in the list order', () => {
+      expect(ids(sortChecklistItems(items, { column: 'created_at', direction: 'desc' }))).toEqual(['a', 'b', 'c', 'd']);
+      expect(ids(sortChecklistItems(items, { column: 'created_at', direction: 'asc' }))).toEqual(['c', 'd', 'b', 'a']);
+    });
+
+    it('orders by when each item was last updated', () => {
+      expect(ids(sortChecklistItems(items, { column: 'updated_at', direction: 'desc' }))).toEqual(['c', 'b', 'a', 'd']);
+      expect(ids(sortChecklistItems(items, { column: 'updated_at', direction: 'asc' }))).toEqual(['d', 'a', 'b', 'c']);
+    });
+
+    it('orders titles alphabetically without regard to case and with numbers in numeric order', () => {
+      expect(ids(sortChecklistItems(items, { column: 'title', direction: 'asc' }))).toEqual(['a', 'b', 'd', 'c']);
+      expect(ids(sortChecklistItems(items, { column: 'title', direction: 'desc' }))).toEqual(['c', 'd', 'b', 'a']);
+    });
+
+    it('treats a date it cannot read as the oldest instead of failing', () => {
+      const odd = [makeChecklistItem({ id: 'ok' }), makeChecklistItem({ id: 'blank', created_at: '' })];
+      expect(ids(sortChecklistItems(odd, { column: 'created_at', direction: 'desc' }))).toEqual(['ok', 'blank']);
+      expect(ids(sortChecklistItems(odd, { column: 'created_at', direction: 'asc' }))).toEqual(['blank', 'ok']);
+    });
+  });
+
+  it('words the sort direction for dates and for titles', () => {
+    expect(checklistSortDirectionLabel('created_at', 'desc')).toBe('Newest first');
+    expect(checklistSortDirectionLabel('updated_at', 'asc')).toBe('Oldest first');
+    expect(checklistSortDirectionLabel('title', 'asc')).toBe('A to Z');
+    expect(checklistSortDirectionLabel('title', 'desc')).toBe('Z to A');
+  });
+
+  it('says how long ago a backend timestamp was, and nothing for one it cannot read or one in the future', () => {
+    const now = Date.parse('2026-11-10T12:00:00Z');
+    expect(checklistAge('2026-11-10 11:59:30', now)).toBe('just now');
+    expect(checklistAge('2026-11-10 11:15:00', now)).toBe('45 min ago');
+    expect(checklistAge('2026-11-10 09:00:00', now)).toBe('3 hr ago');
+    expect(checklistAge('2026-11-09 12:00:00', now)).toBe('1 day ago');
+    expect(checklistAge('2026-10-01 12:00:00', now)).toBe('40 days ago');
+    expect(checklistAge('2025-11-10 12:00:00', now)).toBe('12 months ago');
+    expect(checklistAge('2026-11-11 12:00:00', now)).toBeNull();
+    expect(checklistAge('', now)).toBeNull();
+    expect(checklistAge('not a date', now)).toBeNull();
   });
 });

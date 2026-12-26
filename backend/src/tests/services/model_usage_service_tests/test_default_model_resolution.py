@@ -7,7 +7,7 @@ import pytest
 
 from api.core.models.model_types import ModelCapability
 from api.core.models.preferences import Preferences
-from api.services.model_usage_service import ModelUsageService
+from api.services.model_usage_service import ModelUsageService, take_model_substitution
 from api.services.reasoning_model_catalog import choose_effective_reasoning_model_id
 
 STALE_LOCAL_DEFAULT = "qwen/qwen35-9b-q4km"
@@ -135,3 +135,62 @@ def test_effective_model_prefers_the_kind_the_user_selected_and_keeps_stored_whe
     assert choose_effective_reasoning_model_id("gone", mixed, False) == "local-a"
     assert choose_effective_reasoning_model_id("gone", mixed, True) == "claude-sonnet-5-5"
     assert choose_effective_reasoning_model_id("gone", [], True) == "gone"
+
+
+class _ExplicitFailureModelService(_ModelService):
+    """Fails the explicit model with a chosen message, then behaves like the normal service."""
+
+    def __init__(self, message):
+        super().__init__()
+        self._message = message
+
+    async def load_model_by_id(self, model_id, capabilities):
+        if model_id == "groq-llama":
+            raise ValueError(self._message)
+        return await super().load_model_by_id(model_id, capabilities)
+
+
+@pytest.mark.asyncio
+async def test_a_replaced_explicit_model_is_recorded_with_the_reason():
+    service = ModelUsageService(_ExplicitFailureModelService("API key required for groq-llama but not available"))
+
+    model = await _resolve(service, _preferences(), explicit_model_id="groq-llama")
+
+    assert model.model_id == "claude-sonnet-5-5"
+    substitution = take_model_substitution()
+    assert substitution is not None
+    assert substitution.requested_model_id == "groq-llama"
+    assert substitution.reason == "API key required for groq-llama but not available"
+    assert take_model_substitution() is None
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_model_that_loads_records_no_substitution():
+    await _resolve(ModelUsageService(_ModelService()), _preferences(), explicit_model_id="claude-opus-5-5")
+
+    assert take_model_substitution() is None
+
+
+@pytest.mark.asyncio
+async def test_a_stale_substitution_never_leaks_into_a_later_request_without_an_explicit_model():
+    service = ModelUsageService(_ExplicitFailureModelService("not installed"))
+    await _resolve(service, _preferences(), explicit_model_id="groq-llama")
+
+    await _resolve(service, _preferences())
+
+    assert take_model_substitution() is None
+
+
+@pytest.mark.asyncio
+async def test_the_substitution_reason_is_redacted_collapsed_and_truncated():
+    message = "bad key sk-abcdefghijklmnop1234\n  rejected " + "x" * 400
+    service = ModelUsageService(_ExplicitFailureModelService(message))
+
+    await _resolve(service, _preferences(), explicit_model_id="groq-llama")
+
+    substitution = take_model_substitution()
+    assert "sk-abcdefghijklmnop1234" not in substitution.reason
+    assert "\n" not in substitution.reason
+    assert "[REDACTED]" in substitution.reason
+    assert len(substitution.reason) == 240
+    assert substitution.reason.endswith("…")

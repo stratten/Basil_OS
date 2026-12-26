@@ -1,10 +1,12 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fetchEntityDetails, type EntityDetails } from '../../entityDetailsApi';
 import ConstellationNodeActionMenu from '../ConstellationNodeActionMenu';
 import type { ConstellationNode } from '../constellationScene';
 
 vi.mock('../../GraphEntityReplyPanel', () => ({ default: () => null }));
+vi.mock('../../entityDetailsApi', () => ({ fetchEntityDetails: vi.fn(async () => null) }));
 vi.mock('../ConstellationNodeRemoval', () => ({ default: () => null }));
 
 const node = { id: 'n1', entityType: 'agent_task', displayName: 'Plan the launch', sourceRecordId: 'task-1' } as ConstellationNode;
@@ -120,5 +122,57 @@ describe('ConstellationNodeActionMenu header', () => {
     expect(screen.queryByRole('button', { name: /in a separate window/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConstellationNodeActionMenu reply context', () => {
+  const detailsWith = (latestResult: EntityDetails['latest_result']): EntityDetails => ({
+    entity_id: 'n1',
+    entity_type: 'agent_task',
+    display_name: 'Plan the launch',
+    fields: [],
+    attributes: [],
+    owner_task: null,
+    latest_result: latestResult,
+  });
+
+  const renderMenu = () =>
+    render(
+      <ConstellationNodeActionMenu
+        node={node}
+        anchor={{ x: 20, y: 20 }}
+        viewportSize={{ width: 800, height: 600 }}
+        isConnecting={false}
+        navigation={{ openTask: vi.fn() }}
+        onInspect={vi.fn()}
+        onFocusHere={vi.fn()}
+        onToggleConnect={vi.fn()}
+        onRemoved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+  it('shows the task\'s latest result inside the reply section, so the user can see what they are replying to', async () => {
+    vi.mocked(fetchEntityDetails).mockResolvedValueOnce(detailsWith({
+      text: 'The launch checklist is **ready** for your review.',
+      truncated: false,
+      turn_id: 'task-1',
+      turn_number: 1,
+      turn_count: 1,
+      is_latest_turn: true,
+      status: 'completed',
+      timestamp: null,
+    }));
+    renderMenu();
+    const reply = screen.getByRole('region', { name: 'Reply or follow up' });
+    const result = await within(reply).findByLabelText('Latest result');
+    expect(result.querySelector('strong')?.textContent).toBe('ready');
+  });
+
+  it('shows no result block when the task has not produced one', async () => {
+    vi.mocked(fetchEntityDetails).mockResolvedValueOnce(detailsWith(null));
+    renderMenu();
+    await waitFor(() => expect(fetchEntityDetails).toHaveBeenCalled());
+    expect(screen.queryByLabelText('Latest result')).toBeNull();
   });
 });

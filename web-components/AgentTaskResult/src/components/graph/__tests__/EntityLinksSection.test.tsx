@@ -263,6 +263,16 @@ describe('EntityLinksSection', () => {
       expect(container.textContent).toContain('1 suggested');
       expect(container.textContent).toContain('Show all 6');
 
+      // The section is a folded bar until the reader opens it from the title row.
+      const dockToggle = container.querySelector<HTMLButtonElement>('.overview-dock-section__toggle')!;
+      expect(dockToggle.getAttribute('aria-expanded')).toBe('false');
+      expect(dockToggle.textContent).toContain('Shared Work & Links');
+      expect(dockToggle.textContent).toContain('6 items');
+      await act(async () => {
+        dockToggle.click();
+      });
+      expect(dockToggle.getAttribute('aria-expanded')).toBe('true');
+
       // Open full modal via "Show all 6"
       const showAllBtn = container.querySelector<HTMLButtonElement>('.entity-links-overview__open')!;
       await act(async () => {

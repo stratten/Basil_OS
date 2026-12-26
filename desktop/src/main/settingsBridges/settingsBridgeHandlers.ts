@@ -65,6 +65,7 @@ const SETTINGS_GLOBAL_BY_BRIDGE: Readonly<Record<string, string>> = {
   basilAccountSettingsBridge: 'window.basilAccountSettings.onEvent',
   basilPermissionsApplicationBridge: 'window.basilPermissionsApplication.onEvent',
   basilPermissionsCommandSecurityBridge: 'window.basilPermissionsCommandSecurity.onEvent',
+  basilPhoneControlSettingsBridge: 'window.basilPhoneControlSettings.onEvent',
   basilTranscriptionSettingsBridge: 'window.basilTranscriptionSettings.onEvent',
   basilTranscriptionHistoryBridge: 'window.basilTranscriptionHistory.onEvent',
   basilMeetingAutomationSettingsBridge: 'window.basilMeetingAutomationSettings.onEvent',
@@ -88,6 +89,26 @@ const SETTINGS_GLOBAL_BY_BRIDGE: Readonly<Record<string, string>> = {
 
 export function isSettingsBridge(handlerName: string): boolean {
   return Object.prototype.hasOwnProperty.call(SETTINGS_GLOBAL_BY_BRIDGE, handlerName);
+}
+
+/** The backend's body for saving or replacing a custom theme, from the page's camelCase theme. */
+function customThemeRequestBody(t: Record<string, unknown>): Record<string, unknown> {
+  return {
+    name: t.name,
+    background_color_red: t.backgroundColorRed,
+    background_color_green: t.backgroundColorGreen,
+    background_color_blue: t.backgroundColorBlue,
+    primary_color_red: t.primaryColorRed,
+    primary_color_green: t.primaryColorGreen,
+    primary_color_blue: t.primaryColorBlue,
+    secondary_color_red: t.secondaryColorRed,
+    secondary_color_green: t.secondaryColorGreen,
+    secondary_color_blue: t.secondaryColorBlue,
+    text_color_red: t.textColorRed,
+    text_color_green: t.textColorGreen,
+    text_color_blue: t.textColorBlue,
+    surface_finish: t.surfaceFinish ?? 'metal_backdrop',
+  };
 }
 
 export class SettingsBridgeHandlers {
@@ -443,25 +464,14 @@ export class SettingsBridgeHandlers {
   ): Promise<void> {
     try {
       if (type === 'saveTheme' && body.theme && typeof body.theme === 'object') {
-        const t = body.theme as Record<string, unknown>;
-        await this.ctx.api.postJson('/settings/appearance/themes', {
-          name: t.name,
-          background_color_red: t.backgroundColorRed,
-          background_color_green: t.backgroundColorGreen,
-          background_color_blue: t.backgroundColorBlue,
-          primary_color_red: t.primaryColorRed,
-          primary_color_green: t.primaryColorGreen,
-          primary_color_blue: t.primaryColorBlue,
-          secondary_color_red: t.secondaryColorRed,
-          secondary_color_green: t.secondaryColorGreen,
-          secondary_color_blue: t.secondaryColorBlue,
-          text_color_red: t.textColorRed,
-          text_color_green: t.textColorGreen,
-          text_color_blue: t.textColorBlue,
-          surface_finish: t.surfaceFinish ?? 'metal_backdrop',
-        });
-      } else if (type === 'deleteTheme' && typeof body.id === 'string') {
-        await this.ctx.api.deleteJson(`/settings/appearance/themes/${encodeURIComponent(body.id)}`);
+        await this.ctx.api.postJson('/settings/appearance/themes', customThemeRequestBody(body.theme as Record<string, unknown>));
+      } else if (type === 'updateTheme' && body.theme && typeof body.theme === 'object' && typeof body.themeId === 'string' && body.themeId !== '') {
+        await this.ctx.api.putJson(`/settings/appearance/themes/${encodeURIComponent(body.themeId)}`, customThemeRequestBody(body.theme as Record<string, unknown>));
+      } else if (type === 'deleteTheme' && typeof body.themeId === 'string' && body.themeId !== '') {
+        await this.ctx.api.deleteJson(`/settings/appearance/themes/${encodeURIComponent(body.themeId)}`);
+      } else {
+        // A request this handler cannot read must fail, not report success for work it never did.
+        throw new Error('The theme request was not understood.');
       }
       await this.sendAppearanceThemesInit(windowId, 'snapshot');
       if (requestId) {

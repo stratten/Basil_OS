@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import NativeSymbolIcon from '../../../../shared/icons/NativeSymbolIcon';
+import { TrashIcon as SharedTrashIcon } from '../../../../shared/icons/TrashIcon';
 
 // --- SVG Icon Components (matching original SF Symbols) ---
 
@@ -136,14 +137,7 @@ export function ConversationOriginIcon() {
 }
 
 export function TrashIcon({ size = 10 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="0.8`" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-      <path d="M2.5 4h11M5.5 4V2.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V4" />
-      <path d="M3.5 4l.7 9.5a1 1 0 0 0 1 .9h5.6a1 1 0 0 0 1-.9L12.5 4" />
-      <line x1="6.5" y1="7" x2="6.5" y2="12" />
-      <line x1="9.5" y1="7" x2="9.5" y2="12" />
-    </svg>
-  );
+  return <SharedTrashIcon size={size} />;
 }
 
 export function OpenInSeparateWindowIcon({ size = 14 }: { size?: number }) {

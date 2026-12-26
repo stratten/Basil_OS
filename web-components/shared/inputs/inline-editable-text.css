@@ -1,0 +1,44 @@
+.inline-editable-text.is-editable {
+  cursor: text;
+  border-radius: var(--corner-radius-small, 4px);
+}
+
+.inline-editable-text.is-editable:hover {
+  background: var(--option-hover-background, color-mix(in srgb, var(--primary) 10%, var(--background-primary)));
+}
+
+.inline-editable-text.is-editable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.inline-editable-text__editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-xs, 4px);
+  min-width: 0;
+  width: 100%;
+}
+
+.inline-editable-text__input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px var(--padding-xs, 4px);
+  border: var(--border-thin, 1px) solid var(--primary);
+  border-radius: var(--corner-radius-small, 4px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font: inherit;
+  line-height: inherit;
+}
+
+.inline-editable-text__input:focus-visible {
+  outline: none;
+}
+
+.inline-editable-text__error {
+  margin: 0;
+  font-size: var(--font-size-status-small, calc(11.5px * var(--text-scale, 1)));
+  color: var(--error-text, var(--error-base));
+}

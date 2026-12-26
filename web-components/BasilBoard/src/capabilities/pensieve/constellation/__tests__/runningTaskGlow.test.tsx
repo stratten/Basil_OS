@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import ConstellationView from '../ConstellationView';
-import { isRunningAgentTask } from '../constellationNodeModel';
+import { isPausedAgentTask, isRunningAgentTask, nodeStateRing } from '../constellationNodeModel';
 import type { GraphViewNode, GraphViewResult } from '../../pensieveApi';
 
 vi.mock('../../../../services/bridge', () => ({ openExternalUrl: vi.fn() }));
@@ -78,6 +78,54 @@ describe('running task glow', () => {
     expect(glowOf(/Waiting task/)?.classList.contains('is-running')).toBe(false);
     expect(glowOf(/Running todo/)).toBeNull();
     expect(haloOf(/Finished task/)?.classList.contains('constellation-node__halo--running')).toBe(false);
+  });
+});
+
+describe('paused task ring', () => {
+  it('splits a paused task out of running, and leaves every other task and item alone', () => {
+    expect(isRunningAgentTask({ entityType: 'agent_task', workState: 'in_progress', paused: true })).toBe(false);
+    expect(isPausedAgentTask({ entityType: 'agent_task', workState: 'in_progress', paused: true })).toBe(true);
+    expect(isPausedAgentTask({ entityType: 'agent_task', workState: 'in_progress' })).toBe(false);
+    expect(isPausedAgentTask({ entityType: 'agent_task', workState: 'done', paused: true })).toBe(false);
+    expect(isPausedAgentTask({ entityType: 'todo', workState: 'in_progress', paused: true })).toBe(false);
+    expect(nodeStateRing({ entityType: 'agent_task', workState: 'in_progress', paused: true, waitingOnUser: false })).toBe('paused');
+    expect(nodeStateRing({ entityType: 'agent_task', workState: 'in_progress', waitingOnUser: false })).toBe('running');
+  });
+
+  it('draws a paused task with the running glow and ring in gray, not the processing color', () => {
+    render(<ConstellationView result={makeResult([makeNode('p', 'Paused task', { paused: true })])} navigation={{}} onGraphChanged={vi.fn()} />);
+    expect(glowOf(/Paused task/)?.classList.contains('is-running')).toBe(true);
+    expect(glowOf(/Paused task/)?.classList.contains('is-paused')).toBe(true);
+    expect(haloOf(/Paused task/)?.classList.contains('constellation-node__halo--paused')).toBe(true);
+    expect(haloOf(/Paused task/)?.classList.contains('constellation-node__halo--running')).toBe(false);
+  });
+
+  it('colors the gray from the secondary text token in the glow, ring, and swatch', () => {
+    const css = readFileSync(resolve(__dirname, '../ConstellationView.css'), 'utf8');
+    expect(css).toMatch(/\.constellation-node__halo--paused \{[^}]*stroke: var\(--text-secondary\)/);
+    expect(css).toMatch(/\.constellation-node__running-glow\.is-paused \{[^}]*fill: var\(--text-secondary\)/);
+    expect(css).toMatch(/\.constellation-state-swatch--paused \{[^}]*border-color: var\(--text-secondary\)/);
+  });
+});
+
+describe('unread dot', () => {
+  const dotOf = (name: RegExp) => screen.getByRole('button', { name }).querySelector('[data-testid="constellation-node-unread-dot"]');
+
+  it('puts a blue dot on a task with an unread update and names it for assistive technology', () => {
+    render(<ConstellationView result={makeResult([makeNode('u', 'Unread task', { work_state: 'done', group_keys: ['done'], unread: true })])} navigation={{}} onGraphChanged={vi.fn()} />);
+    expect(dotOf(/Unread task/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Unread task.*unread update/ })).toBeTruthy();
+  });
+
+  it('draws no dot on a task that was viewed', () => {
+    render(<ConstellationView result={makeResult([makeNode('v', 'Viewed task', { work_state: 'done', group_keys: ['done'] })])} navigation={{}} onGraphChanged={vi.fn()} />);
+    expect(dotOf(/Viewed task/)).toBeNull();
+  });
+
+  it('fills the dot from the secondary token, ringed in the background color', () => {
+    const css = readFileSync(resolve(__dirname, '../ConstellationView.css'), 'utf8');
+    expect(css).toMatch(/\.constellation-node__unread-dot \{[^}]*fill: var\(--secondary\)[^}]*stroke: var\(--background-primary\)/);
+    expect(css).toMatch(/\.constellation-state-swatch__unread \{[^}]*background: var\(--secondary\)/);
   });
 });
 

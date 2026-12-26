@@ -534,8 +534,99 @@ export type BrowserAutomationNativeEvent =
   | BrowserAutomationLoadErrorEvent
   | BrowserAutomationIntentResultEvent
 
+export type PhoneControlTransport = 'none' | 'local_folder' | 'dropbox'
+export type PhoneControlApprovalPolicy = 'all' | 'low_medium_only' | 'none'
+
+export interface PhoneControlSettings {
+  enabled: boolean
+  transport: PhoneControlTransport
+  localFolderPath: string
+  defaultApprovalPolicy: PhoneControlApprovalPolicy
+  trustFolderAccess: boolean
+  encryptDocuments: boolean
+  dropboxAppKey: string
+}
+
+export interface PhoneControlPendingConfirmation {
+  requestId: string
+  peerId: string
+  displayName: string
+  platform: string
+  expiresAt: string
+}
+
+export interface PhoneControlService {
+  lastError: string
+  lastPassAt: string | null
+  diagnostics: string[]
+  encrypted: boolean
+  pairing: { trustLevel: 'confirm' | 'folder_access'; code: string; expiresAt: string } | null
+  pendingConfirmations: PhoneControlPendingConfirmation[]
+}
+
+export interface PhoneControlPeer {
+  peerId: string
+  displayName: string
+  platform: string
+  pairedAt: string | null
+  revokedAt: string | null
+  lastSeenAt: string | null
+  approvalPolicy: string
+}
+
+export interface PhoneControlAuditEntry {
+  at: string
+  event: string
+  peerId: string | null
+  detail: string | null
+}
+
+export interface PhoneControlStatus {
+  state: 'off' | 'running' | 'error'
+  detail: string
+  settings: PhoneControlSettings
+  dropbox: { signedIn: boolean; state: 'idle' | 'waiting' | 'connected' | 'failed'; detail: string }
+  service: PhoneControlService | null
+  peers: PhoneControlPeer[]
+  audit: PhoneControlAuditEntry[]
+}
+
+export type PhoneControlSettingsPatch = Partial<PhoneControlSettings>
+
+export interface PhoneControlInitEvent {
+  type: 'init'
+  protocolVersion: 1
+  isLoading: boolean
+  status: PhoneControlStatus | null
+}
+
+export interface PhoneControlSnapshotEvent {
+  type: 'snapshot'
+  isLoading: boolean
+  status: PhoneControlStatus | null
+}
+
+export interface PhoneControlLoadErrorEvent {
+  type: 'loadError'
+  message: string
+}
+
+export interface PhoneControlIntentResultEvent {
+  type: 'intentResult'
+  requestId: string
+  status: 'success' | 'error'
+  message?: string
+}
+
+export type PhoneControlNativeEvent =
+  | PhoneControlInitEvent
+  | PhoneControlSnapshotEvent
+  | PhoneControlLoadErrorEvent
+  | PhoneControlIntentResultEvent
+
 export type AgentTaskInputModality = 'voice' | 'text'
 export type AssistantSessionInputMode = 'speak' | 'type'
+export type AgentTaskIndependenceLevel = 'careful' | 'balanced' | 'independent'
 export type AssistantOutputPasteMode = 'always' | 'auto' | 'never'
 
 export interface ReasoningDefaultsModelInfo {
@@ -557,6 +648,8 @@ export interface ReasoningDefaultsSettingsSnapshot {
   useRegionSelection: boolean
   agentTaskDefaultModality: AgentTaskInputModality
   agentTaskAutoReopenOnCompletion: boolean
+  /** How much the agent does on its own in a task chain that has no level of its own. Absent means Balanced. */
+  agentTaskIndependenceDefault?: AgentTaskIndependenceLevel
   /** Whether quitting Basil always stops background jobs that are still running. Absent or false means quitting asks which to keep running. */
   agentTaskStopBackgroundJobsOnQuit?: boolean
   /** Whether the Paprika result window keeps several earlier turns open at once. Stored with the appearance settings; defaults to one at a time. */

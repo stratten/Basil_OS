@@ -221,6 +221,32 @@ async def archive_checklist_item(
     return {"item": item}
 
 
+@router.delete("/{agent_task_id}/checklist/items/{item_id}", summary="Permanently delete a checklist item")
+async def delete_checklist_item(
+    agent_task_id: str = Path(...),
+    item_id: str = Path(...),
+    knowledge_service: SQLiteKnowledgeService = Depends(get_sqlite_knowledge_service),
+) -> Dict[str, Any]:
+    """Only the owner can do this, because the agent has no delete. Nothing refuses it: a pending decision, references, or shared use only change what the confirmation warns about."""
+    from api.services.entity_graph.service import EntityGraphService
+
+    root_task_id = await _root_task_id(knowledge_service, agent_task_id)
+    service = AgentChecklistService(knowledge_service)
+    session = await service.session_for_root(root_task_id, create=False)
+    removed = (
+        await knowledge_service.agent_checklist_repository.delete_item(session_id=session["id"], item_id=item_id)
+        if session
+        else None
+    )
+    if removed is None:
+        raise HTTPException(status_code=404, detail="That checklist item no longer exists.")
+    await service.publish(session["id"], _ids(root_task_id))
+    await EntityGraphService(knowledge_service).broadcast_update(
+        entity_id=removed["graph_entity_id"], root_task_id=root_task_id, entity_type="checklist_item", kind="entity_deleted"
+    )
+    return {"deleted": True, **removed}
+
+
 @router.post("/{agent_task_id}/checklist/close", summary="Close or reopen the checklist")
 async def close_checklist(
     body: ChecklistCloseRequest,

@@ -68,6 +68,24 @@ async function click(el: HTMLElement) {
 }
 
 describe('EntityRecordsTable', () => {
+  it('loads the list again when the host changes the reload signal, so a restored item appears without leaving the tab', async () => {
+    vi.mocked(graphApi.queryEntityRecords)
+      .mockResolvedValueOnce({ records: [], total: 0, offset: 0, hasMore: false })
+      .mockResolvedValueOnce({ records: [record('c1', 'Restored client')], total: 1, offset: 0, hasMore: false })
+    await act(async () => {
+      root.render(<EntityRecordsTable entityType="client" typeLabel="client" attributeDefinitions={[]} reloadSignal={0} />)
+    })
+    await flush()
+    expect(text()).toContain('No client records yet')
+    await act(async () => {
+      root.render(<EntityRecordsTable entityType="client" typeLabel="client" attributeDefinitions={[]} reloadSignal={1} />)
+    })
+    await flush()
+    expect(graphApi.queryEntityRecords).toHaveBeenCalledTimes(2)
+    expect(text()).toContain('Restored client')
+    expect(text()).not.toContain('No client records yet')
+  })
+
   it('lists records with their field values and flags the ones waiting on the user', async () => {
     vi.mocked(graphApi.queryEntityRecords).mockResolvedValue({
       records: [

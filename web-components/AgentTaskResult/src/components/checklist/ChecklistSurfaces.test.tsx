@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   closeChecklist: vi.fn(),
   saveChecklistNotes: vi.fn(),
   offerChecklistItemAsTodo: vi.fn(),
+  deleteChecklistItem: vi.fn(),
 }));
 vi.mock('../../services/api', () => ({ isApiReady: () => true }));
 vi.mock('../../services/checklistApi', () => ({
@@ -27,6 +28,12 @@ vi.mock('../../services/websocket', () => ({
   wsManager: { subscribe: () => () => {}, onConnect: () => () => {} } satisfies { subscribe: (handler: (event: WSEvent) => void) => () => void; onConnect: (handler: () => void) => () => void },
 }));
 
+vi.mock('@shared/graph/entityGraphApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/graph/entityGraphApi')>()),
+  fetchRemovalImpactForRecord: vi.fn(),
+}));
+
+import { fetchRemovalImpactForRecord } from '@shared/graph/entityGraphApi';
 import ChecklistOverviewSection from './ChecklistOverviewSection';
 import ChecklistRailPill from './ChecklistRailPill';
 import ChecklistWindow from './ChecklistWindow';
@@ -48,6 +55,8 @@ describe('checklist surfaces', () => {
     resetChecklistViewForTests();
     Object.values(api).forEach(mock => mock.mockReset());
     api.getChecklistItemLog.mockResolvedValue({ item_id: 'item-1', events: [], captured: [] });
+    vi.mocked(fetchRemovalImpactForRecord).mockReset();
+    vi.mocked(fetchRemovalImpactForRecord).mockRejectedValue(new Error('offline'));
     onNavigateRun.mockReset();
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -190,6 +199,63 @@ describe('checklist surfaces', () => {
       expect(titles()).toEqual(['Open one', 'Finished one']);
       await click(filter('Archived'));
       expect(titles()).toEqual(['Archived one']);
+    });
+
+    it('orders the items by date created, date last updated or title, in either direction, and says which date each row shows', async () => {
+      await mountWindow(makeChecklistSnapshot([
+        makeChecklistItem({ id: 'a', title: 'Banana', sort_order: 1, created_at: '2026-11-01 09:00:00', updated_at: '2026-11-09 09:00:00' }),
+        makeChecklistItem({ id: 'b', title: 'apple', sort_order: 2, created_at: '2026-11-03 09:00:00', updated_at: '2026-11-05 09:00:00' }),
+        makeChecklistItem({ id: 'c', title: 'Cherry', sort_order: 3, created_at: '2026-11-02 09:00:00', updated_at: '2026-11-07 09:00:00' }),
+      ]));
+      const titles = () => Array.from(container.querySelectorAll('.checklist-window__items .checklist-row__title')).map(node => node.textContent);
+      const chooseSort = async (label: string) => {
+        await click(q('.checklist-sort__select'));
+        const option = Array.from(document.querySelectorAll<HTMLButtonElement>('.tokenized-select__option')).find(node => node.textContent === label)!;
+        await click(option);
+      };
+
+      expect(titles()).toEqual(['Banana', 'apple', 'Cherry']);
+      expect(q('.checklist-sort__direction')).toBeNull();
+      expect(container.querySelector('.checklist-row__date')).toBeNull();
+
+      await chooseSort('Date created');
+      expect(titles()).toEqual(['apple', 'Cherry', 'Banana']);
+      expect(q('.checklist-sort__direction').textContent).toBe('Newest first');
+      expect(Array.from(container.querySelectorAll('.checklist-row__date')).every(node => node.textContent?.startsWith('Created '))).toBe(true);
+
+      await click(q('.checklist-sort__direction'));
+      expect(titles()).toEqual(['Banana', 'Cherry', 'apple']);
+      expect(q('.checklist-sort__direction').textContent).toBe('Oldest first');
+
+      await chooseSort('Last updated');
+      expect(titles()).toEqual(['Banana', 'Cherry', 'apple']);
+      expect(q('.checklist-sort__direction').textContent).toBe('Newest first');
+      expect(Array.from(container.querySelectorAll('.checklist-row__date')).every(node => node.textContent?.startsWith('Updated '))).toBe(true);
+
+      await chooseSort('Title');
+      expect(titles()).toEqual(['apple', 'Banana', 'Cherry']);
+      expect(q('.checklist-sort__direction').textContent).toBe('A to Z');
+      expect(container.querySelector('.checklist-row__date')).toBeNull();
+
+      await chooseSort("Basil's order");
+      expect(titles()).toEqual(['Banana', 'apple', 'Cherry']);
+      expect(q('.checklist-sort__direction')).toBeNull();
+    });
+
+    it('shows when an opened item was created and last updated', async () => {
+      await mountWindow(makeChecklistSnapshot([
+        makeChecklistItem({ id: 'a', title: 'Dated', created_at: '2020-03-04 09:00:00', updated_at: '2020-03-05 10:30:00' }),
+      ]));
+      await act(async () => { openChecklistWindow('root-1', 'a'); });
+
+      const labels = Array.from(container.querySelectorAll('.checklist-detail__date-label')).map(node => node.textContent);
+      expect(labels).toEqual(['Created', 'Last updated']);
+      const values = Array.from(container.querySelectorAll('.checklist-detail__date-value')).map(node => node.textContent ?? '');
+      expect(values).toHaveLength(2);
+      for (const value of values) {
+        expect(value).toMatch(/2020/);
+        expect(value).toMatch(/years ago/);
+      }
     });
 
     it('keeps the list in the window when it has no items to show, so the last item can leave gracefully, and shows the empty message beside it', async () => {
@@ -370,12 +436,75 @@ describe('checklist surfaces', () => {
       api.archiveChecklistItem.mockResolvedValue({ item: makeChecklistItem() });
       api.closeChecklist.mockResolvedValue({ closed_at: '2026-11-03 11:00:00' });
 
-      await click(Array.from(container.querySelectorAll('.checklist-detail__actions button')).find(node => node.textContent === 'Archive')!);
+      await click(Array.from(container.querySelectorAll('.checklist-detail__data button')).find(node => node.textContent === 'Archive')!);
       expect(api.archiveChecklistItem).toHaveBeenCalledWith('root-1', 'a', true);
 
       expect(container.querySelector('.checklist-window__header-actions')).toBeNull();
       await click(Array.from(container.querySelectorAll('.checklist-window__footer button')).find(node => node.textContent === 'Stop tracking')!);
       expect(api.closeChecklist).toHaveBeenCalledWith('root-1', true);
+    });
+
+    it('keeps Archive and Delete together in the top right, apart from the card actions', async () => {
+      await mountWindow(three());
+      await act(async () => { openChecklistWindow('root-1', 'a'); });
+
+      const data = q('.checklist-detail__data');
+      expect(Array.from(data.querySelectorAll('button')).map(node => node.textContent)).toEqual(['Archive', 'Delete']);
+      expect(data.closest('.checklist-detail__header')).not.toBeNull();
+      expect(data.getAttribute('aria-label')).toBe('Data controls');
+      const actions = Array.from(container.querySelectorAll('.checklist-detail__actions button')).map(node => node.textContent);
+      expect(actions).not.toContain('Archive');
+      expect(actions).not.toContain('Delete');
+    });
+
+    it('shows Restore for an archived item, and the facts the card did not show before', async () => {
+      await mountWindow(makeChecklistSnapshot([
+        makeChecklistItem({ id: 'a', title: 'Put away', archived_at: '2026-11-03 10:00:00', origin: 'agent', recheck_at: '2026-12-01 09:00:00' }),
+      ]));
+      await click(Array.from(container.querySelectorAll('.checklist-filter')).find(node => node.textContent?.startsWith('Archived'))!);
+      await act(async () => { openChecklistWindow('root-1', 'a'); });
+
+      expect(Array.from(q('.checklist-detail__data').querySelectorAll('button')).map(node => node.textContent)).toEqual(['Restore', 'Delete']);
+      const facts = q('[aria-label="More facts"]');
+      expect(Array.from(facts.querySelectorAll('dt')).map(node => node.textContent)).toEqual(['Recheck at', 'Added by', 'Archived']);
+    });
+
+    it('asks before deleting, repeats the server warnings, and deletes an item that is waiting on a decision', async () => {
+      vi.mocked(fetchRemovalImpactForRecord).mockResolvedValue({
+        entity_id: 'e1', entity_type: 'checklist_item', display_name: 'Choose a time', operation: 'delete_record', links: 1,
+        warnings: [{ code: 'agent_may_readd', text: 'Basil may add this item again. Archive it instead if you only want it out of the way.' }],
+      });
+      api.deleteChecklistItem.mockResolvedValue({ deleted: true });
+      await mountWindow(three());
+      await act(async () => { openChecklistWindow('root-1', 'b'); });
+
+      await click(Array.from(container.querySelectorAll('.checklist-detail__data button')).find(node => node.textContent === 'Delete')!);
+      expect(fetchRemovalImpactForRecord).toHaveBeenCalledWith('checklist_item', 'b');
+      expect(api.deleteChecklistItem).not.toHaveBeenCalled();
+      await act(async () => {});
+      const confirm = q('.checklist-detail__delete-confirm');
+      expect(confirm.textContent).toContain('Delete this item for good?');
+      expect(confirm.textContent).toContain('Basil may add this item again.');
+
+      await click(Array.from(confirm.querySelectorAll('button')).find(node => node.textContent === 'Delete')!);
+      expect(api.deleteChecklistItem).toHaveBeenCalledWith('root-1', 'b');
+    });
+
+    it('can back out of a delete, and says why when the delete is refused', async () => {
+      api.deleteChecklistItem.mockRejectedValue(new Error('This item belongs to a task that is still running.'));
+      await mountWindow(three());
+      await act(async () => { openChecklistWindow('root-1', 'a'); });
+      const deleteButton = () => Array.from(container.querySelectorAll('.checklist-detail__data button')).find(node => node.textContent === 'Delete')!;
+
+      await click(deleteButton());
+      await click(Array.from(q('.checklist-detail__delete-confirm').querySelectorAll('button')).find(node => node.textContent === 'Cancel')!);
+      expect(q('.checklist-detail__delete-confirm')).toBeNull();
+      expect(api.deleteChecklistItem).not.toHaveBeenCalled();
+
+      await click(deleteButton());
+      await click(Array.from(q('.checklist-detail__delete-confirm').querySelectorAll('button')).find(node => node.textContent === 'Delete')!);
+      expect(q('.checklist-window__message').textContent).toContain('This item belongs to a task that is still running.');
+      expect(q('.checklist-detail__delete-confirm')).toBeNull();
     });
 
     it('edits the notes with a live character budget and refuses to save past the cap', async () => {

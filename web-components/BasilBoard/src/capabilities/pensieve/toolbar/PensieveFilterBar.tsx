@@ -1,8 +1,12 @@
 import type { GraphViewResult, SortableField } from '../pensieveApi';
 import type { SortDirection } from '../viewExtras';
+import type { TypeVisibilityMenuProps } from '../useTypeVisibility';
 import PensieveSortControl from './PensieveSortControl';
 import PensieveTypesMenu from './PensieveTypesMenu';
+import ToggleChip from '../controls/ToggleChip';
 import { formatGroupLabel } from '../pensieveFormat';
+import { EntityTypeSwatch } from '../constellation/ConstellationHeaderParts';
+import '../list/pensieve-list-parity.css';
 
 export interface FocusedEntityFilter {
   id: string;
@@ -43,6 +47,8 @@ interface PensieveFilterBarProps {
   viewTypes?: string[];
   typeOverride?: string[] | null;
   onTypesChange?: (types: string[] | null) => void;
+  /** The kinds drawn only as context, and which of them are switched off, for the Types menu's second group. */
+  typeVisibility?: TypeVisibilityMenuProps;
   focusEntity: FocusedEntityFilter | null;
   onClearFocus: () => void;
 }
@@ -74,6 +80,7 @@ export default function PensieveFilterBar({
   viewTypes,
   typeOverride = null,
   onTypesChange,
+  typeVisibility,
   focusEntity,
   onClearFocus,
 }: PensieveFilterBarProps) {
@@ -118,30 +125,20 @@ export default function PensieveFilterBar({
       </div>
       {availableEntityTypes.length > 1 && (
         <div className="pensieve-type-filters" role="group" aria-label="Filter by item type">
-          <button
-            type="button"
-            className={`pensieve-btn pensieve-btn--subtle${!activeEntityType ? ' pensieve-btn--active' : ''}`}
-            aria-pressed={!activeEntityType}
-            onClick={onShowAllTypes}
-          >
+          <ToggleChip pressed={!activeEntityType} onClick={onShowAllTypes}>
             All types
-          </button>
+          </ToggleChip>
           {availableEntityTypes.map((entityType) => (
-            <button
-              key={entityType}
-              type="button"
-              className={`pensieve-btn pensieve-btn--subtle${activeEntityType === entityType ? ' pensieve-btn--active' : ''}`}
-              aria-pressed={activeEntityType === entityType}
-              onClick={() => onToggleEntityType(entityType)}
-            >
+            <ToggleChip key={entityType} pressed={activeEntityType === entityType} onClick={() => onToggleEntityType(entityType)}>
+              <EntityTypeSwatch entityType={entityType} />
               {formatGroupLabel(entityType, entityType)}
-            </button>
+            </ToggleChip>
           ))}
         </div>
       )}
 
       {onTypesChange && (
-        <PensieveTypesMenu selected={typeOverride} viewTypes={viewTypes ?? availableEntityTypes} onChange={onTypesChange} />
+        <PensieveTypesMenu selected={typeOverride} viewTypes={viewTypes ?? availableEntityTypes} onChange={onTypesChange} visibility={typeVisibility} />
       )}
 
       {onSortChange && (

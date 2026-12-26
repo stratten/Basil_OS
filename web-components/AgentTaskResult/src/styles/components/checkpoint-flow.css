@@ -168,13 +168,17 @@
 
 .checkpoint-recovery-notice__retry {
   padding: var(--padding-xs) var(--padding-m);
-  border: 1px solid var(--primary);
+  border: var(--border-thin) solid var(--primary);
   border-radius: var(--corner-radius-small);
-  background: var(--primary);
-  color: var(--text-on-primary, var(--background-primary));
+  background: var(--background-primary);
+  color: var(--text-primary);
   font-family: var(--font-family-medium);
   font-size: var(--font-size-footnote);
   cursor: pointer;
+}
+
+.checkpoint-recovery-notice__retry:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .checkpoint-recovery-notice__retry:focus-visible {
@@ -343,10 +347,11 @@
   background: color-mix(in srgb, var(--primary) 8%, var(--background-primary));
 }
 
+/* The label that opens and closes the section is a caption for the content below it, not content itself, so it is the smallest and lightest text around it: one step smaller than the footnotes beside it and in the light weight, where the section's own text is larger or heavier. */
 .checkpoint-details-summary {
   padding: var(--padding-s) var(--padding-m);
-  font-family: var(--font-family-medium);
-  font-size: var(--font-size-footnote);
+  font-family: var(--font-family-light);
+  font-size: var(--font-size-status-small);
   line-height: 1.35;
   color: var(--text-primary);
   cursor: pointer;
@@ -460,16 +465,15 @@
   background: color-mix(in srgb, var(--primary) 6%, transparent);
 }
 
+/* The chosen option keeps the text colors of every other card and is drawn the way the Result card is (emphasis-card.css): the full-strength secondary outline, a soft glow of the same size, and a faint fill, so it stands clear of the part-strength outline of a suggested option. The indicator is drawn at full strength in the same color. */
 .checkpoint-choice-card.selected {
   border-color: var(--secondary);
-  background: var(--secondary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
+  background: color-mix(in srgb, var(--secondary) 10%, var(--background-primary));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--secondary) 14%, transparent);
 }
 
-.checkpoint-choice-card.selected .checkpoint-choice-title,
-.checkpoint-choice-card.selected .checkpoint-choice-description,
 .checkpoint-choice-card.selected .checkpoint-choice-indicator {
-  color: var(--text-on-secondary, var(--background-primary));
+  color: var(--secondary);
 }
 
 .checkpoint-choice-card:disabled {
@@ -477,14 +481,14 @@
   cursor: not-allowed;
 }
 
-/* The option Basil suggests, marked where the reader chooses. It is the soft form of the selected state: a primary outline and a faint fill, with the same indicator drawn lightly, and the word Suggested at the right. Choosing it makes it the selected card, and choosing anything else removes the mark. */
+/* The option Basil suggests, marked where the reader chooses. It is the quieter form of the selected state: the same primary outline at part strength and a fainter fill, with the same indicator drawn lightly, and the word Suggested at the right. Choosing it makes it the selected card, and choosing anything else removes the mark. */
 .checkpoint-choice-card.suggested:not(.selected) {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--separator-color));
+  background: color-mix(in srgb, var(--primary) 5%, var(--background-primary));
 }
 
 .checkpoint-choice-card.suggested:not(.selected):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 16%, var(--background-primary));
+  background: color-mix(in srgb, var(--primary) 10%, var(--background-primary));
 }
 
 .checkpoint-choice-card.suggested:not(.selected) .checkpoint-choice-indicator {
@@ -497,7 +501,7 @@
   inset: 3px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.35;
+  opacity: 0.3;
 }
 
 .checkpoint-choice-card.suggested:not(.selected) .checkpoint-choice-indicator--checkbox::after {
@@ -510,7 +514,7 @@
   border: solid currentColor;
   border-width: 0 var(--border-medium) var(--border-medium) 0;
   transform: rotate(45deg);
-  opacity: 0.35;
+  opacity: 0.3;
 }
 
 .checkpoint-choice-suggested {
@@ -523,7 +527,7 @@
 }
 
 .checkpoint-choice-card.selected .checkpoint-choice-suggested {
-  color: var(--text-on-secondary, var(--background-primary));
+  color: var(--primary);
 }
 
 /* Intent variants (used by confirmation cards and rich options). */

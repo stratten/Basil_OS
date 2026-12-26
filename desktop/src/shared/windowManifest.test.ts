@@ -35,8 +35,8 @@ describe('windowManifest & bridgeAllowlist (AC-4.2)', () => {
     }
   });
 
-  it('publishes all 30 Settings handlers and all Window/Panel handlers in the frozen allowlist', () => {
-    expect(SETTINGS_BRIDGE_HANDLERS).toHaveLength(30);
+  it('publishes all 31 Settings handlers and all Window/Panel handlers in the frozen allowlist', () => {
+    expect(SETTINGS_BRIDGE_HANDLERS).toHaveLength(31);
     expect(WINDOW_PANEL_BRIDGE_HANDLERS.length).toBeGreaterThanOrEqual(22);
     expect(ALLOWED_BRIDGE_HANDLERS.has('basilAppearanceSettingsBridge')).toBe(true);
     expect(ALLOWED_BRIDGE_HANDLERS.has('voiceModePanelBridge')).toBe(true);

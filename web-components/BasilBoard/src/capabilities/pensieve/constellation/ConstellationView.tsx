@@ -11,9 +11,13 @@ import {
   type ConstellationNode,
 } from './constellationScene';
 import ConstellationInspector from './ConstellationInspector';
+import { useMarkViewedWhileSelected } from '../useMarkViewedWhileSelected';
 import { ConstellationDetailControls, ConstellationLinksToggle, type ConstellationDetailControl } from './ConstellationCanvasControls';
+import ConstellationGravityControl from './ConstellationGravityControl';
+import { clampGravity, loadGravity, saveGravity } from './constellationGravity';
 import ConstellationMapControls from './ConstellationMapControls';
 import ConstellationNodeActionMenu from './ConstellationNodeActionMenu';
+import type { NodeRemovedHandler } from './nodeRemoval';
 import ConstellationTriagePanel, { type ConstellationTriageItem } from './ConstellationTriagePanel';
 import { mergeLayoutMemory, type ForceLayoutMemory } from './constellationForceLayout';
 import { buildTriageList, triageCounts, type TriageScope } from './constellationTriage';
@@ -156,6 +160,7 @@ export default function ConstellationView({
   const [connectSourceId, setConnectSourceId] = useState<string | null>(null);
   const [connectEdgeType, setConnectEdgeType] = useState<string>('relates_to');
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeUndo, setNoticeUndo] = useState<{ run: () => Promise<void> } | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [nodeMenu, setNodeMenu] = useState<{ nodeId: string; x: number; y: number; width: number; height: number } | null>(null);
@@ -217,33 +222,46 @@ export default function ConstellationView({
   };
 
   const detailLevel = detail?.level ?? 0;
-  // The last Global Clusters layout, kept so rebuilding the scene for new data starts from where everything already is. A new layout epoch (an explicit reset) starts fresh.
-  const layoutMemoryRef = useRef<{ epoch: string; memory: ForceLayoutMemory | null }>({ epoch: layoutEpoch, memory: null });
+  const [gravity, setGravityState] = useState(loadGravity);
+  const setGravity = (next: number) => {
+    const clamped = clampGravity(next);
+    setGravityState(clamped);
+    saveGravity(clamped);
+  };
+  // The last Global Clusters layout, kept so rebuilding the scene for new data starts from where everything already is. A new layout epoch (an explicit reset) or a new gravity starts fresh, because a layout that starts from the old positions only nudges toward the new spacing.
+  const layoutMemoryRef = useRef<{ epoch: string; gravity: number; memory: ForceLayoutMemory | null }>({ epoch: layoutEpoch, gravity, memory: null });
   const scene = useMemo(() => {
-    if (layoutMemoryRef.current.epoch !== layoutEpoch) layoutMemoryRef.current = { epoch: layoutEpoch, memory: null };
+    if (layoutMemoryRef.current.epoch !== layoutEpoch || layoutMemoryRef.current.gravity !== gravity) layoutMemoryRef.current = { epoch: layoutEpoch, gravity, memory: null };
     const built = buildConstellationScene(result, {
       mode: layoutMode,
       focalNodeId,
       expandedNodeIds,
       detailLevel,
       previousLayout: layoutMemoryRef.current.memory,
+      gravity,
     });
     if (built.layoutMemory) layoutMemoryRef.current.memory = mergeLayoutMemory(layoutMemoryRef.current.memory, built.layoutMemory);
     return built;
-  }, [result, layoutMode, focalNodeId, expandedNodeIds, detailLevel, layoutEpoch]);
+  }, [result, layoutMode, focalNodeId, expandedNodeIds, detailLevel, layoutEpoch, gravity]);
   // The lines between items are a drawing choice: hiding them leaves every item, label, and hover as it was. The inspector still lists each item's links, because it reads the full scene.
   const [showLinks, setShowLinks] = useState(true);
   const canvasScene = useMemo(
     () => (showLinks ? scene : { ...scene, edges: [] }),
     [scene, showLinks],
   );
-  const detailControls = detail ? (
-    <ConstellationDetailControls
-      detail={detail}
-      drawnCount={scene.nodes.length}
-      candidateCount={scene.candidateCount ?? scene.nodes.length}
-    />
-  ) : null;
+  // The G chip sits before Show less and Show more. Gravity shapes only the Global Clusters layout, so the Solar System view has no use for it.
+  const detailControls = (
+    <>
+      {scene.mode === 'clusters' && <ConstellationGravityControl gravity={gravity} onChange={setGravity} />}
+      {detail && (
+        <ConstellationDetailControls
+          detail={detail}
+          drawnCount={scene.nodes.length}
+          candidateCount={scene.candidateCount ?? scene.nodes.length}
+        />
+      )}
+    </>
+  );
   const linksToggle = <ConstellationLinksToggle showLinks={showLinks} onShowLinksChange={setShowLinks} />;
 
   const nodeById = useMemo(() => {
@@ -254,6 +272,7 @@ export default function ConstellationView({
 
   const menuNode = nodeMenu ? (nodeById.get(nodeMenu.nodeId) ?? null) : null;
   const selectedNode = selectedNodeId ? (nodeById.get(selectedNodeId) ?? null) : null;
+  useMarkViewedWhileSelected(selectedNode, onGraphChanged);
   const connectSourceNode = connectSourceId ? (nodeById.get(connectSourceId) ?? null) : null;
 
   // Retain the most recently inspected node while the shared CollapsibleSidebar slides closed so its content fades out smoothly instead of snapping empty.
@@ -272,8 +291,24 @@ export default function ConstellationView({
   }, [scene.edges, inspectorNode]);
 
   // An item was archived or deleted from the map. If it was the one being looked at, the view steps back to the overview before the data reloads, so nothing is left pointing at a node that is gone.
-  const handleNodeRemoved = (removed: ConstellationNode, message: string) => {
+  const closeInspector = () => {
+    navigateTo({
+      layoutMode,
+      focalNodeId,
+      selectedNodeId: null,
+      label: layoutMode === 'clusters' ? 'Global Clusters' : 'Focus Solar System',
+    });
+  };
+
+  // A plain click on empty space means the user is no longer looking at the selected item, so its panel closes. While connecting, the click is left alone so a slip does not drop the pending link.
+  const handleClickEmptySpace = () => {
+    if (selectedNodeId === null || connectSourceId !== null) return;
+    closeInspector();
+  };
+
+  const handleNodeRemoved: NodeRemovedHandler = (removed, message, undo) => {
     setNotice(message);
+    setNoticeUndo(undo ? { run: undo } : null);
     setConnectSourceId((prev) => (prev === removed.id ? null : prev));
     if (selectedNodeId === removed.id || focalNodeId === removed.id) {
       navigateTo({ layoutMode: 'clusters', focalNodeId: null, selectedNodeId: null, label: 'Global Clusters' });
@@ -300,6 +335,31 @@ export default function ConstellationView({
     }
   };
 
+  // The notice with its Undo floats at the top left of the map. When nothing is left to draw there is no map to float on, so it keeps its place above the empty message instead of disappearing with its Undo.
+  const noticeBanner = (floating: boolean) =>
+    notice && !connectSourceNode ? (
+      <div className={`constellation-banner constellation-banner--compact${floating ? ' constellation-banner--toast' : ''}`} role="status">
+        <span>{notice}</span>
+        {noticeUndo && (
+          <button
+            type="button"
+            className="shared-graph-btn"
+            onClick={() => {
+              const undo = noticeUndo;
+              setNoticeUndo(null);
+              setNotice(null);
+              void undo.run().then(onGraphChanged).catch((err: unknown) => setNotice(err instanceof Error ? err.message : 'Could not undo that.'));
+            }}
+          >
+            Undo
+          </button>
+        )}
+        <button type="button" className="shared-graph-btn" onClick={() => { setNotice(null); setNoticeUndo(null); }}>
+          Dismiss
+        </button>
+      </div>
+    ) : null;
+
   return (
     <div className="constellation-root">
       {connectSourceNode && (
@@ -319,15 +379,6 @@ export default function ConstellationView({
           </div>
           <button type="button" className="shared-graph-btn" onClick={() => setConnectSourceId(null)}>
             Cancel
-          </button>
-        </div>
-      )}
-
-      {notice && !connectSourceNode && (
-        <div className="constellation-banner" role="status">
-          <span>{notice}</span>
-          <button type="button" className="shared-graph-btn" onClick={() => setNotice(null)}>
-            Dismiss
           </button>
         </div>
       )}
@@ -390,9 +441,12 @@ export default function ConstellationView({
 
       {scene.nodes.length === 0 ? (
         // The map stays mounted, with its controls and history, when a live change leaves nothing to show, so the user is never moved to another view unprompted.
-        <div className="pensieve-empty">
-          <p>No entities match the current filter to render in the Constellation view.</p>
-        </div>
+        <>
+          {noticeBanner(false)}
+          <div className="pensieve-empty">
+            <p>No entities match the current filter to render in the Constellation view.</p>
+          </div>
+        </>
       ) : (
         <div className="constellation-stage">
           <CollapsibleSidebar
@@ -419,12 +473,7 @@ export default function ConstellationView({
               isConnecting={Boolean(inspectorNode && connectSourceId === inspectorNode.id)}
               navigation={navigation}
               onClose={() => {
-                navigateTo({
-                  layoutMode,
-                  focalNodeId,
-                  selectedNodeId: null,
-                  label: layoutMode === 'clusters' ? 'Global Clusters' : 'Focus Solar System',
-                });
+                closeInspector();
                 setConnectSourceId(null);
               }}
               onFocusHere={(node) =>
@@ -452,6 +501,7 @@ export default function ConstellationView({
           </CollapsibleSidebar>
 
           <div className="constellation-viewport" ref={viewportRef}>
+            {noticeBanner(true)}
             {rendererMode === '2d' ? (
               <ConstellationSvgCanvas
                 scene={canvasScene}
@@ -476,6 +526,7 @@ export default function ConstellationView({
                   })
                 }
                 onConnectTarget={(target) => void handleConnectTarget(target)}
+                onClickEmptySpace={handleClickEmptySpace}
                 onNodeContextMenu={openNodeMenu}
               />
             ) : (
@@ -510,6 +561,7 @@ export default function ConstellationView({
                     })
                   }
                   onConnectTarget={(target) => void handleConnectTarget(target)}
+                  onClickEmptySpace={handleClickEmptySpace}
                   onNodeContextMenu={openNodeMenu}
                   onWebGLFallback={(reason) => {
                     setRendererMode('2d');

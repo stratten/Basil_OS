@@ -45,6 +45,74 @@ def test_coverage_gate_flags_low_density_active_audio() -> None:
     assert "low_text_density" in assessment.reasons
 
 
+def _slow_continuous_words() -> list[ParakeetToken]:
+    """Eight distinct words that cover ten seconds with no gaps, so only the two density cues fire."""
+    names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"]
+    return [ParakeetToken(text=name, start_sec=index * 1.25, end_sec=index * 1.25 + 1.2) for index, name in enumerate(names)]
+
+
+def test_slow_speech_alone_is_not_suspect_because_the_two_density_cues_are_one_signal() -> None:
+    audio = np.full(SAMPLE_RATE * 10, 0.05, dtype=np.float32)
+    audio_coverage = analyze_parakeet_audio_coverage(audio, sample_rate=SAMPLE_RATE)
+    words = _slow_continuous_words()
+
+    assessment = assess_parakeet_transcript_coverage(
+        audio_coverage=audio_coverage,
+        words=words,
+        text=" ".join(word.text for word in words),
+    )
+
+    assert assessment.reasons == ["low_word_density", "low_text_density"]
+    assert assessment.suspect is False
+
+
+def test_density_plus_a_second_independent_signal_is_still_suspect() -> None:
+    audio = np.full(SAMPLE_RATE * 10, 0.05, dtype=np.float32)
+    audio_coverage = analyze_parakeet_audio_coverage(audio, sample_rate=SAMPLE_RATE)
+    words = _slow_continuous_words()[:5]
+
+    assessment = assess_parakeet_transcript_coverage(
+        audio_coverage=audio_coverage,
+        words=words,
+        text=" ".join(word.text for word in words),
+    )
+
+    assert "low_word_density" in assessment.reasons
+    assert "active_audio_after_last_word" in assessment.reasons
+    assert assessment.suspect is True
+
+
+def test_slow_speech_alone_runs_a_single_pass() -> None:
+    audio = np.full(SAMPLE_RATE * 10, 0.05, dtype=np.float32)
+    calls: list[int] = []
+
+    def fake_infer(input_audio: np.ndarray) -> ParakeetPipelineTranscript:
+        calls.append(input_audio.size)
+        words = _slow_continuous_words()
+        return ParakeetPipelineTranscript(text=" ".join(word.text for word in words), words=words)
+
+    result = run_adaptive_parakeet_transcription(audio, sample_rate=SAMPLE_RATE, infer_transcript=fake_infer)
+
+    assert result.baseline_suspect is False
+    assert result.selected_strategy == "baseline_rms"
+    assert len(calls) == 1
+    assert len(result.runs) == 1
+
+
+def test_forcing_adaptive_still_runs_every_strategy_for_slow_speech() -> None:
+    audio = np.full(SAMPLE_RATE * 10, 0.05, dtype=np.float32)
+
+    def fake_infer(input_audio: np.ndarray) -> ParakeetPipelineTranscript:
+        words = _slow_continuous_words()
+        return ParakeetPipelineTranscript(text=" ".join(word.text for word in words), words=words)
+
+    result = run_adaptive_parakeet_transcription(
+        audio, sample_rate=SAMPLE_RATE, infer_transcript=fake_infer, force_adaptive=True
+    )
+
+    assert len(result.runs) > 1
+
+
 def test_segment_windows_keep_context_separate_from_target_region() -> None:
     audio = np.zeros(SAMPLE_RATE * 8, dtype=np.float32)
     audio[SAMPLE_RATE * 2 : SAMPLE_RATE * 5] = 0.05

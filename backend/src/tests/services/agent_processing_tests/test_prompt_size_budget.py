@@ -23,7 +23,8 @@ from api.services.agent_processing.tools.internal_basil_tools.iterative_work_too
 # The budget that matters is the compact prompt below, which models with a small prompt budget get. Every character there is paid on every cold call by the models that can least afford it, so raising that ceiling needs a reason.
 TEMPLATE_CHAR_CEILING = 48_000
 # Raised from 21_500 to 21_700 for the suppressed-pipeline false-negative safety rule before data writes.
-COMPACT_TEMPLATE_CHAR_CEILING = 21_700
+# Raised from 21_700 to 22_150 for the follow-through rule, which keeps the agent from ending a turn by recommending a step it was already authorized to take, and to 22_400 so that rule states that an explicit user goal (such as deploying to production) covers the steps that reach it instead of stopping to ask again.
+COMPACT_TEMPLATE_CHAR_CEILING = 22_400
 
 REMOVED_FROM_TEMPLATE = (
     "ITERATIVE WORK STRATEGY:",
@@ -196,6 +197,19 @@ STEERS_THAT_MUST_STAY_IN_THE_COMPACT_PROMPT = (
 def test_compact_template_is_smaller_than_the_full_one_and_under_its_own_ceiling():
     assert len(COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE) <= COMPACT_TEMPLATE_CHAR_CEILING
     assert len(COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE) < len(AGENT_SYSTEM_PROMPT_TEMPLATE) * 0.75
+
+
+def test_the_follow_through_rule_is_in_both_templates_and_adds_no_format_braces():
+    full_rule = "- Follow through after new facts:"
+    compact_rule = "- After new facts, take the next step in the same turn"
+
+    assert full_rule in AGENT_SYSTEM_PROMPT_TEMPLATE and compact_rule in COMPACT_AGENT_SYSTEM_PROMPT_TEMPLATE
+    start = AGENT_SYSTEM_PROMPT_TEMPLATE.index(full_rule)
+    full_text = AGENT_SYSTEM_PROMPT_TEMPLATE[start : AGENT_SYSTEM_PROMPT_TEMPLATE.index("\n", start)]
+    assert "{" not in full_text and "}" not in full_text
+    assert "AUTHORITY block" in full_text
+    assert "deployed to production" in full_text and "Do not end a turn by asking the user to confirm a step they already asked for" in full_text
+    assert "touches production or leave" not in full_text.split("Raise a checklist")[-1]
 
 
 def test_every_compact_rule_matches_a_line_or_block_of_the_full_template():

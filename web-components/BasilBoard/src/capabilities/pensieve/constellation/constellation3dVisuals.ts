@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { entityNeedsAnswer, isRunningAgentTask, taskAwaitsUser, type ConstellationNode } from './constellationScene';
+import { entityNeedsAnswer, isPausedAgentTask, isRunningAgentTask, taskAwaitsUser, type ConstellationNode } from './constellationScene';
+import { nodeStateRing } from './constellationNodeModel';
 import { entityTypeColor } from './constellationTypePalette';
 import {
   colorRelativeLuminance,
@@ -7,6 +8,8 @@ import {
   createConstellationOrbMaterial,
 } from './constellationOrbShader';
 import type { ConstellationGeometrySet } from './constellation3dGeometry';
+import { BLOOM_LAYER } from './constellation3dBloom';
+import { applyDepthFade, type DepthFadeUniforms } from './constellation3dDepthFade';
 import type { GraphRenderColor } from '../pensieveApi';
 
 const DEFAULT_TONE_HEX: Record<ConstellationNode['tone'], string> = {
@@ -68,6 +71,8 @@ export interface ResolvedConstellationPalette {
   warningColor: THREE.Color;
   processingAccent: THREE.Color;
   processingBase: THREE.Color;
+  /** The gray a paused task wears in place of the running purple. */
+  pausedColor: THREE.Color;
   ruleColorMap: Record<GraphRenderColor, THREE.Color>;
   labelBgFill: string;
   labelPinnedFill: string;
@@ -111,6 +116,7 @@ export function readConstellationPalette(probe: HTMLElement): ResolvedConstellat
     warningColor,
     processingAccent,
     processingBase,
+    pausedColor: mutedColor,
     ruleColorMap: {
       danger: dangerColor,
       warning: warningColor,
@@ -162,7 +168,9 @@ export function computeOrbVisuals(
   const isPendingAgent = Boolean(node.pendingAgentAction);
   // A running agent task glows the purple of its status bubble.
   const isRunning = isRunningAgentTask(node);
-  const isProcessing = isPendingAgent || isRunning;
+  // A paused task keeps the running glow and halo, in gray.
+  const isPaused = isPausedAgentTask(node);
+  const isProcessing = isPendingAgent || isRunning || isPaused;
   const baseColor = rs?.color
     ? palette.ruleColorMap[rs.color].clone()
     : new THREE.Color(entityTypeColor(node.entityType));
@@ -172,9 +180,11 @@ export function computeOrbVisuals(
       : (isProcessing ? 'soft' : 'none');
   const glowColor = isRunning && !rs?.color
     ? palette.processingBase.clone()
-    : (isPendingAgent && !rs?.color ? palette.processingAccent.clone() : baseColor.clone());
+    : isPaused && !rs?.color
+      ? palette.pausedColor.clone()
+      : (isPendingAgent && !rs?.color ? palette.processingAccent.clone() : baseColor.clone());
   const accentColor = baseColor.clone().lerp(
-    node.isFocal || isProcessing ? palette.processingAccent : new THREE.Color(0xffffff),
+    node.isFocal || isPendingAgent || isRunning ? palette.processingAccent : new THREE.Color(0xffffff),
     effectiveGlowMode !== 'none' ? 0.54 : 0.36,
   );
   const glowIntensity = effectiveGlowMode === 'pulse' ? 0.95 : effectiveGlowMode === 'soft' ? 0.72 : node.isFocal ? 0.6 : 0.14;
@@ -201,7 +211,8 @@ export function computeOrbVisuals(
     baseGlowOpacity: effectiveGlowMode === 'pulse' ? 0.68 : effectiveGlowMode === 'soft' ? 0.52 : 0.44,
     glowScaleMult: effectiveGlowMode === 'pulse' ? 4.9 : 4.3,
     needsWarningHalo: isProcessing || (entityNeedsAnswer(node) && (!rs?.glow || rs.glow === 'none')),
-    haloColor: isRunning && !rs?.color ? palette.processingBase : (isPendingAgent ? palette.primaryColor : palette.warningColor),
+    // An open question whose answer is staged but not sent wears a green ring in place of the amber needs-you ring.
+    haloColor: isRunning && !rs?.color ? palette.processingBase : (isPaused && !rs?.color ? palette.pausedColor : isPendingAgent ? palette.primaryColor : (nodeStateRing(node) === 'staged' ? palette.ruleColorMap.success : palette.warningColor)),
     awaitsUser: taskAwaitsUser(node),
     coreColor: palette.warningColor.clone(),
     coreMarkColor: palette.bgColor.clone(),
@@ -218,6 +229,8 @@ export interface NodeMeshEntry {
   targetScale: number;
   targetHighlightBoost: number;
   glowSprite: THREE.Sprite | null;
+  /** A soft dark shadow behind the orb, drawn on light themes only, where it grounds the orb against a pale background. A child of the mesh, so it follows the orb's position and size. */
+  shadow: THREE.Sprite | null;
   warningHalo: THREE.Mesh | null;
   baseGlowOpacity: number;
   pulseSpeed: number;
@@ -240,6 +253,11 @@ export interface NodeMeshEntry {
 }
 
 const HALO_OPACITY = 0.85;
+/** The shadow behind an orb on a light theme: how strong it is, how wide it spreads (as a multiple of the orb's radius), and how far down it is pushed, as a share of its own size. */
+const SHADOW_OPACITY = 0.3;
+const SHADOW_SPREAD = 3.3;
+const SHADOW_DROP = 0.1;
+const SHADOW_COLOR = 0x1c2236;
 const COLOR_SETTLE_EPSILON = 0.004;
 
 /** Long-lived engine resources a node mesh is built from and added to. */
@@ -248,6 +266,8 @@ export interface NodeMeshResources {
   camera: THREE.Camera;
   geometry: ConstellationGeometrySet;
   glowTexture: THREE.Texture | null;
+  /** The fade-by-distance values shared by every orb, glow and halo. Omitted, nothing fades. */
+  depthFade?: DepthFadeUniforms;
 }
 
 function createGlowSprite(
@@ -255,6 +275,7 @@ function createGlowSprite(
   glowTexture: THREE.Texture,
   position: THREE.Vector3,
   palette: ResolvedConstellationPalette,
+  depthFade?: DepthFadeUniforms,
 ): THREE.Sprite {
   const spriteMat = new THREE.SpriteMaterial({
     map: glowTexture,
@@ -264,7 +285,10 @@ function createGlowSprite(
     depthWrite: false,
     blending: spriteBlendingFor(palette),
   });
+  if (depthFade) applyDepthFade(spriteMat, depthFade);
   const sprite = new THREE.Sprite(spriteMat);
+  // Only things that glow are drawn into the bloom pass.
+  sprite.layers.enable(BLOOM_LAYER);
   sprite.position.copy(position);
   sprite.scale.setScalar(v.baseScale * v.glowScaleMult);
   return sprite;
@@ -277,11 +301,29 @@ function createWarningHalo(v: OrbVisuals, position: THREE.Vector3, res: NodeMesh
     transparent: true,
     opacity,
   });
+  if (res.depthFade) applyDepthFade(haloMat, res.depthFade);
   const halo = new THREE.Mesh(res.geometry.initialHaloGeometry, haloMat);
+  halo.layers.enable(BLOOM_LAYER);
   halo.scale.setScalar(v.baseScale);
   halo.position.copy(position);
   halo.lookAt(res.camera.position);
   return halo;
+}
+
+function createShadowSprite(glowTexture: THREE.Texture, depthFade?: DepthFadeUniforms): THREE.Sprite {
+  const material = new THREE.SpriteMaterial({
+    map: glowTexture,
+    color: SHADOW_COLOR,
+    transparent: true,
+    opacity: SHADOW_OPACITY,
+    depthWrite: false,
+  });
+  if (depthFade) applyDepthFade(material, depthFade);
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.setScalar(SHADOW_SPREAD);
+  // The sprite's anchor sits above its middle, which pushes the shadow down the screen from the orb.
+  sprite.center.set(0.5, 0.5 + SHADOW_DROP);
+  return sprite;
 }
 
 function removeGlowSprite(entry: NodeMeshEntry, threeScene: THREE.Scene): void {
@@ -321,16 +363,26 @@ export function createNodeMeshEntry(
     coreColor: v.coreColor,
     coreMarkColor: v.coreMarkColor,
     coreStrength: v.awaitsUser && !animateEntrance ? 1 : 0,
+    depthFade: res.depthFade,
   });
   const mesh = new THREE.Mesh(res.geometry.initialNodeGeometry(node.form), mat);
   mesh.scale.setScalar(animateEntrance ? v.baseScale * 0.25 : v.baseScale);
   mesh.position.set(node.x3d, node.y3d, node.z3d);
   mesh.userData = { nodeId: node.id };
+  // The orb is drawn into the bloom pass too, so it glows like its edges and rings.
+  mesh.layers.enable(BLOOM_LAYER);
   res.threeScene.add(mesh);
+
+  let shadow: THREE.Sprite | null = null;
+  if (res.glowTexture) {
+    shadow = createShadowSprite(res.glowTexture, res.depthFade);
+    shadow.visible = palette.isLightTheme;
+    mesh.add(shadow);
+  }
 
   let glowSprite: THREE.Sprite | null = null;
   if (v.needsGlowSprite && res.glowTexture) {
-    glowSprite = createGlowSprite(v, res.glowTexture, mesh.position, palette);
+    glowSprite = createGlowSprite(v, res.glowTexture, mesh.position, palette, res.depthFade);
     res.threeScene.add(glowSprite);
   }
 
@@ -350,6 +402,7 @@ export function createNodeMeshEntry(
     targetScale: v.baseScale,
     targetHighlightBoost: 0,
     glowSprite,
+    shadow,
     warningHalo,
     baseGlowOpacity: v.baseGlowOpacity,
     pulseSpeed: v.pulseSpeed,
@@ -438,7 +491,7 @@ export function updateNodeMeshEntry(
 
   if (v.needsGlowSprite && res.glowTexture) {
     if (!entry.glowSprite) {
-      entry.glowSprite = createGlowSprite(v, res.glowTexture, entry.mesh.position, palette);
+      entry.glowSprite = createGlowSprite(v, res.glowTexture, entry.mesh.position, palette, res.depthFade);
       entry.glowMix = options.snap ? 1 : 0;
       (entry.glowSprite.material as THREE.SpriteMaterial).opacity *= entry.glowMix;
       res.threeScene.add(entry.glowSprite);
@@ -484,6 +537,7 @@ export function applyNodeThemeColors(entry: NodeMeshEntry, v: OrbVisuals, palett
   (entry.mat.uniforms.uCoreColor.value as THREE.Color).copy(v.coreColor);
   (entry.mat.uniforms.uCoreMarkColor.value as THREE.Color).copy(v.coreMarkColor);
   entry.mat.uniforms.uIsLightTheme.value = palette.isLightTheme ? 1.0 : 0.0;
+  if (entry.shadow) entry.shadow.visible = palette.isLightTheme;
   if (entry.glowSprite) {
     const sMat = entry.glowSprite.material as THREE.SpriteMaterial;
     sMat.color.copy(v.glowColor);
@@ -547,6 +601,8 @@ export function stepNodeMeshEntry(
     uCore.value = entry.targetCore;
   }
 
+  if (entry.shadow) (entry.shadow.material as THREE.SpriteMaterial).opacity = SHADOW_OPACITY * curOp;
+
   const needsAlpha = curOp < 0.99;
   if (entry.mat.transparent !== needsAlpha) entry.mat.transparent = needsAlpha;
 
@@ -569,8 +625,10 @@ export function stepNodeMeshEntry(
   if (Math.abs(dScale) > 0.004) {
     entry.mesh.scale.setScalar(curScale + dScale * fadeRate);
     animating = true;
+    moved = true;
   } else if (curScale !== entry.targetScale) {
     entry.mesh.scale.setScalar(entry.targetScale);
+    moved = true;
   }
 
   if (entry.glowSprite) {
@@ -608,6 +666,11 @@ export function stepNodeMeshEntry(
 }
 
 export function disposeNodeMeshEntry(entry: NodeMeshEntry, threeScene: THREE.Scene): void {
+  if (entry.shadow) {
+    entry.mesh.remove(entry.shadow);
+    (entry.shadow.material as THREE.SpriteMaterial).dispose();
+    entry.shadow = null;
+  }
   threeScene.remove(entry.mesh);
   entry.mat.dispose();
   removeGlowSprite(entry, threeScene);

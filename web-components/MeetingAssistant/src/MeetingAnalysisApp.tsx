@@ -9,6 +9,7 @@ import {
   viewAnalysis,
 } from './bridge/meetingBridge';
 import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
+import RecordAttributesChip from '@shared/graph/RecordAttributesChip';
 import { PaneModalHost } from '@shared/dialogs/PaneModalHost';
 import { useMeetingBridgeState } from './state/useMeetingBridgeState';
 import { useCombineSelection } from './state/useCombineSelection';
@@ -125,6 +126,7 @@ export default function MeetingAnalysisApp() {
                 <span>Analyzed in {result.formattedProcessingTime}</span>
                 {linkedWorkMeetingId && (
                   <span className="meeting-analysis-linked-work">
+                    <RecordAttributesChip entityType="meeting" sourceRecordId={linkedWorkMeetingId} />
                     <EntityGraphTriggerChip
                       entityType="meeting"
                       sourceRecordId={linkedWorkMeetingId}

@@ -299,6 +299,7 @@ def get_schema_statements() -> List[str]:
             latest_status TEXT,
             latest_agent_task_id TEXT,
             archived_at TIMESTAMP,  -- Root rows only: when the user archived the whole chain; NULL means not archived
+            last_viewed_at TIMESTAMP,  -- Root rows only: when the user last opened or acted on the chain; a chain updated after this is unread, and NULL means never viewed
             composer_drafts TEXT,  -- Root rows only: JSON {"follow-up": {"html", "reference_paths"}, "note": {...}} of what the user has typed into the chain's boxes and not sent; NULL means no draft
             
             -- User feedback

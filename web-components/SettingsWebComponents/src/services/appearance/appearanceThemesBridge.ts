@@ -4,6 +4,7 @@ import type { AppearanceThemesNativeEvent, CustomAppearanceThemeInput } from '..
 type OutgoingAppearanceThemesMessage =
   | { type: 'reactReady'; protocolVersion: 1 }
   | { type: 'saveTheme'; requestId: string; theme: CustomAppearanceThemeInput }
+  | { type: 'updateTheme'; requestId: string; themeId: string; theme: CustomAppearanceThemeInput }
   | { type: 'deleteTheme'; requestId: string; themeId: string }
 
 declare global {
@@ -54,6 +55,13 @@ export function notifyAppearanceThemesReady() {
 export function saveAppearanceTheme(theme: CustomAppearanceThemeInput): string {
   const id = requestId('saveTheme')
   postMessage({ type: 'saveTheme', requestId: id, theme })
+  return id
+}
+
+/** Replaces a saved theme's name, colors, and finish with `theme`, keeping its id and place in the list. */
+export function updateAppearanceTheme(themeId: string, theme: CustomAppearanceThemeInput): string {
+  const id = requestId('updateTheme')
+  postMessage({ type: 'updateTheme', requestId: id, themeId, theme })
   return id
 }
 

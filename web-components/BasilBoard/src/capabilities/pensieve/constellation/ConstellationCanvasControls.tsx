@@ -1,3 +1,4 @@
+import ToggleChip from '../controls/ToggleChip';
 import { LARGE_MAP_DETAIL_LEVEL } from './constellationDetailLevels';
 
 /** How much the map draws, and how to change it. Each level loads more items and raises every layout cap with it, so what the count says is what the map can draw. */
@@ -75,14 +76,12 @@ export interface ConstellationLinksToggleProps {
 /** Shows or hides the lines between items, which are visual noise when a task has dozens of items in the same state. Sits beside the reset button. */
 export function ConstellationLinksToggle({ showLinks, onShowLinksChange }: ConstellationLinksToggleProps) {
   return (
-    <button
-      type="button"
-      className={`pensieve-seg-btn${showLinks ? ' pensieve-seg-btn--active' : ''}`}
-      aria-pressed={showLinks}
+    <ToggleChip
+      pressed={showLinks}
       title={showLinks ? 'Hide the lines between items' : 'Show the lines between items'}
       onClick={() => onShowLinksChange(!showLinks)}
     >
       Links
-    </button>
+    </ToggleChip>
   );
 }

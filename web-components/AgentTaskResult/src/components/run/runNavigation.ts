@@ -74,6 +74,18 @@ export function computeLocationRunId(container: HTMLElement, fallbackRunId: stri
   return locationRunId;
 }
 
+/**
+ * The first turn that has any part inside the viewport, or null when the viewport is past every earlier turn, in the current turn's own content. A turn block is measured rather than its label, for the reason given in `computeLocationRunId`.
+ */
+export function firstVisibleRunId(container: HTMLElement): string | null {
+  const viewportTop = container.getBoundingClientRect().top;
+  for (const anchor of Array.from(container.querySelectorAll<HTMLElement>('[data-run-anchor]'))) {
+    const measured = anchor.closest<HTMLElement>('.turn-block') ?? anchor;
+    if (measured.getBoundingClientRect().bottom > viewportTop) return anchor.dataset.runAnchor || null;
+  }
+  return null;
+}
+
 // Collapsed earlier turns are short, so at the very top several labels can sit above the threshold at once; the top edge must still mean the first turn.
 export function resolveScrollLocationRunId(container: HTMLElement, currentRunId: string, atBottom: boolean): string {
   const firstAnchor = container.querySelector<HTMLElement>('[data-run-anchor]');

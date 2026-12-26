@@ -13,11 +13,13 @@ export interface ReasoningDefaultsModelInfo {
 export const ASSISTANT_OUTPUT_PASTE_MODES = ['always', 'auto', 'never'] as const;
 export const AGENT_TASK_MODALITIES = ['voice', 'text'] as const;
 export const ASSISTANT_SESSION_MODALITIES = ['speak', 'type'] as const;
+export const AGENT_TASK_INDEPENDENCE_LEVELS = ['careful', 'balanced', 'independent'] as const;
 export const AGENT_TASK_CHAIN_EXPANSIONS = ['single', 'multiple'] as const;
 
 export type AssistantOutputPasteMode = (typeof ASSISTANT_OUTPUT_PASTE_MODES)[number];
 export type AgentTaskModality = (typeof AGENT_TASK_MODALITIES)[number];
 export type AssistantSessionModality = (typeof ASSISTANT_SESSION_MODALITIES)[number];
+export type AgentTaskIndependenceLevel = (typeof AGENT_TASK_INDEPENDENCE_LEVELS)[number];
 export type AgentTaskChainExpansion = (typeof AGENT_TASK_CHAIN_EXPANSIONS)[number];
 
 export interface ReasoningDefaultsState {
@@ -41,6 +43,7 @@ export interface ReasoningDefaultsState {
   assistantSessionPushToTalkThreshold: number;
   conversationDefaultConversationOnly: boolean;
   agentTaskStopBackgroundJobsOnQuit: boolean;
+  agentTaskIndependenceDefault: AgentTaskIndependenceLevel;
 }
 
 /** The turn expansion preference lives with the appearance settings, which the Settings host owns. */
@@ -166,6 +169,7 @@ export function defaultReasoningDefaultsState(): ReasoningDefaultsState {
     assistantSessionPushToTalkThreshold: 750,
     conversationDefaultConversationOnly: false,
     agentTaskStopBackgroundJobsOnQuit: false,
+    agentTaskIndependenceDefault: 'balanced',
   };
 }
 
@@ -239,6 +243,7 @@ export class ReasoningDefaultsModel {
         agentTaskDefaultModality: oneOf(AGENT_TASK_MODALITIES, str(settings.default_input_modality).toLowerCase(), 'voice'),
         agentTaskAutoReopenOnCompletion: bool(settings.auto_reopen_on_completion, true),
         agentTaskStopBackgroundJobsOnQuit: bool(settings.stop_background_jobs_on_quit),
+        agentTaskIndependenceDefault: oneOf(AGENT_TASK_INDEPENDENCE_LEVELS, str(settings.independence_default).toLowerCase(), 'balanced'),
       };
     } catch (error) {
       this.error = `Failed to load Paprika settings: ${errorMessage(error, 'The request failed.')}`;
@@ -343,6 +348,10 @@ export class ReasoningDefaultsModel {
 
   async updateAgentTaskStopBackgroundJobsOnQuit(enabled: boolean): Promise<void> {
     if (await this.updateAgentTask({ stop_background_jobs_on_quit: enabled }, 'Failed to update the background jobs on quit setting')) this.state = { ...this.state, agentTaskStopBackgroundJobsOnQuit: enabled };
+  }
+
+  async updateAgentTaskIndependenceDefault(level: AgentTaskIndependenceLevel): Promise<void> {
+    if (await this.updateAgentTask({ independence_default: level }, 'Failed to update the independence default')) this.state = { ...this.state, agentTaskIndependenceDefault: level };
   }
 
   async updateAgentTaskChainExpansion(value: AgentTaskChainExpansion): Promise<void> {

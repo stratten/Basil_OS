@@ -1,0 +1,58 @@
+/* The shared icon button. A danger button looks like any other until it is pointed at or focused, then turns red. Sizes, outline, hover, active, and danger live here and nowhere else; windows that need a square icon button use `IconButton` instead of styling their own. */
+.basil-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: var(--border-thin, 1px) solid var(--field-border, color-mix(in srgb, var(--secondary) 26%, transparent));
+  border-radius: var(--corner-radius-small, 6px);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.basil-icon-btn--md {
+  width: 26px;
+  height: 26px;
+}
+
+.basil-icon-btn--sm {
+  width: 24px;
+  height: 24px;
+}
+
+.basil-icon-btn--sm svg {
+  width: 14px;
+  height: 14px;
+}
+
+.basil-icon-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.basil-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.basil-icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.basil-icon-btn--active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--background-primary));
+  color: var(--text-primary);
+}
+
+.basil-icon-btn--danger:hover:not(:disabled),
+.basil-icon-btn--danger:focus-visible {
+  border-color: var(--error-base);
+  background: color-mix(in srgb, var(--error-base) 13%, var(--background-primary));
+  color: var(--error-text, var(--error-base));
+}

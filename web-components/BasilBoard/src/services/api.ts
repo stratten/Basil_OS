@@ -57,6 +57,52 @@ export interface ReasoningModel {
   description?: string;
 }
 
+/** A failed request. `message` is always plain words for the owner; the status and the parsed body stay available to callers that need the server's current copy. */
+export class ApiRequestError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
+  constructor(status: number, message: string, body: unknown) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/** The words in a FastAPI `detail`: a string, a list of validation entries with a `msg`, or an object that wraps either. */
+function detailWords(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() || null;
+  if (Array.isArray(value)) {
+    const messages = value
+      .map((entry) => (entry && typeof entry === 'object' && typeof (entry as { msg?: unknown }).msg === 'string' ? (entry as { msg: string }).msg.trim() : ''))
+      .filter(Boolean);
+    return messages.length > 0 ? messages.join(' ') : null;
+  }
+  if (value && typeof value === 'object') {
+    const wrapped = value as { detail?: unknown; message?: unknown };
+    return detailWords(wrapped.detail) ?? detailWords(wrapped.message);
+  }
+  return null;
+}
+
+/** A 409 that carries the server's current `item` is a lost revision race, which is the same event wherever it happens. */
+function isRevisionConflict(status: number, body: unknown): boolean {
+  if (status !== 409 || !body || typeof body !== 'object') return false;
+  const record = body as { item?: unknown; detail?: unknown };
+  if (record.item && typeof record.item === 'object') return true;
+  return Boolean(record.detail && typeof record.detail === 'object' && (record.detail as { item?: unknown }).item);
+}
+
+/** The sentence the owner reads for a failed request. It never shows a response body, an id, or JSON. */
+export function readableRequestError(status: number, body: unknown): string {
+  if (isRevisionConflict(status, body)) return 'This changed somewhere else while you were working on it. Refresh to see the latest version, then try again.';
+  const words = body && typeof body === 'object' ? detailWords(body) : null;
+  if (words) return words;
+  if (status >= 500) return `Something went wrong on Basil's side (${status}). Try again in a moment.`;
+  return `The request could not be completed (${status}).`;
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     headers: {
@@ -67,7 +113,13 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || `Request failed with ${response.status}`);
+    let body: unknown = text;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // A body that is not JSON is kept as it came, and never shown.
+    }
+    throw new ApiRequestError(response.status, readableRequestError(response.status, body), body);
   }
   return response.json() as Promise<T>;
 }

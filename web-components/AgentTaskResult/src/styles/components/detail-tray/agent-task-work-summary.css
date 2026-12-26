@@ -130,7 +130,6 @@
 .delegated-provider-work-chip-disclosure {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: var(--font-size-body);
 }
 
 .delegated-provider-work-details {

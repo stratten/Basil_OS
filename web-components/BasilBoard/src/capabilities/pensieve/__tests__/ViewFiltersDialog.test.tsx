@@ -45,6 +45,7 @@ describe('ViewFiltersDialog', () => {
         minSeverity: 2,
         activeWithinDays: 7,
         keepFinishedOnOpenTasks: false,
+        attributeFilters: [],
       },
       highlights: [],
     });

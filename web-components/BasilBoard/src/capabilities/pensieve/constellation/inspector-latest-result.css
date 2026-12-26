@@ -1,0 +1,51 @@
+.constellation-inspector__latest-result-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--padding-s, 8px);
+  min-width: 0;
+}
+
+.constellation-inspector__latest-result-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-status-small, calc(11.5px * var(--text-scale, 1)));
+  color: var(--text-secondary);
+}
+
+.constellation-inspector__latest-result .constellation-inspector__summary {
+  color: var(--text-primary);
+}
+
+.constellation-inspector__latest-result-note {
+  margin: 0;
+  font-size: var(--font-size-status-small, calc(11.5px * var(--text-scale, 1)));
+  color: var(--warning-text);
+}
+
+.constellation-inspector__latest-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--padding-s, 8px);
+  font-size: var(--font-size-status-small, calc(11.5px * var(--text-scale, 1)));
+}
+
+.constellation-inspector__latest-result-actions:empty {
+  display: none;
+}
+
+/* Expanded, a long result scrolls inside its own box instead of pushing the rest of the inspector off screen. Folded, the frame clips it to a few lines before this box is ever reached. */
+.constellation-inspector__latest-result-scroll {
+  max-height: 32em;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+/* Fades the last stretch of the folded result into the page instead of cutting it off, the same technique as the request preview in the task window. A mask rather than an overlay, so it works on any background, and it applies only while the fold actually hides something. */
+.constellation-inspector__latest-result-content.has-overflow.is-clamped {
+  --latest-result-fade: 3em;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--latest-result-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--latest-result-fade)), transparent);
+}

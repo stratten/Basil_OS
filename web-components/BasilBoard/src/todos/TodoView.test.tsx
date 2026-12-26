@@ -221,6 +221,26 @@ describe('TodoView list and selection', () => {
     expect(screen.getByTestId('workspace-pane-stub')).toHaveAttribute('data-selected-count', '0');
   });
 
+  it('lists the facts about a To-Do that its controls do not show', async () => {
+    apiMocks.hydrateTodoWorkspace.mockResolvedValue({
+      items: [summary({ id: 't1', title: 'Fact item' })], next_cursor: null, counts_by_status: {},
+    });
+    apiMocks.getTodoItem.mockResolvedValue(detail({ id: 't1', title: 'Fact item', priority: 'high', responsibility: 'agent', updated_at: '2026-01-05T00:00:00Z' }));
+
+    render(<TodoView />);
+    await waitFor(() => expect(screen.getByText('Fact item')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Fact item' }));
+
+    const facts = await waitFor(() => {
+      const element = document.querySelector('[aria-label="More facts"]');
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    expect(Array.from(facts.querySelectorAll('dt')).map((term) => term.textContent)).toEqual(['Last updated', 'Priority', 'Responsibility']);
+    expect(within(facts).getByText('High')).toBeInTheDocument();
+    expect(within(facts).getByText('Agent')).toBeInTheDocument();
+  });
+
   it('selecting a checkbox adds the item to the workspace without viewing it', async () => {
     apiMocks.hydrateTodoWorkspace.mockResolvedValue({
       items: [summary({ id: 't1', title: 'Selectable item' })], next_cursor: null, counts_by_status: {},

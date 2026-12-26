@@ -1,5 +1,6 @@
 import { postToSwiftHandler } from '@shared/swiftBridge'
 import type {
+  AgentTaskIndependenceLevel,
   AgentTaskInputModality,
   AssistantOutputPasteMode,
   AssistantSessionInputMode,
@@ -16,6 +17,7 @@ type OutgoingReasoningDefaultsMessage =
   | { type: 'requestUpdateKeepModelLoadedWhileWindowOpen'; requestId: string; enabled: boolean }
   | { type: 'requestUpdateAgentTaskDefaultModality'; requestId: string; modality: AgentTaskInputModality }
   | { type: 'requestUpdateAgentTaskAutoReopenOnCompletion'; requestId: string; enabled: boolean }
+  | { type: 'requestUpdateAgentTaskIndependenceDefault'; requestId: string; level: AgentTaskIndependenceLevel }
   | { type: 'requestUpdateAgentTaskStopBackgroundJobsOnQuit'; requestId: string; enabled: boolean }
   | { type: 'requestUpdateAgentTaskChainExpansion'; requestId: string; value: 'single' | 'multiple' }
   | { type: 'requestUpdateAgentTaskPushToTalk'; requestId: string; enabled: boolean }
@@ -109,6 +111,12 @@ export function requestUpdateKeepModelLoadedWhileWindowOpen(enabled: boolean): s
 export function requestUpdateAgentTaskDefaultModality(modality: AgentTaskInputModality): string {
   const id = requestId('updateAgentTaskDefaultModality')
   postMessage({ type: 'requestUpdateAgentTaskDefaultModality', requestId: id, modality })
+  return id
+}
+
+export function requestUpdateAgentTaskIndependenceDefault(level: AgentTaskIndependenceLevel): string {
+  const id = requestId('updateAgentTaskIndependenceDefault')
+  postMessage({ type: 'requestUpdateAgentTaskIndependenceDefault', requestId: id, level })
   return id
 }
 

@@ -116,6 +116,9 @@ BUILTIN_ATTRIBUTE_DEFINITIONS = (
     ),
 )
 
+# The keys Basil seeds on every start. Only these definitions are protected from deletion. Older databases also hold built-in rows for client, initiative, project, and matter that Basil no longer seeds, and those can be deleted like any other field.
+SEEDED_ATTRIBUTE_KEYS = frozenset(row[2] for row in BUILTIN_ATTRIBUTE_DEFINITIONS)
+
 ENTITY_GRAPH_DDL_STATEMENTS: Tuple[str, ...] = (
     """
     CREATE TABLE IF NOT EXISTS entity_type_definitions (
@@ -225,7 +228,9 @@ ENTITY_GRAPH_DDL_STATEMENTS: Tuple[str, ...] = (
         description TEXT NOT NULL DEFAULT '',
         is_builtin INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        ui_editable INTEGER NOT NULL DEFAULT 1,
+        ui_filterable INTEGER NOT NULL DEFAULT 1
     )
     """,
     """
@@ -388,6 +393,13 @@ def _migrate_attribute_definitions_table_locked(conn: sqlite3.Connection) -> Non
             """
         )
         conn.execute("DROP TABLE attribute_definitions_legacy")
+
+    # Whether a field is offered in the sidebar editors and in the filter dialogs. Existing fields stay on, as they were before the switches existed.
+    cols = _table_columns(conn, "attribute_definitions")
+    if "ui_editable" not in cols:
+        conn.execute("ALTER TABLE attribute_definitions ADD COLUMN ui_editable INTEGER NOT NULL DEFAULT 1")
+    if "ui_filterable" not in cols:
+        conn.execute("ALTER TABLE attribute_definitions ADD COLUMN ui_filterable INTEGER NOT NULL DEFAULT 1")
 
     conn.execute(
         """

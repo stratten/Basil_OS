@@ -1,5 +1,6 @@
 import { type CSSProperties, memo, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { Chevron } from '@shared/icons/Chevron'
 import { SmoothReveal } from '@/components/intro/SmoothReveal'
 import { prefersReducedMotion } from '@/components/motion/prefersReducedMotion'
 import type {
@@ -187,7 +188,7 @@ function SetupAgendaSidebarComponent({
           aria-controls="setup-agenda-sidebar-body"
           onClick={() => onToggleCollapsed(false)}
         >
-          <ChevronRightIcon />
+          <Chevron direction="right" size={14} />
         </button>
         <CollapsedSummaryRing summary={summary} hasItems={hasItems} />
         {hasItems && (
@@ -245,7 +246,7 @@ function SetupAgendaSidebarComponent({
           aria-controls="setup-agenda-sidebar-body"
           onClick={() => onToggleCollapsed(true)}
         >
-          <ChevronLeftIcon />
+          <Chevron direction="left" size={14} />
         </button>
       </header>
       <div className="setup-agenda-sidebar-body" id="setup-agenda-sidebar-body">
@@ -421,34 +422,6 @@ function ProgressRing({ completed, total }: { completed: number; total: number }
       >
         {total > 0 ? `${completed}/${total}` : '–'}
       </text>
-    </svg>
-  )
-}
-
-function ChevronLeftIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <path
-        d="M8.5 3L5 7L8.5 11"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function ChevronRightIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <path
-        d="M5.5 3L9 7L5.5 11"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
     </svg>
   )
 }

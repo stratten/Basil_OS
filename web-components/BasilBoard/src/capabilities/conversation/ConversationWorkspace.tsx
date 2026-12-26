@@ -37,6 +37,7 @@ import {
 } from '../../services/bridge';
 import { basilBoardWebSocket } from '../../services/websocket';
 import EntityGraphTriggerChip from '@shared/graph/EntityGraphTriggerChip';
+import RecordAttributesChip from '@shared/graph/RecordAttributesChip';
 import {
   activeConversationIds,
   createDraftThreadSession,
@@ -909,6 +910,8 @@ export default function ConversationWorkspace({
               onArmFileDropTarget={armConversationFileDropTarget}
               onClearFileDropTarget={clearConversationFileDropTarget}
               linkedWorkTrigger={selectedConversationId ? (
+                <>
+                <RecordAttributesChip entityType="conversation" sourceRecordId={selectedConversationId} refreshToken={graphRefreshToken} />
                 <EntityGraphTriggerChip
                   entityType="conversation"
                   sourceRecordId={selectedConversationId}
@@ -921,6 +924,7 @@ export default function ConversationWorkspace({
                     openExternalUrl: (url) => openExternalUrl(url),
                   }}
                 />
+                </>
               ) : null}
             />
           </>

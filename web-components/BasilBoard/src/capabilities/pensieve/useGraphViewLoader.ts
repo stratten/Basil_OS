@@ -65,6 +65,8 @@ function computeGraphViewResultFingerprint(res: GraphViewResult): string {
     n.work_state ?? '',
     n.waiting_on_user ? 1 : 0,
     n.pending_agent_action ? 1 : 0,
+    n.paused ? 1 : 0,
+    n.unread ? 1 : 0,
     n.decision_staged ? 1 : 0,
     n.decision_pending ? 1 : 0,
     n.degree,
@@ -76,7 +78,8 @@ function computeGraphViewResultFingerprint(res: GraphViewResult): string {
     n.is_stale_external ? 1 : 0,
     n.has_local_work_links === undefined ? '' : (n.has_local_work_links ? 1 : 0),
     n.attributes,
-    n.links?.map((l) => `${l.edge_id}:${l.entity_id}:${l.edge_type}:${l.state}:${l.display_name}:${l.next_follow_up_at ?? ''}`) ?? [],
+    // A linked item is drawn from its link when the view did not return it, so everything its rings and dots show has to be part of the fingerprint.
+    n.links?.map((l) => `${l.edge_id}:${l.entity_id}:${l.edge_type}:${l.state}:${l.display_name}:${l.work_state ?? ''}:${l.waiting_on_user ? 1 : 0}:${l.pending_agent_action ? 1 : 0}:${l.paused ? 1 : 0}:${l.decision_pending ? 1 : 0}:${l.decision_staged ? 1 : 0}:${l.unread ? 1 : 0}:${l.next_follow_up_at ?? ''}`) ?? [],
   ]);
   const edgeSig = res.edges.map((e) => [e.id, e.from_entity_id, e.to_entity_id, e.edge_type, e.state]);
   return JSON.stringify({

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import PresenceRegion from '../motion/PresenceRegion';
 import TokenizedSelect from '../inputs/TokenizedSelect';
 import './history-filters.css';
@@ -77,6 +78,8 @@ interface HistoryFilterPanelProps {
   onChange: (change: Record<string, string | null>) => void;
   onClear: () => void;
   clearLabel?: string;
+  /** Extra controls between the field rows and Clear, such as the Fields section. */
+  children?: ReactNode;
 }
 
 function renderField(field: HistoryFilterField, onChange: HistoryFilterPanelProps['onChange']) {
@@ -115,6 +118,7 @@ export function HistoryFilterPanel({
   onChange,
   onClear,
   clearLabel = 'Clear filters',
+  children,
 }: HistoryFilterPanelProps) {
   return (
     <PresenceRegion visible={expanded} className="basil-presence sidebar-filter-presence" settleWithoutTransition>
@@ -142,6 +146,7 @@ export function HistoryFilterPanel({
         {fieldRows.map(row => (row.length > 1
           ? <div className="sidebar-filter-grid" key={row.map(field => field.key).join('+')}>{row.map(field => renderField(field, onChange))}</div>
           : renderField(row[0], onChange)))}
+        {children}
         <button
           type="button"
           className="sidebar-filters-clear"

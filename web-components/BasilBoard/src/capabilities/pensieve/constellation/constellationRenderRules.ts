@@ -1,4 +1,5 @@
 import type { GraphRenderColor, GraphRenderGlow, GraphRenderRule } from '../pensieveApi';
+import { fieldMatches } from '../fieldFilterMatch';
 import type { ConstellationEdge, ConstellationNode, DynamicLegendItem } from './constellationTypes';
 
 function matchesRenderRule(
@@ -73,6 +74,10 @@ function matchesRenderRule(
         if (isMissing || !list.includes(String(actual).toLowerCase())) return false;
       }
     }
+  }
+  if (pred.field_matches && pred.field_matches.length > 0) {
+    const now = Date.now();
+    if (!pred.field_matches.every((condition) => fieldMatches(node, condition, now))) return false;
   }
   return true;
 }

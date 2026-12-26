@@ -75,8 +75,10 @@ def _touch(db_path, task_id: str, status: str) -> None:
 @pytest.fixture(autouse=True)
 def _fresh_cache():
     detail_builder.DETAIL_CACHE.clear()
+    detail_builder.TURN_CACHE.clear()
     yield
     detail_builder.DETAIL_CACHE.clear()
+    detail_builder.TURN_CACHE.clear()
 
 
 async def _detail(database, task_id="t0", timeline="full") -> AgentTaskDetailResponse:
@@ -339,10 +341,10 @@ class _CountingService:
     def __getattr__(self, name):
         return getattr(self._real, name)
 
-    async def get_agent_task_chain_for_detail(self, root_task_id):
+    async def get_agent_task_chain_for_detail(self, root_task_id, only_ids=None):
         self.chain_reads += 1
         await asyncio.sleep(0.05)
-        return await self._real.get_agent_task_chain_for_detail(root_task_id)
+        return await self._real.get_agent_task_chain_for_detail(root_task_id, only_ids)
 
 
 def _counting(database):

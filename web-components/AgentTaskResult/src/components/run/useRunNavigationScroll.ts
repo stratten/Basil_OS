@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject, RefObject } from 'react';
-import type { ChainExpansionMode } from '../../app/display/chainExpansionPreference';
 import { isRunRevealed } from './expandedTurns';
 import {
   findRunNavigationElement,
@@ -16,7 +15,6 @@ interface RunNavigationScrollOptions {
   currentRunId: string;
   priorRunIds: string[];
   expandedIds: readonly string[];
-  expansionMode: ChainExpansionMode;
   revealRun: (runId: string, isPriorRun: boolean) => void;
   navigationRequest?: RunNavigationRequest | null;
   onLocationChange?: (runId: string) => void;
@@ -29,7 +27,6 @@ export function useRunNavigationScroll({
   currentRunId,
   priorRunIds,
   expandedIds,
-  expansionMode,
   revealRun,
   navigationRequest,
   onLocationChange,
@@ -80,7 +77,7 @@ export function useRunNavigationScroll({
   useEffect(() => {
     if (!navigationRequest || handledNavigationNonceRef.current === navigationRequest.nonce) return;
     const isPriorRun = priorRunIds.includes(navigationRequest.runId);
-    if (!isRunRevealed(expandedIds, expansionMode, navigationRequest.runId, isPriorRun)) {
+    if (!isRunRevealed(expandedIds, navigationRequest.runId, isPriorRun)) {
       revealRun(navigationRequest.runId, isPriorRun);
       return;
     }
@@ -106,7 +103,6 @@ export function useRunNavigationScroll({
     if (element && !reduceMotion && navigationRequest.flash !== false) flashNavigationTarget(element);
   }, [
     expandedIds,
-    expansionMode,
     navigationRequest,
     onJumpToLatestContent,
     priorRunIds,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ApiRequestError,
   acceptTodoCandidate,
   addTodoReference,
   cancelTodoItem,
@@ -234,22 +235,57 @@ describe('To-Do API client', () => {
     expect(JSON.parse(init.body).proposal_id).toBe('p1');
   });
 
-  it('a 409 conflict response throws with the raw response body as the error message', async () => {
+  it('a 409 that carries the current item says in plain words that it changed elsewhere, with no ids or JSON', async () => {
     (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
-      jsonResponse(
-        { detail: { detail: 'Conflict on To-Do t1', item: { id: 't1', revision: 5 } } },
-        { ok: false, status: 409 },
-      ),
+      jsonResponse({ detail: 'Conflict on To-Do t1', item: { id: 't1', revision: 5 } }, { ok: false, status: 409 }),
     );
 
-    await expect(acceptTodoCandidate('t1', 1)).rejects.toThrow(/Conflict on To-Do t1/);
+    const error = await acceptTodoCandidate('t1', 1).then(() => null, (caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiRequestError);
+    const failure = error as ApiRequestError;
+    expect(failure.message).toBe('This changed somewhere else while you were working on it. Refresh to see the latest version, then try again.');
+    expect(failure.message).not.toMatch(/t1|\{|\}/);
+    expect(failure.status).toBe(409);
+    expect((failure.body as { item: { revision: number } }).item.revision).toBe(5);
   });
 
-  it('a 422 validation error response throws with the raw response body as the error message', async () => {
+  it('a 409 whose detail is wrapped in an object is still read as a lost revision race', async () => {
     (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
-      jsonResponse({ detail: [{ msg: 'title must be between 1 and 240 characters' }] }, { ok: false, status: 422 }),
+      jsonResponse({ detail: { detail: 'Conflict on To-Do t1', item: { id: 't1', revision: 5 } } }, { ok: false, status: 409 }),
     );
 
-    await expect(createTodoItem({ title: '', idempotency_key: 'invalid-title' })).rejects.toThrow(/title must be between/);
+    await expect(acceptTodoCandidate('t1', 1)).rejects.toThrow('This changed somewhere else');
+  });
+
+  it('a 409 with no current item shows the server reason, such as an agent that is still running', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse({ detail: 'Stop the agent first.' }, { ok: false, status: 409 }));
+
+    await expect(cancelTodoItem('t1', 1)).rejects.toThrow('Stop the agent first.');
+  });
+
+  it('a 422 validation error response is read as its messages, not as a raw array', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      jsonResponse({ detail: [{ loc: ['body', 'title'], msg: 'title must be between 1 and 240 characters' }, { msg: 'priority is not recognized' }] }, { ok: false, status: 422 }),
+    );
+
+    const error = await createTodoItem({ title: '', idempotency_key: 'invalid-title' }).then(() => null, (caught: unknown) => caught as Error);
+    expect(error?.message).toBe('title must be between 1 and 240 characters priority is not recognized');
+    expect(error?.message).not.toMatch(/\[|\{|loc/);
+  });
+
+  it('a server error with no usable reason says so plainly and never prints the body', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false, status: 500, json: async () => ({}), text: async () => '<html>Internal Server Error</html>',
+    } as Response);
+
+    const error = await getTodoItem('t1').then(() => null, (caught: unknown) => caught as ApiRequestError);
+    expect(error?.message).toBe("Something went wrong on Basil's side (500). Try again in a moment.");
+    expect(error?.body).toBe('<html>Internal Server Error</html>');
+  });
+
+  it('a 404 with no reason falls back to the status in a sentence', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false, status: 404, json: async () => ({}), text: async () => '' } as Response);
+
+    await expect(getTodoItem('t1')).rejects.toThrow('The request could not be completed (404).');
   });
 });
