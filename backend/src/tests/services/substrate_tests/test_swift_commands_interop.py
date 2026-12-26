@@ -26,3 +26,15 @@ def test_commands_built_in_swift_verify_in_python():
         assert outcome.document.doc_type == "command"
         assert outcome.document.body["type"] == item["type"]
         assert outcome.document.body["issuer_peer_id"] == payload["peer_id"]
+        if item["type"] == "pair":
+            from api.services.substrate.pairing import compute_code_mac, proof_message
+            from api.services.substrate.crypto import verify_signature
+
+            context = payload["pair_context"]
+            args = outcome.document.body["args"]
+            assert args["code_mac"] == compute_code_mac(context["code"], context["controller_public_key"], context["executor_public_key"], context["nonce"])
+            assert verify_signature(context["controller_public_key"], proof_message(context["nonce"], context["executor_peer_id"]), args["proof"])
+            assert len(base64.b64decode(args["agree_public_key_b64"])) == 32
+
+    types = [item["type"] for item in payload["commands"]]
+    assert {"pair", "answer_provider_interaction", "submit_checklist_decisions"} <= set(types)

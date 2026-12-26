@@ -1,5 +1,5 @@
 """The Dropbox transport against a recorded-behavior fake of the Dropbox HTTP API (Companion 14). These tests prove the mapping from Dropbox's answers to the transport contract.
-They do not prove Dropbox's own atomicity: that is the live conformance run in Companion 13, which is why the shipped conditional_put flag stays False."""
+They do not prove Dropbox's own atomicity: that is the live conformance run in Companion 13, which is recorded beside the conditional_put flag in dropbox.py."""
 
 import asyncio
 import json
@@ -47,7 +47,7 @@ async def test_full_conformance_suite_including_atomic_group_passes_against_the_
     report = await run_suite(factory, atomic=True, hooks=ConformanceHooks(inject_conflicted_copy=conflicted), rounds=20, race_width=6)
     assert report.earns_conditional_put
     assert "conflicted_copy_is_ignored" in report.passed
-    assert DropboxTransport.capabilities.conditional_put is False, "the flag flips only in the change that records a live atomic run"
+    assert DropboxTransport.capabilities.conditional_put is True, "the flag was earned by the recorded live atomic run (20 rounds, 6 writers) in dropbox.py"
 
 
 @pytest.mark.asyncio

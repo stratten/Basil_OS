@@ -190,10 +190,11 @@ class LoopbackError(Exception):
 
 
 class LoopbackReceiver:
-    """Listens on 127.0.0.1 for the single redirect Dropbox sends after the person approves. Accepts only the expected path, and only a matching state."""
+    """Listens on 127.0.0.1 for the single redirect the provider sends after the person approves. Accepts only the expected path, and only a matching state."""
 
-    def __init__(self, ports: Sequence[int] = LOOPBACK_PORTS) -> None:
+    def __init__(self, ports: Sequence[int] = LOOPBACK_PORTS, provider: str = "Dropbox") -> None:
         self._ports = tuple(ports)
+        self._provider = provider
         self._server: Optional[asyncio.AbstractServer] = None
         self._result: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
         self._expected_state = ""
@@ -209,13 +210,13 @@ class LoopbackReceiver:
             bound = self._server.sockets[0].getsockname()[1]
             self.redirect_uri = f"http://127.0.0.1:{bound}{CALLBACK_PATH}"
             return self.redirect_uri
-        raise LoopbackError("no loopback port is free for the Dropbox sign-in")
+        raise LoopbackError(f"no loopback port is free for the {self._provider} sign-in")
 
     async def wait_for_code(self, timeout_s: float = 300.0) -> str:
         try:
             return await asyncio.wait_for(asyncio.shield(self._result), timeout_s)
         except asyncio.TimeoutError as exc:
-            raise LoopbackError("the Dropbox sign-in was not completed in time") from exc
+            raise LoopbackError(f"the {self._provider} sign-in was not completed in time") from exc
 
     async def close(self) -> None:
         if self._server is not None:
@@ -252,13 +253,13 @@ class LoopbackReceiver:
         if not hmac.compare_digest(state.encode(), self._expected_state.encode()):
             return "400 Bad Request", "This sign-in link does not belong to this session. Start again from Basil."
         if "error" in query:
-            self._result.set_exception(LoopbackError(f"Dropbox sign-in was not approved: {(query.get('error') or [''])[0]}"))
-            return "200 OK", "Dropbox sign-in was not approved. You can close this tab."
+            self._result.set_exception(LoopbackError(f"{self._provider} sign-in was not approved: {(query.get('error') or [''])[0]}"))
+            return "200 OK", f"{self._provider} sign-in was not approved. You can close this tab."
         code = (query.get("code") or [""])[0]
         if not code:
             return "400 Bad Request", "The sign-in response had no code."
         self._result.set_result(code)
-        return "200 OK", "Basil is connected to Dropbox. You can close this tab."
+        return "200 OK", f"Basil is connected to {self._provider}. You can close this tab."
 
 
 async def connect_interactively(client_id: str, store: TokenStore, client: httpx.AsyncClient, open_browser: Callable[[str], object], *, ports: Sequence[int] = LOOPBACK_PORTS, timeout_s: float = 300.0, clock: Callable[[], float] = time.time) -> DropboxTokens:

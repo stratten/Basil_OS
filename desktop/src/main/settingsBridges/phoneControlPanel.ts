@@ -3,7 +3,7 @@ import { asArray, asRecord, bool, errorMessage, intentResult, logMalformed, opti
 const BRIDGE = 'basilPhoneControlSettingsBridge';
 const BASE = '/api/v1/substrate';
 const POLL_MS = 3000;
-const TRANSPORTS = new Set(['none', 'local_folder', 'dropbox']);
+const TRANSPORTS = new Set(['none', 'local_folder', 'dropbox', 'google_drive']);
 const POLICIES = new Set(['all', 'low_medium_only', 'none']);
 const TRUST_LEVELS = new Set(['confirm', 'folder_access']);
 
@@ -16,6 +16,8 @@ const PATCH_KEYS: Readonly<Record<string, { key: string; kind: 'boolean' | 'stri
   defaultApprovalPolicy: { key: 'default_approval_policy', kind: 'policy' },
   localFolderPath: { key: 'local_folder_path', kind: 'string' },
   dropboxAppKey: { key: 'dropbox_app_key', kind: 'string' },
+  googleClientId: { key: 'google_client_id', kind: 'string' },
+  googleClientSecret: { key: 'google_client_secret', kind: 'string' },
 };
 
 /** Returns the backend body for a page patch, or null when any field is unknown or has the wrong type. */
@@ -43,6 +45,7 @@ export function phoneControlPayload(raw: unknown): JsonRecord {
   const status = asRecord(raw);
   const settings = asRecord(status.settings);
   const dropbox = asRecord(status.dropbox);
+  const googleDrive = asRecord(status.google_drive);
   const service = status.service === null || status.service === undefined ? null : asRecord(status.service);
   const pairing = service && service.pairing ? asRecord(service.pairing) : null;
   return {
@@ -56,8 +59,10 @@ export function phoneControlPayload(raw: unknown): JsonRecord {
       trustFolderAccess: bool(settings.trust_folder_access),
       encryptDocuments: bool(settings.encrypt_documents),
       dropboxAppKey: str(settings.dropbox_app_key),
+      googleClientId: str(settings.google_client_id),
     },
     dropbox: { signedIn: bool(dropbox.signed_in), state: str(dropbox.state, 'idle'), detail: str(dropbox.detail) },
+    googleDrive: { signedIn: bool(googleDrive.signed_in), hasSecret: bool(googleDrive.has_secret), state: str(googleDrive.state, 'idle'), detail: str(googleDrive.detail) },
     service: service && {
       lastError: str(service.last_error),
       lastPassAt: optionalStr(service.last_pass_at),
@@ -211,6 +216,18 @@ export class PhoneControlSettingsPanel implements SettingsPanelModule {
         failure = await this.call('POST', `${BASE}/dropbox/disconnect`, {}, 'Failed to disconnect Dropbox');
         break;
       }
+      case 'requestConnectGoogleDrive':
+        failure = await this.connectGoogleDrive();
+        break;
+      case 'requestDisconnectGoogleDrive': {
+        const approved = await this.deps.confirmDestructive('Disconnect Google Drive?', 'Basil stops syncing to Google Drive and forgets its sign-in. Files already in your Drive folder are left where they are.', 'Disconnect');
+        if (!approved) {
+          this.send(intentResult(requestId, true));
+          return;
+        }
+        failure = await this.call('POST', `${BASE}/google-drive/disconnect`, {}, 'Failed to disconnect Google Drive');
+        break;
+      }
       default:
         return logMalformed('PHONE_CONTROL', type);
     }
@@ -226,6 +243,18 @@ export class PhoneControlSettingsPanel implements SettingsPanelModule {
       return null;
     } catch (error) {
       return `${prefix}: ${errorMessage(error, 'the request failed')}`;
+    }
+  }
+
+  private async connectGoogleDrive(): Promise<string | null> {
+    try {
+      const response = asRecord(await this.deps.api.postJson<unknown>(`${BASE}/google-drive/connect`, {}));
+      const url = str(response.authorize_url);
+      if (!url.startsWith('https://accounts.google.com/')) return 'Basil received an unexpected sign-in address from Google Drive setup.';
+      await this.deps.openExternal(url);
+      return null;
+    } catch (error) {
+      return `Failed to start the Google Drive sign-in: ${errorMessage(error, 'the request failed')}`;
     }
   }
 

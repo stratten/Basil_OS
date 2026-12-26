@@ -10,8 +10,10 @@ import {
   requestChoosePhoneControlFolder,
   requestConfirmPhonePairing,
   requestConnectDropbox,
+  requestConnectGoogleDrive,
   requestDenyPhonePairing,
   requestDisconnectDropbox,
+  requestDisconnectGoogleDrive,
   requestRevokePhoneDevice,
   requestStartPhonePairing,
   requestStopPhonePairing,
@@ -31,6 +33,8 @@ export function PhoneControlSettingsApp() {
   const [requestError, setRequestError] = useState<string | null>(null)
   const [pendingPatches, setPendingPatches] = useState<Record<string, PhoneControlSettingsPatch>>({})
   const [appKeyDraft, setAppKeyDraft] = useState<string | null>(null)
+  const [googleIdDraft, setGoogleIdDraft] = useState<string | null>(null)
+  const [googleSecretDraft, setGoogleSecretDraft] = useState<string | null>(null)
   const inFlight = useRef(new Set<string>())
 
   useEffect(() => {
@@ -81,6 +85,11 @@ export function PhoneControlSettingsApp() {
   const dropbox = status.dropbox
   const appKeyValue = appKeyDraft ?? settings.dropboxAppKey
   const appKeyChanged = appKeyDraft !== null && appKeyDraft.trim() !== status.settings.dropboxAppKey
+  const google = status.googleDrive
+  const googleIdValue = googleIdDraft ?? settings.googleClientId
+  const googleIdChanged = googleIdDraft !== null && googleIdDraft.trim() !== status.settings.googleClientId
+  const googleSecretChanged = googleSecretDraft !== null && googleSecretDraft.trim() !== ''
+  const googleDraftPending = googleIdChanged || googleSecretChanged
 
   return (
     <div className="phone-control-shell">
@@ -163,6 +172,63 @@ export function PhoneControlSettingsApp() {
             </div>
             <p className={dropbox.state === 'failed' ? 'phone-control-state phone-control-state-error' : 'phone-control-hint'} role="status">
               {dropbox.signedIn ? 'Dropbox is connected.' : dropbox.detail || 'Dropbox is not connected. Basil only ever sees its own app folder.'}
+            </p>
+          </div>
+        )}
+        {settings.transport === 'google_drive' && (
+          <div className="phone-control-field">
+            <label className="phone-control-field">
+              Google client ID
+              <input
+                type="text"
+                value={googleIdValue}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setGoogleIdDraft(event.target.value)}
+              />
+            </label>
+            <label className="phone-control-field">
+              Google client secret
+              <input
+                type="password"
+                value={googleSecretDraft ?? ''}
+                placeholder={google.hasSecret ? 'Saved. Type to replace it.' : ''}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setGoogleSecretDraft(event.target.value)}
+              />
+            </label>
+            <div className="phone-control-inline">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={!googleDraftPending}
+                onClick={() => {
+                  const patch: PhoneControlSettingsPatch = {}
+                  if (googleIdChanged) patch.googleClientId = (googleIdDraft ?? '').trim()
+                  if (googleSecretChanged) patch.googleClientSecret = (googleSecretDraft ?? '').trim()
+                  update(patch)
+                  setGoogleIdDraft(null)
+                  setGoogleSecretDraft(null)
+                }}
+              >
+                Save Google credentials
+              </button>
+              {google.signedIn ? (
+                <button type="button" className="phone-control-remove-button" onClick={() => submit(requestDisconnectGoogleDrive())}>Disconnect Google Drive</button>
+              ) : (
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={!status.settings.googleClientId || !google.hasSecret || googleDraftPending || google.state === 'waiting'}
+                  onClick={() => submit(requestConnectGoogleDrive())}
+                >
+                  {google.state === 'waiting' ? 'Waiting for Google...' : 'Connect Google Drive'}
+                </button>
+              )}
+            </div>
+            <p className={google.state === 'failed' ? 'phone-control-state phone-control-state-error' : 'phone-control-hint'} role="status">
+              {google.signedIn ? 'Google Drive is connected.' : google.detail || 'Google Drive is not connected. Basil only ever sees the files it creates.'}
             </p>
           </div>
         )}

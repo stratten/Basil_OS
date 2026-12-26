@@ -26,6 +26,8 @@ class SettingsUpdate(BaseModel):
     trust_folder_access: Optional[bool] = None
     encrypt_documents: Optional[bool] = None
     dropbox_app_key: Optional[str] = Field(default=None, max_length=200)
+    google_client_id: Optional[str] = Field(default=None, max_length=200)
+    google_client_secret: Optional[str] = Field(default=None, max_length=400)
 
 
 class PairingStart(BaseModel):
@@ -57,6 +59,7 @@ def _settings_view() -> Dict[str, Any]:
         "trust_folder_access": settings.trust_folder_access,
         "encrypt_documents": settings.encrypt_documents,
         "dropbox_app_key": settings.oauth_client_id_overrides.get("dropbox", ""),
+        "google_client_id": settings.oauth_client_id_overrides.get("google_drive", ""),
         "transports": list(SUBSTRATE_TRANSPORTS),
         "approval_policies": list(SUBSTRATE_APPROVAL_POLICIES),
     }
@@ -74,6 +77,7 @@ async def status(request: Request) -> Dict[str, Any]:
     runtime = _runtime(request)
     body: Dict[str, Any] = {
         "settings": _settings_view(), "state": runtime.state, "detail": runtime.detail, "dropbox": runtime.dropbox_status(),
+        "google_drive": runtime.google_status(),
         "service": None, "peers": [], "audit": [],
     }
     if runtime.service is not None:
@@ -94,14 +98,18 @@ async def update_settings(update: SettingsUpdate, request: Request) -> Dict[str,
 
     def mutate(preferences) -> None:
         settings = preferences.substrate
-        app_key = changes.pop("dropbox_app_key", None)
+        overrides = dict(settings.oauth_client_id_overrides)
+        for field, provider in (("dropbox_app_key", "dropbox"), ("google_client_id", "google_drive")):
+            value = changes.pop(field, None)
+            if value is not None:
+                overrides[provider] = value.strip()
         for field, value in changes.items():
             setattr(settings, field, value)
-        if app_key is not None:
-            overrides = dict(settings.oauth_client_id_overrides)
-            overrides["dropbox"] = app_key.strip()
-            settings.oauth_client_id_overrides = overrides
+        settings.oauth_client_id_overrides = overrides
 
+    secret = changes.pop("google_client_secret", None)
+    if secret is not None:
+        await runtime.set_google_client_secret(secret)
     update_preferences(mutate)
     await runtime.configure()
     return await status(request)
@@ -159,4 +167,18 @@ async def connect_dropbox(request: Request) -> Dict[str, str]:
 @router.post("/dropbox/disconnect")
 async def disconnect_dropbox(request: Request) -> Dict[str, Any]:
     await _runtime(request).sign_out_dropbox()
+    return await status(request)
+
+
+@router.post("/google-drive/connect")
+async def connect_google_drive(request: Request) -> Dict[str, str]:
+    try:
+        return {"authorize_url": await _runtime(request).begin_google_sign_in()}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/google-drive/disconnect")
+async def disconnect_google_drive(request: Request) -> Dict[str, Any]:
+    await _runtime(request).sign_out_google()
     return await status(request)

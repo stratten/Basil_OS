@@ -6,8 +6,10 @@ import {
   requestChoosePhoneControlFolder,
   requestConfirmPhonePairing,
   requestConnectDropbox,
+  requestConnectGoogleDrive,
   requestDenyPhonePairing,
   requestDisconnectDropbox,
+  requestDisconnectGoogleDrive,
   requestRevokePhoneDevice,
   requestStartPhonePairing,
   requestStopPhonePairing,
@@ -38,6 +40,8 @@ describe('phoneControlBridge', () => {
       requestRevokePhoneDevice('p1', 'Pat'),
       requestConnectDropbox(),
       requestDisconnectDropbox(),
+      requestConnectGoogleDrive(),
+      requestDisconnectGoogleDrive(),
     ]
     expect(new Set(ids).size).toBe(ids.length)
     expect(postMessage.mock.calls.map(([message]) => message)).toEqual([
@@ -50,6 +54,8 @@ describe('phoneControlBridge', () => {
       { type: 'requestRevokeDevice', requestId: ids[6], peerId: 'p1', displayName: 'Pat' },
       { type: 'requestConnectDropbox', requestId: ids[7] },
       { type: 'requestDisconnectDropbox', requestId: ids[8] },
+      { type: 'requestConnectGoogleDrive', requestId: ids[9] },
+      { type: 'requestDisconnectGoogleDrive', requestId: ids[10] },
     ])
   })
 

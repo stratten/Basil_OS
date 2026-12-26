@@ -4,6 +4,7 @@ export const TRANSPORT_OPTIONS: readonly { value: PhoneControlTransport; label: 
   { value: 'none', label: 'Not chosen' },
   { value: 'local_folder', label: 'A folder my cloud app syncs' },
   { value: 'dropbox', label: 'Dropbox (direct)' },
+  { value: 'google_drive', label: 'Google Drive (direct)' },
 ]
 
 export const APPROVAL_POLICY_OPTIONS: readonly { value: PhoneControlApprovalPolicy; label: string; title: string }[] = [

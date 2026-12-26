@@ -29,6 +29,8 @@ from .transport.registry import TransportRegistry
 logger = logging.getLogger(__name__)
 
 PLATFORM_BY_SYSTEM = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}
+GOOGLE_TOKENS_KEY = "substrate.google_drive.tokens"
+GOOGLE_SECRET_KEY = "substrate.google_drive.client_secret"
 
 
 def build_registry(credential_store: object) -> TransportRegistry:
@@ -49,8 +51,21 @@ def build_registry(credential_store: object) -> TransportRegistry:
         client = httpx.AsyncClient()
         return DropboxTransport(DropboxAuth(client_id, CredentialTokenStore(credential_store), client), client)
 
+    def google_drive(settings: SubstrateSettings) -> SubstrateTransport:
+        from .transport.dropbox_oauth import CredentialTokenStore
+        from .transport.google_drive import GoogleDriveTransport
+        from .transport.google_oauth import GoogleAuth
+
+        client_id = settings.oauth_client_id_overrides.get("google_drive", "").strip()
+        client_secret = credential_store.read(GOOGLE_SECRET_KEY) or ""
+        if not client_id or not client_secret:
+            raise ValueError("no Google client id and secret")
+        client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
+        return GoogleDriveTransport(GoogleAuth(client_id, client_secret, CredentialTokenStore(credential_store, GOOGLE_TOKENS_KEY), client), client)
+
     registry.register("local_folder", local_folder)
     registry.register("dropbox", dropbox)
+    registry.register("google_drive", google_drive)
     return registry
 
 
@@ -78,6 +93,7 @@ class SubstrateRuntime:
         self._built_for: Optional[Dict[str, Any]] = None
         self._sign_in_task: Optional["asyncio.Task[None]"] = None
         self.dropbox_sign_in: Dict[str, str] = {"state": "idle", "detail": ""}
+        self.google_sign_in: Dict[str, str] = {"state": "idle", "detail": ""}
 
     @property
     def store(self) -> SubstrateStore:
@@ -153,6 +169,88 @@ class SubstrateRuntime:
             return await asyncio.wait_for(url_future, timeout=10)
         except Exception as exc:
             raise ValueError(str(exc) or "The Dropbox sign-in could not start") from exc
+
+    # Google Drive: the same shape as Dropbox. The client secret of a desktop-type Google client is kept in the credential store, never in preferences.
+
+    def _google_client_id(self) -> str:
+        return self._settings_loader().oauth_client_id_overrides.get("google_drive", "").strip()
+
+    def _credentials(self) -> object:
+        return self._credential_store or _default_credential_store()
+
+    def _google_token_store(self):
+        from .transport.dropbox_oauth import CredentialTokenStore
+
+        return CredentialTokenStore(self._credentials(), GOOGLE_TOKENS_KEY)
+
+    def google_status(self) -> Dict[str, Any]:
+        return {"signed_in": self._google_token_store().load() is not None, "has_secret": bool(self._credentials().read(GOOGLE_SECRET_KEY)), **self.google_sign_in}
+
+    async def set_google_client_secret(self, secret: str) -> None:
+        """Saves the secret, or removes it when empty. A changed secret ends the current sign-in, so a stale grant never meets a new client."""
+        secret = secret.strip()
+        previous = self._credentials().read(GOOGLE_SECRET_KEY) or ""
+        if secret == previous:
+            return
+        if secret:
+            self._credentials().save(GOOGLE_SECRET_KEY, secret)
+        else:
+            self._credentials().delete(GOOGLE_SECRET_KEY)
+        if previous:
+            self._google_token_store().clear()
+            self.google_sign_in = {"state": "idle", "detail": ""}
+
+    async def begin_google_sign_in(self) -> str:
+        """Starts the browser sign-in and returns Google's consent page for the caller to open. The code arrives on a loopback listener; the task finishes on its own."""
+        from .transport.google_oauth import connect_interactively
+
+        client_id = self._google_client_id()
+        client_secret = self._credentials().read(GOOGLE_SECRET_KEY) or ""
+        if not client_id or not client_secret:
+            raise ValueError("Enter the Google client id and secret first")
+        await self._cancel_sign_in()
+        url_future: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
+        token_store = self._google_token_store()
+
+        def hand_over(url: str) -> None:
+            if not url_future.done():
+                url_future.set_result(url)
+
+        async def run() -> None:
+            client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
+            try:
+                await connect_interactively(client_id, client_secret, token_store, client, hand_over)
+                self.google_sign_in = {"state": "connected", "detail": ""}
+                await self.rebuild()
+            except asyncio.CancelledError:
+                self.google_sign_in = {"state": "idle", "detail": ""}
+                raise
+            except Exception as exc:
+                logger.warning("Google Drive sign-in failed: %s", type(exc).__name__)
+                self.google_sign_in = {"state": "failed", "detail": str(exc) or "The Google Drive sign-in did not finish."}
+                if not url_future.done():
+                    url_future.set_exception(exc)
+            finally:
+                await client.aclose()
+
+        self.google_sign_in = {"state": "waiting", "detail": "Waiting for you to approve Basil in your browser."}
+        self._sign_in_task = asyncio.create_task(run())
+        try:
+            return await asyncio.wait_for(url_future, timeout=10)
+        except Exception as exc:
+            raise ValueError(str(exc) or "The Google Drive sign-in could not start") from exc
+
+    async def sign_out_google(self) -> None:
+        from .transport.google_oauth import GoogleAuth
+
+        await self._cancel_sign_in()
+        client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
+        try:
+            await GoogleAuth(self._google_client_id(), self._credentials().read(GOOGLE_SECRET_KEY) or "", self._google_token_store(), client).revoke()
+        finally:
+            await client.aclose()
+        self.google_sign_in = {"state": "idle", "detail": ""}
+        await self.rebuild()
 
     async def _cancel_sign_in(self) -> None:
         task, self._sign_in_task = self._sign_in_task, None

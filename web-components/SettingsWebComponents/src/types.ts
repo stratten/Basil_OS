@@ -534,7 +534,7 @@ export type BrowserAutomationNativeEvent =
   | BrowserAutomationLoadErrorEvent
   | BrowserAutomationIntentResultEvent
 
-export type PhoneControlTransport = 'none' | 'local_folder' | 'dropbox'
+export type PhoneControlTransport = 'none' | 'local_folder' | 'dropbox' | 'google_drive'
 export type PhoneControlApprovalPolicy = 'all' | 'low_medium_only' | 'none'
 
 export interface PhoneControlSettings {
@@ -545,6 +545,7 @@ export interface PhoneControlSettings {
   trustFolderAccess: boolean
   encryptDocuments: boolean
   dropboxAppKey: string
+  googleClientId: string
 }
 
 export interface PhoneControlPendingConfirmation {
@@ -586,12 +587,14 @@ export interface PhoneControlStatus {
   detail: string
   settings: PhoneControlSettings
   dropbox: { signedIn: boolean; state: 'idle' | 'waiting' | 'connected' | 'failed'; detail: string }
+  googleDrive: { signedIn: boolean; hasSecret: boolean; state: 'idle' | 'waiting' | 'connected' | 'failed'; detail: string }
   service: PhoneControlService | null
   peers: PhoneControlPeer[]
   audit: PhoneControlAuditEntry[]
 }
 
-export type PhoneControlSettingsPatch = Partial<PhoneControlSettings>
+/** The Google client secret is write-only: it can be sent in a patch but is never part of the settings the page reads back. */
+export type PhoneControlSettingsPatch = Partial<PhoneControlSettings> & { googleClientSecret?: string }
 
 export interface PhoneControlInitEvent {
   type: 'init'

@@ -1,6 +1,6 @@
 """Dropbox transport (Companion 14). Documents live under the app folder in `basil-substrate/`, the same root name the local folder transport uses.
 
-Concurrency control uses Dropbox's own revision: `WriteMode.add` creates only if absent, `WriteMode.update(rev)` replaces only if the current revision matches, and `strict_conflict` makes both return a conflict instead of quietly succeeding. Whether Dropbox honors that atomically under concurrent writers is established only by running the conformance suite's atomic group against a real account, so `conditional_put` stays False until that run is recorded.
+Concurrency control uses Dropbox's own revision: `WriteMode.add` creates only if absent, `WriteMode.update(rev)` replaces only if the current revision matches, and `strict_conflict` makes both return a conflict instead of quietly succeeding. Whether Dropbox honors that atomically under concurrent writers was established by running the conformance suite's atomic group against a real account (20 rounds, 6 simultaneous writers, all passed; see `CONDITIONAL_PUT_EARNED`), so `conditional_put` is True.
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ MAX_BACKOFF_S = 300
 REVISION_FORMAT = re.compile(r"[0-9a-f]{9,}")
 
 # Set to True only in the change that records a passing atomic conformance run against a real Dropbox account (Companion 13).
-CONDITIONAL_PUT_EARNED = False
+# Recorded run: 2026-12-26, a real Dropbox app-folder account, `run_suite(..., atomic=True, rounds=20, race_width=6)`: every basic test and the whole atomic group (create race, replace race, delete versus replace race) passed, 204.9 s, earns_conditional_put=True.
+CONDITIONAL_PUT_EARNED = True
 
 
 def _collect_tags(node: Any, found: Optional[List[str]] = None) -> List[str]:

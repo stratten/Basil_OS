@@ -12,8 +12,9 @@ let postMessage: ReturnType<typeof vi.fn>
 const STATUS: PhoneControlStatus = {
   state: 'running',
   detail: '',
-  settings: { enabled: true, transport: 'local_folder', localFolderPath: '/Users/me/Sync', defaultApprovalPolicy: 'all', trustFolderAccess: false, encryptDocuments: false, dropboxAppKey: '' },
+  settings: { enabled: true, transport: 'local_folder', localFolderPath: '/Users/me/Sync', defaultApprovalPolicy: 'all', trustFolderAccess: false, encryptDocuments: false, dropboxAppKey: '', googleClientId: '' },
   dropbox: { signedIn: false, state: 'idle', detail: '' },
+  googleDrive: { signedIn: false, hasSecret: false, state: 'idle', detail: '' },
   service: { lastError: '', lastPassAt: null, diagnostics: [], encrypted: false, pairing: null, pendingConfirmations: [] },
   peers: [],
   audit: [],
@@ -168,6 +169,36 @@ describe('PhoneControlSettingsApp', () => {
     expect(container.textContent).toContain('Dropbox is connected.')
     act(() => { buttonByText('Disconnect Dropbox').click() })
     expect(messages('requestDisconnectDropbox')).toHaveLength(1)
+  })
+
+  it('gates Connect Google Drive on a saved client id and secret and reports a failed sign-in', () => {
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive' } })
+    expect(buttonByText('Connect Google Drive').disabled).toBe(true)
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { signedIn: false, hasSecret: true, state: 'failed', detail: 'Google Drive sign-in was not approved' } }, 'snapshot')
+    expect(buttonByText('Connect Google Drive').disabled).toBe(false)
+    expect(container.textContent).toContain('Google Drive sign-in was not approved')
+    act(() => { buttonByText('Connect Google Drive').click() })
+    expect(messages('requestConnectGoogleDrive')).toHaveLength(1)
+  })
+
+  it('sends the Google secret only as a write-only patch, never shows a saved secret, and blocks Connect until saved', () => {
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { signedIn: false, hasSecret: true, state: 'idle', detail: '' } })
+    const secret = container.querySelector<HTMLInputElement>('input[type="password"]')!
+    expect(secret.value).toBe('')
+    expect(secret.placeholder).toContain('Saved')
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    act(() => { setValue.call(secret, ' new-secret '); secret.dispatchEvent(new Event('input', { bubbles: true })) })
+    expect(buttonByText('Connect Google Drive').disabled).toBe(true)
+    act(() => { buttonByText('Save Google credentials').click() })
+    expect(messages('requestUpdateSettings')[0].patch).toEqual({ googleClientSecret: 'new-secret' })
+    expect(container.textContent).not.toContain('new-secret')
+  })
+
+  it('shows a connected Google Drive with a Disconnect action', () => {
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { signedIn: true, hasSecret: true, state: 'connected', detail: '' } })
+    expect(container.textContent).toContain('Google Drive is connected.')
+    act(() => { buttonByText('Disconnect Google Drive').click() })
+    expect(messages('requestDisconnectGoogleDrive')).toHaveLength(1)
   })
 
   it('surfaces a service error in the status line and lists notices', () => {

@@ -5,8 +5,9 @@ import { PhoneControlSettingsPanel, phoneControlPayload, settingsPatchBody } fro
 const rawStatus = {
   state: 'running',
   detail: '',
-  settings: { enabled: true, transport: 'local_folder', local_folder_path: '/Users/me/Sync', default_approval_policy: 'all', trust_folder_access: false, encrypt_documents: true, dropbox_app_key: '' },
+  settings: { enabled: true, transport: 'local_folder', local_folder_path: '/Users/me/Sync', default_approval_policy: 'all', trust_folder_access: false, encrypt_documents: true, dropbox_app_key: '', google_client_id: 'gid' },
   dropbox: { signed_in: false, state: 'idle', detail: '' },
+  google_drive: { signed_in: true, has_secret: true, state: 'connected', detail: '' },
   service: {
     last_error: '',
     last_pass_at: '2026-12-26T10:00:00.000Z',
@@ -28,6 +29,7 @@ function harness(options: { confirm?: boolean; folder?: string | null; failWith?
     calls.push(`${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`.trim());
     if (options.failWith && method !== 'GET') throw options.failWith;
     if (path.endsWith('/dropbox/connect')) return { authorize_url: 'https://www.dropbox.com/oauth2/authorize?x=1' };
+    if (path.endsWith('/google-drive/connect')) return { authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' };
     return method === 'GET' ? status : {};
   };
   const api = {
@@ -192,6 +194,47 @@ describe('PhoneControlSettingsPanel', () => {
     expect(opened).toEqual(['https://www.dropbox.com/oauth2/authorize?x=1']);
     await panel.handleIntent('w', 'b', { type: 'requestDisconnectDropbox', requestId: 'd2' });
     expect(calls).toContain('POST /api/v1/substrate/dropbox/disconnect {}');
+    panel.handleSettingsClosed();
+  });
+
+  it('maps the Google Drive status without ever carrying a secret, and accepts the Google patch keys', () => {
+    const payload = phoneControlPayload({ ...rawStatus, settings: { ...rawStatus.settings, google_client_secret: 'leak' }, google_drive: { ...rawStatus.google_drive, google_client_secret: 'leak' } }) as Record<string, any>;
+    expect(payload.settings.googleClientId).toBe('gid');
+    expect(payload.googleDrive).toEqual({ signedIn: true, hasSecret: true, state: 'connected', detail: '' });
+    expect(JSON.stringify(payload)).not.toContain('leak');
+    expect(settingsPatchBody({ transport: 'google_drive', googleClientId: 'abc', googleClientSecret: 's' })).toEqual({ transport: 'google_drive', google_client_id: 'abc', google_client_secret: 's' });
+    expect(settingsPatchBody({ googleClientSecret: 5 })).toBeNull();
+  });
+
+  it('opens only an accounts.google.com sign-in page, and disconnects Google Drive only after confirmation', async () => {
+    const { panel, calls, opened } = harness();
+    await panel.handleReady('w');
+    await panel.handleIntent('w', 'b', { type: 'requestConnectGoogleDrive', requestId: 'g1' });
+    expect(opened).toEqual(['https://accounts.google.com/o/oauth2/v2/auth?x=1']);
+    await panel.handleIntent('w', 'b', { type: 'requestDisconnectGoogleDrive', requestId: 'g2' });
+    expect(calls).toContain('POST /api/v1/substrate/google-drive/disconnect {}');
+    const declined = harness({ confirm: false });
+    await declined.panel.handleReady('w');
+    await declined.panel.handleIntent('w', 'b', { type: 'requestDisconnectGoogleDrive', requestId: 'g3' });
+    expect(declined.calls.some((call) => call.includes('google-drive/disconnect'))).toBe(false);
+    panel.handleSettingsClosed();
+    declined.panel.handleSettingsClosed();
+  });
+
+  it('refuses to open a Google Drive address that is not Google', async () => {
+    const opened: string[] = [];
+    const events: Array<Record<string, unknown>> = [];
+    const panel = new PhoneControlSettingsPanel({
+      api: { getJson: async () => rawStatus, postJson: async () => ({ authorize_url: 'https://www.dropbox.com/x' }) } as unknown as BackendApiClient,
+      emit: (_w, _h, event) => void events.push(event),
+      confirmDestructive: async () => true,
+      pickFolder: async () => null,
+      openExternal: async (url) => void opened.push(url),
+    });
+    await panel.handleReady('w');
+    await panel.handleIntent('w', 'b', { type: 'requestConnectGoogleDrive', requestId: 'g1' });
+    expect(opened).toEqual([]);
+    expect(results(events)[0]).toMatchObject({ status: 'error', message: expect.stringContaining('unexpected') });
     panel.handleSettingsClosed();
   });
 

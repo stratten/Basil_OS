@@ -12,6 +12,8 @@ type OutgoingPhoneControlMessage =
   | { type: 'requestRevokeDevice'; requestId: string; peerId: string; displayName: string }
   | { type: 'requestConnectDropbox'; requestId: string }
   | { type: 'requestDisconnectDropbox'; requestId: string }
+  | { type: 'requestConnectGoogleDrive'; requestId: string }
+  | { type: 'requestDisconnectGoogleDrive'; requestId: string }
 
 declare global {
   interface Window {
@@ -109,5 +111,17 @@ export function requestConnectDropbox(): string {
 export function requestDisconnectDropbox(): string {
   const id = requestId('disconnectDropbox')
   postMessage({ type: 'requestDisconnectDropbox', requestId: id })
+  return id
+}
+
+export function requestConnectGoogleDrive(): string {
+  const id = requestId('connectGoogleDrive')
+  postMessage({ type: 'requestConnectGoogleDrive', requestId: id })
+  return id
+}
+
+export function requestDisconnectGoogleDrive(): string {
+  const id = requestId('disconnectGoogleDrive')
+  postMessage({ type: 'requestDisconnectGoogleDrive', requestId: id })
   return id
 }
