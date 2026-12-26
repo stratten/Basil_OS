@@ -11,6 +11,10 @@ class TransportError(Exception):
     """Base class. A transport raises only subclasses of this past its boundary."""
 
 
+class TransportNotConfigured(TransportError):
+    """A chosen transport is missing a required setting. The message is shown to the owner as the Phone Control status, so it says what to do next."""
+
+
 class PreconditionFailed(TransportError):
     """create-if-absent found a file, or the etag did not match."""
 

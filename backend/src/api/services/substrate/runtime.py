@@ -22,7 +22,7 @@ from .keygrants import ContentKeyring
 from .loopback_adapter import BackendTaskSource, LoopbackClient, LoopbackDispatcher
 from .service import SubstrateService
 from .store import SubstrateStore
-from .transport.base import SubstrateTransport
+from .transport.base import SubstrateTransport, TransportNotConfigured
 from .transport.local_folder import LocalFolderTransport
 from .transport.registry import TransportRegistry
 
@@ -38,7 +38,7 @@ def build_registry(credential_store: object) -> TransportRegistry:
 
     def local_folder(settings: SubstrateSettings) -> SubstrateTransport:
         if not settings.local_folder_path.strip():
-            raise ValueError("no folder chosen")
+            raise TransportNotConfigured("No shared folder is chosen yet. Choose a folder below.")
         return LocalFolderTransport(settings.local_folder_path)
 
     def dropbox(settings: SubstrateSettings) -> SubstrateTransport:
@@ -47,7 +47,7 @@ def build_registry(credential_store: object) -> TransportRegistry:
 
         client_id = settings.oauth_client_id_overrides.get("dropbox", "").strip()
         if not client_id:
-            raise ValueError("no Dropbox app key")
+            raise TransportNotConfigured("Dropbox is chosen but not set up. Enter your Dropbox app key below, then choose Connect Dropbox.")
         client = httpx.AsyncClient()
         return DropboxTransport(DropboxAuth(client_id, CredentialTokenStore(credential_store), client), client)
 
@@ -59,7 +59,7 @@ def build_registry(credential_store: object) -> TransportRegistry:
         client_id = settings.oauth_client_id_overrides.get("google_drive", "").strip()
         client_secret = credential_store.read(GOOGLE_SECRET_KEY) or ""
         if not client_id or not client_secret:
-            raise ValueError("no Google client id and secret")
+            raise TransportNotConfigured("Google Drive is chosen but not set up. Enter the Google client ID and client secret below, save them, then choose Connect Google Drive.")
         client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
         return GoogleDriveTransport(GoogleAuth(client_id, client_secret, CredentialTokenStore(credential_store, GOOGLE_TOKENS_KEY), client), client)
 

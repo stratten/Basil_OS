@@ -90,7 +90,7 @@ def test_the_registry_builds_a_drive_transport_only_with_an_id_and_a_secret():
     registry = build_registry(credentials)
     settings = SubstrateSettings(enabled=True, transport="google_drive", oauth_client_id_overrides={"google_drive": "cid"})
     transport, diagnostic = registry.create("google_drive", settings)
-    assert transport is None and "could not start" in diagnostic
+    assert transport is None and diagnostic == "Google Drive is chosen but not set up. Enter the Google client ID and client secret below, save them, then choose Connect Google Drive."
     credentials.save(GOOGLE_SECRET_KEY, "secret")
     transport, diagnostic = registry.create("google_drive", settings)
     assert isinstance(transport, GoogleDriveTransport) and diagnostic == ""

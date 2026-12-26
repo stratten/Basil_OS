@@ -7,7 +7,7 @@ import random
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Dict, Optional, TypeVar
 
-from .base import AuthRequired, SubstrateTransport, TransientTransportError
+from .base import AuthRequired, SubstrateTransport, TransientTransportError, TransportNotConfigured
 
 T = TypeVar("T")
 
@@ -35,6 +35,8 @@ class TransportRegistry:
             return None, f"transport '{name}' is not available in this build"
         try:
             return factory(settings), ""
+        except TransportNotConfigured as exc:  # the owner has not finished setting it up: say what is missing, in plain words
+            return None, str(exc)
         except Exception as exc:  # a misconfigured transport must not take the app down
             return None, f"transport '{name}' could not start: {type(exc).__name__}"
 

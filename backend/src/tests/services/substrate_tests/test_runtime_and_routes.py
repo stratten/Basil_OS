@@ -79,7 +79,10 @@ async def test_enabled_local_folder_publishes_and_disabling_stops_it(tmp_path):
 async def test_missing_folder_or_unknown_transport_is_a_diagnostic_not_a_crash(tmp_path):
     runtime = make_runtime(tmp_path, SubstrateSettings(enabled=True, transport="local_folder", local_folder_path=""))
     await runtime.configure()
-    assert runtime.state == "error" and "could not start" in runtime.detail
+    assert runtime.state == "error" and runtime.detail == "No shared folder is chosen yet. Choose a folder below."
+    runtime = make_runtime(tmp_path, SubstrateSettings(enabled=True, transport="dropbox"))
+    await runtime.configure()
+    assert runtime.state == "error" and runtime.detail.startswith("Dropbox is chosen but not set up.")
     runtime = make_runtime(tmp_path, SubstrateSettings(enabled=True, transport="onedrive"))
     await runtime.configure()
     assert runtime.state == "error" and "not available" in runtime.detail
