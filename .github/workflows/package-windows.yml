@@ -145,11 +145,10 @@ jobs:
           npm ci
           npm run build
           if [ "$SIGN" = "true" ]; then
+            # electron-builder's built-in Azure option needs a client secret, which this repo does not have, so a small hook signs each file through the Azure login above.
             npm run package:win -- \
-              -c.win.azureSignOptions.publisherName="$BASIL_WIN_PUBLISHER" \
-              -c.win.azureSignOptions.endpoint="$BASIL_AZURE_ENDPOINT" \
-              -c.win.azureSignOptions.codeSigningAccountName="$BASIL_AZURE_ACCOUNT" \
-              -c.win.azureSignOptions.certificateProfileName="$BASIL_AZURE_PROFILE"
+              -c.win.sign=build/windows/sign.js \
+              -c.win.signingHashAlgorithms=sha256
           else
             npm run package:win
           fi
