@@ -1,0 +1,65 @@
+name: Test Windows signing
+
+# A two-minute check of the signing setup on its own: Azure sign-in through GitHub OIDC, the
+# signing module, the endpoint, and the custom hook that the full Windows build uses.
+# It signs one tiny program compiled on the spot (one signature from the monthly quota),
+# uploads nothing and publishes nothing. Manual only, and the Azure credential only
+# works from main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test-signing:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      BASIL_WIN_PUBLISHER: Baobab Group LLC
+      BASIL_AZURE_ENDPOINT: https://eus.codesigning.azure.net
+      BASIL_AZURE_ACCOUNT: baobab-signing
+      BASIL_AZURE_PROFILE: baobab-public-trust
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Sign in to Azure
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Install the signing module
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name TrustedSigning -Scope CurrentUser -Repository PSGallery -Force
+          Get-Module -ListAvailable -Name TrustedSigning | Select-Object Name, Version, Path
+
+      - name: Compile a tiny test program
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force test-signing | Out-Null
+          Set-Content test-signing/hello.cs 'class Hello { static void Main() { System.Console.WriteLine("hello"); } }'
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:test-signing/hello.exe test-signing/hello.cs
+          if (-not (Test-Path test-signing/hello.exe)) { throw "compile failed" }
+
+      - name: Sign it with the build's signing hook
+        shell: bash
+        run: |
+          node -e "require('./desktop/build/windows/sign.js').default({ path: process.env.GITHUB_WORKSPACE + '/test-signing/hello.exe' }).then(() => console.log('hook finished'))"
+
+      - name: Verify the signature
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature test-signing/hello.exe
+          $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { "none" }
+          $stamp = if ($sig.TimeStamperCertificate) { "timestamped" } else { "NOT timestamped" }
+          Write-Host "hello.exe: $($sig.Status), $subject, $stamp"
+          if ($sig.Status -ne "Valid" -or $subject -notlike "*CN=$env:BASIL_WIN_PUBLISHER*" -or -not $sig.TimeStamperCertificate) { Write-Error "Signature check failed."; exit 1 }

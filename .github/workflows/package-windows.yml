@@ -136,6 +136,16 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      # Installed once here so the per-file signing hook does not have to fetch it for every file.
+      - name: Install the signing module
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name TrustedSigning -Scope CurrentUser -Repository PSGallery -Force
+          Get-Module -ListAvailable -Name TrustedSigning | Select-Object Name, Version, Path
+
       - name: Package the desktop app
         working-directory: desktop
         shell: bash

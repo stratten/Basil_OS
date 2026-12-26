@@ -32,8 +32,8 @@ exports.default = async function sign(configuration) {
 
   const script = [
     "$ErrorActionPreference = 'Stop'",
+    // The workflow installs the module once before packaging. This is only a fallback for other machines.
     "if (-not (Get-Module -ListAvailable -Name TrustedSigning)) {",
-    "  Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null",
     "  Install-Module -Name TrustedSigning -Force -Scope CurrentUser -Repository PSGallery -Confirm:$false",
     "}",
     "Import-Module TrustedSigning",
