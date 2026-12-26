@@ -42,13 +42,14 @@ jobs:
           Get-Module -ListAvailable -Name TrustedSigning | Select-Object Name, Version, Path
 
       - name: Compile a tiny test program
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force test-signing | Out-Null
-          Set-Content test-signing/hello.cs 'class Hello { static void Main() { System.Console.WriteLine("hello"); } }'
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:test-signing/hello.exe test-signing/hello.cs
-          if (-not (Test-Path test-signing/hello.exe)) { throw "compile failed" }
+          $out = Join-Path $PWD.Path "test-signing\hello.exe"
+          Add-Type -TypeDefinition 'public class Hello { public static void Main() { System.Console.WriteLine("hello"); } }' -OutputType ConsoleApplication -OutputAssembly $out
+          if (-not (Test-Path $out)) { throw "compile failed" }
+          Get-Item $out | Select-Object FullName, Length
 
       - name: Sign it with the build's signing hook
         shell: bash
