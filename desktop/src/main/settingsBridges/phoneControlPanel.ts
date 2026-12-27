@@ -61,8 +61,8 @@ export function phoneControlPayload(raw: unknown): JsonRecord {
       dropboxAppKey: str(settings.dropbox_app_key),
       googleClientId: str(settings.google_client_id),
     },
-    dropbox: { signedIn: bool(dropbox.signed_in), state: str(dropbox.state, 'idle'), detail: str(dropbox.detail) },
-    googleDrive: { signedIn: bool(googleDrive.signed_in), hasSecret: bool(googleDrive.has_secret), state: str(googleDrive.state, 'idle'), detail: str(googleDrive.detail) },
+    dropbox: { signedIn: bool(dropbox.signed_in), builtIn: bool(dropbox.built_in), usingOwnApp: bool(dropbox.using_own_app), state: str(dropbox.state, 'idle'), detail: str(dropbox.detail) },
+    googleDrive: { signedIn: bool(googleDrive.signed_in), hasSecret: bool(googleDrive.has_secret), builtIn: bool(googleDrive.built_in), usingOwnApp: bool(googleDrive.using_own_app), state: str(googleDrive.state, 'idle'), detail: str(googleDrive.detail) },
     service: service && {
       lastError: str(service.last_error),
       lastPassAt: optionalStr(service.last_pass_at),
@@ -94,7 +94,7 @@ export interface PhoneControlPanelDeps extends SettingsPanelDeps {
   openExternal: (url: string) => Promise<void>;
 }
 
-/** The Settings "Phone Control" tab: switches the feature on, picks the shared storage, runs pairing, and revokes devices. Every request goes through the host-only `/api/v1/substrate` routes. */
+/** The Settings "Work from Anywhere" tab: switches the feature on, picks the shared storage, runs pairing, and revokes devices. Every request goes through the host-only `/api/v1/substrate` routes. */
 export class PhoneControlSettingsPanel implements SettingsPanelModule {
   readonly bridges: ReadonlySet<string> = new Set([BRIDGE]);
   private windowId: string | null = null;
@@ -117,7 +117,7 @@ export class PhoneControlSettingsPanel implements SettingsPanelModule {
       this.status = phoneControlPayload(await this.deps.api.getJson<unknown>(`${BASE}/status`));
       return null;
     } catch (error) {
-      return `Failed to load Phone Control: ${errorMessage(error, 'the request failed')}`;
+      return `Failed to load Work from Anywhere: ${errorMessage(error, 'the request failed')}`;
     }
   }
 
@@ -127,7 +127,7 @@ export class PhoneControlSettingsPanel implements SettingsPanelModule {
     const failure = await this.load();
     if (generation !== this.loadGeneration) return;
     if (failure || !this.status) {
-      this.send({ type: 'loadError', message: failure ?? 'Failed to load Phone Control.' });
+      this.send({ type: 'loadError', message: failure ?? 'Failed to load Work from Anywhere.' });
       return;
     }
     this.send(this.stateEvent('init'));

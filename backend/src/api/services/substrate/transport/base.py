@@ -12,7 +12,7 @@ class TransportError(Exception):
 
 
 class TransportNotConfigured(TransportError):
-    """A chosen transport is missing a required setting. The message is shown to the owner as the Phone Control status, so it says what to do next."""
+    """A chosen transport is missing a required setting. The message is shown to the owner as the Work from Anywhere status, so it says what to do next."""
 
 
 class PreconditionFailed(TransportError):

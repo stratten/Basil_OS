@@ -13,8 +13,8 @@ const STATUS: PhoneControlStatus = {
   state: 'running',
   detail: '',
   settings: { enabled: true, transport: 'local_folder', localFolderPath: '/Users/me/Sync', defaultApprovalPolicy: 'all', trustFolderAccess: false, encryptDocuments: false, dropboxAppKey: '', googleClientId: '' },
-  dropbox: { signedIn: false, state: 'idle', detail: '' },
-  googleDrive: { signedIn: false, hasSecret: false, state: 'idle', detail: '' },
+  dropbox: { signedIn: false, builtIn: true, usingOwnApp: false, state: 'idle', detail: '' },
+  googleDrive: { signedIn: false, hasSecret: false, builtIn: true, usingOwnApp: false, state: 'idle', detail: '' },
   service: { lastError: '', lastPassAt: null, diagnostics: [], encrypted: false, pairing: null, pendingConfirmations: [] },
   peers: [],
   audit: [],
@@ -64,7 +64,7 @@ afterEach(() => {
 describe('PhoneControlSettingsApp', () => {
   it('announces readiness, shows loading, then renders the status', () => {
     expect(messages('reactReady')).toHaveLength(1)
-    expect(container.querySelector('.phone-control-status')?.textContent).toBe('Loading Phone Control...')
+    expect(container.querySelector('.phone-control-status')?.textContent).toBe('Loading Work from Anywhere...')
     sendStatus()
     expect(container.querySelector<HTMLInputElement>('#phone-control-enabled')!.checked).toBe(true)
     expect(container.textContent).toContain('/Users/me/Sync')
@@ -73,7 +73,7 @@ describe('PhoneControlSettingsApp', () => {
   })
 
   it('shows a load error with a retry that asks again', () => {
-    act(() => { window.basilPhoneControlSettings!.onEvent({ type: 'loadError', message: 'Failed to load Phone Control: nope' }) })
+    act(() => { window.basilPhoneControlSettings!.onEvent({ type: 'loadError', message: 'Failed to load Work from Anywhere: nope' }) })
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('nope')
     click('.secondary-button')
     expect(messages('reactReady')).toHaveLength(2)
@@ -126,7 +126,7 @@ describe('PhoneControlSettingsApp', () => {
 
   it('explains that pairing needs the feature turned on when nothing is running', () => {
     sendStatus({ state: 'off', service: null })
-    expect(container.textContent).toContain('Turn Phone Control on')
+    expect(container.textContent).toContain('Turn Work from Anywhere on')
     expect(Array.from(container.querySelectorAll('button')).some((button) => button.textContent === 'Pair a phone')).toBe(false)
   })
 
@@ -144,58 +144,80 @@ describe('PhoneControlSettingsApp', () => {
     expect(messages('requestRevokeDevice')[0]).toMatchObject({ peerId: 'p0', displayName: 'Old phone' })
   })
 
-  it('shows the Dropbox controls, gates Connect on a saved app key, and reports a failed sign-in', () => {
+  const NO_BUILTIN_DROPBOX = { signedIn: false, builtIn: false, usingOwnApp: false, state: 'idle' as const, detail: '' }
+  const NO_BUILTIN_GOOGLE = { signedIn: false, hasSecret: false, builtIn: false, usingOwnApp: false, state: 'idle' as const, detail: '' }
+
+  it('signs in to Dropbox with one button and no typed settings, and reports a failed sign-in', () => {
     sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox' } })
-    expect(buttonByText('Connect Dropbox').disabled).toBe(true)
-    sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox', dropboxAppKey: 'key1' }, dropbox: { signedIn: false, state: 'failed', detail: 'Dropbox sign-in was not approved' } }, 'snapshot')
-    expect(buttonByText('Connect Dropbox').disabled).toBe(false)
+    expect(buttonByText('Sign in with Dropbox').disabled).toBe(false)
+    expect(container.textContent).not.toContain('Connect Dropbox')
+    sendStatus({ dropbox: { signedIn: false, builtIn: true, usingOwnApp: false, state: 'failed', detail: 'Dropbox sign-in was not approved' }, settings: { ...STATUS.settings, transport: 'dropbox' } }, 'snapshot')
     expect(container.textContent).toContain('Dropbox sign-in was not approved')
-    act(() => { buttonByText('Connect Dropbox').click() })
+    act(() => { buttonByText('Sign in with Dropbox').click() })
     expect(messages('requestConnectDropbox')).toHaveLength(1)
   })
 
-  it('saves an edited app key and disables Connect until it is saved', () => {
-    sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox', dropboxAppKey: 'old' } })
+  it('explains a build with no Dropbox app and keeps sign-in disabled until the person adds their own', () => {
+    sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox' }, dropbox: NO_BUILTIN_DROPBOX })
+    expect(buttonByText('Sign in with Dropbox').disabled).toBe(true)
+    expect(container.textContent).toContain('This build of Basil has no Dropbox app of its own.')
+    sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox', dropboxAppKey: 'key1' }, dropbox: { ...NO_BUILTIN_DROPBOX, usingOwnApp: true } }, 'snapshot')
+    expect(buttonByText('Sign in with Dropbox').disabled).toBe(false)
+  })
+
+  it('saves an edited own app key and disables sign-in until it is saved', () => {
+    sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox', dropboxAppKey: 'old' }, dropbox: { ...NO_BUILTIN_DROPBOX, builtIn: true, usingOwnApp: true } })
     const input = container.querySelector<HTMLInputElement>('input[type="text"]')!
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     act(() => { setValue.call(input, ' newkey '); input.dispatchEvent(new Event('input', { bubbles: true })) })
-    expect(buttonByText('Connect Dropbox').disabled).toBe(true)
+    expect(buttonByText('Sign in with Dropbox').disabled).toBe(true)
     act(() => { buttonByText('Save app key').click() })
     expect(messages('requestUpdateSettings')[0].patch).toEqual({ dropboxAppKey: 'newkey' })
   })
 
   it('shows a connected Dropbox with a Disconnect action', () => {
-    sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox', dropboxAppKey: 'k' }, dropbox: { signedIn: true, state: 'connected', detail: '' } })
+    sendStatus({ settings: { ...STATUS.settings, transport: 'dropbox' }, dropbox: { signedIn: true, builtIn: true, usingOwnApp: false, state: 'connected', detail: '' } })
     expect(container.textContent).toContain('Dropbox is connected.')
     act(() => { buttonByText('Disconnect Dropbox').click() })
     expect(messages('requestDisconnectDropbox')).toHaveLength(1)
   })
 
-  it('gates Connect Google Drive on a saved client id and secret and reports a failed sign-in', () => {
+  it('signs in to Google with one button and no client ID or secret, and reports a failed sign-in', () => {
     sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive' } })
-    expect(buttonByText('Connect Google Drive').disabled).toBe(true)
-    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { signedIn: false, hasSecret: true, state: 'failed', detail: 'Google Drive sign-in was not approved' } }, 'snapshot')
-    expect(buttonByText('Connect Google Drive').disabled).toBe(false)
+    expect(buttonByText('Sign in with Google').disabled).toBe(false)
+    expect(container.textContent).not.toContain('Connect Google Drive')
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive' }, googleDrive: { signedIn: false, hasSecret: false, builtIn: true, usingOwnApp: false, state: 'failed', detail: 'Google Drive sign-in was not approved' } }, 'snapshot')
     expect(container.textContent).toContain('Google Drive sign-in was not approved')
-    act(() => { buttonByText('Connect Google Drive').click() })
+    act(() => { buttonByText('Sign in with Google').click() })
     expect(messages('requestConnectGoogleDrive')).toHaveLength(1)
   })
 
-  it('sends the Google secret only as a write-only patch, never shows a saved secret, and blocks Connect until saved', () => {
-    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { signedIn: false, hasSecret: true, state: 'idle', detail: '' } })
+  it('keeps Google sign-in disabled when the build has no Google app or an own app is missing its secret', () => {
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive' }, googleDrive: NO_BUILTIN_GOOGLE })
+    expect(buttonByText('Sign in with Google').disabled).toBe(true)
+    expect(container.textContent).toContain('This build of Basil does not include')
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { ...NO_BUILTIN_GOOGLE, builtIn: true, usingOwnApp: true } }, 'snapshot')
+    expect(buttonByText('Sign in with Google').disabled).toBe(true)
+    expect(container.textContent).toContain('it needs both a client ID and a client secret')
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { ...NO_BUILTIN_GOOGLE, hasSecret: true, usingOwnApp: true } }, 'snapshot')
+    expect(buttonByText('Sign in with Google').disabled).toBe(false)
+  })
+
+  it('sends the Google secret only as a write-only patch, never shows a saved secret, and blocks sign-in until saved', () => {
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { signedIn: false, hasSecret: true, builtIn: true, usingOwnApp: true, state: 'idle', detail: '' } })
     const secret = container.querySelector<HTMLInputElement>('input[type="password"]')!
     expect(secret.value).toBe('')
     expect(secret.placeholder).toContain('Saved')
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     act(() => { setValue.call(secret, ' new-secret '); secret.dispatchEvent(new Event('input', { bubbles: true })) })
-    expect(buttonByText('Connect Google Drive').disabled).toBe(true)
+    expect(buttonByText('Sign in with Google').disabled).toBe(true)
     act(() => { buttonByText('Save Google credentials').click() })
     expect(messages('requestUpdateSettings')[0].patch).toEqual({ googleClientSecret: 'new-secret' })
     expect(container.textContent).not.toContain('new-secret')
   })
 
   it('shows a connected Google Drive with a Disconnect action', () => {
-    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive', googleClientId: 'cid' }, googleDrive: { signedIn: true, hasSecret: true, state: 'connected', detail: '' } })
+    sendStatus({ settings: { ...STATUS.settings, transport: 'google_drive' }, googleDrive: { signedIn: true, hasSecret: false, builtIn: true, usingOwnApp: false, state: 'connected', detail: '' } })
     expect(container.textContent).toContain('Google Drive is connected.')
     act(() => { buttonByText('Disconnect Google Drive').click() })
     expect(messages('requestDisconnectGoogleDrive')).toHaveLength(1)

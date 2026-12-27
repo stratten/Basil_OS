@@ -357,6 +357,10 @@ backend_environment=(
   "BASIL_PORT=$port"
   "PYTHONPATH=$repo_root/backend/src:$repo_root/backend"
 )
+# A developer who exports BASIL_GOOGLE_CLIENT_SECRET gets Basil's built-in Google sign-in in the session, as an official build has it. It is not read from any file here.
+if [[ -n "${BASIL_GOOGLE_CLIENT_SECRET:-}" ]]; then
+  backend_environment+=("BASIL_GOOGLE_CLIENT_SECRET=$BASIL_GOOGLE_CLIENT_SECRET")
+fi
 if [[ "$fresh_install" == true ]]; then
   # No shared model directory: the session downloads its own models into its synthetic home.
   backend_environment+=("BASIL_VALIDATION_FRESH_INSTALL=1")

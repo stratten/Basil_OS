@@ -24,6 +24,7 @@ from .service import SubstrateService
 from .store import SubstrateStore
 from .transport.base import SubstrateTransport, TransportNotConfigured
 from .transport.local_folder import LocalFolderTransport
+from .transport.oauth_clients import dropbox_client_id, google_client
 from .transport.registry import TransportRegistry
 
 logger = logging.getLogger(__name__)
@@ -45,9 +46,9 @@ def build_registry(credential_store: object) -> TransportRegistry:
         from .transport.dropbox import DropboxTransport
         from .transport.dropbox_oauth import CredentialTokenStore, DropboxAuth
 
-        client_id = settings.oauth_client_id_overrides.get("dropbox", "").strip()
+        client_id, _own = dropbox_client_id(settings.oauth_client_id_overrides.get("dropbox", ""))
         if not client_id:
-            raise TransportNotConfigured("Dropbox is chosen but not set up. Enter your Dropbox app key below, then choose Connect Dropbox.")
+            raise TransportNotConfigured("Dropbox is chosen but not signed in yet. Choose Sign in with Dropbox below.")
         client = httpx.AsyncClient()
         return DropboxTransport(DropboxAuth(client_id, CredentialTokenStore(credential_store), client), client)
 
@@ -56,10 +57,9 @@ def build_registry(credential_store: object) -> TransportRegistry:
         from .transport.google_drive import GoogleDriveTransport
         from .transport.google_oauth import GoogleAuth
 
-        client_id = settings.oauth_client_id_overrides.get("google_drive", "").strip()
-        client_secret = credential_store.read(GOOGLE_SECRET_KEY) or ""
+        client_id, client_secret, _own = google_client(settings.oauth_client_id_overrides.get("google_drive", ""), lambda: credential_store.read(GOOGLE_SECRET_KEY))
         if not client_id or not client_secret:
-            raise TransportNotConfigured("Google Drive is chosen but not set up. Enter the Google client ID and client secret below, save them, then choose Connect Google Drive.")
+            raise TransportNotConfigured("Google Drive is chosen but not signed in yet. Choose Sign in with Google below.")
         client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
         return GoogleDriveTransport(GoogleAuth(client_id, client_secret, CredentialTokenStore(credential_store, GOOGLE_TOKENS_KEY), client), client)
 
@@ -121,7 +121,7 @@ class SubstrateRuntime:
         await self.configure()
 
     def _dropbox_client_id(self) -> str:
-        return self._settings_loader().oauth_client_id_overrides.get("dropbox", "").strip()
+        return dropbox_client_id(self._settings_loader().oauth_client_id_overrides.get("dropbox", ""))[0]
 
     def _token_store(self):
         from .transport.dropbox_oauth import CredentialTokenStore
@@ -129,7 +129,8 @@ class SubstrateRuntime:
         return CredentialTokenStore(self._credential_store or _default_credential_store())
 
     def dropbox_status(self) -> Dict[str, Any]:
-        return {"signed_in": self._token_store().load() is not None, **self.dropbox_sign_in}
+        own = dropbox_client_id(self._settings_loader().oauth_client_id_overrides.get("dropbox", ""))[1]
+        return {"signed_in": self._token_store().load() is not None, "built_in": bool(dropbox_client_id("")[0]), "using_own_app": own, **self.dropbox_sign_in}
 
     async def begin_dropbox_sign_in(self) -> str:
         """Starts the browser sign-in and returns the Dropbox page for the caller to open. The code arrives on a loopback listener; the task finishes on its own."""
@@ -137,7 +138,7 @@ class SubstrateRuntime:
 
         client_id = self._dropbox_client_id()
         if not client_id:
-            raise ValueError("Enter the Dropbox app key first")
+            raise ValueError("Basil has no Dropbox app registered in this build. Enter your own Dropbox app key under Use my own Dropbox app.")
         await self._cancel_sign_in()
         url_future: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
         token_store = self._token_store()
@@ -172,8 +173,8 @@ class SubstrateRuntime:
 
     # Google Drive: the same shape as Dropbox. The client secret of a desktop-type Google client is kept in the credential store, never in preferences.
 
-    def _google_client_id(self) -> str:
-        return self._settings_loader().oauth_client_id_overrides.get("google_drive", "").strip()
+    def _google_resolved(self) -> tuple[str, str, bool]:
+        return google_client(self._settings_loader().oauth_client_id_overrides.get("google_drive", ""), lambda: self._credentials().read(GOOGLE_SECRET_KEY))
 
     def _credentials(self) -> object:
         return self._credential_store or _default_credential_store()
@@ -184,7 +185,14 @@ class SubstrateRuntime:
         return CredentialTokenStore(self._credentials(), GOOGLE_TOKENS_KEY)
 
     def google_status(self) -> Dict[str, Any]:
-        return {"signed_in": self._google_token_store().load() is not None, "has_secret": bool(self._credentials().read(GOOGLE_SECRET_KEY)), **self.google_sign_in}
+        built_in_id, built_in_secret, _ = google_client("", lambda: None)
+        return {
+            "signed_in": self._google_token_store().load() is not None,
+            "has_secret": bool(self._credentials().read(GOOGLE_SECRET_KEY)),
+            "built_in": bool(built_in_id and built_in_secret),
+            "using_own_app": self._google_resolved()[2],
+            **self.google_sign_in,
+        }
 
     async def set_google_client_secret(self, secret: str) -> None:
         """Saves the secret, or removes it when empty. A changed secret ends the current sign-in, so a stale grant never meets a new client."""
@@ -204,10 +212,11 @@ class SubstrateRuntime:
         """Starts the browser sign-in and returns Google's consent page for the caller to open. The code arrives on a loopback listener; the task finishes on its own."""
         from .transport.google_oauth import connect_interactively
 
-        client_id = self._google_client_id()
-        client_secret = self._credentials().read(GOOGLE_SECRET_KEY) or ""
+        client_id, client_secret, own = self._google_resolved()
+        if own and not client_secret:
+            raise ValueError("Enter the client secret of your own Google app first, then sign in.")
         if not client_id or not client_secret:
-            raise ValueError("Enter the Google client id and secret first")
+            raise ValueError("Basil has no Google app registered in this build. Enter your own client ID and secret under Use my own Google app.")
         await self._cancel_sign_in()
         url_future: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
         token_store = self._google_token_store()
@@ -246,7 +255,8 @@ class SubstrateRuntime:
         await self._cancel_sign_in()
         client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
         try:
-            await GoogleAuth(self._google_client_id(), self._credentials().read(GOOGLE_SECRET_KEY) or "", self._google_token_store(), client).revoke()
+            client_id, client_secret, _own = self._google_resolved()
+            await GoogleAuth(client_id, client_secret, self._google_token_store(), client).revoke()
         finally:
             await client.aclose()
         self.google_sign_in = {"state": "idle", "detail": ""}

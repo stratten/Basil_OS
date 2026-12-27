@@ -1,4 +1,4 @@
-"""Phone Control (shared substrate) settings routes. Every route needs the host credential, so only the desktop app's own settings bridge
+"""Work from Anywhere (shared substrate) settings routes. Every route needs the host credential, so only the desktop app's own settings bridge
 can reach them: the pairing code, the trusted-device list and the setting that grants control are never available to an agent or a webview."""
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class RequestRef(BaseModel):
 def _runtime(request: Request) -> SubstrateRuntime:
     runtime = getattr(request.app.state, "substrate_runtime", None)
     if runtime is None:
-        raise HTTPException(status_code=503, detail="Phone control is not available in this build")
+        raise HTTPException(status_code=503, detail="Work from Anywhere is not available in this build")
     return runtime
 
 
@@ -118,7 +118,7 @@ async def update_settings(update: SettingsUpdate, request: Request) -> Dict[str,
 def _service(request: Request):
     service = _runtime(request).service
     if service is None:
-        raise HTTPException(status_code=409, detail="Phone control is turned off or still starting")
+        raise HTTPException(status_code=409, detail="Work from Anywhere is turned off or still starting")
     return service
 
 

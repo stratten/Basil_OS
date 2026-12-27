@@ -17,6 +17,7 @@ export const SETTINGS_TABS: Readonly<Record<string, string>> = Object.freeze({
   capture: 'Capture',
   connections: 'Connections',
   permissions: 'Permissions',
+  'phone-control': 'Work from Anywhere',
   account: 'Account',
   appearance: 'Appearance & Format',
 });

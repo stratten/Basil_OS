@@ -269,6 +269,7 @@ jobs:
         env:
           BASIL_DEVELOPER_ID_CERT: ${{ secrets.BASIL_DEVELOPER_ID_CERT }}
           BASIL_APPLE_TEAM_ID: ${{ secrets.BASIL_APPLE_TEAM_ID }}
+          BASIL_GOOGLE_CLIENT_SECRET: ${{ secrets.BASIL_GOOGLE_CLIENT_SECRET }}
           BASIL_SOURCE_COMMIT: ${{ github.sha }}
           BASIL_SOURCE_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
         run: build/scripts/build_electron_app.sh --backend staged --notarize --version "$BASIL_APP_VERSION"

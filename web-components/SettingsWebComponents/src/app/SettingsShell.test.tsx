@@ -61,7 +61,7 @@ describe('SettingsShell', () => {
       .toEqual(['General', 'Personalization', 'Capabilities', 'System'])
     expect(container.querySelectorAll('.settings-shell-nav-item')).toHaveLength(16)
     expect(navigationButton('Entity Types')).not.toBeNull()
-    expect(navigationButton('Phone Control')).not.toBeNull()
+    expect(navigationButton('Work from Anywhere')).not.toBeNull()
     expect(navigationButton('Appearance & Format')).not.toBeNull()
   })
 
@@ -649,11 +649,11 @@ describe('SettingsShell', () => {
   })
 })
 
-describe('SettingsShell Phone Control tab', () => {
-  it('opens the Phone Control tab and asks its bridge for the status', () => {
-    act(() => { navigationButton('Phone Control').click() })
-    expect(navigationButton('Phone Control').getAttribute('aria-current')).toBe('page')
+describe('SettingsShell Work from Anywhere tab', () => {
+  it('opens the Work from Anywhere tab and asks its bridge for the status', () => {
+    act(() => { navigationButton('Work from Anywhere').click() })
+    expect(navigationButton('Work from Anywhere').getAttribute('aria-current')).toBe('page')
     expect(postMessage).toHaveBeenCalledWith({ type: 'reactReady', protocolVersion: 1 })
-    expect(container.textContent).toContain('Loading Phone Control...')
+    expect(container.textContent).toContain('Loading Work from Anywhere...')
   })
 })

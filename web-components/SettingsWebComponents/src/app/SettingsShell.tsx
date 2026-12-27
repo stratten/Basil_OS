@@ -119,7 +119,7 @@ const SETTINGS_NAVIGATION: readonly SettingsNavigationGroup[] = [
     tabs: [
       { id: 'connections', label: 'Connections', migrated: true, subTabs: CONNECTIONS_SUB_TABS },
       { id: 'permissions', label: 'Permissions', migrated: true, subTabs: PERMISSIONS_SUB_TABS },
-      { id: 'phone-control', label: 'Phone Control', migrated: true },
+      { id: 'phone-control', label: 'Work from Anywhere', migrated: true },
       { id: 'account', label: 'Account', migrated: true },
       { id: 'appearance', label: 'Appearance & Format', migrated: true },
     ],

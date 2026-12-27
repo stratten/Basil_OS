@@ -68,6 +68,7 @@ _REASON_STRUCTURED = "It holds a structured list or table, not a single value. A
 _REASON_NATIVE = "The Mac app applies it when the Settings screen saves it, and an agent's change would be saved without taking effect. It arrives with the native command channel."
 _REASON_LIVE_SERVICE = "Changing it starts, stops or reschedules a live service, and the code that does that lives in the Settings route. It arrives with the capture package."
 _REASON_ACCOUNT = "It is part of the user's account, sign-in or connections."
+_REASON_PHONE_CONTROL = "It decides which devices can command this Mac and what they may approve, so an agent must not be able to trust a device or widen what a phone can do. The user chooses it in Settings under Work from Anywhere."
 
 
 def _add(section: str, names: str, tier: Tier, group: str = "", reason: str = "") -> None:
@@ -169,6 +170,9 @@ _add("zettel", "source_catalog_version", _H, reason="It is an internal version n
 # auth and connections
 _add("auth", "api_key_preference is_authenticated user_email", _H, reason=_REASON_ACCOUNT)
 _add("connections", "mcp_connections gmail_transport", _H, reason=_REASON_ACCOUNT)
+
+# substrate: Work from Anywhere decides which devices may command this Mac, where the shared files live, what a phone may approve and how its files are protected
+_add("substrate", "enabled transport local_folder_path trust_folder_access default_approval_policy oauth_client_id_overrides encrypt_documents snapshots", _H, reason=_REASON_PHONE_CONTROL)
 
 # top-level settings that have no section
 _add("", "hotkeys", _H, reason="Keyboard shortcuts are recorded by pressing the keys in Settings.")

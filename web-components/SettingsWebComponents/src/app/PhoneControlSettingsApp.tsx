@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Switch } from '@shared/inputs/Switch'
 import TokenizedSelect from '@shared/inputs/TokenizedSelect'
 import { PhoneControlDevices } from '../components/phoneControl/PhoneControlDevices'
+import { PhoneControlDropboxPanel } from '../components/phoneControl/PhoneControlDropboxPanel'
+import { PhoneControlGooglePanel } from '../components/phoneControl/PhoneControlGooglePanel'
 import { PhoneControlPairingCard } from '../components/phoneControl/PhoneControlPairingCard'
 import { APPROVAL_POLICY_OPTIONS, TRANSPORT_OPTIONS } from '../components/phoneControl/phoneControlFormat'
 import {
@@ -32,9 +34,6 @@ export function PhoneControlSettingsApp() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [requestError, setRequestError] = useState<string | null>(null)
   const [pendingPatches, setPendingPatches] = useState<Record<string, PhoneControlSettingsPatch>>({})
-  const [appKeyDraft, setAppKeyDraft] = useState<string | null>(null)
-  const [googleIdDraft, setGoogleIdDraft] = useState<string | null>(null)
-  const [googleSecretDraft, setGoogleSecretDraft] = useState<string | null>(null)
   const inFlight = useRef(new Set<string>())
 
   useEffect(() => {
@@ -69,7 +68,7 @@ export function PhoneControlSettingsApp() {
   }
 
   if (!status && !loadError) {
-    return <p className="phone-control-status" role="status">Loading Phone Control...</p>
+    return <p className="phone-control-status" role="status">Loading Work from Anywhere...</p>
   }
   if (loadError || !status) {
     return (
@@ -82,19 +81,11 @@ export function PhoneControlSettingsApp() {
 
   const settings: PhoneControlSettings = Object.values(pendingPatches).reduce<PhoneControlSettings>((merged, patch) => ({ ...merged, ...patch }), status.settings)
   const service = status.service
-  const dropbox = status.dropbox
-  const appKeyValue = appKeyDraft ?? settings.dropboxAppKey
-  const appKeyChanged = appKeyDraft !== null && appKeyDraft.trim() !== status.settings.dropboxAppKey
-  const google = status.googleDrive
-  const googleIdValue = googleIdDraft ?? settings.googleClientId
-  const googleIdChanged = googleIdDraft !== null && googleIdDraft.trim() !== status.settings.googleClientId
-  const googleSecretChanged = googleSecretDraft !== null && googleSecretDraft.trim() !== ''
-  const googleDraftPending = googleIdChanged || googleSecretChanged
 
   return (
     <div className="phone-control-shell">
       <section className="phone-control-section" aria-labelledby="phone-control-heading">
-        <h2 id="phone-control-heading">Phone Control</h2>
+        <h2 id="phone-control-heading">Work from Anywhere</h2>
         <p className="phone-control-intro">
           See your agent tasks on your phone, answer their questions, approve actions, and start new tasks while this Mac does the work. Basil shares small signed files through storage you already own. Nothing goes to a Basil server.
         </p>
@@ -134,103 +125,22 @@ export function PhoneControlSettingsApp() {
           </div>
         )}
         {settings.transport === 'dropbox' && (
-          <div className="phone-control-field">
-            <label className="phone-control-field">
-              Dropbox app key
-              <input
-                type="text"
-                value={appKeyValue}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setAppKeyDraft(event.target.value)}
-              />
-            </label>
-            <div className="phone-control-inline">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={!appKeyChanged}
-                onClick={() => {
-                  update({ dropboxAppKey: (appKeyDraft ?? '').trim() })
-                  setAppKeyDraft(null)
-                }}
-              >
-                Save app key
-              </button>
-              {dropbox.signedIn ? (
-                <button type="button" className="phone-control-remove-button" onClick={() => submit(requestDisconnectDropbox())}>Disconnect Dropbox</button>
-              ) : (
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={!status.settings.dropboxAppKey || appKeyChanged || dropbox.state === 'waiting'}
-                  onClick={() => submit(requestConnectDropbox())}
-                >
-                  {dropbox.state === 'waiting' ? 'Waiting for Dropbox...' : 'Connect Dropbox'}
-                </button>
-              )}
-            </div>
-            <p className={dropbox.state === 'failed' ? 'phone-control-state phone-control-state-error' : 'phone-control-hint'} role="status">
-              {dropbox.signedIn ? 'Dropbox is connected.' : dropbox.detail || 'Dropbox is not connected. Basil only ever sees its own app folder.'}
-            </p>
-          </div>
+          <PhoneControlDropboxPanel
+            dropbox={status.dropbox}
+            savedAppKey={settings.dropboxAppKey}
+            onSaveAppKey={(dropboxAppKey) => update({ dropboxAppKey })}
+            onConnect={() => submit(requestConnectDropbox())}
+            onDisconnect={() => submit(requestDisconnectDropbox())}
+          />
         )}
         {settings.transport === 'google_drive' && (
-          <div className="phone-control-field">
-            <label className="phone-control-field">
-              Google client ID
-              <input
-                type="text"
-                value={googleIdValue}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setGoogleIdDraft(event.target.value)}
-              />
-            </label>
-            <label className="phone-control-field">
-              Google client secret
-              <input
-                type="password"
-                value={googleSecretDraft ?? ''}
-                placeholder={google.hasSecret ? 'Saved. Type to replace it.' : ''}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setGoogleSecretDraft(event.target.value)}
-              />
-            </label>
-            <div className="phone-control-inline">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={!googleDraftPending}
-                onClick={() => {
-                  const patch: PhoneControlSettingsPatch = {}
-                  if (googleIdChanged) patch.googleClientId = (googleIdDraft ?? '').trim()
-                  if (googleSecretChanged) patch.googleClientSecret = (googleSecretDraft ?? '').trim()
-                  update(patch)
-                  setGoogleIdDraft(null)
-                  setGoogleSecretDraft(null)
-                }}
-              >
-                Save Google credentials
-              </button>
-              {google.signedIn ? (
-                <button type="button" className="phone-control-remove-button" onClick={() => submit(requestDisconnectGoogleDrive())}>Disconnect Google Drive</button>
-              ) : (
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={!status.settings.googleClientId || !google.hasSecret || googleDraftPending || google.state === 'waiting'}
-                  onClick={() => submit(requestConnectGoogleDrive())}
-                >
-                  {google.state === 'waiting' ? 'Waiting for Google...' : 'Connect Google Drive'}
-                </button>
-              )}
-            </div>
-            <p className={google.state === 'failed' ? 'phone-control-state phone-control-state-error' : 'phone-control-hint'} role="status">
-              {google.signedIn ? 'Google Drive is connected.' : google.detail || 'Google Drive is not connected. Basil only ever sees the files it creates.'}
-            </p>
-          </div>
+          <PhoneControlGooglePanel
+            google={status.googleDrive}
+            savedClientId={settings.googleClientId}
+            onSaveOwnApp={update}
+            onConnect={() => submit(requestConnectGoogleDrive())}
+            onDisconnect={() => submit(requestDisconnectGoogleDrive())}
+          />
         )}
       </section>
 

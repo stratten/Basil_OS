@@ -148,6 +148,9 @@ else
     rm -f "$UPDATE_CONFIG"
 fi
 
+# Basil's built-in Google client secret, from BASIL_GOOGLE_CLIENT_SECRET, goes into the packaged backend now because the signature below must cover it. Without the variable the build has no built-in Google app.
+"$SCRIPT_DIR/inject_release_oauth_secrets.sh" "$APP_PATH"
+
 # 5. Sign and verify.
 "$SCRIPT_DIR/sign_electron_app.sh" "$APP_PATH" --entitlements "$DESKTOP_DIR/build/mac/entitlements.plist"
 "$SCRIPT_DIR/verify_bundle_self_contained.sh" "$APP_PATH"

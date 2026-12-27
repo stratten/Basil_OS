@@ -586,8 +586,8 @@ export interface PhoneControlStatus {
   state: 'off' | 'running' | 'error'
   detail: string
   settings: PhoneControlSettings
-  dropbox: { signedIn: boolean; state: 'idle' | 'waiting' | 'connected' | 'failed'; detail: string }
-  googleDrive: { signedIn: boolean; hasSecret: boolean; state: 'idle' | 'waiting' | 'connected' | 'failed'; detail: string }
+  dropbox: { signedIn: boolean; builtIn: boolean; usingOwnApp: boolean; state: 'idle' | 'waiting' | 'connected' | 'failed'; detail: string }
+  googleDrive: { signedIn: boolean; hasSecret: boolean; builtIn: boolean; usingOwnApp: boolean; state: 'idle' | 'waiting' | 'connected' | 'failed'; detail: string }
   service: PhoneControlService | null
   peers: PhoneControlPeer[]
   audit: PhoneControlAuditEntry[]

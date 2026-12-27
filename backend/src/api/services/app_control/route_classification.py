@@ -71,6 +71,7 @@ ROUTE_RULES: Tuple[RouteRule, ...] = (
     _rule(r"/meetings/cloud-transcription/keys/\{provider\}", HUMAN_ONLY, "Stores or removes a cloud transcription key."),
     _rule(r"/voice-mode/.*", HUMAN_ONLY, "Voice Mode installs a download, records and deletes the user's voiceprint, and controls microphone listening and spoken output; each is the user's own privacy decision."),
     _rule(r"/setup-assistant/.*", HUMAN_ONLY, "The Setup Assistant is its own user-approved flow; its allowlists come from setup_assistant_policy.py."),
+    _rule(r"/api/v1/substrate/.*", HUMAN_ONLY, "Work from Anywhere decides which devices may command this Mac: its settings, pairing, confirming and removing devices, and the Dropbox and Google Drive sign-ins are the user's own trust decisions, so an agent must not be able to trust a device or widen what a phone can do."),
     # Credentials, sign-ins and the permission system.
     _rule(r"/settings/auth(/token)?", HUMAN_ONLY, "Basil's own authentication."),
     _rule(r"/settings/api_models/api_keys(/test|/\{provider\})?", HUMAN_ONLY, "API keys."),

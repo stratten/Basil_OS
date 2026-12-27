@@ -90,7 +90,7 @@ def test_the_registry_builds_a_drive_transport_only_with_an_id_and_a_secret():
     registry = build_registry(credentials)
     settings = SubstrateSettings(enabled=True, transport="google_drive", oauth_client_id_overrides={"google_drive": "cid"})
     transport, diagnostic = registry.create("google_drive", settings)
-    assert transport is None and diagnostic == "Google Drive is chosen but not set up. Enter the Google client ID and client secret below, save them, then choose Connect Google Drive."
+    assert transport is None and diagnostic == "Google Drive is chosen but not signed in yet. Choose Sign in with Google below."
     credentials.save(GOOGLE_SECRET_KEY, "secret")
     transport, diagnostic = registry.create("google_drive", settings)
     assert isinstance(transport, GoogleDriveTransport) and diagnostic == ""
@@ -102,7 +102,7 @@ async def test_runtime_sign_in_hands_back_the_page_stores_tokens_and_keeps_the_s
     credentials = FakeCredentials()
     settings = SubstrateSettings(enabled=False, transport="google_drive", oauth_client_id_overrides={"google_drive": "cid"})
     runtime = make_runtime(tmp_path, settings, credentials)
-    with pytest.raises(ValueError, match="client id and secret"):
+    with pytest.raises(ValueError, match="client secret of your own"):
         await runtime.begin_google_sign_in()
     await runtime.set_google_client_secret(" s3cret ")
     assert credentials.items[GOOGLE_SECRET_KEY] == "s3cret" and "s3cret" not in settings.model_dump_json()
@@ -116,13 +116,13 @@ async def test_runtime_sign_in_hands_back_the_page_stores_tokens_and_keeps_the_s
         store.save(DropboxTokens("access", "refresh", 9e12))
 
     monkeypatch.setattr(google_oauth, "connect_interactively", fake_connect)
-    assert runtime.google_status() == {"signed_in": False, "has_secret": True, "state": "idle", "detail": ""}
+    assert runtime.google_status() == {"signed_in": False, "has_secret": True, "built_in": False, "using_own_app": True, "state": "idle", "detail": ""}
     url = await runtime.begin_google_sign_in()
     assert url.startswith("https://accounts.google.com/")
     assert runtime.google_status()["state"] == "waiting"
     approved.set()
     await asyncio.wait_for(runtime._sign_in_task, 5)
-    assert runtime.google_status() == {"signed_in": True, "has_secret": True, "state": "connected", "detail": ""}
+    assert runtime.google_status() == {"signed_in": True, "has_secret": True, "built_in": False, "using_own_app": True, "state": "connected", "detail": ""}
     assert "access" in credentials.items[GOOGLE_TOKENS_KEY]
     await runtime.set_google_client_secret("another")  # a different client invalidates the old grant
     assert runtime.google_status()["signed_in"] is False
@@ -150,7 +150,7 @@ async def test_runtime_reports_a_failed_sign_in_and_sign_out_forgets_the_grant(t
 
     monkeypatch.setattr(GoogleAuth, "revoke", revoke_without_network)
     await runtime.sign_out_google()
-    assert runtime.google_status() == {"signed_in": False, "has_secret": True, "state": "idle", "detail": ""}
+    assert runtime.google_status() == {"signed_in": False, "has_secret": True, "built_in": False, "using_own_app": True, "state": "idle", "detail": ""}
     await runtime.shutdown()
 
 

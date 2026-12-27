@@ -12,7 +12,7 @@ interface PhoneControlPairingCardProps {
 
 export function PhoneControlPairingCard({ service, trustFolderAccess, onStart, onStop, onConfirm, onDeny }: PhoneControlPairingCardProps) {
   if (!service) {
-    return <p className="phone-control-hint">Turn Phone Control on and choose where Basil shares its files to pair a phone.</p>
+    return <p className="phone-control-hint">Turn Work from Anywhere on and choose where Basil shares its files to pair a phone.</p>
   }
   const pairing = service.pairing
   const confirmingPairing = pairing && pairing.trustLevel === 'confirm'
@@ -20,7 +20,7 @@ export function PhoneControlPairingCard({ service, trustFolderAccess, onStart, o
     <div className="phone-control-pairing">
       {confirmingPairing ? (
         <div className="phone-control-code-card">
-          <p className="phone-control-hint">On your phone, open Basil, go to Phone Control, choose this Mac, and enter this code.</p>
+          <p className="phone-control-hint">On your phone, open Basil, go to the Agents tab, choose this Mac, and enter this code.</p>
           <p className="phone-control-code" aria-label={`Pairing code ${pairing.code.split('').join(' ')}`}>{formatCode(pairing.code)}</p>
           <p className="phone-control-hint">Expires at {formatClock(pairing.expiresAt)}. You will also confirm the phone here before it is trusted.</p>
           <button type="button" className="secondary-button" onClick={onStop}>Stop pairing</button>

@@ -24,6 +24,7 @@ SETTINGS_TABS: Dict[str, str] = {
     "capture": "Capture",
     "connections": "Connections",
     "permissions": "Permissions",
+    "phone-control": "Work from Anywhere",
     "account": "Account",
     "appearance": "Appearance & Format",
 }

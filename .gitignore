@@ -18,6 +18,7 @@ local/
 backend/scripts/01_plan_b_telemetry/
 
 # Python environments, caches, runtime state, local secrets, and user data
+backend/src/api/services/substrate/transport/_release_oauth_secrets.py
 .venv/
 venv/
 env/

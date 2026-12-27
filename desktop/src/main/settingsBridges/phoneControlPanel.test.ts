@@ -6,8 +6,8 @@ const rawStatus = {
   state: 'running',
   detail: '',
   settings: { enabled: true, transport: 'local_folder', local_folder_path: '/Users/me/Sync', default_approval_policy: 'all', trust_folder_access: false, encrypt_documents: true, dropbox_app_key: '', google_client_id: 'gid' },
-  dropbox: { signed_in: false, state: 'idle', detail: '' },
-  google_drive: { signed_in: true, has_secret: true, state: 'connected', detail: '' },
+  dropbox: { signed_in: false, built_in: true, using_own_app: false, state: 'idle', detail: '' },
+  google_drive: { signed_in: true, has_secret: true, built_in: true, using_own_app: false, state: 'connected', detail: '' },
   service: {
     last_error: '',
     last_pass_at: '2026-12-26T10:00:00.000Z',
@@ -101,14 +101,14 @@ describe('PhoneControlSettingsPanel', () => {
   it('reports a load failure instead of an empty page', async () => {
     const events: Array<Record<string, unknown>> = [];
     const panel = new PhoneControlSettingsPanel({
-      api: { getJson: async () => { throw new BackendHttpError(503, 'GET', '/x', '{"detail":"Phone control is not available in this build"}'); } } as unknown as BackendApiClient,
+      api: { getJson: async () => { throw new BackendHttpError(503, 'GET', '/x', '{"detail":"Work from Anywhere is not available in this build"}'); } } as unknown as BackendApiClient,
       emit: (_w, _h, event) => void events.push(event),
       confirmDestructive: async () => true,
       pickFolder: async () => null,
       openExternal: async () => undefined,
     });
     await panel.handleReady('w');
-    expect(events).toEqual([{ type: 'loadError', message: 'Failed to load Phone Control: Phone control is not available in this build' }]);
+    expect(events).toEqual([{ type: 'loadError', message: 'Failed to load Work from Anywhere: Work from Anywhere is not available in this build' }]);
   });
 
   it('saves a setting, refreshes, and answers with success', async () => {
@@ -200,7 +200,8 @@ describe('PhoneControlSettingsPanel', () => {
   it('maps the Google Drive status without ever carrying a secret, and accepts the Google patch keys', () => {
     const payload = phoneControlPayload({ ...rawStatus, settings: { ...rawStatus.settings, google_client_secret: 'leak' }, google_drive: { ...rawStatus.google_drive, google_client_secret: 'leak' } }) as Record<string, any>;
     expect(payload.settings.googleClientId).toBe('gid');
-    expect(payload.googleDrive).toEqual({ signedIn: true, hasSecret: true, state: 'connected', detail: '' });
+    expect(payload.dropbox).toEqual({ signedIn: false, builtIn: true, usingOwnApp: false, state: 'idle', detail: '' });
+    expect(payload.googleDrive).toEqual({ signedIn: true, hasSecret: true, builtIn: true, usingOwnApp: false, state: 'connected', detail: '' });
     expect(JSON.stringify(payload)).not.toContain('leak');
     expect(settingsPatchBody({ transport: 'google_drive', googleClientId: 'abc', googleClientSecret: 's' })).toEqual({ transport: 'google_drive', google_client_id: 'abc', google_client_secret: 's' });
     expect(settingsPatchBody({ googleClientSecret: 5 })).toBeNull();

@@ -82,7 +82,7 @@ async def test_missing_folder_or_unknown_transport_is_a_diagnostic_not_a_crash(t
     assert runtime.state == "error" and runtime.detail == "No shared folder is chosen yet. Choose a folder below."
     runtime = make_runtime(tmp_path, SubstrateSettings(enabled=True, transport="dropbox"))
     await runtime.configure()
-    assert runtime.state == "error" and runtime.detail.startswith("Dropbox is chosen but not set up.")
+    assert runtime.state == "error" and runtime.detail.startswith("Dropbox is chosen but not signed in yet.")
     runtime = make_runtime(tmp_path, SubstrateSettings(enabled=True, transport="onedrive"))
     await runtime.configure()
     assert runtime.state == "error" and "not available" in runtime.detail
@@ -189,13 +189,13 @@ async def test_dropbox_sign_in_hands_back_the_page_then_stores_tokens_and_rebuil
     credentials = FakeCredentials()
     settings = SubstrateSettings(enabled=False, transport="dropbox", oauth_client_id_overrides={"dropbox": "app-key"})
     runtime = make_runtime(tmp_path, settings, credentials)
-    assert runtime.dropbox_status() == {"signed_in": False, "state": "idle", "detail": ""}
+    assert runtime.dropbox_status() == {"signed_in": False, "built_in": False, "using_own_app": True, "state": "idle", "detail": ""}
     url = await runtime.begin_dropbox_sign_in()
     assert url.startswith("https://www.dropbox.com/oauth2/authorize")
     assert runtime.dropbox_status()["state"] == "waiting" and runtime.dropbox_status()["signed_in"] is False
     approved.set()
     await runtime._sign_in_task
-    assert runtime.dropbox_status() == {"signed_in": True, "state": "connected", "detail": ""}
+    assert runtime.dropbox_status() == {"signed_in": True, "built_in": False, "using_own_app": True, "state": "connected", "detail": ""}
     assert "access" in credentials.items["substrate.dropbox.tokens"]
     await runtime.shutdown()
 
@@ -241,5 +241,5 @@ async def test_sign_out_forgets_the_tokens_and_a_second_attempt_cancels_the_firs
 
     monkeypatch.setattr(dropbox_oauth.DropboxAuth, "revoke", revoke_without_network)
     await runtime.sign_out_dropbox()
-    assert runtime.dropbox_status() == {"signed_in": False, "state": "idle", "detail": ""}
+    assert runtime.dropbox_status() == {"signed_in": False, "built_in": False, "using_own_app": True, "state": "idle", "detail": ""}
     await runtime.shutdown()
